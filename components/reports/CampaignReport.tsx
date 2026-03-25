@@ -11,19 +11,20 @@ import {
 import { IMG_LOGO_MIXTE, IMG_TRICYCLES } from "@/lib/pdf-assets";
 
 // ============================================================
-// DESIGN SYSTEM — Refonte moderne
+// DESIGN SYSTEM — Refonte moderne et élégante
 // ============================================================
 const C = {
     white: "#ffffff",
-    offwhite: "#fafafa",
-    gray100: "#f0f0f0",
-    gray200: "#e0e0e0",
-    gray400: "#a0a0a0",
-    gray600: "#6b6b6b",
-    ink: "#1a1a1a",
+    offwhite: "#f8f9fa",
+    gray100: "#e9ecef",
+    gray200: "#dee2e6",
+    gray400: "#adb5bd",
+    gray600: "#495057",
+    ink: "#212529",
     red: "#d61353",
     redDark: "#b00f45",
-    redLight: "#ffe6ed",
+    redLight: "#f8d7da",
+    gold: "#c49a6c",
 };
 
 const F = {
@@ -34,7 +35,7 @@ const F = {
 };
 
 // ============================================================
-// STYLES
+// STYLES — Design épuré et professionnel
 // ============================================================
 const S = StyleSheet.create({
     page: {
@@ -42,308 +43,256 @@ const S = StyleSheet.create({
         backgroundColor: C.white,
         color: C.ink,
         padding: 0,
+        position: "relative",
     },
 
-    // ----- HEADER -----
+    // ----- HEADER MINIMALISTE -----
     header: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        paddingHorizontal: 48,
-        paddingVertical: 20,
+        paddingHorizontal: 40,
+        paddingVertical: 15,
         backgroundColor: C.white,
         borderBottomWidth: 1,
-        borderBottomColor: C.gray200,
-    },
-    headerLeft: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 16,
-    },
-    headerAccent: {
-        width: 4,
-        height: 28,
-        backgroundColor: C.red,
-        borderRadius: 2,
+        borderBottomColor: C.gray100,
     },
     headerTitle: {
         fontFamily: F.bold,
-        fontSize: 16,
-        color: C.ink,
+        fontSize: 12,
+        color: C.gray600,
         textTransform: "uppercase",
-        letterSpacing: 2,
-    },
-    headerSub: {
-        fontSize: 11,
-        color: C.gray400,
-        marginTop: 2,
+        letterSpacing: 1,
     },
     headerLogo: {
-        width: 90,
-        height: 28,
+        width: 80,
+        height: 25,
         objectFit: "contain",
     },
 
-    // ----- FOOTER -----
+    // ----- FOOTER ÉLÉGANT -----
     footer: {
         position: "absolute",
         bottom: 0,
         left: 0,
         right: 0,
-        height: 36,
-        backgroundColor: C.ink,
+        height: 30,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        paddingHorizontal: 48,
+        paddingHorizontal: 40,
+        borderTopWidth: 1,
+        borderTopColor: C.gray100,
+        backgroundColor: C.white,
     },
     footerText: {
-        fontSize: 10,
+        fontSize: 8,
         color: C.gray400,
-        letterSpacing: 0.5,
     },
     footerPageNum: {
-        fontSize: 10,
-        color: C.white,
+        fontSize: 8,
+        color: C.gray600,
         fontFamily: F.bold,
-    },
-    footerDot: {
-        width: 4,
-        height: 4,
-        borderRadius: 2,
-        backgroundColor: C.red,
     },
 
     // ----- BODY -----
     body: {
         flex: 1,
-        paddingHorizontal: 48,
-        paddingTop: 30,
-        paddingBottom: 40,
+        paddingHorizontal: 40,
+        paddingTop: 20,
+        paddingBottom: 35,
     },
 
     // ----- SECTION TITLE -----
     sectionTitle: {
         fontFamily: F.bold,
-        fontSize: 16, // Augmenté pour plus de lisibilité
-        color: C.red,
-        textTransform: "uppercase",
-        letterSpacing: 3,
-        marginBottom: 24,
-        textAlign: "center", // Centré pour plus d'impact
+        fontSize: 18,
+        color: C.ink,
+        marginBottom: 25,
+        textAlign: "left",
+        borderBottomWidth: 2,
+        borderBottomColor: C.red,
+        paddingBottom: 8,
+        width: "30%",
     },
 
-    // ----- COVER -----
+    // ----- PAGE DE GARDE ÉPURÉE -----
     coverPage: {
         flex: 1,
-        flexDirection: "row",
-    },
-    coverLeft: {
-        width: "40%",
         backgroundColor: C.ink,
-        padding: 48,
-        justifyContent: "space-between",
+        position: "relative",
+        overflow: "hidden",
     },
-    coverLogoBox: {
-        backgroundColor: C.white,
-        borderRadius: 6,
-        padding: 10,
-        width: 110,
-        height: 46,
-        justifyContent: "center",
-        alignItems: "center",
-    },
-    coverLogo: {
-        width: 90,
-        height: 30,
-        objectFit: "contain",
+    coverBackground: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: "50%",
+        backgroundColor: C.red,
+        opacity: 0.05,
     },
     coverContent: {
         flex: 1,
-        justifyContent: "center",
-    },
-    coverAccentLine: {
-        width: 50,
-        height: 3,
-        backgroundColor: C.red,
-        marginBottom: 24,
-    },
-    coverEyebrow: {
-        fontFamily: F.bold,
-        fontSize: 14, // Augmenté
-        color: C.red,
-        textTransform: "uppercase",
-        letterSpacing: 3,
-        marginBottom: 16,
-    },
-    coverTitle: {
-        fontFamily: F.bold,
-        fontSize: 36,
-        color: C.white,
-        lineHeight: 1.2,
-        marginBottom: 12,
-    },
-    coverCampaignName: {
-        fontFamily: F.bold,
-        fontSize: 20,
-        color: C.red,
-        marginBottom: 20,
-    },
-    coverDesc: {
-        fontSize: 14, // Augmenté
-        color: C.gray400,
-        lineHeight: 1.6,
-    },
-    coverMeta: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-    },
-    coverMetaDot: {
-        width: 4,
-        height: 4,
-        borderRadius: 2,
-        backgroundColor: C.red,
-    },
-    coverMetaText: {
-        fontSize: 10,
-        color: C.gray600,
-    },
-    coverRight: {
-        width: "60%",
+        padding: 60,
+        justifyContent: "space-between",
         position: "relative",
+        zIndex: 1,
     },
-    coverImage: {
-        width: "100%",
-        height: "100%",
-        objectFit: "cover",
+    coverLogo: {
+        width: 120,
+        height: 40,
+        objectFit: "contain",
+        backgroundColor: C.white,
+        padding: 10,
+        borderRadius: 4,
+        marginBottom: 40,
     },
-    coverOverlay: {
-        position: "absolute",
-        bottom: 0,
-        left: 0,
-        right: 0,
-        height: 100,
-        backgroundColor: C.ink,
-        opacity: 0.4,
-    },
-    coverTag: {
-        position: "absolute",
-        bottom: 30,
-        left: 30,
-        backgroundColor: C.red,
-        paddingHorizontal: 16,
-        paddingVertical: 6,
-        borderRadius: 3,
-    },
-    coverTagText: {
-        fontFamily: F.bold,
-        fontSize: 12, // Augmenté
-        color: C.white,
-        textTransform: "uppercase",
-        letterSpacing: 2,
-    },
-
-    // ----- STATS -----
-    statsRow: {
-        flexDirection: "row",
-        gap: 20,
-        marginBottom: 20,
-    },
-    statCard: {
-        flex: 1,
-        backgroundColor: C.offwhite,
-        borderRadius: 8,
-        padding: 24,
-        borderWidth: 1,
-        borderColor: C.gray200,
-    },
-    statCardAccent: {
-        backgroundColor: C.ink,
-        borderColor: C.ink,
-    },
-    statValue: {
+    coverMainTitle: {
         fontFamily: F.bold,
         fontSize: 48,
-        color: C.ink,
-        lineHeight: 1,
-        marginBottom: 8,
-    },
-    statValueLight: {
         color: C.white,
+        lineHeight: 1.1,
+        marginBottom: 15,
     },
-    statLabel: {
-        fontSize: 12, // Augmenté
-        color: C.gray600,
-        textTransform: "uppercase",
-        letterSpacing: 1.5,
+    coverSubTitle: {
+        fontSize: 24,
+        color: C.gray400,
+        marginBottom: 30,
     },
-    statLabelLight: {
+    coverDescription: {
+        fontSize: 12,
+        color: C.gray400,
+        lineHeight: 1.6,
+        maxWidth: "60%",
+        marginBottom: 40,
+    },
+    coverMeta: {
+        borderTopWidth: 1,
+        borderTopColor: C.gray600,
+        paddingTop: 20,
+        flexDirection: "row",
+        gap: 30,
+    },
+    coverMetaItem: {
+        fontSize: 10,
         color: C.gray400,
     },
-    statSmallRow: {
-        flexDirection: "row",
-        gap: 20,
+    coverMetaValue: {
+        fontFamily: F.bold,
+        color: C.white,
+        fontSize: 12,
     },
-    statSmallCard: {
-        flex: 1,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 16,
-        padding: 20,
+    coverTricycleImage: {
+        position: "absolute",
+        bottom: 0,
+        right: 0,
+        width: "55%",
+        height: "100%",
+        objectFit: "cover",
+        opacity: 0.15,
+    },
+
+    // ----- STATISTIQUES TABLEAU -----
+    statsTable: {
+        marginTop: 20,
         borderWidth: 1,
         borderColor: C.gray200,
         borderRadius: 8,
+        overflow: "hidden",
     },
-    statSmallBar: {
-        width: 3,
-        height: 40,
-        backgroundColor: C.red,
-        borderRadius: 2,
+    statsTableRow: {
+        flexDirection: "row",
+        borderBottomWidth: 1,
+        borderBottomColor: C.gray200,
     },
-    statSmallValue: {
+    statsTableHeader: {
+        backgroundColor: C.ink,
+        padding: 15,
+    },
+    statsTableHeaderText: {
         fontFamily: F.bold,
-        fontSize: 22,
-        color: C.ink,
-        marginBottom: 4,
+        fontSize: 14,
+        color: C.white,
+        textAlign: "center",
     },
-    statSmallLabel: {
+    statsTableCell: {
+        flex: 1,
+        padding: 20,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRightWidth: 1,
+        borderRightColor: C.gray200,
+    },
+    statsTableCellLast: {
+        borderRightWidth: 0,
+    },
+    statsTableLabel: {
         fontSize: 10,
         color: C.gray400,
         textTransform: "uppercase",
-        letterSpacing: 1,
+        marginBottom: 8,
+    },
+    statsTableValue: {
+        fontFamily: F.bold,
+        fontSize: 32,
+        color: C.ink,
+    },
+    statsTableValueAccent: {
+        color: C.red,
+    },
+    statsTableSubRow: {
+        flexDirection: "row",
+        backgroundColor: C.offwhite,
+    },
+    statsTableSubCell: {
+        flex: 1,
+        padding: 15,
+        alignItems: "center",
+        borderRightWidth: 1,
+        borderRightColor: C.gray200,
+    },
+    statsTableSubLabel: {
+        fontSize: 8,
+        color: C.gray400,
+        textTransform: "uppercase",
+        marginBottom: 4,
+    },
+    statsTableSubValue: {
+        fontFamily: F.bold,
+        fontSize: 14,
+        color: C.ink,
     },
 
-    // ----- TABLEAU -----
-    tableContainer: {
-        borderRadius: 8,
-        overflow: "hidden",
+    // ----- TABLEAU PLAQUES SANS NUMÉROS -----
+    tableWrapper: {
         borderWidth: 1,
         borderColor: C.gray200,
+        borderRadius: 8,
+        overflow: "hidden",
     },
     tableHeader: {
         backgroundColor: C.ink,
-        paddingVertical: 10,
-        alignItems: "center",
+        padding: 12,
     },
     tableHeaderText: {
         fontFamily: F.bold,
-        fontSize: 12, // Augmenté
+        fontSize: 12,
         color: C.white,
-        textTransform: "uppercase",
-        letterSpacing: 2,
+        textAlign: "center",
     },
     tableRow: {
         flexDirection: "row",
+        borderBottomWidth: 1,
+        borderBottomColor: C.gray200,
     },
     tableCell: {
         flex: 1,
-        height: 36, // Augmenté pour plus d'espace
-        justifyContent: "center",
-        alignItems: "center",
+        padding: 10,
         borderRightWidth: 1,
-        borderBottomWidth: 1,
-        borderColor: C.gray200,
+        borderRightColor: C.gray200,
+        alignItems: "center",
+        justifyContent: "center",
     },
     tableCellAlt: {
         backgroundColor: C.offwhite,
@@ -352,144 +301,126 @@ const S = StyleSheet.create({
         backgroundColor: C.redLight,
     },
     tableCellText: {
+        fontSize: 10,
         fontFamily: F.bold,
-        fontSize: 12, // Augmenté
         color: C.ink,
     },
     tableCellTextMissing: {
         color: C.red,
     },
     tableNote: {
-        marginTop: 20,
-        padding: 16,
+        marginTop: 15,
+        padding: 15,
         backgroundColor: C.offwhite,
-        borderLeftWidth: 4,
-        borderLeftColor: C.red,
-        borderRadius: 4,
-    },
-    tableNoteText: {
-        fontSize: 12, // Augmenté
-        color: C.gray600,
-        lineHeight: 1.6,
-    },
-
-    // ----- DIVIDER -----
-    dividerPage: {
-        flex: 1,
-        flexDirection: "row",
-    },
-    dividerLeft: {
-        flex: 1,
-        backgroundColor: C.red,
-        justifyContent: "center",
-        padding: 52,
-    },
-    dividerRight: {
-        flex: 1,
-        backgroundColor: C.ink,
-        justifyContent: "center",
-        padding: 52,
-    },
-    dividerNumber: {
-        fontFamily: F.bold,
-        fontSize: 140,
-        color: C.white,
-        opacity: 0.1,
-        position: "absolute",
-        top: 20,
-        left: 30,
-    },
-    dividerEyebrow: {
-        fontFamily: F.bold,
-        fontSize: 14, // Augmenté
-        color: C.white,
-        textTransform: "uppercase",
-        letterSpacing: 4,
-        opacity: 0.7,
-        marginBottom: 20,
-    },
-    dividerTitle: {
-        fontFamily: F.bold,
-        fontSize: 44,
-        color: C.white,
-        lineHeight: 1.1,
-    },
-    dividerSub: {
-        fontSize: 14, // Augmenté
-        color: C.white,
-        opacity: 0.5,
-        marginTop: 20,
-        lineHeight: 1.6,
-    },
-    dividerList: {
-        marginTop: 30,
-    },
-    dividerListItem: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 12,
-        marginBottom: 12,
-    },
-    dividerListDot: {
-        width: 20,
-        height: 1,
-        backgroundColor: C.red,
-    },
-    dividerListText: {
-        fontSize: 12, // Augmenté
-        color: C.gray400,
-        flex: 1,
-    },
-
-    // ----- PHOTO GRID -----
-    photoGrid: {
-        flex: 1,
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        paddingHorizontal: 40,
-        paddingVertical: 20,
-    },
-    photoCard: {
-        width: "45%",
         borderRadius: 8,
-        overflow: "hidden",
-        borderWidth: 1,
-        borderColor: C.gray200,
-        backgroundColor: C.white,
+        fontSize: 10,
+        color: C.gray600,
+        borderLeftWidth: 3,
+        borderLeftColor: C.red,
+    },
+
+    // ----- PAGE PHOTOS AVEC DÉGRADÉ -----
+    photosPage: {
+        flex: 1,
+        position: "relative",
+    },
+    photosBackground: {
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        backgroundColor: C.red,
+        opacity: 0.05,
+    },
+    photosGradient1: {
+        position: "absolute",
+        top: -50,
+        right: -50,
+        width: 300,
+        height: 300,
+        backgroundColor: C.red,
+        opacity: 0.05,
+        borderRadius: 150,
+    },
+    photosGradient2: {
+        position: "absolute",
+        bottom: -50,
+        left: -50,
+        width: 300,
+        height: 300,
+        backgroundColor: C.red,
+        opacity: 0.05,
+        borderRadius: 150,
+    },
+    photoWrapperTopLeft: {
+        position: "absolute",
+        top: 80,
+        left: 40,
+        width: "45%",
+        maxWidth: 500,
+    },
+    photoWrapperBottomRight: {
+        position: "absolute",
+        bottom: 80,
+        right: 40,
+        width: "45%",
+        maxWidth: 500,
+    },
+    photoRow: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 20,
+        width: "100%",
     },
     photoImage: {
-        width: "100%",
-        height: 200, // Augmenté pour plus de visibilité
+        width: 200,
+        height: 130,
         objectFit: "cover",
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: C.gray200,
     },
-    photoCaption: {
-        backgroundColor: C.ink,
-        paddingVertical: 12,
-        paddingHorizontal: 16,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 12,
+    photoTextContainer: {
+        flex: 1,
+        flexDirection: "column",
     },
-    photoCaptionDot: {
-        width: 6,
-        height: 6,
-        borderRadius: 3,
-        backgroundColor: C.red,
-    },
-    photoCaptionLabel: {
+    photoLabel: {
         fontSize: 10,
         color: C.gray400,
         textTransform: "uppercase",
-        letterSpacing: 1.5,
+        letterSpacing: 0.5,
+        marginBottom: 4,
     },
-    photoCaptionValue: {
+    photoPlaque: {
+        fontSize: 18,
         fontFamily: F.bold,
-        fontSize: 14, // Augmenté
-        color: C.white,
+        color: C.red,
     },
 
-    // ----- CONCLUSION -----
+    // ----- PAGE DIVIDER -----
+    dividerPage: {
+        flex: 1,
+        backgroundColor: C.ink,
+        justifyContent: "center",
+        alignItems: "center",
+        padding: 40,
+    },
+    dividerTitle: {
+        fontFamily: F.bold,
+        fontSize: 60,
+        color: C.white,
+        textAlign: "center",
+        marginBottom: 20,
+    },
+    dividerSub: {
+        fontSize: 16,
+        color: C.gray400,
+        textAlign: "center",
+        maxWidth: "70%",
+    },
+
+    // ----- CONCLUSION ÉLÉGANTE -----
     conclusionPage: {
         flex: 1,
         flexDirection: "row",
@@ -497,84 +428,44 @@ const S = StyleSheet.create({
     conclusionLeft: {
         flex: 1,
         backgroundColor: C.ink,
-        padding: 60,
-        justifyContent: "center", // Centré verticalement
-        alignItems: "center", // Centré horizontalement
+        padding: 50,
+        justifyContent: "center",
     },
     conclusionRight: {
         width: "35%",
         backgroundColor: C.red,
         padding: 40,
         justifyContent: "center",
-        alignItems: "center",
-    },
-    conclusionEyebrow: {
-        fontFamily: F.bold,
-        fontSize: 14, // Augmenté
-        color: C.red,
-        textTransform: "uppercase",
-        letterSpacing: 3,
-        marginBottom: 20,
-        textAlign: "center", // Centré
     },
     conclusionTitle: {
         fontFamily: F.bold,
         fontSize: 32,
         color: C.white,
-        lineHeight: 1.3,
-        marginBottom: 24,
-        textAlign: "center", // Centré
+        marginBottom: 20,
+        lineHeight: 1.2,
     },
-    conclusionBody: {
-        fontSize: 14, // Augmenté
-        color: C.gray200,
-        lineHeight: 1.8,
-        textAlign: "center", // Centré
-        maxWidth: "85%",
+    conclusionText: {
+        fontSize: 12,
+        color: C.gray400,
+        lineHeight: 1.6,
+        marginBottom: 30,
     },
-    conclusionLogo: {
-        width: 100,
-        height: 32,
-        objectFit: "contain",
+    contactBlock: {
         marginTop: 20,
     },
-    contactSection: {
-        width: "100%",
-        alignItems: "center", // Centré
-    },
-    contactTitle: {
-        fontFamily: F.bold,
-        fontSize: 14, // Augmenté
-        color: C.white,
-        textTransform: "uppercase",
-        letterSpacing: 3,
-        marginBottom: 30,
-        textAlign: "center", // Centré
-    },
     contactItem: {
-        marginBottom: 24,
-        alignItems: "center", // Centré
+        marginBottom: 20,
     },
     contactLabel: {
-        fontSize: 10,
-        color: C.white,
-        opacity: 0.6,
+        fontSize: 8,
+        color: C.gray400,
         textTransform: "uppercase",
-        letterSpacing: 1.5,
         marginBottom: 4,
     },
     contactValue: {
+        fontSize: 14,
         fontFamily: F.bold,
-        fontSize: 16, // Augmenté
         color: C.white,
-    },
-    conclusionTagline: {
-        fontSize: 12, // Augmenté
-        color: C.white,
-        opacity: 0.4,
-        fontFamily: F.obl,
-        marginTop: 20,
-        textAlign: "center", // Centré
     },
 });
 
@@ -622,27 +513,18 @@ const fmt = (d: string | Date | null | undefined) => {
 };
 
 // ============================================================
-// COMPOSANTS PARTAGÉS (inchangés)
+// COMPOSANTS PARTAGÉS
 // ============================================================
 const Header = ({ title }: { title: string }) => (
     <View style={S.header} fixed>
-        <View style={S.headerLeft}>
-            <View style={S.headerAccent} />
-            <View>
-                <Text style={S.headerTitle}>{title}</Text>
-                <Text style={S.headerSub}>ReseauPub — Rapport Campagne</Text>
-            </View>
-        </View>
+        <Text style={S.headerTitle}>{title}</Text>
         <Image src={IMG_LOGO_MIXTE} style={S.headerLogo} />
     </View>
 );
 
 const Footer = () => (
     <View style={S.footer} fixed>
-        <Text style={S.footerText}>
-            © {new Date().getFullYear()} ReseauPub · Document confidentiel
-        </Text>
-        <View style={S.footerDot} />
+        <Text style={S.footerText}>RESEAUPUB · Document confidentiel</Text>
         <Text
             style={S.footerPageNum}
             render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`}
@@ -651,36 +533,40 @@ const Footer = () => (
 );
 
 // ============================================================
-// 1. PAGE DE COUVERTURE (inchangée)
+// 1. PAGE DE COUVERTURE (avec image tricycle corrigée)
 // ============================================================
 const CoverSlide = ({ campagneNom }: { campagneNom: string }) => (
     <Page size="A4" orientation="landscape" style={S.page}>
         <View style={S.coverPage}>
-            <View style={S.coverLeft}>
-                <View style={S.coverLogoBox}>
+            <View style={S.coverBackground} />
+            <Image src={IMG_TRICYCLES} style={S.coverTricycleImage} />
+            <View style={S.coverContent}>
+                <View>
                     <Image src={IMG_LOGO_MIXTE} style={S.coverLogo} />
                 </View>
-                <View style={S.coverContent}>
-                    <View style={S.coverAccentLine} />
-                    <Text style={S.coverEyebrow}>Rapport de campagne</Text>
-                    <Text style={S.coverTitle}>Tricycles</Text>
-                    <Text style={S.coverCampaignName}>{campagneNom}</Text>
-                    <Text style={S.coverDesc}>
-                        Récapitulatif des déploiements, statistiques et preuves visuelles.
+                <View>
+                    <Text style={S.coverMainTitle}>RAPPORT DE{'\n'}CAMPAGNE</Text>
+                    <Text style={S.coverSubTitle}>{campagneNom}</Text>
+                    <Text style={S.coverDescription}>
+                        Analyse complète du déploiement publicitaire sur tricycles.
+                        Statistiques de couverture et preuves visuelles terrain.
                     </Text>
                 </View>
                 <View style={S.coverMeta}>
-                    <View style={S.coverMetaDot} />
-                    <Text style={S.coverMetaText}>
-                        Généré le {new Date().toLocaleDateString("fr-FR")}
-                    </Text>
-                </View>
-            </View>
-            <View style={S.coverRight}>
-                <Image src={IMG_TRICYCLES} style={S.coverImage} />
-                <View style={S.coverOverlay} />
-                <View style={S.coverTag}>
-                    <Text style={S.coverTagText}>Campagne terrain</Text>
+                    <View>
+                        <Text style={S.coverMetaItem}>DATE D'ÉDITION</Text>
+                        <Text style={S.coverMetaValue}>
+                            {new Date().toLocaleDateString("fr-FR", {
+                                day: "2-digit",
+                                month: "long",
+                                year: "numeric",
+                            })}
+                        </Text>
+                    </View>
+                    <View>
+                        <Text style={S.coverMetaItem}>RÉFÉRENCE</Text>
+                        <Text style={S.coverMetaValue}>CAMP-{campagneNom.slice(0, 4).toUpperCase()}</Text>
+                    </View>
                 </View>
             </View>
         </View>
@@ -688,64 +574,76 @@ const CoverSlide = ({ campagneNom }: { campagneNom: string }) => (
 );
 
 // ============================================================
-// 2. STATISTIQUES (inchangé)
+// 2. STATISTIQUES (transformées en tableau)
 // ============================================================
-const StatsSlide = ({ data }: { data: ReportData }) => (
-    <Page size="A4" orientation="landscape" style={S.page}>
-        <Header title="Statistiques globales" />
-        <View style={S.body}>
-            <Text style={S.sectionTitle}>Vue d'ensemble</Text>
-            <View style={S.statsRow}>
-                <View style={S.statCard}>
-                    <Text style={S.statValue}>{data.kpis.nbPrestatairesCible ?? "—"}</Text>
-                    <Text style={S.statLabel}>Tricycles demandés</Text>
-                </View>
-                <View style={[S.statCard, S.statCardAccent]}>
-                    <Text style={[S.statValue, S.statValueLight]}>{data.kpis.totalPrestataires}</Text>
-                    <Text style={[S.statLabel, S.statLabelLight]}>Panneaux affichés</Text>
+const StatsSlide = ({ data }: { data: ReportData }) => {
+    const tauxCouverture = ((data.kpis.totalPrestataires / (data.kpis.nbPrestatairesCible || 1)) * 100).toFixed(0);
+    
+    return (
+        <Page size="A4" orientation="landscape" style={S.page}>
+            <Header title="INDICATEURS CLÉS" />
+            <View style={S.body}>
+                <View style={S.statsTable}>
+                    {/* En-tête du tableau */}
+                    <View style={S.statsTableHeader}>
+                        <Text style={S.statsTableHeaderText}>SYNTHÈSE DE LA CAMPAGNE</Text>
+                    </View>
+                    
+                    {/* Première ligne - Objectifs */}
+                    <View style={S.statsTableRow}>
+                        <View style={S.statsTableCell}>
+                            <Text style={S.statsTableLabel}>Tricycles prévus</Text>
+                            <Text style={S.statsTableValue}>{data.kpis.nbPrestatairesCible ?? "—"}</Text>
+                        </View>
+                        <View style={S.statsTableCell}>
+                            <Text style={S.statsTableLabel}>Tricycles déployés</Text>
+                            <Text style={[S.statsTableValue, S.statsTableValueAccent]}>{data.kpis.totalPrestataires}</Text>
+                        </View>
+                        <View style={[S.statsTableCell, S.statsTableCellLast]}>
+                            <Text style={S.statsTableLabel}>Taux de couverture</Text>
+                            <Text style={S.statsTableValue}>{tauxCouverture}%</Text>
+                        </View>
+                    </View>
+                    
+                    {/* Deuxième ligne - Dates */}
+                    <View style={[S.statsTableRow, S.statsTableSubRow]}>
+                        <View style={S.statsTableSubCell}>
+                            <Text style={S.statsTableSubLabel}>Démarrage</Text>
+                            <Text style={S.statsTableSubValue}>{fmt(data.campagne.dateDebut)}</Text>
+                        </View>
+                        <View style={S.statsTableSubCell}>
+                            <Text style={S.statsTableSubLabel}>Durée</Text>
+                            <Text style={S.statsTableSubValue}>{data.kpis.dureejours ?? "—"} jours</Text>
+                        </View>
+                        <View style={[S.statsTableSubCell, S.statsTableCellLast]}>
+                            <Text style={S.statsTableSubLabel}>Clôture</Text>
+                            <Text style={S.statsTableSubValue}>{fmt(data.campagne.dateFin)}</Text>
+                        </View>
+                    </View>
                 </View>
             </View>
-            <View style={S.statSmallRow}>
-                <View style={S.statSmallCard}>
-                    <View style={S.statSmallBar} />
-                    <View>
-                        <Text style={S.statSmallValue}>{fmt(data.campagne.dateDebut)}</Text>
-                        <Text style={S.statSmallLabel}>Date de démarrage</Text>
-                    </View>
-                </View>
-                <View style={S.statSmallCard}>
-                    <View style={S.statSmallBar} />
-                    <View>
-                        <Text style={S.statSmallValue}>{data.kpis.dureejours ?? "—"} jrs</Text>
-                        <Text style={S.statSmallLabel}>Durée</Text>
-                    </View>
-                </View>
-                <View style={S.statSmallCard}>
-                    <View style={S.statSmallBar} />
-                    <View>
-                        <Text style={S.statSmallValue}>{fmt(data.campagne.dateFin)}</Text>
-                        <Text style={S.statSmallLabel}>Fin de campagne</Text>
-                    </View>
-                </View>
-            </View>
-        </View>
-        <Footer />
-    </Page>
-);
+            <Footer />
+        </Page>
+    );
+};
 
 // ============================================================
-// 3. RÉCAPITULATIF DES PLAQUES (inchangé)
+// 3. RÉCAPITULATIF DES PLAQUES (sans numéros, plaques vides à la fin)
 // ============================================================
 const RecapPlaquesSlide = ({ prestataires }: { prestataires: ReportData["prestataires"] }) => {
-    const sansPlaqueCount = prestataires.filter(
-        (p) => !p.plaque || p.plaque.trim() === ""
-    ).length;
-
+    // Séparer les prestataires avec et sans plaque
+    const avecPlaque = prestataires.filter(p => p.plaque && p.plaque.trim() !== "");
+    const sansPlaque = prestataires.filter(p => !p.plaque || p.plaque.trim() === "");
+    
+    // Fusionner : d'abord ceux avec plaque, puis ceux sans
+    const prestatairesTries = [...avecPlaque, ...sansPlaque];
+    
     const MAX_ROWS = 12;
     const CELLS_PER_PAGE = 6 * MAX_ROWS;
     const pages: ReportData["prestataires"][] = [];
-    for (let i = 0; i < prestataires.length; i += CELLS_PER_PAGE) {
-        pages.push(prestataires.slice(i, i + CELLS_PER_PAGE));
+    
+    for (let i = 0; i < prestatairesTries.length; i += CELLS_PER_PAGE) {
+        pages.push(prestatairesTries.slice(i, i + CELLS_PER_PAGE));
     }
     if (pages.length === 0) pages.push([]);
 
@@ -759,21 +657,17 @@ const RecapPlaquesSlide = ({ prestataires }: { prestataires: ReportData["prestat
 
                 return (
                     <Page key={pageIdx} size="A4" orientation="landscape" style={S.page}>
-                        <Header title="Numéros matricules" />
+                        <Header title="NUMÉROS MATRICULES" />
                         <View style={S.body}>
-                            <Text style={S.sectionTitle}>
-                                Récapitulatif des {prestataires.length} tricycles
-                            </Text>
-                            <View style={S.tableContainer}>
+                            <View style={S.tableWrapper}>
                                 <View style={S.tableHeader}>
-                                    <Text style={S.tableHeaderText}>Numéros d'immatriculation</Text>
+                                    <Text style={S.tableHeaderText}>Liste des plaques d'immatriculation</Text>
                                 </View>
                                 {rows.map((row, rIdx) => (
                                     <View key={rIdx} style={S.tableRow}>
                                         {row.map((p, cIdx) => {
                                             const hasPlaque = p.plaque && p.plaque.trim().length > 0;
                                             const isAlt = rIdx % 2 === 1;
-                                            const globalIndex = pageIdx * CELLS_PER_PAGE + rIdx * 6 + cIdx + 1;
                                             return (
                                                 <View
                                                     key={cIdx}
@@ -789,7 +683,7 @@ const RecapPlaquesSlide = ({ prestataires }: { prestataires: ReportData["prestat
                                                             !hasPlaque && S.tableCellTextMissing,
                                                         ]}
                                                     >
-                                                        {globalIndex}. {hasPlaque ? p.plaque : "—"}
+                                                        {hasPlaque ? p.plaque : "Non renseigné"}
                                                     </Text>
                                                 </View>
                                             );
@@ -805,12 +699,12 @@ const RecapPlaquesSlide = ({ prestataires }: { prestataires: ReportData["prestat
                             </View>
                             {pageIdx === pages.length - 1 && (
                                 <View style={S.tableNote}>
-                                    <Text style={S.tableNoteText}>
-                                        <Text style={{ fontFamily: F.bold }}>Note : </Text>
-                                        {prestataires.length} tricycles déployés.
-                                        {sansPlaqueCount > 0
-                                            ? ` ${sansPlaqueCount} sans numéro (signalés par « — »).`
-                                            : " Toutes les plaques sont renseignées."}
+                                    <Text>
+                                        <Text style={{ fontFamily: F.bold }}>RÉSUMÉ : </Text>
+                                        {prestataires.length} tricycles déployés au total.
+                                        {sansPlaque.length > 0
+                                            ? ` ${sansPlaque.length} sans numéro d'immatriculation (affichés en fin de liste).`
+                                            : " Toutes les plaques sont correctement renseignées."}
                                     </Text>
                                 </View>
                             )}
@@ -824,40 +718,21 @@ const RecapPlaquesSlide = ({ prestataires }: { prestataires: ReportData["prestat
 };
 
 // ============================================================
-// 4. INTERCALAIRE ALBUM (inchangé)
+// 4. INTERCALAIRE PHOTOS (élégant)
 // ============================================================
 const AlbumDividerSlide = () => (
     <Page size="A4" orientation="landscape" style={S.page}>
         <View style={S.dividerPage}>
-            <View style={S.dividerLeft}>
-                <Text style={S.dividerNumber}>04</Text>
-                <View>
-                    <Text style={S.dividerEyebrow}>Section suivante</Text>
-                    <Text style={S.dividerTitle}>Album{"\n"}Photos</Text>
-                    <Text style={S.dividerSub}>Preuves visuelles de déploiement terrain.</Text>
-                </View>
-            </View>
-            <View style={S.dividerRight}>
-                <Text style={[S.dividerEyebrow, { opacity: 0.8 }]}>Au programme</Text>
-                <View style={S.dividerList}>
-                    {[
-                        "Photos de déploiement sur le terrain",
-                        "Numéros matricule associés",
-                        "Couverture visuelle complète",
-                    ].map((item, i) => (
-                        <View key={i} style={S.dividerListItem}>
-                            <View style={S.dividerListDot} />
-                            <Text style={S.dividerListText}>{item}</Text>
-                        </View>
-                    ))}
-                </View>
-            </View>
+            <Text style={S.dividerTitle}>PREUVES{'\n'}VISUELLES</Text>
+            <Text style={S.dividerSub}>
+                Documentation photographique du déploiement terrain
+            </Text>
         </View>
     </Page>
 );
 
 // ============================================================
-// 5. ALBUM PHOTO (disposition diagonale corrigée)
+// 5. ALBUM PHOTO - DÉGRADÉ + IMAGE ET TEXTE SUR LA MÊME LIGNE
 // ============================================================
 const VisualEvidenceSlide = ({
     visualEvidence,
@@ -875,35 +750,42 @@ const VisualEvidenceSlide = ({
         <>
             {groups.map((group, pageIdx) => (
                 <Page key={pageIdx} size="A4" orientation="landscape" style={S.page}>
-                    <Header title="Preuves visuelles" />
-                    <View style={[S.body, { justifyContent: "center" }]}>
-                        <View style={S.photoGrid}>
-                            {group.map((photo, idx) => {
-                                // Positionnement diagonal
-                                const positionStyle =
-                                    group.length === 1
-                                        ? { alignSelf: "center" }
-                                        : idx === 0
-                                            ? { alignSelf: "flex-start", marginTop: 20 }
-                                            : { alignSelf: "flex-end", marginBottom: 20 };
-                                return (
-                                    <View key={idx} style={[S.photoCard, positionStyle]}>
-                                        <Image src={photo.url} style={S.photoImage} />
-                                        <View style={S.photoCaption}>
-                                            <View style={S.photoCaptionDot} />
-                                            <View>
-                                                <Text style={S.photoCaptionLabel}>Numéro matricule</Text>
-                                                <Text style={S.photoCaptionValue}>
-                                                    {photo.plaque && photo.plaque.trim().length > 0
-                                                        ? photo.plaque
-                                                        : "Non renseigné"}
-                                                </Text>
-                                            </View>
-                                        </View>
+                    <Header title="PREUVES PHOTOS" />
+                    <View style={S.photosPage}>
+                        {/* Éléments de dégradé */}
+                        <View style={S.photosBackground} />
+                        <View style={S.photosGradient1} />
+                        <View style={S.photosGradient2} />
+                        
+                        {/* Première photo en haut à gauche */}
+                        {group[0] && (
+                            <View style={S.photoWrapperTopLeft}>
+                                <View style={S.photoRow}>
+                                    <Image src={group[0].url} style={S.photoImage} />
+                                    <View style={S.photoTextContainer}>
+                                        <Text style={S.photoLabel}>N° Immatriculation</Text>
+                                        <Text style={S.photoPlaque}>
+                                            {group[0].plaque || "Non renseigné"}
+                                        </Text>
                                     </View>
-                                );
-                            })}
-                        </View>
+                                </View>
+                            </View>
+                        )}
+
+                        {/* Deuxième photo en bas à droite */}
+                        {group[1] && (
+                            <View style={S.photoWrapperBottomRight}>
+                                <View style={S.photoRow}>
+                                    <Image src={group[1].url} style={S.photoImage} />
+                                    <View style={S.photoTextContainer}>
+                                        <Text style={S.photoLabel}>N° Immatriculation</Text>
+                                        <Text style={S.photoPlaque}>
+                                            {group[1].plaque || "Non renseigné"}
+                                        </Text>
+                                    </View>
+                                </View>
+                            </View>
+                        )}
                     </View>
                     <Footer />
                 </Page>
@@ -913,45 +795,44 @@ const VisualEvidenceSlide = ({
 };
 
 // ============================================================
-// 6. CONCLUSION (centrage corrigé)
+// 6. CONCLUSION (redesign élégant)
 // ============================================================
 const ConclusionSlide = () => (
     <Page size="A4" orientation="landscape" style={S.page}>
         <View style={S.conclusionPage}>
             <View style={S.conclusionLeft}>
-                <View style={{ alignItems: "center" }}>
-                    <Text style={S.conclusionEyebrow}>Merci de votre confiance</Text>
-                    <Text style={S.conclusionTitle}>
-                        Un partenariat solide,{"\n"}une communication efficace.
-                    </Text>
-                    <Text style={S.conclusionBody}>
-                        L'agence RESEAUPUB s'engage à vous offrir une visibilité terrain
-                        de qualité. Cette campagne illustre notre capacité à déployer
-                        rapidement et rigoureusement vos dispositifs publicitaires.
-                    </Text>
-                </View>
-                <Image src={IMG_LOGO_MIXTE} style={S.conclusionLogo} />
+                <Text style={S.conclusionTitle}>
+                    MERCI POUR{'\n'}VOTRE CONFIANCE
+                </Text>
+                <Text style={S.conclusionText}>
+                    Cette campagne illustre notre engagement à fournir des solutions
+                    publicitaires visibles et efficaces. Nos équipes restent à votre
+                    disposition pour vos prochains déploiements.
+                </Text>
+                <Image src={IMG_LOGO_MIXTE} style={{ width: 100, height: 30, objectFit: "contain" }} />
             </View>
             <View style={S.conclusionRight}>
-                <View style={S.contactSection}>
-                    <Text style={S.contactTitle}>Nous contacter</Text>
+                <View style={S.contactBlock}>
                     <View style={S.contactItem}>
-                        <Text style={S.contactLabel}>Téléphone</Text>
+                        <Text style={S.contactLabel}>TÉLÉPHONE</Text>
                         <Text style={S.contactValue}>+229 01 69 81 30 30</Text>
                     </View>
                     <View style={S.contactItem}>
-                        <Text style={S.contactLabel}>Email</Text>
+                        <Text style={S.contactLabel}>EMAIL</Text>
                         <Text style={S.contactValue}>info@reseaupub.com</Text>
                     </View>
+                    <View style={S.contactItem}>
+                        <Text style={S.contactLabel}>SITE WEB</Text>
+                        <Text style={S.contactValue}>www.reseaupub.com</Text>
+                    </View>
                 </View>
-                <Text style={S.conclusionTagline}>La communication, c'est notre terrain.</Text>
             </View>
         </View>
     </Page>
 );
 
 // ============================================================
-// COMPOSANT PRINCIPAL (inchangé)
+// COMPOSANT PRINCIPAL
 // ============================================================
 export default function CampaignReport({ data }: { data: ReportData }) {
     const enhancedVisualEvidence = data.visualEvidence.map((ve) => {
@@ -962,7 +843,7 @@ export default function CampaignReport({ data }: { data: ReportData }) {
     });
 
     return (
-        <Document title={`RAPPORT_CAMPAGNE_TRICYCLES_${data.campagne.nom ?? ""}`} author="RESEAUPUB">
+        <Document title={`RAPPORT_CAMPAGNE_${data.campagne.nom ?? ""}`} author="RESEAUPUB">
             <CoverSlide campagneNom={data.campagne.nom ?? ""} />
             <StatsSlide data={data} />
             <RecapPlaquesSlide prestataires={data.prestataires} />

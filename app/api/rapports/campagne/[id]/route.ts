@@ -201,7 +201,7 @@ export async function GET(
                 sanction: a.paiement?.[0]?.sanction_montant ?? 0,
                 statutPaiement: a.paiement?.[0]?.statut ?? null,
             })),
-            visualEvidence: visualEvidence.slice(0, 20),
+            visualEvidence: visualEvidence,
         };
 
         return NextResponse.json({ reportData });
