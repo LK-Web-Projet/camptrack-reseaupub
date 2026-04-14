@@ -16,22 +16,17 @@ async function exportPrestataires() {
     });
 
     const flatData = data.map(p => ({
-        id_prestataire: p.id_prestataire,
         nom: p.nom,
         prenom: p.prenom,
         contact: p.contact,
         disponible: p.disponible ? 'Oui' : 'Non',
         service: p.service?.nom || '',
         type_panneau: p.type_panneau || '',
-        couleur: p.couleur || '',
-        marque: p.marque || '',
-        modele: p.modele || '',
         plaque: p.plaque || '',
         id_verification: p.id_verification || '',
         contrat_valide: p.contrat_valide ? 'Oui' : 'Non',
         equipe_gps: p.equipe_gps ? 'Oui' : 'Non',
         etat_vehicule: p.etat_vehicule || '',
-        score: p.score || '',
         created_at: p.created_at.toISOString(),
         updated_at: p.updated_at.toISOString()
     }));
