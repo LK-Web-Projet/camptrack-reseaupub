@@ -12,6 +12,7 @@ import {
   CreditCard,
   Archive,
   Phone,
+  AlertTriangle,
 } from "lucide-react"
 
 // import { SearchForm } from "@/components/search-form"
@@ -86,8 +87,11 @@ const data = {
       icon: Phone,
       items: [{ title: "Gestion des appels", url: "/dashboard/appels" }],
     },
-
-
+    {
+      title: "Dysfonctionnements",
+      icon: AlertTriangle,
+      items: [{ title: "Gestion des dysfonctionnements", url: "/dysfonctionnements" }],
+    },
   ],
 
 }

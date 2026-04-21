@@ -73,6 +73,19 @@ enum DirectionAppel {
   SORTANT
 }
 
+enum StatutDysfonctionnement {
+  OUVERT
+  EN_COURS
+  RESOLU
+}
+
+enum PrioriteDysfonctionnement {
+  FAIBLE
+  MOYENNE
+  ELEVEE
+  CRITIQUE
+}
+
 model User {
   id_user               String         @id @default(cuid())
   nom                   String
@@ -85,11 +98,13 @@ model User {
   is_active             Boolean        @default(true)
   created_at            DateTime       @default(now())
   updated_at            DateTime       @updatedAt
-  campagnes             Campagne[]
-  campagnes_supervisees Campagne[]     @relation("CampagneSuperviseur")
-  notifications         Notification[]
-  refreshTokens         RefreshToken[]
-  revokedTokens         RevokedToken[]
+  campagnes                    Campagne[]
+  campagnes_supervisees        Campagne[]          @relation("CampagneSuperviseur")
+  notifications                Notification[]
+  refreshTokens                RefreshToken[]
+  revokedTokens                RevokedToken[]
+  dysfonctionnements_crees     Dysfonctionnement[] @relation("DysfonctCreateur")
+  dysfonctionnements_modifies  Dysfonctionnement[] @relation("DysfonctModificateur")
 
   @@map("users")
 }
@@ -154,12 +169,13 @@ model Lieu {
 }
 
 model Service {
-  id_service   String        @id @default(cuid())
-  nom          String
-  description  String?
-  created_at   DateTime      @default(now())
-  campagnes    Campagne[]
-  prestataires Prestataire[]
+  id_service        String              @id @default(cuid())
+  nom               String
+  description       String?
+  created_at        DateTime            @default(now())
+  campagnes         Campagne[]
+  prestataires      Prestataire[]
+  dysfonctionnements Dysfonctionnement[]
 
   @@map("services")
 }
@@ -433,4 +449,29 @@ model Appel {
   prestataire    Prestataire    @relation(fields: [id_prestataire], references: [id_prestataire], onDelete: Cascade)
 
   @@map("appels")
+}
+
+model Dysfonctionnement {
+  id_dysfonctionnement String                    @id @default(cuid())
+  titre                String
+  description          String
+  id_service           String?
+  statut               StatutDysfonctionnement   @default(OUVERT)
+  priorite             PrioriteDysfonctionnement @default(MOYENNE)
+  solution             String?
+  date_occurrence      DateTime                  @default(now())
+  date_resolution      DateTime?
+  id_createur          String
+  id_modificateur      String?
+  created_at           DateTime                  @default(now())
+  updated_at           DateTime                  @updatedAt
+
+  service              Service?                  @relation(fields: [id_service], references: [id_service])
+  createur             User                      @relation("DysfonctCreateur", fields: [id_createur], references: [id_user])
+  modificateur         User?                     @relation("DysfonctModificateur", fields: [id_modificateur], references: [id_user])
+
+  @@index([statut])
+  @@index([priorite])
+  @@index([id_service])
+  @@map("dysfonctionnements")
 }
