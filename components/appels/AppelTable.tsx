@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Plus, Pencil, Trash2, Phone, Search, PhoneIncoming, PhoneOutgoing } from "lucide-react";
+import { Plus, Pencil, Trash2, Phone, Search, PhoneIncoming, PhoneOutgoing, Eye } from "lucide-react";
+import Link from "next/link";
 import AddAppelModal from "@/components/appels/AddAppelModal";
 import EditAppelModal from "@/components/appels/EditAppelModal";
 import DeleteAppelModal from "@/components/appels/DeleteAppelModal";
@@ -198,6 +199,14 @@ export default function AppelTable() {
                                         </td>
                                         <td className="px-6 py-4 text-center">
                                             <div className="flex justify-center gap-3">
+                                                <Link href={`/dashboard/appels/${a.id_appel}`}>
+                                                    <button
+                                                        className="p-2 rounded-lg bg-green-50 dark:bg-green-900/30 text-green-600 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-800 transition"
+                                                        title="Voir les détails"
+                                                    >
+                                                        <Eye className="w-4 h-4" />
+                                                    </button>
+                                                </Link>
                                                 <button
                                                     onClick={() => { setAppelToEdit(a); setIsEditOpen(true); }}
                                                     className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-800 transition"

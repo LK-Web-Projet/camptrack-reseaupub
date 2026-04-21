@@ -13,6 +13,7 @@ import {
   Archive,
   Phone,
   AlertTriangle,
+  BookOpen,
 } from "lucide-react"
 
 // import { SearchForm } from "@/components/search-form"
@@ -91,6 +92,11 @@ const data = {
       title: "Dysfonctionnements",
       icon: AlertTriangle,
       items: [{ title: "Gestion des dysfonctionnements", url: "/dysfonctionnements" }],
+    },
+    {
+      title: "Documentation",
+      icon: BookOpen,
+      items: [{ title: "Documentation des services", url: "/documentation" }],
     },
   ],
 

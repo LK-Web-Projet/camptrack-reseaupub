@@ -79,6 +79,14 @@ enum StatutDysfonctionnement {
   RESOLU
 }
 
+enum TypeDocFichier {
+  TXT
+  MD
+  PDF
+  DOCX
+  DOC
+}
+
 enum PrioriteDysfonctionnement {
   FAIBLE
   MOYENNE
@@ -105,6 +113,7 @@ model User {
   revokedTokens                RevokedToken[]
   dysfonctionnements_crees     Dysfonctionnement[] @relation("DysfonctCreateur")
   dysfonctionnements_modifies  Dysfonctionnement[] @relation("DysfonctModificateur")
+  documents                    DocumentService[]
 
   @@map("users")
 }
@@ -169,13 +178,14 @@ model Lieu {
 }
 
 model Service {
-  id_service        String              @id @default(cuid())
-  nom               String
-  description       String?
-  created_at        DateTime            @default(now())
-  campagnes         Campagne[]
-  prestataires      Prestataire[]
+  id_service         String              @id @default(cuid())
+  nom                String
+  description        String?
+  created_at         DateTime            @default(now())
+  campagnes          Campagne[]
+  prestataires       Prestataire[]
   dysfonctionnements Dysfonctionnement[]
+  documents          DocumentService[]
 
   @@map("services")
 }
@@ -449,6 +459,27 @@ model Appel {
   prestataire    Prestataire    @relation(fields: [id_prestataire], references: [id_prestataire], onDelete: Cascade)
 
   @@map("appels")
+}
+
+model DocumentService {
+  id_document   String         @id @default(cuid())
+  titre         String
+  description   String?
+  id_service    String?
+  nom_fichier   String
+  url_fichier   String
+  type_fichier  TypeDocFichier
+  taille_octets Int
+  id_createur   String
+  created_at    DateTime       @default(now())
+  updated_at    DateTime       @updatedAt
+
+  service       Service?       @relation(fields: [id_service], references: [id_service])
+  createur      User           @relation(fields: [id_createur], references: [id_user])
+
+  @@index([id_service])
+  @@index([type_fichier])
+  @@map("documents_service")
 }
 
 model Dysfonctionnement {
