@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import mammoth from "mammoth"
 import { prisma } from "@/lib/prisma"
 import { requireAuth } from "@/lib/middleware/authMiddleware"
 import { handleApiError, AppError } from "@/lib/utils/errorHandler"
@@ -26,8 +27,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (!response.ok) throw new AppError("Impossible de récupérer le contenu du fichier", 502)
 
     if (document.type_fichier === "DOCX" || document.type_fichier === "DOC") {
-      // Conversion DOCX → HTML via mammoth (import dynamique pour éviter le bundling côté client)
-      const mammoth = await import("mammoth")
       const buffer = Buffer.from(await response.arrayBuffer())
       const result = await mammoth.convertToHtml({ buffer })
       return NextResponse.json({ type: "HTML", content: result.value })
