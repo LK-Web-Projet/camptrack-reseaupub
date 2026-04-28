@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { requireAuth } from "@/lib/middleware/authMiddleware"
+import { requireRoles } from "@/lib/middleware/authMiddleware"
 import { dysfonctionnementCreateSchema, validateData } from "@/lib/validation/dysfonctionnementSchemas"
 import { handleApiError } from "@/lib/utils/errorHandler"
 import { Prisma } from "@prisma/client"
+import { ROLES } from "@/lib/permissions"
 
 export async function GET(request: NextRequest) {
   try {
-    const authCheck = await requireAuth(request)
+    const authCheck = await requireRoles(request, ROLES.dysfonctionnements.lecture)
     if (!authCheck.ok) return authCheck.response
 
     const { searchParams } = new URL(request.url)
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const authCheck = await requireAuth(request)
+    const authCheck = await requireRoles(request, ROLES.dysfonctionnements.ecriture)
     if (!authCheck.ok) return authCheck.response
     const user = authCheck.user!
 

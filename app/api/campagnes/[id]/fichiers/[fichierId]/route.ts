@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/middleware/authMiddleware";
+import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 
 // GET /api/campagnes/[id]/fichiers/[fichierId] - Récupérer un fichier spécifique
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string; fichierId: string }> } 
+  { params }: { params: Promise<{ id: string; fichierId: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.campagnes.lecture);
     if (!authCheck.ok) return authCheck.response;
 
     const { id, fichierId } = await params; 
@@ -48,10 +49,10 @@ export async function GET(
 // DELETE /api/campagnes/[id]/fichiers/[fichierId] - Supprimer un fichier
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string; fichierId: string }> } 
+  { params }: { params: Promise<{ id: string; fichierId: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.campagnes.modification);
     if (!authCheck.ok) return authCheck.response;
 
     const { id, fichierId } = await params; 

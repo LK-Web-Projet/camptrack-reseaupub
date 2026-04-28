@@ -108,7 +108,7 @@ export async function requireAdmin(req: Request): Promise<AuthResult> {
   return authResult;
 }
 
-export async function requireRoles(req: Request, allowedRoles: string[]): Promise<AuthResult> {
+export async function requireRoles(req: Request, allowedRoles: readonly string[]): Promise<AuthResult> {
   const authResult = await requireAuth(req);
 
   if (!authResult.ok) {

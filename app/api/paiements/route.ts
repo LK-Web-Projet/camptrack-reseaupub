@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/middleware/authMiddleware";
+import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { ROLES } from "@/lib/permissions";
 import {
   paiementCreateSchema,
   paiementQuerySchema,
@@ -13,7 +14,7 @@ import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 // GET /api/paiements - Lister tous les paiements avec filtres
 export async function GET(request: NextRequest) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.paiements.lecture);
     if (!authCheck.ok) return authCheck.response;
 
     // Récupérer et valider les query params
@@ -183,7 +184,7 @@ export async function GET(request: NextRequest) {
 // Ce endpoint est appelé automatiquement après la vérification du matériel
 export async function POST(request: NextRequest) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.paiements.ecriture);
     if (!authCheck.ok) return authCheck.response;
 
     const body = await request.json();

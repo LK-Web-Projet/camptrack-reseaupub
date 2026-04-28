@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/middleware/authMiddleware";
+import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { clientCreateSchema, validateData } from "@/lib/validation/clientSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { ROLES } from "@/lib/permissions";
 
 // GET /api/clients - Lister tous les clients
 export async function GET(request: NextRequest) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.clients.lecture);
     if (!authCheck.ok) return authCheck.response;
 
     const { searchParams } = new URL(request.url);

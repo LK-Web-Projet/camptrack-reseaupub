@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { appelCreateSchema, validateData } from '@/lib/validation/schemas';
-import { requireAuth } from '@/lib/middleware/authMiddleware';
+import { requireRoles } from '@/lib/middleware/authMiddleware';
 import { handleApiError } from '@/lib/utils/errorHandler';
+import { ROLES } from '@/lib/permissions';
 
 // GET /api/appels — Liste tous les appels (filtrable par prestataireId)
 export async function GET(req: Request) {
     try {
-        const authResult = await requireAuth(req);
+        const authResult = await requireRoles(req, ROLES.appels.lecture);
         if (!authResult.ok) {
             return authResult.response;
         }
@@ -42,7 +43,7 @@ export async function GET(req: Request) {
 // POST /api/appels — Créer un nouvel appel
 export async function POST(req: Request) {
     try {
-        const authResult = await requireAuth(req);
+        const authResult = await requireRoles(req, ROLES.appels.ecriture);
         if (!authResult.ok) {
             return authResult.response;
         }

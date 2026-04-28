@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/middleware/authMiddleware";
+import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { serviceCreateSchema, validateData } from "@/lib/validation/serviceSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { ROLES } from "@/lib/permissions";
 
 // GET /api/services - Lister tous les services
 export async function GET(request: NextRequest) {
   try {
-    // Vérifier les permissions (Admin ou Superviseur)
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.services.lecture);
 
     if (!authCheck.ok) return authCheck.response;
 

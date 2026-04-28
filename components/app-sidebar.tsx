@@ -16,99 +16,118 @@ import {
   BookOpen,
 } from "lucide-react"
 
-// import { SearchForm } from "@/components/search-form"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
 import {
   Sidebar,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
 } from "@/components/ui/sidebar"
 
-// import { useIsMobile } from "@/hooks/use-mobile"
 import { Logo } from "./ui/logo"
+import { useAuth } from "@/app/context/AuthContext"
+import { DASHBOARD_BY_ROLE } from "@/lib/permissions"
 
-const data = {
-  versions: ["1.0.1", "1.1.0-alpha", "2.0.0-beta1"],
-  navMain: [
-    {
-      title: "Tableau de bord",
-      icon: LayoutDashboard,
-      items: [{ title: "Tableau de bord", url: "/dashboard/admin" }],
-    },
-    {
-      title: "Gestion des utilisateurs",
-      icon: LayoutDashboard,
-      items: [{ title: "Gestion des utilisateurs", url: "/dashboard/users" }],
-    },
-    {
-      title: "Clients",
-      icon: UserRound,
-      items: [{ title: "Liste des clients", url: "/dashboard/clients" }],
-    },
-    {
-      title: "Campagnes",
-      icon: Megaphone,
-      items: [{ title: "Gestion des campagnes", url: "/dashboard/campagnes" }],
-    },
-    {
-      title: "Services",
-      icon: Briefcase,
-      items: [{ title: "Liste des services", url: "/dashboard/services" }],
-    },
-    {
-      title: "Lieux",
-      icon: MapPin,
-      items: [{ title: "Liste des lieux", url: "/dashboard/lieux" }],
-    },
+// Définition des rôles exacts tels qu'ils arrivent du backend (enum Prisma)
+type Role = "ADMIN" | "SUPERVISEUR_CAMPAGNE" | "CONTROLEUR" | "OPERATIONNEL" | "EQUIPE";
 
-    {
-      title: "Prestataires",
-      icon: Users,
-      items: [{ title: "Gestion des prestataires", url: "/prestataires" }],
-    },
-    {
-      title: "Désinstallations",
-      icon: Archive,
-      items: [{ title: "Gestion des Retraits", url: "/desinstallation" }],
-    },
-    {
-      title: "Paiements",
-      icon: CreditCard,
-      items: [{ title: "Gestion des Paiements", url: "/paiements" }],
-    },
-    {
-      title: "Appels",
-      icon: Phone,
-      items: [{ title: "Gestion des appels", url: "/dashboard/appels" }],
-    },
-    {
-      title: "Dysfonctionnements",
-      icon: AlertTriangle,
-      items: [{ title: "Gestion des dysfonctionnements", url: "/dysfonctionnements" }],
-    },
-    {
-      title: "Documentation",
-      icon: BookOpen,
-      items: [{ title: "Documentation des services", url: "/documentation" }],
-    },
-  ],
-
+type NavItem = {
+  title: string;
+  icon: React.ElementType;
+  url: string;
+  roles: Role[]; // liste exhaustive des rôles qui peuvent voir cet élément
 }
+
+// Matrice lisible : pour chaque lien, quels rôles peuvent le voir
+const NAV_ITEMS: NavItem[] = [
+  {
+    title: "Tableau de bord",
+    icon: LayoutDashboard,
+    url: "__DASHBOARD__", // remplacé dynamiquement selon le rôle
+    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE"],
+  },
+  {
+    title: "Utilisateurs",
+    icon: UserRound,
+    url: "/dashboard/users",
+    roles: ["ADMIN"],
+  },
+  {
+    title: "Clients",
+    icon: UserRound,
+    url: "/dashboard/clients",
+    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR"],
+  },
+  {
+    title: "Campagnes",
+    icon: Megaphone,
+    url: "/dashboard/campagnes",
+    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE"],
+  },
+  {
+    title: "Services",
+    icon: Briefcase,
+    url: "/dashboard/services",
+    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL"],
+  },
+  {
+    title: "Lieux",
+    icon: MapPin,
+    url: "/dashboard/lieux",
+    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL"],
+  },
+  {
+    title: "Prestataires",
+    icon: Users,
+    url: "/prestataires",
+    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL"],
+  },
+  {
+    title: "Désinstallations",
+    icon: Archive,
+    url: "/desinstallation",
+    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL"],
+  },
+  {
+    title: "Paiements",
+    icon: CreditCard,
+    url: "/paiements",
+    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR"],
+  },
+  {
+    title: "Appels",
+    icon: Phone,
+    url: "/dashboard/appels",
+    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE"],
+  },
+  {
+    title: "Dysfonctionnements",
+    icon: AlertTriangle,
+    url: "/dysfonctionnements",
+    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE"],
+  },
+  {
+    title: "Documentation",
+    icon: BookOpen,
+    url: "/documentation",
+    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE"],
+  },
+]
 
 export function AppSidebar({ isOpen }: { isOpen: boolean }) {
   const pathname = usePathname();
+  const { user, isLoading } = useAuth();
+
+  // Ne rien afficher tant que l'utilisateur n'est pas chargé
+  if (isLoading || !user) return null;
+
+  const role = user.type_user as Role;
+  const dashboardUrl = DASHBOARD_BY_ROLE[role] ?? "/dashboard/campagnes";
+
+  const visibleItems = NAV_ITEMS.filter((item) => item.roles.includes(role));
 
   return (
     <Sidebar
       className={`
-        bg-white dark:bg-gray-900 border-r 
+        bg-white dark:bg-gray-900 border-r
         transition-all duration-300
         ${isOpen ? "w-64" : "w-16"}
       `}
@@ -118,7 +137,7 @@ export function AppSidebar({ isOpen }: { isOpen: boolean }) {
         {/* Logo */}
         <div className="p-4 flex items-center justify-center border-b">
           {isOpen ? (
-            <div className="flex flex-col items-center">
+            <div className="flex flex-col items-center gap-1">
               <Logo />
               <span className="text-lg font-semibold">CampTrack</span>
             </div>
@@ -127,68 +146,51 @@ export function AppSidebar({ isOpen }: { isOpen: boolean }) {
           )}
         </div>
 
-        {/* Menu */}
-        <div className="flex-1 overflow-y-auto p-2 mb-4">
-          {data.navMain.map((group, index) => {
-            const isSingleItem = group.items.length === 1;
-            const singleItem = group.items[0];
-            const isActiveGroup = group.items.some((item) => pathname === item.url);
+        {/* Rôle affiché sous le logo */}
+        {isOpen && (
+          <div className="px-4 py-2 text-center border-b">
+            <span className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+              {ROLE_LABELS[role] ?? role}
+            </span>
+          </div>
+        )}
 
-            if (isSingleItem && singleItem) {
-              return (
-                <SidebarMenuItem key={group.title}>
-                  <SidebarMenuButton
-                    asChild
-                    isActive={pathname === singleItem.url}
-                    className={pathname === singleItem.url ? "bg-pink-100 text-pink-700 dark:bg-pink-900/30 hover:bg-pink-100 dark:hover:bg-pink-900/30" : ""}
-                  >
-                    <Link href={singleItem.url}>
-                      <group.icon className="w-5 h-5" />
-                      {isOpen && <span>{singleItem.title}</span>}
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              )
-            }
+        {/* Menu */}
+        <nav className="flex-1 overflow-y-auto p-2 space-y-1">
+          {visibleItems.map((item) => {
+            const url = item.url === "__DASHBOARD__" ? dashboardUrl : item.url;
+            const isActive = pathname === url || (item.url === "__DASHBOARD__" && pathname === dashboardUrl);
 
             return (
-              <Collapsible key={group.title} defaultOpen={isOpen && (index === 0 || isActiveGroup)} className="group/collapsible">
-                <SidebarMenuItem>
-                  <CollapsibleTrigger asChild>
-                    <SidebarMenuButton>
-                      <group.icon className="w-5 h-5" />
-                      {isOpen && <span>{group.title}</span>}
-                    </SidebarMenuButton>
-                  </CollapsibleTrigger>
-
-                  {group.items && isOpen && (
-                    <CollapsibleContent>
-                      <SidebarMenuSub>
-                        {group.items.map((item) => (
-                          <SidebarMenuSubItem key={item.title}>
-                            <SidebarMenuSubButton asChild>
-                              <Link
-                                href={item.url}
-                                className={`block text-sm px-3 py-2 rounded-md ${pathname === item.url
-                                  ? "bg-pink-100 text-pink-700 dark:bg-pink-900/30"
-                                  : "hover:bg-gray-100 dark:hover:bg-gray-800"
-                                  }`}
-                              >
-                                {item.title}
-                              </Link>
-                            </SidebarMenuSubButton>
-                          </SidebarMenuSubItem>
-                        ))}
-                      </SidebarMenuSub>
-                    </CollapsibleContent>
-                  )}
-                </SidebarMenuItem>
-              </Collapsible>
-            )
+              <SidebarMenuItem key={item.title}>
+                <SidebarMenuButton
+                  asChild
+                  isActive={isActive}
+                  className={
+                    isActive
+                      ? "bg-pink-100 text-pink-700 dark:bg-pink-900/30 hover:bg-pink-100 dark:hover:bg-pink-900/30 w-full"
+                      : "w-full hover:bg-gray-100 dark:hover:bg-gray-800"
+                  }
+                >
+                  <Link href={url} className="flex items-center gap-3 px-3 py-2 rounded-md">
+                    <item.icon className="w-5 h-5 shrink-0" />
+                    {isOpen && <span className="text-sm font-medium">{item.title}</span>}
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            );
           })}
-        </div>
+        </nav>
 
       </div>
     </Sidebar>
   );
 }
+
+const ROLE_LABELS: Record<string, string> = {
+  ADMIN: "Administrateur",
+  SUPERVISEUR_CAMPAGNE: "Superviseur",
+  CONTROLEUR: "Contrôleur",
+  OPERATIONNEL: "Opérationnel",
+  EQUIPE: "Équipe",
+};

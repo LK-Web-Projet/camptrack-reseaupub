@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/middleware/authMiddleware";
+import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { clientUpdateSchema, validateData } from "@/lib/validation/clientSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { ROLES } from "@/lib/permissions";
 
 // GET /api/clients/[id] - Récupérer un client spécifique
 export async function GET(
@@ -10,7 +11,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.clients.lecture);
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;

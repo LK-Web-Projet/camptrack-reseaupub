@@ -3,7 +3,7 @@ import { put } from "@vercel/blob"
 import { v4 as uuidv4 } from "uuid"
 import path from "path"
 import { prisma } from "@/lib/prisma"
-import { requireAuth } from "@/lib/middleware/authMiddleware"
+import { requireRoles } from "@/lib/middleware/authMiddleware"
 import { handleApiError, AppError } from "@/lib/utils/errorHandler"
 import { Prisma } from "@prisma/client"
 import {
@@ -13,10 +13,11 @@ import {
   ALLOWED_EXTENSIONS,
   MAX_FILE_SIZE,
 } from "@/lib/validation/documentSchemas"
+import { ROLES } from "@/lib/permissions"
 
 export async function GET(request: NextRequest) {
   try {
-    const authCheck = await requireAuth(request)
+    const authCheck = await requireRoles(request, ROLES.documentation.lecture)
     if (!authCheck.ok) return authCheck.response
 
     const { searchParams } = new URL(request.url)
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const authCheck = await requireAuth(request)
+    const authCheck = await requireRoles(request, ROLES.documentation.ecriture)
     if (!authCheck.ok) return authCheck.response
     const user = authCheck.user!
 
