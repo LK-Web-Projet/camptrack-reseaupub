@@ -160,179 +160,119 @@ export default function DysfonctionnementTable() {
   }
 
   return (
-    <div className="p-6 text-gray-900 dark:text-white">
-      {/* HEADER */}
-      <div className="flex flex-col sm:flex-row items-center justify-between mb-6 bg-white dark:bg-gray-900 p-4 rounded-2xl shadow-md border border-gray-100 dark:border-gray-800">
-        <div className="flex items-center gap-2 text-[#d61353]">
-          <AlertTriangle className="w-6 h-6" />
-          <h1 className="text-xl sm:text-2xl font-bold">Gestion des dysfonctionnements</h1>
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6">
+
+      {/* En-tête */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#d61353]/10 flex items-center justify-center shrink-0">
+            <AlertTriangle className="w-5 h-5 text-[#d61353]" />
+          </div>
+          <div>
+            <h1 className="text-lg font-bold text-gray-900 dark:text-white">Dysfonctionnements</h1>
+            <p className="text-xs text-gray-400 dark:text-gray-500">{dysfonctionnements.length} signalement{dysfonctionnements.length > 1 ? "s" : ""}</p>
+          </div>
         </div>
-        <button
-          onClick={() => setIsAddOpen(true)}
-          className="flex items-center gap-2 bg-[#d61353] text-white px-3 py-2 md:px-4 md:py-2 rounded-lg hover:bg-[#b01044] transition text-sm md:text-base mt-3 sm:mt-0"
-        >
-          <Plus className="w-4 h-4 md:w-5 md:h-5" />
-          <span>Signaler un problème</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 sm:w-52">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <Input placeholder="Rechercher..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} className="pl-9 h-9 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-sm" />
+          </div>
+          <button onClick={() => setShowFilters(!showFilters)} className={`flex items-center gap-1.5 px-3 h-9 rounded-lg text-sm font-medium transition border ${showFilters ? "bg-[#d61353]/10 text-[#d61353] border-[#d61353]/30" : "bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700"}`}>
+            <Filter className="w-4 h-4" />
+            Filtres
+          </button>
+          <button onClick={() => setIsAddOpen(true)} className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm whitespace-nowrap">
+            <Plus className="w-4 h-4" />
+            <span className="hidden sm:inline">Signaler</span>
+            <span className="sm:hidden">+</span>
+          </button>
+        </div>
       </div>
 
-      {/* RECHERCHE + FILTRES */}
-      <div className="w-full flex flex-wrap items-center justify-between gap-4 mb-4">
-        <div className="relative">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-gray-500" />
-          <Input
-            placeholder="Rechercher..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="pl-9 w-[220px] bg-white dark:bg-gray-800"
-          />
-        </div>
-        <button
-          onClick={() => setShowFilters(!showFilters)}
-          className="flex items-center gap-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 px-4 py-2 rounded-lg transition"
-        >
-          <Filter className="w-4 h-4" />
-          <span>{showFilters ? "Masquer les filtres" : "Afficher les filtres"}</span>
-        </button>
-      </div>
-
+      {/* Filtres */}
       {showFilters && (
-        <div className="mb-4 p-4 bg-gray-50 dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+        <div className="mb-4 p-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {[
+              { label: "Statut", value: filterStatut, onChange: setFilterStatut, options: [["", "Tous les statuts"], ["OUVERT", "Ouvert"], ["EN_COURS", "En cours"], ["RESOLU", "Résolu"]] },
+              { label: "Priorité", value: filterPriorite, onChange: setFilterPriorite, options: [["", "Toutes les priorités"], ["FAIBLE", "Faible"], ["MOYENNE", "Moyenne"], ["ELEVEE", "Élevée"], ["CRITIQUE", "Critique"]] },
+            ].map(({ label, value, onChange, options }) => (
+              <div key={label}>
+                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">{label}</label>
+                <select value={value} onChange={(e) => onChange(e.target.value)} className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30">
+                  {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+              </div>
+            ))}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Statut</label>
-              <select
-                value={filterStatut}
-                onChange={(e) => setFilterStatut(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]"
-              >
-                <option value="">-- Tous les statuts --</option>
-                <option value="OUVERT">Ouvert</option>
-                <option value="EN_COURS">En cours</option>
-                <option value="RESOLU">Résolu</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Priorité</label>
-              <select
-                value={filterPriorite}
-                onChange={(e) => setFilterPriorite(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]"
-              >
-                <option value="">-- Toutes les priorités --</option>
-                <option value="FAIBLE">Faible</option>
-                <option value="MOYENNE">Moyenne</option>
-                <option value="ELEVEE">Élevée</option>
-                <option value="CRITIQUE">Critique</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Service</label>
-              <select
-                value={filterService}
-                onChange={(e) => setFilterService(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]"
-              >
-                <option value="">-- Tous les services --</option>
-                {services.map((s) => (
-                  <option key={s.id_service} value={s.id_service}>{s.nom}</option>
-                ))}
+              <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Service</label>
+              <select value={filterService} onChange={(e) => setFilterService(e.target.value)} className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30">
+                <option value="">Tous les services</option>
+                {services.map((s) => <option key={s.id_service} value={s.id_service}>{s.nom}</option>)}
               </select>
             </div>
           </div>
-          <div className="flex justify-end">
-            <button
-              onClick={handleResetFilters}
-              className="bg-gray-300 dark:bg-gray-600 hover:bg-gray-400 dark:hover:bg-gray-500 text-gray-800 dark:text-white px-4 py-2 rounded-lg transition"
-            >
-              Réinitialiser
+          <div className="flex justify-end mt-3">
+            <button onClick={handleResetFilters} className="text-xs text-gray-500 dark:text-gray-400 hover:text-[#d61353] transition px-3 py-1.5 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700">
+              Réinitialiser les filtres
             </button>
           </div>
         </div>
       )}
 
-      {/* TABLEAU */}
-      <div className="overflow-x-auto bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-100 dark:border-gray-800">
+      {/* Table */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-10">
-            <div className="w-10 h-10 border-4 border-[#d61353]/30 border-t-[#d61353] rounded-full animate-spin"></div>
-            <p className="mt-3 text-gray-600 dark:text-gray-300 font-medium">Chargement...</p>
+          <div className="flex flex-col items-center justify-center py-16 gap-3">
+            <div className="w-8 h-8 border-4 border-[#d61353]/20 border-t-[#d61353] rounded-full animate-spin" />
+            <p className="text-sm text-gray-400">Chargement...</p>
           </div>
-        ) : error ? (
-          <div className="text-center text-red-500 py-8">{error}</div>
         ) : dysfonctionnements.length === 0 ? (
-          <div className="text-center py-12 text-gray-500">
-            <AlertTriangle className="w-12 h-12 mx-auto mb-3 opacity-30" />
-            <p>Aucun dysfonctionnement enregistré</p>
+          <div className="flex flex-col items-center justify-center py-16 gap-3">
+            <div className="w-14 h-14 rounded-2xl bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
+              <AlertTriangle className="w-7 h-7 text-gray-300 dark:text-gray-500" />
+            </div>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Aucun dysfonctionnement enregistré</p>
           </div>
         ) : (
-          <div>
-            <table className="min-w-full border-collapse">
+          <div className="overflow-x-auto">
+            <table className="min-w-full">
               <thead>
-                <tr className="bg-gray-50 dark:bg-gray-800">
-                  <th className="px-4 py-3 text-xs font-semibold text-left">Titre</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-left">Service</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-left">Statut</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-left">Priorité</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-left">Solution</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-left">Date</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-center">Actions</th>
+                <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
+                  {["Problème", "Service", "Statut", "Priorité", "Date", "Actions"].map(h => (
+                    <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{h}</th>
+                  ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+              <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
                 {dysfonctionnements.map((d) => (
-                  <tr key={d.id_dysfonctionnement} className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                    <td className="px-4 py-3 text-sm font-medium max-w-[200px]">
-                      <div className="truncate" title={d.titre}>{d.titre}</div>
-                      <div className="text-xs text-gray-400 truncate max-w-[180px]" title={d.description}>
-                        {d.description}
-                      </div>
+                  <tr key={d.id_dysfonctionnement} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
+                    <td className="px-4 py-3.5 max-w-[220px]">
+                      <p className="text-sm font-medium text-gray-900 dark:text-white truncate" title={d.titre}>{d.titre}</p>
+                      <p className="text-xs text-gray-400 truncate mt-0.5" title={d.description}>{d.description}</p>
                     </td>
-                    <td className="px-4 py-3 text-sm">{d.service?.nom ?? <span className="text-gray-400">—</span>}</td>
-                    <td className="px-4 py-3 text-sm">
-                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATUT_COLORS[d.statut]}`}>
-                        {STATUT_LABELS[d.statut]}
-                      </span>
+                    <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{d.service?.nom ?? <span className="text-gray-400">—</span>}</td>
+                    <td className="px-4 py-3.5">
+                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${STATUT_COLORS[d.statut]}`}>{STATUT_LABELS[d.statut]}</span>
                     </td>
-                    <td className="px-4 py-3 text-sm">
-                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${PRIORITE_COLORS[d.priorite]}`}>
-                        {PRIORITE_LABELS[d.priorite]}
-                      </span>
+                    <td className="px-4 py-3.5">
+                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${PRIORITE_COLORS[d.priorite]}`}>{PRIORITE_LABELS[d.priorite]}</span>
                     </td>
-                    <td className="px-4 py-3 text-sm max-w-[180px]">
-                      {d.solution ? (
-                        <div className="truncate text-green-600 dark:text-green-400" title={d.solution}>
-                          {d.solution}
-                        </div>
-                      ) : (
-                        <span className="text-gray-400 text-xs italic">Pas encore de solution</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-500">
+                    <td className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
                       {new Date(d.date_occurrence).toLocaleDateString("fr-FR")}
                     </td>
-                    <td className="px-4 py-3 text-sm text-center">
-                      <div className="flex justify-center gap-2">
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-1.5">
                         <Link href={`/dysfonctionnements/${d.id_dysfonctionnement}`}>
-                          <button
-                            className="p-2 rounded-lg bg-green-50 dark:bg-green-900/30 text-green-600 dark:text-green-400 hover:bg-green-100 transition"
-                            title="Voir les détails"
-                          >
+                          <button title="Voir" className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
                             <Eye className="w-4 h-4" />
                           </button>
                         </Link>
-                        <button
-                          onClick={() => { setSelected(d); setIsEditOpen(true) }}
-                          className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 transition"
-                          title="Modifier / Résoudre"
-                        >
+                        <button title="Modifier" onClick={() => { setSelected(d); setIsEditOpen(true) }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
                           <Pencil className="w-4 h-4" />
                         </button>
-                        <button
-                          onClick={() => { setSelected(d); setIsDeleteOpen(true) }}
-                          className="p-2 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 hover:bg-red-100 transition"
-                          title="Supprimer"
-                        >
+                        <button title="Supprimer" onClick={() => { setSelected(d); setIsDeleteOpen(true) }} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
@@ -341,37 +281,14 @@ export default function DysfonctionnementTable() {
                 ))}
               </tbody>
             </table>
-            {totalPages > 1 && <Paginate pages={totalPages} currentPage={page} />}
+            {totalPages > 1 && <div className="border-t border-gray-100 dark:border-gray-700"><Paginate pages={totalPages} currentPage={page} /></div>}
           </div>
         )}
       </div>
 
-      {/* MODALS */}
-      <AddDysfonctionnementModal
-        isOpen={isAddOpen}
-        services={services}
-        onClose={() => setIsAddOpen(false)}
-        onSuccess={() => { setIsAddOpen(false); fetchDysfonctionnements() }}
-      />
-
-      {selected && (
-        <EditDysfonctionnementModal
-          isOpen={isEditOpen}
-          dysfonctionnement={selected}
-          services={services}
-          onClose={() => { setIsEditOpen(false); setSelected(null) }}
-          onSuccess={() => { setIsEditOpen(false); setSelected(null); fetchDysfonctionnements() }}
-        />
-      )}
-
-      {selected && (
-        <DeleteDysfonctionnementModal
-          isOpen={isDeleteOpen}
-          dysfonctionnement={selected}
-          onClose={() => { setIsDeleteOpen(false); setSelected(null) }}
-          onSuccess={() => { setIsDeleteOpen(false); setSelected(null); fetchDysfonctionnements() }}
-        />
-      )}
+      <AddDysfonctionnementModal isOpen={isAddOpen} services={services} onClose={() => setIsAddOpen(false)} onSuccess={() => { setIsAddOpen(false); fetchDysfonctionnements() }} />
+      {selected && <EditDysfonctionnementModal isOpen={isEditOpen} dysfonctionnement={selected} services={services} onClose={() => { setIsEditOpen(false); setSelected(null) }} onSuccess={() => { setIsEditOpen(false); setSelected(null); fetchDysfonctionnements() }} />}
+      {selected && <DeleteDysfonctionnementModal isOpen={isDeleteOpen} dysfonctionnement={selected} onClose={() => { setIsDeleteOpen(false); setSelected(null) }} onSuccess={() => { setIsDeleteOpen(false); setSelected(null); fetchDysfonctionnements() }} />}
     </div>
   )
 }

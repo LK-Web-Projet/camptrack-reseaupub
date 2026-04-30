@@ -5,34 +5,28 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import {
   ArrowLeft, BookOpen, Briefcase, Calendar, User, Download,
-  Trash2, FileText, FileType, RefreshCw, Maximize2, Minimize2
+  Trash2, FileText, FileType, Maximize2, Minimize2,
 } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import DocumentViewer from "./DocumentViewer"
 import DeleteDocumentModal from "./DeleteDocumentModal"
 
 interface Document {
-  id_document: string
-  titre: string
-  description?: string | null
-  type_fichier: "TXT" | "MD" | "PDF" | "DOCX" | "DOC"
-  nom_fichier: string
-  url_fichier: string
-  taille_octets: number
-  created_at: string
-  updated_at: string
-  service?: { id_service: string; nom: string; description?: string } | null
-  createur?: { id_user: string; nom: string; prenom: string } | null
+  id_document: string; titre: string; description?: string | null;
+  type_fichier: "TXT" | "MD" | "PDF" | "DOCX" | "DOC";
+  nom_fichier: string; url_fichier: string; taille_octets: number;
+  created_at: string; updated_at: string;
+  service?: { id_service: string; nom: string; description?: string } | null;
+  createur?: { id_user: string; nom: string; prenom: string } | null;
 }
 
 const TYPE_CONFIG: Record<string, { label: string; color: string; icon: React.ElementType; description: string }> = {
-  TXT: { label: "Texte brut", color: "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300", icon: FileText, description: "Fichier texte simple" },
-  MD:  { label: "Markdown",   color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400", icon: FileText, description: "Documentation formatée" },
-  PDF: { label: "PDF",        color: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400", icon: FileType, description: "Document portable" },
-  DOCX:{ label: "Word",       color: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400", icon: FileText, description: "Document Word" },
-  DOC: { label: "Word (ancien)",color: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400", icon: FileText, description: "Document Word ancien" },
+  TXT:  { label: "Texte brut", color: "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300 ring-1 ring-gray-200 dark:ring-gray-600",                  icon: FileText, description: "Fichier texte simple" },
+  MD:   { label: "Markdown",   color: "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 ring-1 ring-blue-200 dark:ring-blue-800",                  icon: FileText, description: "Documentation formatée" },
+  PDF:  { label: "PDF",        color: "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400 ring-1 ring-red-200 dark:ring-red-800",                       icon: FileType, description: "Document portable" },
+  DOCX: { label: "Word",       color: "bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400 ring-1 ring-indigo-200 dark:ring-indigo-800",     icon: FileText, description: "Document Word" },
+  DOC:  { label: "Word (ancien)", color: "bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400 ring-1 ring-indigo-200 dark:ring-indigo-800", icon: FileText, description: "Document Word ancien" },
 }
 
 function formatSize(bytes: number) {
@@ -46,8 +40,9 @@ function formatDate(d: string) {
 }
 
 export default function DetailDocument({ id }: { id: string }) {
-  const { apiClient } = useAuth()
+  const { apiClient, user } = useAuth()
   const router = useRouter()
+  const canDelete = user?.type_user === "ADMIN" || user?.type_user === "SUPERVISEUR_CAMPAGNE"
   const [doc, setDoc] = useState<Document | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -68,159 +63,136 @@ export default function DetailDocument({ id }: { id: string }) {
 
   useEffect(() => { fetchDoc() }, [fetchDoc])
 
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center h-64">
-        <div className="w-10 h-10 border-4 border-[#d61353]/30 border-t-[#d61353] rounded-full animate-spin" />
-        <p className="mt-3 text-gray-500">Chargement...</p>
-      </div>
-    )
-  }
+  if (loading) return (
+    <div className="flex flex-col items-center justify-center py-24 gap-3">
+      <div className="w-10 h-10 border-4 border-[#d61353]/20 border-t-[#d61353] rounded-full animate-spin" />
+      <p className="text-sm text-gray-400">Chargement...</p>
+    </div>
+  )
 
-  if (error || !doc) {
-    return (
-      <div className="p-6 text-center">
-        <p className="text-red-500 mb-4">{error || "Document introuvable"}</p>
-        <Link href="/documentation">
-          <button className="flex items-center gap-2 mx-auto text-[#d61353] hover:underline text-sm">
-            <ArrowLeft className="w-4 h-4" /> Retour à la liste
-          </button>
-        </Link>
-      </div>
-    )
-  }
+  if (error || !doc) return (
+    <div className="flex flex-col items-center justify-center py-24 gap-3">
+      <p className="text-sm text-red-500">{error || "Document introuvable"}</p>
+      <Link href="/documentation" className="text-sm text-[#d61353] hover:underline flex items-center gap-1">
+        <ArrowLeft className="w-4 h-4" /> Retour
+      </Link>
+    </div>
+  )
 
   const cfg = TYPE_CONFIG[doc.type_fichier] || TYPE_CONFIG.TXT
   const Icon = cfg.icon
 
   return (
-    <div className="p-4 md:p-6 space-y-4">
-      {/* HEADER */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <Link href="/documentation">
-          <button className="flex items-center gap-2 text-gray-500 hover:text-[#d61353] transition text-sm">
-            <ArrowLeft className="w-4 h-4" /> Retour à la liste
-          </button>
-        </Link>
-        <div className="flex items-center gap-2">
-          <button onClick={fetchDoc} className="p-2 rounded-lg bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 transition" title="Rafraîchir">
-            <RefreshCw className="w-4 h-4 text-gray-500" />
-          </button>
-          <a href={doc.url_fichier} download={doc.nom_fichier} target="_blank" rel="noopener noreferrer">
-            <button className="flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 transition text-sm">
-              <Download className="w-4 h-4" /> Télécharger
-            </button>
-          </a>
-          <button
-            onClick={() => setIsDeleteOpen(true)}
-            className="flex items-center gap-2 px-3 py-2 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 hover:bg-red-100 transition text-sm"
-          >
-            <Trash2 className="w-4 h-4" /> Supprimer
-          </button>
-        </div>
-      </div>
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6 space-y-5">
 
-      {/* TITRE + BADGES */}
-      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-md border border-gray-100 dark:border-gray-800 p-5">
-        <div className="flex items-start gap-4">
-          <div className="p-3 bg-[#d61353]/10 rounded-xl shrink-0">
-            <Icon className="w-6 h-6 text-[#d61353]" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <h1 className="text-xl font-bold text-gray-900 dark:text-white mb-2">{doc.titre}</h1>
-            {doc.description && <p className="text-sm text-gray-500 mb-3">{doc.description}</p>}
-            <div className="flex flex-wrap gap-2">
-              <span className={`px-3 py-1 rounded-full text-xs font-semibold ${cfg.color}`}>{cfg.label}</span>
-              {doc.service && (
-                <span className="px-3 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400">
-                  {doc.service.nom}
-                </span>
-              )}
-              <span className="px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-                {formatSize(doc.taille_octets)}
-              </span>
+      {/* Header */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link href="/documentation" className="flex items-center justify-center w-9 h-9 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0">
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+            <div className="w-9 h-9 rounded-xl bg-[#d61353]/10 flex items-center justify-center shrink-0">
+              <Icon className="w-4 h-4 text-[#d61353]" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-sm font-bold text-gray-900 dark:text-white truncate">{doc.titre}</h1>
+              {doc.description && <p className="text-xs text-gray-400 mt-0.5 truncate">{doc.description}</p>}
             </div>
           </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <a href={doc.url_fichier} download={doc.nom_fichier} target="_blank" rel="noopener noreferrer">
+              <button className="flex items-center gap-1.5 px-3 h-8 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-xs font-medium transition">
+                <Download className="w-3.5 h-3.5" /> Télécharger
+              </button>
+            </a>
+            {canDelete && (
+              <button onClick={() => setIsDeleteOpen(true)} className="flex items-center gap-1.5 px-3 h-8 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 text-xs font-medium transition">
+                <Trash2 className="w-3.5 h-3.5" /> Supprimer
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Badges */}
+        <div className="flex flex-wrap gap-2 mt-3 ml-[calc(2.25rem+0.75rem+2.25rem+0.75rem)]">
+          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${cfg.color}`}>{cfg.label}</span>
+          {doc.service && (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-violet-50 text-violet-700 ring-1 ring-violet-200 dark:bg-violet-900/30 dark:text-violet-400 dark:ring-violet-800">
+              {doc.service.nom}
+            </span>
+          )}
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400">
+            {formatSize(doc.taille_octets)}
+          </span>
         </div>
       </div>
 
-      {/* LAYOUT : viewer (gauche) + infos (droite) */}
-      <div className={`flex gap-4 ${fullscreen ? "flex-col" : "flex-col lg:flex-row"}`}>
+      {/* Main layout */}
+      <div className={`flex gap-5 ${fullscreen ? "flex-col" : "flex-col lg:flex-row"} items-start`}>
 
-        {/* VIEWER */}
-        <div className={`${fullscreen ? "w-full" : "lg:flex-1"} space-y-2`}>
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-2">
-              <BookOpen className="w-4 h-4" /> Contenu du document
-            </h2>
-            <button
-              onClick={() => setFullscreen(!fullscreen)}
-              className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
-              title={fullscreen ? "Quitter le mode plein écran" : "Plein écran"}
-            >
+        {/* Viewer */}
+        <div className={`${fullscreen ? "w-full" : "lg:flex-1"} min-w-0`}>
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2">
+              <BookOpen className="w-4 h-4 text-gray-400" />
+              <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">Contenu du document</span>
+            </div>
+            <button onClick={() => setFullscreen(!fullscreen)} className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition" title={fullscreen ? "Réduire" : "Plein écran"}>
               {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             </button>
           </div>
           <DocumentViewer documentId={doc.id_document} typeFichier={doc.type_fichier} />
         </div>
 
-        {/* INFOS LATÉRALES */}
+        {/* Sidebar infos */}
         {!fullscreen && (
-          <div className="lg:w-72 space-y-4 shrink-0">
+          <div className="lg:w-64 space-y-4 shrink-0 w-full">
 
-            {/* Informations fichier */}
-            <Card className="dark:bg-gray-900 dark:border-gray-800">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2 text-gray-700 dark:text-gray-300">
-                  <FileText className="w-4 h-4" /> Informations fichier
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm">
+            {/* Infos fichier */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <FileText className="w-3.5 h-3.5 text-gray-400" />
+                <h3 className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">Fichier</h3>
+              </div>
+              <div className="space-y-2.5 text-sm">
                 <div>
-                  <p className="text-xs text-gray-400 font-medium">Nom du fichier</p>
-                  <p className="text-gray-800 dark:text-gray-200 break-all">{doc.nom_fichier}</p>
+                  <p className="text-[11px] text-gray-400 font-medium uppercase tracking-wider">Nom</p>
+                  <p className="text-gray-800 dark:text-gray-200 break-all text-xs mt-0.5">{doc.nom_fichier}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-gray-400 font-medium">Type</p>
-                  <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold mt-1 ${cfg.color}`}>
-                    {cfg.label} — {cfg.description}
-                  </span>
+                  <p className="text-[11px] text-gray-400 font-medium uppercase tracking-wider">Type</p>
+                  <span className={`inline-flex items-center mt-1 px-2 py-0.5 rounded-full text-xs font-semibold ${cfg.color}`}>{cfg.label} — {cfg.description}</span>
                 </div>
                 <div>
-                  <p className="text-xs text-gray-400 font-medium">Taille</p>
-                  <p className="text-gray-800 dark:text-gray-200">{formatSize(doc.taille_octets)}</p>
+                  <p className="text-[11px] text-gray-400 font-medium uppercase tracking-wider">Taille</p>
+                  <p className="text-gray-800 dark:text-gray-200 mt-0.5 text-xs">{formatSize(doc.taille_octets)}</p>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </div>
 
             {/* Service */}
             {doc.service && (
-              <Card className="dark:bg-gray-900 dark:border-gray-800">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm flex items-center gap-2 text-gray-700 dark:text-gray-300">
-                    <Briefcase className="w-4 h-4" /> Service associé
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="text-sm">
-                  <p className="font-semibold text-gray-800 dark:text-gray-200">{doc.service.nom}</p>
-                  {doc.service.description && (
-                    <p className="text-xs text-gray-400 mt-1">{doc.service.description}</p>
-                  )}
-                </CardContent>
-              </Card>
+              <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <Briefcase className="w-3.5 h-3.5 text-gray-400" />
+                  <h3 className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">Service</h3>
+                </div>
+                <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">{doc.service.nom}</p>
+                {doc.service.description && <p className="text-xs text-gray-400 mt-1">{doc.service.description}</p>}
+              </div>
             )}
 
-            {/* Dates */}
-            <Card className="dark:bg-gray-900 dark:border-gray-800">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2 text-gray-700 dark:text-gray-300">
-                  <Calendar className="w-4 h-4" /> Historique
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm">
+            {/* Historique */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                <h3 className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">Historique</h3>
+              </div>
+              <div className="space-y-2">
                 <div>
-                  <p className="text-xs text-gray-400 font-medium">Ajouté le</p>
-                  <p className="text-gray-600 dark:text-gray-400 text-xs">{formatDate(doc.created_at)}</p>
+                  <p className="text-[11px] text-gray-400 font-medium uppercase tracking-wider">Ajouté le</p>
+                  <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">{formatDate(doc.created_at)}</p>
                 </div>
                 {doc.createur && (
                   <div className="flex items-center gap-2 pt-1">
@@ -228,27 +200,18 @@ export default function DetailDocument({ id }: { id: string }) {
                       <User className="w-3.5 h-3.5 text-[#d61353]" />
                     </div>
                     <div>
-                      <p className="text-xs text-gray-400">Ajouté par</p>
-                      <p className="text-xs font-semibold text-gray-800 dark:text-gray-200">
-                        {doc.createur.prenom} {doc.createur.nom}
-                      </p>
+                      <p className="text-[11px] text-gray-400">Ajouté par</p>
+                      <p className="text-xs font-semibold text-gray-800 dark:text-gray-200">{doc.createur.prenom} {doc.createur.nom}</p>
                     </div>
                   </div>
                 )}
-              </CardContent>
-            </Card>
-
+              </div>
+            </div>
           </div>
         )}
       </div>
 
-      {/* DELETE MODAL */}
-      <DeleteDocumentModal
-        isOpen={isDeleteOpen}
-        document={doc}
-        onClose={() => setIsDeleteOpen(false)}
-        onSuccess={() => { setIsDeleteOpen(false); router.push("/documentation") }}
-      />
+      <DeleteDocumentModal isOpen={isDeleteOpen} document={doc} onClose={() => setIsDeleteOpen(false)} onSuccess={() => { setIsDeleteOpen(false); router.push("/documentation") }} />
     </div>
   )
 }

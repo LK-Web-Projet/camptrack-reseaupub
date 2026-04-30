@@ -69,73 +69,51 @@ export default function EndAssignmentModal({
             />
 
             {/* Modal */}
-            <div className="relative z-10 bg-white dark:bg-gray-900 rounded-xl shadow-2xl w-full max-w-md p-6 border border-gray-200 dark:border-gray-700">
+            <div className="relative z-10 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
                 {/* Header */}
-                <div className="flex items-center justify-between mb-5">
-                    <div className="flex items-center gap-2">
-                        <CheckCircle className="w-5 h-5 text-[#d61353]" />
-                        <h3 className="text-lg font-bold text-gray-900 dark:text-white">
-                            Fin de Mission
-                        </h3>
+                <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
+                    <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-[#d61353]/10 flex items-center justify-center">
+                            <CheckCircle className="w-4 h-4 text-[#d61353]" />
+                        </div>
+                        <h3 className="text-base font-bold text-gray-900 dark:text-white">Fin de mission</h3>
                     </div>
-                    <button
-                        onClick={onClose}
-                        disabled={loading}
-                        className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition"
-                    >
-                        <X className="w-5 h-5" />
+                    <button onClick={onClose} disabled={loading} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+                        <X className="w-4 h-4" />
                     </button>
                 </div>
 
                 {/* Body */}
-                <div className="flex flex-col gap-4 mb-6">
-                    <div className="flex items-start gap-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4">
+                <div className="px-5 py-5 flex flex-col gap-4">
+                    <div className="flex items-start gap-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4">
                         <AlertCircle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
-                        <p className="text-sm text-amber-800 dark:text-amber-300">
-                            Vous êtes sur le point d&apos;enregistrer la désinstallation pour{" "}
-                            <strong>{prestataireName}</strong>. Cette action confirmera la fin
-                            de leur mission et marquera la désinstallation comme effectuée.
+                        <p className="text-sm text-amber-800 dark:text-amber-300 leading-relaxed">
+                            Désinstallation pour <strong>{prestataireName}</strong>. Cette action confirmera la fin de mission et marquera la désinstallation comme effectuée.
                         </p>
                     </div>
 
-                    <label className="flex items-start gap-3 p-4 border border-gray-200 dark:border-gray-700 rounded-lg cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
-                        <div className="flex items-center h-5 mt-0.5">
-                            <input
-                                type="checkbox"
-                                checked={isReassignment}
-                                onChange={(e) => setIsReassignment(e.target.checked)}
-                                className="w-4 h-4 text-[#d61353] bg-gray-100 border-gray-300 rounded focus:ring-[#d61353] dark:focus:ring-[#d61353] dark:ring-offset-gray-900 focus:ring-2 dark:bg-gray-800 dark:border-gray-600"
-                            />
-                        </div>
-                        <div className="flex flex-col">
-                            <span className="text-sm font-medium text-gray-900 dark:text-white">
-                                Le prestataire prend un nouveau panneau (Réassignation)
-                            </span>
-                            <span className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                                Cochez cette case si le prestataire récupère immédiatement un nouveau panneau. Le forfait de désinstallation (2000 FCFA) ne sera pas généré.
-                            </span>
+                    <label className="flex items-start gap-3 p-4 border border-gray-200 dark:border-gray-600 rounded-xl cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700/30 transition">
+                        <input
+                            type="checkbox"
+                            checked={isReassignment}
+                            onChange={(e) => setIsReassignment(e.target.checked)}
+                            className="w-4 h-4 mt-0.5 text-[#d61353] bg-gray-100 border-gray-300 rounded focus:ring-[#d61353] dark:bg-gray-700 dark:border-gray-600"
+                        />
+                        <div>
+                            <span className="text-sm font-medium text-gray-900 dark:text-white">Le prestataire prend un nouveau panneau (Réassignation)</span>
+                            <span className="block text-xs text-gray-500 dark:text-gray-400 mt-1">Le forfait de désinstallation (2 000 FCFA) ne sera pas généré.</span>
                         </div>
                     </label>
                 </div>
 
                 {/* Footer */}
-                <div className="flex justify-end gap-3">
-                    <button
-                        onClick={onClose}
-                        disabled={loading}
-                        className="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition text-sm disabled:opacity-50"
-                    >
+                <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50">
+                    <button onClick={onClose} disabled={loading} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition">
                         Annuler
                     </button>
-                    <button
-                        onClick={handleConfirm}
-                        disabled={loading}
-                        className="px-4 py-2 rounded-lg bg-[#d61353] hover:bg-[#b01044] text-white transition text-sm flex items-center gap-2 disabled:opacity-50"
-                    >
-                        {loading && (
-                            <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                        )}
-                        {loading ? "Enregistrement..." : "Confirmer la fin de mission"}
+                    <button onClick={handleConfirm} disabled={loading} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2">
+                        {loading && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+                        {loading ? "Enregistrement..." : "Confirmer"}
                     </button>
                 </div>
             </div>

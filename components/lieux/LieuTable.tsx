@@ -88,144 +88,103 @@ export default function LieuTable() {
 
 
 
+  const isAdmin = useAuth().user?.type_user === "ADMIN"
+
   return (
-    <div className="p-6 text-gray-900 dark:text-white">
-      {/* HEADER */}
-      <div className="flex flex-col sm:flex-row items-center justify-between mb-6 bg-white dark:bg-gray-900 p-4 rounded-2xl shadow-md border border-gray-100 dark:border-gray-800">
-        <div className="flex items-center gap-2 text-[#d61353]">
-          <MapPin className="w-6 h-6" />
-          <h1 className="text-xl sm:text-2xl font-bold">Gestion des lieux</h1>
-        </div>
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6">
 
-        <button
-          onClick={() => setIsAddModalOpen(true)}
-          className="flex items-center gap-2 bg-[#d61353] text-white px-4 py-2 rounded-lg hover:bg-[#b01044] transition"
-        >
-          <Plus className="w-5 h-5" />
-          Ajouter un lieu
-        </button>
-      </div>
-
-      <div className="flex justify-end mb-4">
-        <div className="relative w-full md:w-72">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-gray-500" />
-          <Input
-            placeholder="Rechercher..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="pl-9 bg-white dark:bg-gray-800"
-          />
-        </div>
-      </div>
-
-      <div className="overflow-x-auto bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-100 dark:border-gray-800">
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-10">
-            <div className="w-10 h-10 border-4 border-[#d61353]/30 border-t-[#d61353] rounded-full animate-spin"></div>
-            <p className="mt-3 text-gray-600 dark:text-gray-300 font-medium">
-              Chargement des lieux...
-            </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#d61353]/10 flex items-center justify-center shrink-0">
+            <MapPin className="w-5 h-5 text-[#d61353]" />
           </div>
-        ) : error ? (
-
-          <div className="text-center text-red-500 py-8">{error}</div>
-        ) : lieux.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">Aucun lieu trouvé</div>
-        ) : (
           <div>
-            <table className="min-w-full border-collapse">
+            <h1 className="text-lg font-bold text-gray-900 dark:text-white">Lieux</h1>
+            <p className="text-xs text-gray-400 dark:text-gray-500">{lieux.length} résultat{lieux.length > 1 ? "s" : ""}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 sm:w-60">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <Input placeholder="Rechercher un lieu..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} className="pl-9 h-9 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-sm" />
+          </div>
+          {isAdmin && (
+            <button onClick={() => setIsAddModalOpen(true)} className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm whitespace-nowrap">
+              <Plus className="w-4 h-4" />
+              <span className="hidden sm:inline">Nouveau lieu</span>
+              <span className="sm:hidden">Ajouter</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
+        {loading ? (
+          <div className="flex flex-col items-center justify-center py-16 gap-3">
+            <div className="w-8 h-8 border-4 border-[#d61353]/20 border-t-[#d61353] rounded-full animate-spin" />
+            <p className="text-sm text-gray-400">Chargement des lieux...</p>
+          </div>
+        ) : lieux.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 gap-3">
+            <div className="w-14 h-14 rounded-2xl bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
+              <MapPin className="w-7 h-7 text-gray-300 dark:text-gray-500" />
+            </div>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Aucun lieu trouvé</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full">
               <thead>
-                <tr className="bg-gray-50 dark:bg-gray-800">
-                  <th className="px-6 py-3 text-sm font-semibold">Nom du lieu</th>
-                  <th className="px-6 py-3 text-sm font-semibold">Ville</th>
-                  <th className="px-6 py-3 text-sm font-semibold">Campagnes</th>
-                  <th className="px-6 py-3 text-sm font-semibold">Créé le</th>
-                  <th className="px-6 py-3 text-sm font-semibold text-center">Actions</th>
+                <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
+                  {["Lieu", "Ville", "Campagnes", "Créé le", "Actions"].map(h => (
+                    <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{h}</th>
+                  ))}
                 </tr>
               </thead>
-
-              <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
-                {!loading && lieux.length === 0 && (
-                  <tr>
-                    <td colSpan={5} className="text-center py-6 text-gray-500">
-                      Aucun lieu trouvé.
-                    </td>
-                  </tr>
-                )}
+              <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
                 {lieux.map((lieu) => (
-                  <tr key={lieu.id_lieu}>
-                    <td className="px-6 py-3">{lieu.nom}</td>
-                    <td className="px-6 py-3">{lieu.ville}</td>
-                    <td className="px-6 py-3 text-center">{lieu._count?.campagnes || 0}</td>
-                    <td className="px-6 py-3">
+                  <tr key={lieu.id_lieu} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center shrink-0">
+                          <MapPin className="w-4 h-4 text-emerald-500" />
+                        </div>
+                        <span className="text-sm font-medium text-gray-900 dark:text-white">{lieu.nom}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{lieu.ville}</td>
+                    <td className="px-4 py-3.5">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400">
+                        {lieu._count?.campagnes ?? 0}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
                       {new Date(lieu.created_at).toLocaleDateString("fr-FR")}
                     </td>
-
-                    <td className="px-6 py-3 text-center">
-                      <div className="flex justify-center gap-3">
-                        <button
-                          onClick={() => {
-                            setLieuToEdit(lieu);
-                            setIsEditModalOpen(true);
-                          }}
-                          className="p-2 bg-blue-50 dark:bg-blue-900/30 text-blue-600 rounded-lg"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-
-                        <button
-                          onClick={() => {
-                            setLieuToDelete(lieu);
-                            setIsDeleteModalOpen(true);
-                          }}
-                          className="p-2 bg-red-50 dark:bg-red-900/30 text-red-600 rounded-lg"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                    <td className="px-4 py-3.5">
+                      {isAdmin && (
+                        <div className="flex items-center gap-1.5">
+                          <button title="Modifier" onClick={() => { setLieuToEdit(lieu); setIsEditModalOpen(true); }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button title="Supprimer" onClick={() => { setLieuToDelete(lieu); setIsDeleteModalOpen(true); }} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}
-
-
               </tbody>
             </table>
-            {totalPages > 1 && <Paginate pages={totalPages} currentPage={page} />}
+            {totalPages > 1 && <div className="border-t border-gray-100 dark:border-gray-700"><Paginate pages={totalPages} currentPage={page} /></div>}
           </div>
         )}
       </div>
 
-
-      {/* MODALS */}
-      <AddLieuModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        onLieuUpdated={fetchLieux}
-      />
-
-      {lieuToEdit && (
-        <EditLieuModal
-          isOpen={isEditModalOpen}
-          onClose={() => {
-            setIsEditModalOpen(false);
-            setLieuToEdit(null);
-          }}
-          lieu={lieuToEdit}
-          onLieuUpdated={fetchLieux}
-        />
-      )}
-
-      {lieuToDelete && (
-        <DeleteLieuModal
-          isOpen={isDeleteModalOpen}
-          onClose={() => {
-            setIsDeleteModalOpen(false);
-            setLieuToDelete(null);
-          }}
-          lieu={lieuToDelete}
-          onLieuUpdated={fetchLieux}
-        />
-      )}
+      <AddLieuModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} onLieuUpdated={fetchLieux} />
+      {lieuToEdit && <EditLieuModal isOpen={isEditModalOpen} onClose={() => { setIsEditModalOpen(false); setLieuToEdit(null); }} lieu={lieuToEdit} onLieuUpdated={fetchLieux} />}
+      {lieuToDelete && <DeleteLieuModal isOpen={isDeleteModalOpen} onClose={() => { setIsDeleteModalOpen(false); setLieuToDelete(null); }} lieu={lieuToDelete} onLieuUpdated={fetchLieux} />}
     </div>
   );
 }

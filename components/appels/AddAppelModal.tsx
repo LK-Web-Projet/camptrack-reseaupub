@@ -3,23 +3,21 @@
 import { useState, useEffect } from "react";
 import { useFormik } from "formik";
 import * as Yup from "yup";
-import { X } from "lucide-react";
+import { X, Phone, User, Calendar, Clock, MessageSquare, PhoneIncoming, PhoneOutgoing } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
 import { Button } from "@/components/ui/button";
 import type { Appel } from "@/components/appels/AppelTable";
 
-type Prestataire = {
-    id_prestataire: string;
-    nom: string;
-    prenom: string;
-};
+type Prestataire = { id_prestataire: string; nom: string; prenom: string };
 
 interface AddAppelModalProps {
     isOpen: boolean;
     onClose: () => void;
     onAddAppel?: (appel: Appel) => void;
 }
+
+const fieldClass = "w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 focus:border-[#d61353] transition";
 
 export default function AddAppelModal({ isOpen, onClose, onAddAppel }: AddAppelModalProps) {
     const { apiClient } = useAuth();
@@ -29,10 +27,7 @@ export default function AddAppelModal({ isOpen, onClose, onAddAppel }: AddAppelM
         if (!isOpen) return;
         apiClient("/api/prestataires")
             .then((r) => r.json())
-            .then((data) => {
-                const list = Array.isArray(data) ? data : data?.prestataires || [];
-                setPrestataires(list);
-            })
+            .then((data) => setPrestataires(Array.isArray(data) ? data : data?.prestataires || []))
             .catch(() => toast.error("Impossible de charger les prestataires"));
     }, [isOpen, apiClient]);
 
@@ -61,20 +56,17 @@ export default function AddAppelModal({ isOpen, onClose, onAddAppel }: AddAppelM
                     duree_minutes: values.duree_minutes ? Number(values.duree_minutes) : null,
                     commentaire: values.commentaire || null,
                 };
-
                 const res = await apiClient("/api/appels", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(payload),
                 });
-
                 if (!res.ok) {
                     const errData = await res.json().catch(() => ({}));
                     throw new Error(errData.message || "Erreur lors de l'ajout");
                 }
-
                 const created: Appel = await res.json();
-                toast.success("Appel ajouté avec succès");
+                toast.success("Appel enregistré avec succès");
                 if (onAddAppel) onAddAppel(created);
                 resetForm();
                 onClose();
@@ -88,128 +80,101 @@ export default function AddAppelModal({ isOpen, onClose, onAddAppel }: AddAppelM
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="fixed inset-0 bg-black/40" onClick={onClose} />
-            <div className="relative z-10 w-full max-w-lg bg-white dark:bg-gray-900 rounded-2xl shadow-xl p-6 max-h-[90vh] overflow-y-auto">
-                <div className="flex items-center justify-between mb-4">
-                    <h2 className="text-xl font-semibold text-[#d61353]">Ajouter un appel</h2>
-                    <button onClick={onClose} className="text-gray-600 hover:text-[#d61353]">
-                        <X className="w-5 h-5" />
+            <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+            <div className="relative z-10 w-full max-w-lg bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden">
+
+                {/* Header */}
+                <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-gray-700">
+                    <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-xl bg-[#d61353]/10 flex items-center justify-center">
+                            <Phone className="w-4.5 h-4.5 text-[#d61353]" />
+                        </div>
+                        <div>
+                            <h2 className="text-base font-bold text-gray-900 dark:text-white">Nouvel appel</h2>
+                            <p className="text-xs text-gray-400">Enregistrer un appel prestataire</p>
+                        </div>
+                    </div>
+                    <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+                        <X className="w-4 h-4" />
                     </button>
                 </div>
 
-                <form onSubmit={formik.handleSubmit} className="space-y-4">
+                {/* Form */}
+                <form onSubmit={formik.handleSubmit} className="px-6 py-5 space-y-4 max-h-[75vh] overflow-y-auto">
+
                     {/* Prestataire */}
                     <div>
-                        <label className="block text-sm mb-1 font-medium">Prestataire *</label>
-                        <select
-                            name="id_prestataire"
-                            value={formik.values.id_prestataire}
-                            onChange={formik.handleChange}
-                            onBlur={formik.handleBlur}
-                            className="w-full px-3 py-2 border rounded dark:bg-gray-800 dark:text-white"
-                        >
-                            <option value="">Sélectionner un prestataire</option>
+                        <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">
+                            <User className="w-3.5 h-3.5" /> Prestataire <span className="text-[#d61353]">*</span>
+                        </label>
+                        <select name="id_prestataire" value={formik.values.id_prestataire} onChange={formik.handleChange} onBlur={formik.handleBlur} className={fieldClass}>
+                            <option value="">Sélectionner un prestataire...</option>
                             {prestataires.map((p) => (
-                                <option key={p.id_prestataire} value={p.id_prestataire}>
-                                    {p.nom} {p.prenom}
-                                </option>
+                                <option key={p.id_prestataire} value={p.id_prestataire}>{p.nom} {p.prenom}</option>
                             ))}
                         </select>
                         {formik.touched.id_prestataire && formik.errors.id_prestataire && (
-                            <div className="text-red-500 text-sm mt-1">{formik.errors.id_prestataire}</div>
+                            <p className="text-xs text-red-500 mt-1">{formik.errors.id_prestataire}</p>
                         )}
                     </div>
 
-                    {/* Date */}
-                    <div>
-                        <label className="block text-sm mb-1 font-medium">Date et heure de l&apos;appel *</label>
-                        <input
-                            type="datetime-local"
-                            name="date_appel"
-                            value={formik.values.date_appel}
-                            onChange={formik.handleChange}
-                            onBlur={formik.handleBlur}
-                            className="w-full px-3 py-2 border rounded dark:bg-gray-800 dark:text-white"
-                        />
-                        {formik.touched.date_appel && formik.errors.date_appel && (
-                            <div className="text-red-500 text-sm mt-1">{formik.errors.date_appel}</div>
-                        )}
-                    </div>
-
-                    {/* Direction */}
-                    <div>
-                        <label className="block text-sm mb-1 font-medium">Direction *</label>
-                        <select
-                            name="direction"
-                            value={formik.values.direction}
-                            onChange={formik.handleChange}
-                            className="w-full px-3 py-2 border rounded dark:bg-gray-800 dark:text-white"
-                        >
-                            <option value="SORTANT">Sortant</option>
-                            <option value="ENTRANT">Entrant</option>
-                        </select>
+                    {/* Date + Direction côte à côte */}
+                    <div className="grid grid-cols-2 gap-3">
+                        <div>
+                            <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">
+                                <Calendar className="w-3.5 h-3.5" /> Date <span className="text-[#d61353]">*</span>
+                            </label>
+                            <input type="datetime-local" name="date_appel" value={formik.values.date_appel} onChange={formik.handleChange} onBlur={formik.handleBlur} className={fieldClass} />
+                            {formik.touched.date_appel && formik.errors.date_appel && (
+                                <p className="text-xs text-red-500 mt-1">{String(formik.errors.date_appel)}</p>
+                            )}
+                        </div>
+                        <div>
+                            <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">
+                                Direction <span className="text-[#d61353]">*</span>
+                            </label>
+                            <select name="direction" value={formik.values.direction} onChange={formik.handleChange} className={fieldClass}>
+                                <option value="SORTANT">📞 Sortant</option>
+                                <option value="ENTRANT">📲 Entrant</option>
+                            </select>
+                        </div>
                     </div>
 
                     {/* Motif */}
                     <div>
-                        <label className="block text-sm mb-1 font-medium">Motif *</label>
-                        <input
-                            type="text"
-                            name="motif"
-                            value={formik.values.motif}
-                            onChange={formik.handleChange}
-                            onBlur={formik.handleBlur}
-                            placeholder="Raison de l'appel..."
-                            className="w-full px-3 py-2 border rounded dark:bg-gray-800 dark:text-white"
-                        />
+                        <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">
+                            <MessageSquare className="w-3.5 h-3.5" /> Motif <span className="text-[#d61353]">*</span>
+                        </label>
+                        <input type="text" name="motif" value={formik.values.motif} onChange={formik.handleChange} onBlur={formik.handleBlur} placeholder="Raison de l'appel..." className={fieldClass} />
                         {formik.touched.motif && formik.errors.motif && (
-                            <div className="text-red-500 text-sm mt-1">{formik.errors.motif}</div>
+                            <p className="text-xs text-red-500 mt-1">{formik.errors.motif}</p>
                         )}
                     </div>
 
                     {/* Durée */}
                     <div>
-                        <label className="block text-sm mb-1 font-medium">Durée (minutes)</label>
-                        <input
-                            type="number"
-                            name="duree_minutes"
-                            value={formik.values.duree_minutes}
-                            onChange={formik.handleChange}
-                            min={0}
-                            placeholder="Optionnel"
-                            className="w-full px-3 py-2 border rounded dark:bg-gray-800 dark:text-white"
-                        />
+                        <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">
+                            <Clock className="w-3.5 h-3.5" /> Durée (minutes)
+                        </label>
+                        <input type="number" name="duree_minutes" value={formik.values.duree_minutes} onChange={formik.handleChange} min={0} placeholder="Optionnel" className={fieldClass} />
                     </div>
 
                     {/* Commentaire */}
                     <div>
-                        <label className="block text-sm mb-1 font-medium">Commentaire</label>
-                        <textarea
-                            name="commentaire"
-                            value={formik.values.commentaire}
-                            onChange={formik.handleChange}
-                            placeholder="Notes supplémentaires..."
-                            className="w-full px-3 py-2 border rounded dark:bg-gray-800 dark:text-white min-h-[80px]"
-                        />
-                    </div>
-
-                    <div className="flex justify-between gap-2 mt-4">
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="px-4 py-2 rounded bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition"
-                        >
-                            Annuler
-                        </button>
-                        <Button
-                            type="submit"
-                            loading={formik.isSubmitting}
-                            className="px-4 py-2 rounded bg-[#d61353] text-white hover:bg-[#b01044]"
-                        >
-                            Ajouter
-                        </Button>
+                        <label className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5 block">Commentaire</label>
+                        <textarea name="commentaire" value={formik.values.commentaire} onChange={formik.handleChange} placeholder="Notes supplémentaires..." rows={3} className={`${fieldClass} resize-none`} />
                     </div>
                 </form>
+
+                {/* Footer */}
+                <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50">
+                    <button type="button" onClick={onClose} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition">
+                        Annuler
+                    </button>
+                    <Button type="submit" loading={formik.isSubmitting} onClick={() => formik.handleSubmit()} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] text-white text-sm font-semibold rounded-lg shadow-sm shadow-[#d61353]/20 transition">
+                        Enregistrer l&apos;appel
+                    </Button>
+                </div>
             </div>
         </div>
     );

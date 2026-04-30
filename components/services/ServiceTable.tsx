@@ -85,137 +85,108 @@ export default function ServiceTable() {
 
 
 
+  const isAdmin = useAuth().user?.type_user === "ADMIN"
+
   return (
-    <div className="p-6 text-gray-900 dark:text-white">
-      {/* HEADER */}
-      <div className="flex flex-col sm:flex-row items-center justify-between mb-6 bg-white dark:bg-gray-900 p-4 rounded-2xl shadow-md border border-gray-100 dark:border-gray-800">
-        <div className="flex items-center gap-2 text-[#d61353]">
-          <Briefcase className="w-6 h-6" />
-          <h1 className="text-xl sm:text-2xl font-bold">Gestion des services</h1>
-        </div>
-        <button
-          onClick={() => setIsAddModalOpen(true)}
-          className="flex items-center gap-2 bg-[#d61353] text-white px-3 py-2 md:px-4 md:py-2 rounded-lg hover:bg-[#b01044] transition text-sm md:text-base"
-        >
-          <Plus className="w-4 h-4 md:w-5 md:h-5" />
-          <span>Ajouter un service</span>
-        </button>
-      </div>
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6">
 
-      <div className="flex justify-end mb-4">
-        <div className="relative w-full md:w-72">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-gray-500" />
-          <Input
-            placeholder="Rechercher..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="pl-9 bg-white dark:bg-gray-800"
-          />
-        </div>
-      </div>
-      <div className="overflow-x-auto bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-100 dark:border-gray-800">
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-10">
-            <div className="w-10 h-10 border-4 border-[#d61353]/30 border-t-[#d61353] rounded-full animate-spin"></div>
-            <p className="mt-3 text-gray-600 dark:text-gray-300 font-medium">
-              Chargement des services...
-            </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#d61353]/10 flex items-center justify-center shrink-0">
+            <Briefcase className="w-5 h-5 text-[#d61353]" />
           </div>
-        ) : error ? (
-
-          <div className="text-center text-red-500 py-8">{error}</div>
-        ) : services.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">Aucun service trouvé</div>
-        ) : (
           <div>
-            <table className="min-w-full border-collapse">
+            <h1 className="text-lg font-bold text-gray-900 dark:text-white">Services</h1>
+            <p className="text-xs text-gray-400 dark:text-gray-500">{services.length} résultat{services.length > 1 ? "s" : ""}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 sm:w-60">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <Input placeholder="Rechercher un service..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} className="pl-9 h-9 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-sm" />
+          </div>
+          {isAdmin && (
+            <button onClick={() => setIsAddModalOpen(true)} className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm whitespace-nowrap">
+              <Plus className="w-4 h-4" />
+              <span className="hidden sm:inline">Nouveau service</span>
+              <span className="sm:hidden">Ajouter</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
+        {loading ? (
+          <div className="flex flex-col items-center justify-center py-16 gap-3">
+            <div className="w-8 h-8 border-4 border-[#d61353]/20 border-t-[#d61353] rounded-full animate-spin" />
+            <p className="text-sm text-gray-400">Chargement des services...</p>
+          </div>
+        ) : services.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 gap-3">
+            <div className="w-14 h-14 rounded-2xl bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
+              <Briefcase className="w-7 h-7 text-gray-300 dark:text-gray-500" />
+            </div>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Aucun service trouvé</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full">
               <thead>
-                <tr className="bg-gray-50 dark:bg-gray-800">
-                  <th className="px-3 md:px-6 py-3 text-xs md:text-sm font-semibold">Nom du service</th>
-                  <th className="px-3 md:px-6 py-3 text-xs md:text-sm font-semibold">Description</th>
-                  <th className="px-3 md:px-6 py-3 text-xs md:text-sm font-semibold">Date de création</th>
-                  <th className="px-3 md:px-6 py-3 text-xs md:text-sm font-semibold text-center">Actions</th>
+                <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
+                  {["Service", "Description", "Campagnes", "Prestataires", "Créé le", "Actions"].map(h => (
+                    <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{h}</th>
+                  ))}
                 </tr>
               </thead>
-              <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
-                {services.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="text-center py-6 text-gray-500">
-                      Aucun service trouvé.
+              <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
+                {services.map((s) => (
+                  <tr key={s.id_service} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-lg bg-orange-50 dark:bg-orange-900/20 flex items-center justify-center shrink-0">
+                          <Briefcase className="w-4 h-4 text-orange-500" />
+                        </div>
+                        <span className="text-sm font-medium text-gray-900 dark:text-white">{s.nom}</span>
+                      </div>
                     </td>
-                  </tr>
-                ) : (
-                  services.map((service) => (
-                    <tr key={service.id_service} className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                      <td className="px-3 md:px-6 py-3 text-xs md:text-sm font-medium">{service.nom}</td>
-                      <td className="px-3 md:px-6 py-3 text-xs md:text-sm">{service.description || "-"}</td>
-                      <td className="px-3 md:px-6 py-3 text-xs md:text-sm">
-                        {new Date(service.created_at).toLocaleDateString("fr-FR")}
-                      </td>
-                      <td className="px-3 md:px-6 py-3 text-xs md:text-sm text-center">
-                        <div className="flex justify-center gap-3">
-                          <button
-                            onClick={() => {
-                              setServiceToEdit(service);
-                              setIsEditModalOpen(true);
-                            }}
-                            className="p-2 cursor-pointer rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-800 transition"
-                          >
+                    <td className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 max-w-xs truncate">{s.description || "-"}</td>
+                    <td className="px-4 py-3.5">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400">
+                        {s._count?.campagnes ?? 0}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
+                        {s._count?.prestataires ?? 0}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                      {new Date(s.created_at).toLocaleDateString("fr-FR")}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      {isAdmin && (
+                        <div className="flex items-center gap-1.5">
+                          <button title="Modifier" onClick={() => { setServiceToEdit(s); setIsEditModalOpen(true); }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
                             <Pencil className="w-4 h-4" />
                           </button>
-
-                          <button
-                            onClick={() => {
-                              setServiceToDelete(service);
-                              setIsDeleteModalOpen(true);
-                            }}
-                            className="p-2 cursor-pointer rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-800 transition"
-                          >
+                          <button title="Supprimer" onClick={() => { setServiceToDelete(s); setIsDeleteModalOpen(true); }} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
+                      )}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
-            {totalPages > 1 && <Paginate pages={totalPages} currentPage={page} />}
+            {totalPages > 1 && <div className="border-t border-gray-100 dark:border-gray-700"><Paginate pages={totalPages} currentPage={page} /></div>}
           </div>
         )}
       </div>
 
-
-      {/* MODALS */}
-      <AddService
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        onServiceUpdated={fetchServices}
-      />
-
-      {serviceToEdit && (
-        <EditService
-          isOpen={isEditModalOpen}
-          onClose={() => {
-            setIsEditModalOpen(false);
-            setServiceToEdit(null);
-          }}
-          service={serviceToEdit}
-          onServiceUpdated={fetchServices}
-        />
-      )}
-
-      {serviceToDelete && (
-        <DeleteService
-          isOpen={isDeleteModalOpen}
-          onClose={() => {
-            setIsDeleteModalOpen(false);
-            setServiceToDelete(null);
-          }}
-          service={serviceToDelete}
-          onServiceUpdated={fetchServices}
-        />
-      )}
+      <AddService isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} onServiceUpdated={fetchServices} />
+      {serviceToEdit && <EditService isOpen={isEditModalOpen} onClose={() => { setIsEditModalOpen(false); setServiceToEdit(null); }} service={serviceToEdit} onServiceUpdated={fetchServices} />}
+      {serviceToDelete && <DeleteService isOpen={isDeleteModalOpen} onClose={() => { setIsDeleteModalOpen(false); setServiceToDelete(null); }} service={serviceToDelete} onServiceUpdated={fetchServices} />}
     </div>
   );
 }

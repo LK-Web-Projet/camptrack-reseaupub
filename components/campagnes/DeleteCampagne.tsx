@@ -1,20 +1,13 @@
 "use client"
 
-import { X } from "lucide-react"
+import { useState } from "react"
+import { X, Trash2, AlertTriangle } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
-import { useState } from "react"
 
-interface Campagne {
-  id_campagne: string
-  nom_campagne: string
-}
-
+interface Campagne { id_campagne: string; nom_campagne: string }
 interface DeleteCampagneModalProps {
-  isOpen: boolean
-  onClose: () => void
-  campagne: Campagne | null
-  onCampagneUpdated: () => void
+  isOpen: boolean; onClose: () => void; campagne: Campagne | null; onCampagneUpdated: () => void
 }
 
 export default function DeleteCampagneModal({ isOpen, onClose, campagne, onCampagneUpdated }: DeleteCampagneModalProps) {
@@ -22,72 +15,51 @@ export default function DeleteCampagneModal({ isOpen, onClose, campagne, onCampa
   const [isDeleting, setIsDeleting] = useState(false)
 
   const handleDelete = async () => {
-    if (!campagne) {
-      return
-    }
-
+    if (!campagne) return
     setIsDeleting(true)
     try {
-      const res = await apiClient(`/api/campagnes/${campagne.id_campagne}`, {
-        method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-        },
-      })
-
-      if (!res.ok) {
-        const error = await res.json().catch(() => ({}))
-        throw new Error(error?.error || error?.message || "Erreur lors de la suppression")
-      }
-
+      const res = await apiClient(`/api/campagnes/${campagne.id_campagne}`, { method: "DELETE", headers: { "Content-Type": "application/json" } })
+      if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e?.error || e?.message || "Erreur lors de la suppression") }
       const data = await res.json()
       toast.success(data.message || "Campagne supprimée avec succès")
-      onCampagneUpdated()
-      onClose()
+      onCampagneUpdated(); onClose()
     } catch (err: unknown) {
-      console.error(err)
-      const message = err instanceof Error ? err.message : "Erreur lors de la suppression de la campagne"
-      toast.error(message)
-    } finally {
-      setIsDeleting(false)
-    }
+      toast.error(err instanceof Error ? err.message : "Erreur lors de la suppression")
+    } finally { setIsDeleting(false) }
   }
 
   if (!isOpen || !campagne) return null
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative z-10 bg-white dark:bg-gray-900 rounded-lg shadow-xl w-[90%] max-w-sm p-6 border border-gray-200 dark:border-gray-700">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-bold text-red-600">Supprimer la campagne</h3>
-          <button
-            onClick={onClose}
-            className="text-gray-600 hover:text-[#d61353] transition"
-          >
-            <X className="w-5 h-5" />
+      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative z-10 w-full max-w-sm bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-red-50 dark:bg-red-900/20 flex items-center justify-center">
+              <Trash2 className="w-4 h-4 text-red-500" />
+            </div>
+            <h2 className="text-base font-bold text-gray-900 dark:text-white">Supprimer la campagne</h2>
+          </div>
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+            <X className="w-4 h-4" />
           </button>
         </div>
-
-        <p className="mb-6 text-center text-sm text-gray-700 dark:text-gray-300">
-          Êtes-vous sûr de vouloir supprimer la campagne <strong>{campagne.nom_campagne}</strong> ?<br />
-          Cette action est irréversible.
-        </p>
-
-        <div className="flex justify-between gap-3">
-          <button
-            onClick={onClose}
-            disabled={isDeleting}
-            className="px-4 py-2 rounded-md bg-gray-200 hover:bg-gray-300 text-gray-800 disabled:opacity-50 transition"
-          >
+        <div className="px-5 py-5">
+          <div className="flex items-start gap-3 p-4 bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-900/40 rounded-xl">
+            <AlertTriangle className="w-5 h-5 text-red-500 mt-0.5 shrink-0" />
+            <p className="text-sm text-red-700 dark:text-red-300 leading-relaxed">
+              Supprimer la campagne <strong>&laquo; {campagne.nom_campagne} &raquo;</strong> ? Cette action est irréversible.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50">
+          <button onClick={onClose} disabled={isDeleting} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition">
             Annuler
           </button>
-          <button
-            onClick={handleDelete}
-            disabled={isDeleting}
-            className="px-4 py-2 rounded-md bg-[#d61353] hover:bg-[#b01044] text-white disabled:opacity-50 transition"
-          >
-            {isDeleting ? "Suppression..." : "Valider"}
+          <button onClick={handleDelete} disabled={isDeleting} className="px-5 h-9 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2">
+            {isDeleting && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+            {isDeleting ? "Suppression..." : "Supprimer"}
           </button>
         </div>
       </div>

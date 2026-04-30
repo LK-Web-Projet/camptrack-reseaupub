@@ -7,590 +7,487 @@ import {
     View,
     StyleSheet,
     Image,
-    Svg,
-    Defs,
-    LinearGradient as SvgGradient,
-    Stop as SvgStop,
-    Rect as SvgRect,
 } from "@react-pdf/renderer";
 import { IMG_LOGO_MIXTE, IMG_TRICYCLES } from "@/lib/pdf-assets";
 
-// Dimensions A4 paysage en points
-const PW = 842;
-const PH = 595;
-
-// ── PALETTE ──────────────────────────────────────────────────────────
+// ============================================================
+// DESIGN SYSTEM — Refonte moderne et élégante
+// ============================================================
 const C = {
-    black:    "#0D0D0D",
-    charcoal: "#1C1C1C",
-    red:      "#E8173A",
-    redDeep:  "#A50F27",
-    white:    "#FFFFFF",
-    cream:    "#FAFAF5",
-    warm:     "#F2EFE9",
-    border:   "#E0DDD6",
-    gray:     "#888888",
-    darkGray: "#3D3D3D",
-    // plaques
-    plateBg:  "#FEFCE8",
-    plateBd:  "#C9A800",
-    missBg:   "#FEF2F2",
-    missBd:   "#E8173A",
+    white: "#ffffff",
+    offwhite: "#f8f9fa",
+    gray100: "#e9ecef",
+    gray200: "#dee2e6",
+    gray400: "#adb5bd",
+    gray600: "#495057",
+    ink: "#212529",
+    red: "#d61353",
+    redDark: "#b00f45",
+    redLight: "#f8d7da",
+    gold: "#c49a6c",
 };
 
 const F = {
     bold: "Helvetica-Bold",
-    reg:  "Helvetica",
-    obl:  "Helvetica-Oblique",
+    reg: "Helvetica",
+    light: "Helvetica-Light",
+    obl: "Helvetica-Oblique",
 };
 
-const YEAR = new Date().getFullYear();
-
-// ── FOND DÉGRADÉ SVG ─────────────────────────────────────────────────
-const GradBg = ({ id, c1, c2, x2 = "0", y2 = "1" }: {
-    id: string; c1: string; c2: string; x2?: string; y2?: string;
-}) => (
-    <Svg style={{ position: "absolute", top: 0, left: 0 }} width={PW} height={PH}>
-        <Defs>
-            <SvgGradient id={id} x1="0" y1="0" x2={x2} y2={y2}>
-                <SvgStop offset="0%"   stopColor={c1} stopOpacity={1} />
-                <SvgStop offset="100%" stopColor={c2} stopOpacity={1} />
-            </SvgGradient>
-        </Defs>
-        <SvgRect x={0} y={0} width={PW} height={PH} fill={`url(#${id})`} />
-    </Svg>
-);
-
-// ── STYLES ───────────────────────────────────────────────────────────
+// ============================================================
+// STYLES — Design épuré et professionnel
+// ============================================================
 const S = StyleSheet.create({
-
     page: {
         fontFamily: F.reg,
-        backgroundColor: C.cream,
-        color: C.black,
+        backgroundColor: C.white,
+        color: C.ink,
         padding: 0,
         position: "relative",
     },
 
-    // ── HEADER CONTENU ───────────────────────────────────────────────
-    hdr: {
+    // ----- HEADER MINIMALISTE -----
+    header: {
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        paddingHorizontal: 36,
-        paddingVertical: 9,
+        paddingHorizontal: 40,
+        paddingVertical: 15,
         backgroundColor: C.white,
-        borderBottomWidth: 2,
-        borderBottomColor: C.red,
+        borderBottomWidth: 1,
+        borderBottomColor: C.gray100,
     },
-    hdrTitle: {
-        fontSize: 8,
+    headerTitle: {
         fontFamily: F.bold,
-        color: C.gray,
+        fontSize: 12,
+        color: C.gray600,
         textTransform: "uppercase",
-        letterSpacing: 2.5,
+        letterSpacing: 1,
     },
-    hdrLogo: {
-        width: 66,
-        height: 19,
+    headerLogo: {
+        width: 80,
+        height: 25,
         objectFit: "contain",
     },
 
-    // ── FOOTER ───────────────────────────────────────────────────────
-    ftr: {
+    // ----- FOOTER ÉLÉGANT -----
+    footer: {
         position: "absolute",
         bottom: 0,
         left: 0,
         right: 0,
-        height: 22,
+        height: 30,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "space-between",
-        paddingHorizontal: 36,
+        paddingHorizontal: 40,
         borderTopWidth: 1,
-        borderTopColor: C.border,
+        borderTopColor: C.gray100,
         backgroundColor: C.white,
     },
-    ftrLabel: { fontSize: 6.5, color: C.gray, letterSpacing: 0.5 },
-    ftrPage:  { fontSize: 6.5, fontFamily: F.bold, color: C.darkGray },
+    footerText: {
+        fontSize: 8,
+        color: C.gray400,
+    },
+    footerPageNum: {
+        fontSize: 8,
+        color: C.gray600,
+        fontFamily: F.bold,
+    },
 
-    // ── BODY ─────────────────────────────────────────────────────────
+    // ----- BODY -----
     body: {
         flex: 1,
-        paddingHorizontal: 36,
-        paddingTop: 14,
-        paddingBottom: 28,
+        paddingHorizontal: 40,
+        paddingTop: 20,
+        paddingBottom: 35,
     },
 
-    // ══════════════════════════════════════════════════════════════════
-    // 1. COUVERTURE
-    // ══════════════════════════════════════════════════════════════════
-
-    // Image tricycle côté droit
-    covImg: {
-        position: "absolute",
-        top: 0,
-        right: 0,
-        width: 500,
-        height: PH,
-        objectFit: "cover",
-        opacity: 0.35,
-    },
-    // Ligne rouge verticale accent
-    covStripe: {
-        position: "absolute",
-        left: 52,
-        top: 0,
-        bottom: 55,
-        width: 4,
-        backgroundColor: C.red,
-    },
-    // Conteneur gauche du texte principal
-    covContent: {
-        position: "absolute",
-        top: 0,
-        left: 72,
-        right: 260,
-        bottom: 55,
-        paddingTop: 36,
-        paddingBottom: 24,
-        justifyContent: "space-between",
-    },
-    covLogo: {
-        width: 92,
-        height: 28,
-        objectFit: "contain",
-        backgroundColor: C.white,
-        paddingHorizontal: 8,
-        paddingVertical: 5,
-        borderRadius: 3,
-    },
-    covLabel: {
-        fontFamily: F.bold,
-        fontSize: 7,
-        color: C.red,
-        letterSpacing: 4,
-        textTransform: "uppercase",
-        marginBottom: 10,
-    },
-    covTitle: {
-        fontFamily: F.bold,
-        fontSize: 36,
-        color: C.white,
-        lineHeight: 1.1,
-        marginBottom: 10,
-    },
-    covCampaign: {
-        fontSize: 15,
-        color: "rgba(255,255,255,0.55)",
-        marginBottom: 14,
-    },
-    covDateLine: {
-        width: 36,
-        height: 2,
-        backgroundColor: C.red,
-        marginBottom: 10,
-    },
-    covDate: {
-        fontSize: 9,
-        color: "rgba(255,255,255,0.45)",
-    },
-    // Barre rouge bas de couverture
-    covBar: {
-        position: "absolute",
-        bottom: 0,
-        left: 0,
-        right: 0,
-        height: 55,
-        backgroundColor: C.red,
-        flexDirection: "row",
-        alignItems: "center",
-        paddingHorizontal: 52,
-    },
-    covBarSep: {
-        width: 1,
-        height: 28,
-        backgroundColor: "rgba(255,255,255,0.25)",
-        marginHorizontal: 28,
-    },
-    covBarItem: {},
-    covBarLbl: {
-        fontSize: 6.5,
-        color: "rgba(255,255,255,0.6)",
-        textTransform: "uppercase",
-        letterSpacing: 1.2,
-        marginBottom: 2,
-    },
-    covBarVal: {
+    // ----- SECTION TITLE -----
+    sectionTitle: {
         fontFamily: F.bold,
         fontSize: 18,
-        color: C.white,
+        color: C.ink,
+        marginBottom: 25,
+        textAlign: "left",
+        borderBottomWidth: 2,
+        borderBottomColor: C.red,
+        paddingBottom: 8,
+        width: "30%",
     },
-    covBarValSm: {
+
+    // ----- PAGE DE GARDE ÉPURÉE -----
+    coverPage: {
+        flex: 1,
+        backgroundColor: C.ink,
+        position: "relative",
+        overflow: "hidden",
+    },
+    coverBackground: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: "50%",
+        backgroundColor: C.red,
+        opacity: 0.05,
+    },
+    coverContent: {
+        flex: 1,
+        padding: 60,
+        justifyContent: "space-between",
+        position: "relative",
+        zIndex: 1,
+    },
+    coverLogo: {
+        width: 120,
+        height: 40,
+        objectFit: "contain",
+        backgroundColor: C.white,
+        padding: 10,
+        borderRadius: 4,
+        marginBottom: 40,
+    },
+    coverMainTitle: {
+        fontFamily: F.bold,
+        fontSize: 48,
+        color: C.white,
+        lineHeight: 1.1,
+        marginBottom: 15,
+    },
+    coverSubTitle: {
+        fontSize: 24,
+        color: C.gray400,
+        marginBottom: 30,
+    },
+    coverDescription: {
+        fontSize: 12,
+        color: C.gray400,
+        lineHeight: 1.6,
+        maxWidth: "60%",
+        marginBottom: 40,
+    },
+    coverMeta: {
+        borderTopWidth: 1,
+        borderTopColor: C.gray600,
+        paddingTop: 20,
+        flexDirection: "row",
+        gap: 30,
+    },
+    coverMetaItem: {
+        fontSize: 10,
+        color: C.gray400,
+    },
+    coverMetaValue: {
+        fontFamily: F.bold,
+        color: C.white,
+        fontSize: 12,
+    },
+    coverTricycleImage: {
+        position: "absolute",
+        bottom: 0,
+        right: 0,
+        width: "55%",
+        height: "100%",
+        objectFit: "cover",
+        opacity: 0.15,
+    },
+
+    // ----- STATISTIQUES TABLEAU -----
+    statsTable: {
+        marginTop: 20,
+        borderWidth: 1,
+        borderColor: C.gray200,
+        borderRadius: 8,
+        overflow: "hidden",
+    },
+    statsTableRow: {
+        flexDirection: "row",
+        borderBottomWidth: 1,
+        borderBottomColor: C.gray200,
+    },
+    statsTableHeader: {
+        backgroundColor: C.ink,
+        padding: 15,
+    },
+    statsTableHeaderText: {
+        fontFamily: F.bold,
+        fontSize: 14,
+        color: C.white,
+        textAlign: "center",
+    },
+    statsTableCell: {
+        flex: 1,
+        padding: 20,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRightWidth: 1,
+        borderRightColor: C.gray200,
+    },
+    statsTableCellLast: {
+        borderRightWidth: 0,
+    },
+    statsTableLabel: {
+        fontSize: 10,
+        color: C.gray400,
+        textTransform: "uppercase",
+        marginBottom: 8,
+    },
+    statsTableValue: {
+        fontFamily: F.bold,
+        fontSize: 32,
+        color: C.ink,
+    },
+    statsTableValueAccent: {
+        color: C.red,
+    },
+    statsTableSubRow: {
+        flexDirection: "row",
+        backgroundColor: C.offwhite,
+    },
+    statsTableSubCell: {
+        flex: 1,
+        padding: 15,
+        alignItems: "center",
+        borderRightWidth: 1,
+        borderRightColor: C.gray200,
+    },
+    statsTableSubLabel: {
+        fontSize: 8,
+        color: C.gray400,
+        textTransform: "uppercase",
+        marginBottom: 4,
+    },
+    statsTableSubValue: {
+        fontFamily: F.bold,
+        fontSize: 14,
+        color: C.ink,
+    },
+
+    // ----- TABLEAU PLAQUES SANS NUMÉROS -----
+    tableWrapper: {
+        borderWidth: 1,
+        borderColor: C.gray200,
+        borderRadius: 8,
+        overflow: "hidden",
+    },
+    tableHeader: {
+        backgroundColor: C.ink,
+        padding: 12,
+    },
+    tableHeaderText: {
+        fontFamily: F.bold,
+        fontSize: 12,
+        color: C.white,
+        textAlign: "center",
+    },
+    tableRow: {
+        flexDirection: "row",
+        borderBottomWidth: 1,
+        borderBottomColor: C.gray200,
+    },
+    tableCell: {
+        flex: 1,
+        padding: 10,
+        borderRightWidth: 1,
+        borderRightColor: C.gray200,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    tableCellAlt: {
+        backgroundColor: C.offwhite,
+    },
+    tableCellMissing: {
+        backgroundColor: C.redLight,
+    },
+    tableCellIdVerif: {
+        backgroundColor: "#fef3e2",
+    },
+    tableCellText: {
+        fontSize: 10,
+        fontFamily: F.bold,
+        color: C.ink,
+    },
+    tableCellTextMissing: {
+        color: C.red,
+    },
+    tableCellTextIdVerif: {
+        color: C.gold,
+    },
+    tableNote: {
+        marginTop: 15,
+        padding: 15,
+        backgroundColor: C.offwhite,
+        borderRadius: 8,
+        fontSize: 10,
+        color: C.gray600,
+        borderLeftWidth: 3,
+        borderLeftColor: C.red,
+    },
+
+    // ----- PAGE PHOTOS AVEC DÉGRADÉ -----
+    photosPage: {
+        flex: 1,
+        position: "relative",
+    },
+    photosBackground: {
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        backgroundColor: C.red,
+        opacity: 0.05,
+    },
+    photosGradient1: {
+        position: "absolute",
+        top: -50,
+        right: -50,
+        width: 300,
+        height: 300,
+        backgroundColor: C.red,
+        opacity: 0.05,
+        borderRadius: 150,
+    },
+    photosGradient2: {
+        position: "absolute",
+        bottom: -50,
+        left: -50,
+        width: 300,
+        height: 300,
+        backgroundColor: C.red,
+        opacity: 0.05,
+        borderRadius: 150,
+    },
+    photoPageContent: {
+        flex: 1,
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        paddingHorizontal: 40,
+        paddingVertical: 15,
+        gap: 12,
+    },
+    photoImageLarge: {
+        width: 600,
+        height: 380,
+        objectFit: "contain",
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: C.gray200,
+    },
+    photoInfoBlock: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+    },
+    photoLabel: {
+        fontSize: 9,
+        color: C.gray400,
+        textTransform: "uppercase",
+        letterSpacing: 0.5,
+    },
+    photoPlaque: {
+        fontSize: 15,
+        fontFamily: F.bold,
+        color: C.ink,
+    },
+    photoBadge: {
+        position: "absolute",
+        top: 15,
+        right: 30,
+        backgroundColor: C.ink,
+        borderRadius: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        flexDirection: "row",
+        alignItems: "center",
+    },
+    photoBadgeAccent: {
+        fontFamily: F.bold,
+        fontSize: 13,
+        color: C.red,
+    },
+    photoBadgeText: {
         fontFamily: F.bold,
         fontSize: 13,
         color: C.white,
     },
-    covBarSpacer: {
+
+    // ----- PAGE DIVIDER -----
+    dividerPage: {
         flex: 1,
-    },
-    covEdition: {
-        alignItems: "flex-end",
-    },
-
-    // ══════════════════════════════════════════════════════════════════
-    // 2. STATISTIQUES — grands chiffres séparés par des lignes verticales
-    // ══════════════════════════════════════════════════════════════════
-
-    statsWrap: {
-        flex: 1,
-        flexDirection: "row",
-        borderWidth: 1,
-        borderColor: C.border,
-        borderRadius: 4,
-        overflow: "hidden",
-        marginBottom: 10,
-        backgroundColor: C.white,
-    },
-    statCol: {
-        flex: 1,
-        paddingVertical: 14,
-        paddingHorizontal: 20,
-        borderRightWidth: 1,
-        borderRightColor: C.border,
-        justifyContent: "center",
-    },
-    statColLast: {
-        borderRightWidth: 0,
-    },
-    statColHighlight: {
-        backgroundColor: "#FFF5F6",
-    },
-    statNum: {
-        fontFamily: F.bold,
-        fontSize: 42,
-        color: C.black,
-        lineHeight: 1,
-        marginBottom: 5,
-    },
-    statNumRed: {
-        color: C.red,
-    },
-    statLabel: {
-        fontFamily: F.bold,
-        fontSize: 8.5,
-        color: C.darkGray,
-        textTransform: "uppercase",
-        letterSpacing: 2,
-        marginBottom: 4,
-    },
-    statSub: {
-        fontSize: 8,
-        color: C.gray,
-    },
-
-    datesRow: {
-        flexDirection: "row",
-        borderWidth: 1,
-        borderColor: C.border,
-        borderRadius: 4,
-        overflow: "hidden",
-        backgroundColor: C.white,
-    },
-    dateCell: {
-        flex: 1,
-        padding: 13,
-        borderRightWidth: 1,
-        borderRightColor: C.border,
-    },
-    dateCellLast: { borderRightWidth: 0 },
-    dateCellMid:  { backgroundColor: C.warm },
-    dateLbl: {
-        fontSize: 7,
-        color: C.gray,
-        textTransform: "uppercase",
-        letterSpacing: 1.2,
-        marginBottom: 4,
-    },
-    dateVal: {
-        fontFamily: F.bold,
-        fontSize: 16,
-        color: C.black,
-    },
-
-    // ══════════════════════════════════════════════════════════════════
-    // 3. PLAQUES — style badge immatriculation
-    // ══════════════════════════════════════════════════════════════════
-
-    plaquesGrid: {
-        flexDirection: "row",
-        flexWrap: "wrap",
-    },
-    plaqueBadge: {
-        width: 118,
-        height: 36,
-        marginRight: 8,
-        marginBottom: 8,
-        backgroundColor: C.plateBg,
-        borderWidth: 2,
-        borderColor: C.plateBd,
-        borderRadius: 3,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    plaqueBadgeMissing: {
-        backgroundColor: C.missBg,
-        borderColor: C.missBd,
-        borderStyle: "dashed",
-    },
-    plaqueText: {
-        fontFamily: F.bold,
-        fontSize: 11,
-        color: C.black,
-        letterSpacing: 2,
-        textTransform: "uppercase",
-    },
-    plaqueTextMissing: {
-        fontFamily: F.obl,
-        fontSize: 9,
-        color: C.red,
-        letterSpacing: 0,
-    },
-    plaquesNote: {
-        marginTop: 10,
-        padding: 9,
-        backgroundColor: C.white,
-        borderRadius: 3,
-        borderLeftWidth: 2.5,
-        borderLeftColor: C.red,
-    },
-    plaquesNoteTxt: {
-        fontSize: 8,
-        color: C.darkGray,
-    },
-    plaquesNoteBold: {
-        fontFamily: F.bold,
-        color: C.black,
-    },
-
-    // ══════════════════════════════════════════════════════════════════
-    // 4. INTERCALAIRE PHOTOS
-    // ══════════════════════════════════════════════════════════════════
-
-    divRow: {
-        flex: 1,
-        flexDirection: "row",
-        position: "relative",
-    },
-    divLeft: {
-        width: 8,
-        backgroundColor: C.red,
-    },
-    divMain: {
-        flex: 1,
-        padding: 44,
-        justifyContent: "center",
-    },
-    divChapter: {
-        fontFamily: F.bold,
-        fontSize: 7.5,
-        color: C.red,
-        letterSpacing: 4.5,
-        textTransform: "uppercase",
-        marginBottom: 14,
-    },
-    divTitle: {
-        fontFamily: F.bold,
-        fontSize: 46,
-        color: C.white,
-        lineHeight: 1.0,
-        marginBottom: 14,
-    },
-    divLine: {
-        width: 40,
-        height: 2,
-        backgroundColor: C.red,
-        marginBottom: 14,
-    },
-    divSub: {
-        fontSize: 11,
-        color: "rgba(255,255,255,0.5)",
-        lineHeight: 1.5,
-    },
-    divRight: {
-        width: 180,
-        borderLeftWidth: 1,
-        borderLeftColor: "rgba(255,255,255,0.06)",
+        backgroundColor: C.ink,
         justifyContent: "center",
         alignItems: "center",
-    },
-    divBigNum: {
-        fontFamily: F.bold,
-        fontSize: 72,
-        color: "rgba(255,255,255,0.06)",
-        lineHeight: 1,
-        textAlign: "center",
-    },
-    divBigLbl: {
-        fontFamily: F.bold,
-        fontSize: 8,
-        color: "rgba(255,255,255,0.22)",
-        letterSpacing: 4,
-        textTransform: "uppercase",
-        textAlign: "center",
-        marginTop: 4,
-    },
-
-    // ══════════════════════════════════════════════════════════════════
-    // 5. PHOTOS — 2 par page, images quasi pleine hauteur
-    // ══════════════════════════════════════════════════════════════════
-
-    photosWrap: {
-        flex: 1,
-        flexDirection: "row",
-        padding: 10,
-        paddingBottom: 26,
-    },
-    photoCard: {
-        flex: 1,
-        marginRight: 8,
-        borderRadius: 4,
-        overflow: "hidden",
-        backgroundColor: C.white,
-        borderWidth: 1,
-        borderColor: C.border,
-        flexDirection: "column",
-    },
-    photoCardLast: { marginRight: 0 },
-    photoImg: {
-        width: "100%",
-        height: 290,
-        objectFit: "cover",
-    },
-    photoFoot: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingHorizontal: 14,
-        paddingVertical: 12,
-        borderTopWidth: 1,
-        borderTopColor: C.border,
-        backgroundColor: C.white,
-        flex: 1,
-    },
-    photoPlaqueLbl: {
-        fontSize: 6.5,
-        color: C.gray,
-        textTransform: "uppercase",
-        letterSpacing: 1.5,
-        marginBottom: 2,
-    },
-    photoPlaqueVal: {
-        fontFamily: F.bold,
-        fontSize: 15,
-        color: C.black,
-    },
-    photoPlaqueValMissing: {
-        fontFamily: F.obl,
-        fontSize: 11,
-        color: C.red,
-    },
-    photoBadge: {
-        backgroundColor: C.red,
-        paddingHorizontal: 7,
-        paddingVertical: 3,
-        borderRadius: 2,
-    },
-    photoBadgeTxt: {
-        fontFamily: F.bold,
-        fontSize: 6.5,
-        color: C.white,
-        letterSpacing: 1,
-        textTransform: "uppercase",
-    },
-    photoBadgeGray: {
-        backgroundColor: C.border,
-    },
-    photoBadgeGrayTxt: {
-        color: C.gray,
-    },
-
-    // ══════════════════════════════════════════════════════════════════
-    // 6. CONCLUSION
-    // ══════════════════════════════════════════════════════════════════
-
-    conclRow: {
-        flex: 1,
-        flexDirection: "row",
-        position: "relative",
-    },
-    conclLeft: {
-        flex: 1,
-        padding: 52,
-        justifyContent: "space-between",
-    },
-    conclRight: {
-        width: "34%",
         padding: 40,
-        justifyContent: "space-between",
-        borderLeftWidth: 1,
-        borderLeftColor: "rgba(255,255,255,0.07)",
     },
-    conclTitle: {
+    dividerTitle: {
         fontFamily: F.bold,
-        fontSize: 28,
+        fontSize: 60,
         color: C.white,
-        lineHeight: 1.1,
-        marginBottom: 12,
-    },
-    conclAccent: {
-        width: 36,
-        height: 2,
-        backgroundColor: C.red,
-        marginBottom: 14,
-    },
-    conclText: {
-        fontSize: 10.5,
-        color: "rgba(255,255,255,0.5)",
-        lineHeight: 1.65,
-    },
-    conclLogo: {
-        width: 88,
-        height: 26,
-        objectFit: "contain",
-        backgroundColor: C.white,
-        paddingHorizontal: 7,
-        paddingVertical: 5,
-        borderRadius: 3,
-    },
-    conclCtcTitle: {
-        fontFamily: F.bold,
-        fontSize: 7,
-        color: "rgba(255,255,255,0.3)",
-        textTransform: "uppercase",
-        letterSpacing: 3,
+        textAlign: "center",
         marginBottom: 20,
     },
-    conclCtcItem: { marginBottom: 16 },
-    conclCtcLbl: {
-        fontSize: 6.5,
-        color: "rgba(255,255,255,0.35)",
-        textTransform: "uppercase",
-        letterSpacing: 1,
-        marginBottom: 3,
+    dividerSub: {
+        fontSize: 16,
+        color: C.gray400,
+        textAlign: "center",
+        maxWidth: "70%",
     },
-    conclCtcVal: {
+
+    // ----- CONCLUSION ÉLÉGANTE -----
+    conclusionPage: {
+        flex: 1,
+        flexDirection: "row",
+    },
+    conclusionLeft: {
+        flex: 1,
+        backgroundColor: C.ink,
+        padding: 50,
+        justifyContent: "center",
+    },
+    conclusionRight: {
+        width: "35%",
+        backgroundColor: C.red,
+        padding: 40,
+        justifyContent: "center",
+    },
+    conclusionTitle: {
         fontFamily: F.bold,
-        fontSize: 12,
+        fontSize: 32,
         color: C.white,
+        marginBottom: 20,
+        lineHeight: 1.2,
     },
-    conclCopy: {
-        fontSize: 6.5,
-        color: "rgba(255,255,255,0.22)",
+    conclusionText: {
+        fontSize: 12,
+        color: C.gray400,
+        lineHeight: 1.6,
+        marginBottom: 30,
+    },
+    contactBlock: {
+        marginTop: 20,
+    },
+    contactItem: {
+        marginBottom: 20,
+    },
+    contactLabel: {
+        fontSize: 8,
+        color: C.gray400,
+        textTransform: "uppercase",
+        marginBottom: 4,
+    },
+    contactValue: {
+        fontSize: 14,
+        fontFamily: F.bold,
+        color: C.white,
     },
 });
 
-// ── TYPES ────────────────────────────────────────────────────────────
+// ============================================================
+// TYPES
+// ============================================================
 export type ReportData = {
     campagne: {
         id: string;
@@ -618,188 +515,226 @@ export type ReportData = {
     }>;
 };
 
-// ── UTILS ────────────────────────────────────────────────────────────
 const fmt = (d: string | Date | null | undefined) => {
     if (!d) return "—";
     try {
         return new Date(String(d)).toLocaleDateString("fr-FR", {
-            day: "2-digit", month: "2-digit", year: "numeric",
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
         });
-    } catch { return String(d); }
+    } catch {
+        return String(d);
+    }
 };
 
-// ── HEADER / FOOTER ──────────────────────────────────────────────────
-const Hdr = ({ title }: { title: string }) => (
-    <View style={S.hdr} fixed>
-        <Text style={S.hdrTitle}>{title}</Text>
-        <Image src={IMG_LOGO_MIXTE} style={S.hdrLogo} />
+// ============================================================
+// COMPOSANTS PARTAGÉS
+// ============================================================
+const Header = ({ title }: { title: string }) => (
+    <View style={S.header} fixed>
+        <Text style={S.headerTitle}>{title}</Text>
+        <Image src={IMG_LOGO_MIXTE} style={S.headerLogo} />
     </View>
 );
 
-const Ftr = () => (
-    <View style={S.ftr} fixed>
-        <Text style={S.ftrLabel}>RESEAUPUB · Confidentiel · {YEAR}</Text>
-        <Text style={S.ftrPage} render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
+const Footer = () => (
+    <View style={S.footer} fixed>
+        <Text style={S.footerText}>RESEAUPUB · Document confidentiel</Text>
+        <Text
+            style={S.footerPageNum}
+            render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`}
+        />
     </View>
 );
 
-// ══════════════════════════════════════════════════════════════════════
-// 1. COUVERTURE
-// ══════════════════════════════════════════════════════════════════════
-const CoverSlide = ({ campagne, kpis }: { campagne: ReportData["campagne"]; kpis: ReportData["kpis"] }) => (
+// ============================================================
+// 1. PAGE DE COUVERTURE (avec image tricycle corrigée)
+// ============================================================
+const CoverSlide = ({ campagneNom }: { campagneNom: string }) => (
     <Page size="A4" orientation="landscape" style={S.page}>
-        {/* Fond dégradé sombre */}
-        <GradBg id="cov" c1={C.charcoal} c2={C.black} x2="1" y2="0.6" />
-
-        {/* Image tricycle côté droit */}
-        <Image src={IMG_TRICYCLES} style={S.covImg} />
-
-        {/* Ligne rouge verticale */}
-        <View style={S.covStripe} />
-
-        {/* Contenu texte gauche */}
-        <View style={S.covContent}>
-            <Image src={IMG_LOGO_MIXTE} style={S.covLogo} />
-            <View>
-                <Text style={S.covLabel}>Rapport Officiel · RESEAUPUB</Text>
-                <Text style={S.covTitle}>RAPPORT{"\n"}DE{"\n"}CAMPAGNE</Text>
-                <Text style={S.covCampaign}>{campagne.nom ?? "—"}</Text>
-                <View style={S.covDateLine} />
-                <Text style={S.covDate}>{fmt(campagne.dateDebut)} — {fmt(campagne.dateFin)}</Text>
-            </View>
-        </View>
-
-        {/* Barre rouge basse avec stats */}
-        <View style={S.covBar}>
-            <View style={S.covBarItem}>
-                <Text style={S.covBarLbl}>Tricycles déployés</Text>
-                <Text style={S.covBarVal}>{kpis.totalPrestataires}</Text>
-            </View>
-            <View style={S.covBarSep} />
-            <View style={S.covBarItem}>
-                <Text style={S.covBarLbl}>Durée</Text>
-                <Text style={S.covBarVal}>{kpis.dureejours ?? "—"} jours</Text>
-            </View>
-            <View style={S.covBarSep} />
-            <View style={S.covBarItem}>
-                <Text style={S.covBarLbl}>Objectif</Text>
-                <Text style={S.covBarVal}>{kpis.nbPrestatairesCible ?? "—"}</Text>
-            </View>
-            <View style={S.covBarSpacer} />
-            <View style={S.covEdition}>
-                <Text style={S.covBarLbl}>Date d'édition</Text>
-                <Text style={S.covBarValSm}>
-                    {new Date().toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" })}
-                </Text>
+        <View style={S.coverPage}>
+            <View style={S.coverBackground} />
+            <Image src={IMG_TRICYCLES} style={S.coverTricycleImage} />
+            <View style={S.coverContent}>
+                <View>
+                    <Image src={IMG_LOGO_MIXTE} style={S.coverLogo} />
+                </View>
+                <View>
+                    <Text style={S.coverMainTitle}>RAPPORT DE{'\n'}CAMPAGNE</Text>
+                    <Text style={S.coverSubTitle}>{campagneNom}</Text>
+                    <Text style={S.coverDescription}>
+                        Analyse complète du déploiement publicitaire sur tricycles.
+                        Statistiques de couverture et preuves visuelles terrain.
+                    </Text>
+                </View>
+                <View style={S.coverMeta}>
+                    <View>
+                        <Text style={S.coverMetaItem}>DATE D'ÉDITION</Text>
+                        <Text style={S.coverMetaValue}>
+                            {new Date().toLocaleDateString("fr-FR", {
+                                day: "2-digit",
+                                month: "long",
+                                year: "numeric",
+                            })}
+                        </Text>
+                    </View>
+                    <View>
+                        <Text style={S.coverMetaItem}>RÉFÉRENCE</Text>
+                        <Text style={S.coverMetaValue}>CAMP-{campagneNom.slice(0, 4).toUpperCase()}</Text>
+                    </View>
+                </View>
             </View>
         </View>
     </Page>
 );
 
-// ══════════════════════════════════════════════════════════════════════
-// 2. STATISTIQUES — grands chiffres
-// ══════════════════════════════════════════════════════════════════════
+// ============================================================
+// 2. STATISTIQUES (transformées en tableau)
+// ============================================================
 const StatsSlide = ({ data }: { data: ReportData }) => {
-    const cible    = data.kpis.nbPrestatairesCible || 1;
-    const taux     = ((data.kpis.totalPrestataires / cible) * 100).toFixed(0);
-    const tauxNum  = parseInt(taux, 10);
-
+    const tauxCouverture = ((data.kpis.totalPrestataires / (data.kpis.nbPrestatairesCible || 1)) * 100).toFixed(0);
+    
     return (
         <Page size="A4" orientation="landscape" style={S.page}>
-            <Hdr title="Synthèse · Indicateurs Clés" />
+            <Header title="INDICATEURS CLÉS" />
             <View style={S.body}>
-                <View style={S.statsWrap}>
-                    <View style={S.statCol}>
-                        <Text style={S.statNum}>{data.kpis.nbPrestatairesCible ?? "—"}</Text>
-                        <Text style={S.statLabel}>Tricycles prévus</Text>
-                        <Text style={S.statSub}>Objectif fixé au lancement</Text>
+                <View style={S.statsTable}>
+                    {/* En-tête du tableau */}
+                    <View style={S.statsTableHeader}>
+                        <Text style={S.statsTableHeaderText}>SYNTHÈSE DE LA CAMPAGNE</Text>
                     </View>
-                    <View style={[S.statCol, S.statColHighlight]}>
-                        <Text style={[S.statNum, S.statNumRed]}>{data.kpis.totalPrestataires}</Text>
-                        <Text style={S.statLabel}>Tricycles déployés</Text>
-                        <Text style={S.statSub}>Véhicules actifs sur le terrain</Text>
+                    
+                    {/* Première ligne - Objectifs */}
+                    <View style={S.statsTableRow}>
+                        <View style={S.statsTableCell}>
+                            <Text style={S.statsTableLabel}>Tricycles prévus</Text>
+                            <Text style={S.statsTableValue}>{data.kpis.nbPrestatairesCible ?? "—"}</Text>
+                        </View>
+                        <View style={S.statsTableCell}>
+                            <Text style={S.statsTableLabel}>Tricycles déployés</Text>
+                            <Text style={[S.statsTableValue, S.statsTableValueAccent]}>{data.kpis.totalPrestataires}</Text>
+                        </View>
+                        <View style={[S.statsTableCell, S.statsTableCellLast]}>
+                            <Text style={S.statsTableLabel}>Taux de couverture</Text>
+                            <Text style={S.statsTableValue}>{tauxCouverture}%</Text>
+                        </View>
                     </View>
-                    <View style={[S.statCol, S.statColLast, ...(tauxNum >= 100 ? [S.statColHighlight] : [])]}>
-                        <Text style={[S.statNum, ...(tauxNum >= 100 ? [S.statNumRed] : [])]}>
-                            {taux}%
-                        </Text>
-                        <Text style={S.statLabel}>Taux de couverture</Text>
-                        <Text style={S.statSub}>
-                            {tauxNum >= 100 ? "Objectif pleinement atteint" : "Déploiement en cours"}
-                        </Text>
-                    </View>
-                </View>
-                <View style={S.datesRow}>
-                    <View style={S.dateCell}>
-                        <Text style={S.dateLbl}>Début de campagne</Text>
-                        <Text style={S.dateVal}>{fmt(data.campagne.dateDebut)}</Text>
-                    </View>
-                    <View style={[S.dateCell, S.dateCellMid]}>
-                        <Text style={S.dateLbl}>Durée totale</Text>
-                        <Text style={S.dateVal}>{data.kpis.dureejours ?? "—"} jours</Text>
-                    </View>
-                    <View style={[S.dateCell, S.dateCellLast]}>
-                        <Text style={S.dateLbl}>Fin de campagne</Text>
-                        <Text style={S.dateVal}>{fmt(data.campagne.dateFin)}</Text>
+                    
+                    {/* Deuxième ligne - Dates */}
+                    <View style={[S.statsTableRow, S.statsTableSubRow]}>
+                        <View style={S.statsTableSubCell}>
+                            <Text style={S.statsTableSubLabel}>Démarrage</Text>
+                            <Text style={S.statsTableSubValue}>{fmt(data.campagne.dateDebut)}</Text>
+                        </View>
+                        <View style={S.statsTableSubCell}>
+                            <Text style={S.statsTableSubLabel}>Durée</Text>
+                            <Text style={S.statsTableSubValue}>{data.kpis.dureejours ?? "—"} jours</Text>
+                        </View>
+                        <View style={[S.statsTableSubCell, S.statsTableCellLast]}>
+                            <Text style={S.statsTableSubLabel}>Clôture</Text>
+                            <Text style={S.statsTableSubValue}>{fmt(data.campagne.dateFin)}</Text>
+                        </View>
                     </View>
                 </View>
             </View>
-            <Ftr />
+            <Footer />
         </Page>
     );
 };
 
-// ══════════════════════════════════════════════════════════════════════
-// 3. PLAQUES — badges style immatriculation
-// ══════════════════════════════════════════════════════════════════════
-const PlaquesSlide = ({ prestataires }: { prestataires: ReportData["prestataires"] }) => {
-    const avecPlaque = prestataires.filter(p =>  p.plaque && p.plaque.trim() !== "");
+// ============================================================
+// 3. RÉCAPITULATIF DES PLAQUES (sans numéros, plaques vides à la fin)
+// ============================================================
+const RecapPlaquesSlide = ({ prestataires }: { prestataires: ReportData["prestataires"] }) => {
+    // Séparer les prestataires avec et sans plaque
+    const avecPlaque = prestataires.filter(p => p.plaque && p.plaque.trim() !== "");
     const sansPlaque = prestataires.filter(p => !p.plaque || p.plaque.trim() === "");
-    const sorted     = [...avecPlaque, ...sansPlaque];
+    const avecIdVerif = sansPlaque.filter(p => p.idVerification && p.idVerification.trim() !== "");
+    const sansTout = sansPlaque.filter(p => !p.idVerification || p.idVerification.trim() === "");
 
-    // 6 badges par ligne, max ~9 lignes par page avant overflow
-    const PER_PAGE = 54;
+    // Ordre : plaque → id_verification → sans identification
+    const prestatairesTries = [...avecPlaque, ...avecIdVerif, ...sansTout];
+    
+    const MAX_ROWS = 12;
+    const CELLS_PER_PAGE = 6 * MAX_ROWS;
     const pages: ReportData["prestataires"][] = [];
-    for (let i = 0; i < sorted.length; i += PER_PAGE) {
-        pages.push(sorted.slice(i, i + PER_PAGE));
+    
+    for (let i = 0; i < prestatairesTries.length; i += CELLS_PER_PAGE) {
+        pages.push(prestatairesTries.slice(i, i + CELLS_PER_PAGE));
     }
     if (pages.length === 0) pages.push([]);
 
     return (
         <>
-            {pages.map((pageData, pIdx) => {
-                const isLast = pIdx === pages.length - 1;
+            {pages.map((pageData, pageIdx) => {
+                const rows: ReportData["prestataires"][] = [];
+                for (let i = 0; i < pageData.length; i += 6) {
+                    rows.push(pageData.slice(i, i + 6));
+                }
+
                 return (
-                    <Page key={pIdx} size="A4" orientation="landscape" style={S.page}>
-                        <Hdr title={`Plaques d'immatriculation${pages.length > 1 ? ` · ${pIdx + 1} / ${pages.length}` : ""}`} />
+                    <Page key={pageIdx} size="A4" orientation="landscape" style={S.page}>
+                        <Header title="NUMÉROS MATRICULES" />
                         <View style={S.body}>
-                            <View style={S.plaquesGrid}>
-                                {pageData.map((p, i) => {
-                                    const ok = p.plaque && p.plaque.trim().length > 0;
-                                    return (
-                                        <View
-                                            key={i}
-                                            style={[S.plaqueBadge, ...(!ok ? [S.plaqueBadgeMissing] : [])]}
-                                        >
-                                            <Text style={ok ? S.plaqueText : S.plaqueTextMissing}>
-                                                {ok ? p.plaque : "Non renseigné"}
-                                            </Text>
-                                        </View>
-                                    );
-                                })}
+                            <View style={S.tableWrapper}>
+                                <View style={S.tableHeader}>
+                                    <Text style={S.tableHeaderText}>Liste des plaques d'immatriculation</Text>
+                                </View>
+                                {rows.map((row, rIdx) => (
+                                    <View key={rIdx} style={S.tableRow}>
+                                        {row.map((p, cIdx) => {
+                                            const hasPlaque = p.plaque && p.plaque.trim().length > 0;
+                                            const hasIdVerif = !hasPlaque && !!p.idVerification?.trim();
+                                            const isMissing = !hasPlaque && !hasIdVerif;
+                                            const isAlt = rIdx % 2 === 1;
+                                            return (
+                                                <View
+                                                    key={cIdx}
+                                                    style={[
+                                                        S.tableCell,
+                                                        isAlt && S.tableCellAlt,
+                                                        isMissing && S.tableCellMissing,
+                                                        hasIdVerif && S.tableCellIdVerif,
+                                                    ]}
+                                                >
+                                                    <Text
+                                                        style={[
+                                                            S.tableCellText,
+                                                            isMissing && S.tableCellTextMissing,
+                                                            hasIdVerif && S.tableCellTextIdVerif,
+                                                        ]}
+                                                    >
+                                                        {hasPlaque ? p.plaque : hasIdVerif ? p.idVerification! : "Non renseigné"}
+                                                    </Text>
+                                                </View>
+                                            );
+                                        })}
+                                        {Array.from({ length: 6 - row.length }).map((_, i) => (
+                                            <View
+                                                key={`empty-${i}`}
+                                                style={[S.tableCell, rIdx % 2 === 1 && S.tableCellAlt]}
+                                            />
+                                        ))}
+                                    </View>
+                                ))}
                             </View>
-                            {isLast && (
-                                <View style={S.plaquesNote}>
-                                    <Text style={S.plaquesNoteTxt}>
-                                        <Text style={S.plaquesNoteBold}>{prestataires.length} tricycle{prestataires.length > 1 ? "s" : ""}</Text>
-                                        {sansPlaque.length > 0
-                                            ? ` · ${avecPlaque.length} plaque${avecPlaque.length > 1 ? "s" : ""} renseignée${avecPlaque.length > 1 ? "s" : ""} · ${sansPlaque.length} non renseigné${sansPlaque.length > 1 ? "s" : ""} (bordure rouge)`
-                                            : " · Toutes les plaques sont renseignées"}
+                            {pageIdx === pages.length - 1 && (
+                                <View style={S.tableNote}>
+                                    <Text>
+                                        <Text style={{ fontFamily: F.bold }}>RÉSUMÉ : </Text>
+                                        {prestataires.length} tricycles déployés au total.
+                                        {avecIdVerif.length > 0 && ` ${avecIdVerif.length} identifié(s) par numéro de vérification uniquement (fond doré).`}
+                                        {sansTout.length > 0
+                                            ? ` ${sansTout.length} sans identification (affichés en rouge).`
+                                            : sansTout.length === 0 && avecIdVerif.length === 0
+                                            ? " Toutes les plaques sont correctement renseignées."
+                                            : ""}
                                     </Text>
                                 </View>
                             )}
                         </View>
-                        <Ftr />
+                        <Footer />
                     </Page>
                 );
             })}
@@ -807,162 +742,124 @@ const PlaquesSlide = ({ prestataires }: { prestataires: ReportData["prestataires
     );
 };
 
-// ══════════════════════════════════════════════════════════════════════
-// 4. INTERCALAIRE PHOTOS
-// ══════════════════════════════════════════════════════════════════════
-const PhotoDividerSlide = ({ total }: { total: number }) => (
+// ============================================================
+// 4. INTERCALAIRE PHOTOS (élégant)
+// ============================================================
+const AlbumDividerSlide = () => (
     <Page size="A4" orientation="landscape" style={S.page}>
-        <GradBg id="div" c1={C.charcoal} c2={C.black} x2="1" y2="0.6" />
-        <View style={S.divRow}>
-            <View style={S.divLeft} />
-            <View style={S.divMain}>
-                <Text style={S.divChapter}>03 · Documentation Terrain</Text>
-                <Text style={S.divTitle}>PREUVES{"\n"}VISUELLES</Text>
-                <View style={S.divLine} />
-                <Text style={S.divSub}>
-                    Photographies officielles du déploiement.{"\n"}
-                    Chaque image est associée à un numéro d'immatriculation.
-                </Text>
-            </View>
-            <View style={S.divRight}>
-                <Text style={S.divBigNum}>{total}</Text>
-                <Text style={S.divBigLbl}>Photos</Text>
-            </View>
+        <View style={S.dividerPage}>
+            <Text style={S.dividerTitle}>PREUVES{'\n'}VISUELLES</Text>
+            <Text style={S.dividerSub}>
+                Documentation photographique du déploiement terrain
+            </Text>
         </View>
     </Page>
 );
 
-// ══════════════════════════════════════════════════════════════════════
-// 5. PHOTOS — 2 exactement par page, images quasi pleine hauteur
-// ══════════════════════════════════════════════════════════════════════
-const PhotosSlide = ({ visualEvidence }: { visualEvidence: ReportData["visualEvidence"] }) => {
+// ============================================================
+// 5. ALBUM PHOTO - DÉGRADÉ + IMAGE ET TEXTE SUR LA MÊME LIGNE
+// ============================================================
+const VisualEvidenceSlide = ({
+    visualEvidence,
+}: {
+    visualEvidence: ReportData["visualEvidence"];
+}) => {
     if (visualEvidence.length === 0) return null;
 
-    const groups: ReportData["visualEvidence"][] = [];
-    for (let i = 0; i < visualEvidence.length; i += 2) {
-        groups.push(visualEvidence.slice(i, i + 2));
-    }
-
+    const total = visualEvidence.length;
     return (
         <>
-            {groups.map((group, pIdx) => {
-                const p1 = group[0];
-                const p2 = group[1] ?? null;
-
-                return (
-                    <Page key={pIdx} size="A4" orientation="landscape" style={S.page}>
-                        <Hdr title={`Preuves Photographiques · ${pIdx + 1} / ${groups.length}`} />
-                        <View style={S.photosWrap}>
-
-                            {/* ── Photo 1 ── */}
-                            <View style={[S.photoCard, ...(p2 === null ? [S.photoCardLast] : [])]}>
-                                <Image src={p1.url} style={S.photoImg} />
-                                <View style={S.photoFoot}>
-                                    <View>
-                                        <Text style={S.photoPlaqueLbl}>N° Immatriculation</Text>
-                                        <Text style={p1.plaque ? S.photoPlaqueVal : S.photoPlaqueValMissing}>
-                                            {p1.plaque || "Non renseigné"}
-                                        </Text>
-                                    </View>
-                                    <View style={[S.photoBadge, ...(!p1.plaque ? [S.photoBadgeGray] : [])]}>
-                                        <Text style={[S.photoBadgeTxt, ...(!p1.plaque ? [S.photoBadgeGrayTxt] : [])]}>
-                                            {p1.plaque ? "Vérifié" : "Manquant"}
-                                        </Text>
-                                    </View>
-                                </View>
-                            </View>
-
-                            {/* ── Photo 2 ── */}
-                            {p2 !== null ? (
-                                <View style={[S.photoCard, S.photoCardLast]}>
-                                    <Image src={p2.url} style={S.photoImg} />
-                                    <View style={S.photoFoot}>
-                                        <View>
-                                            <Text style={S.photoPlaqueLbl}>N° Immatriculation</Text>
-                                            <Text style={p2.plaque ? S.photoPlaqueVal : S.photoPlaqueValMissing}>
-                                                {p2.plaque || "Non renseigné"}
-                                            </Text>
-                                        </View>
-                                        <View style={[S.photoBadge, ...(!p2.plaque ? [S.photoBadgeGray] : [])]}>
-                                            <Text style={[S.photoBadgeTxt, ...(!p2.plaque ? [S.photoBadgeGrayTxt] : [])]}>
-                                                {p2.plaque ? "Vérifié" : "Manquant"}
-                                            </Text>
-                                        </View>
-                                    </View>
-                                </View>
-                            ) : (
-                                <View style={[S.photoCard, S.photoCardLast]} />
-                            )}
+            {visualEvidence.map((evidence, pageIdx) => (
+                <Page key={pageIdx} size="A4" orientation="landscape" style={S.page}>
+                    <Header title="PREUVES PHOTOS" />
+                    <View style={S.photosPage}>
+                        <View style={S.photosBackground} />
+                        <View style={S.photosGradient1} />
+                        <View style={S.photosGradient2} />
+                        <View style={S.photoBadge}>
+                            <Text style={S.photoBadgeAccent}>
+                                {String(pageIdx + 1).padStart(2, "0")}
+                            </Text>
+                            <Text style={S.photoBadgeText}>
+                                {" / " + String(total).padStart(2, "0")}
+                            </Text>
                         </View>
-                        <Ftr />
-                    </Page>
-                );
-            })}
+                        <View style={S.photoPageContent}>
+                            <Image src={evidence.url} style={S.photoImageLarge} />
+                            <View style={S.photoInfoBlock}>
+                                <Text style={S.photoLabel}>N° IMMATRICULATION —</Text>
+                                <Text style={S.photoPlaque}>
+                                    {evidence.plaque || "Non renseigné"}
+                                </Text>
+                            </View>
+                        </View>
+                    </View>
+                    <Footer />
+                </Page>
+            ))}
         </>
     );
 };
 
-// ══════════════════════════════════════════════════════════════════════
-// 6. CONCLUSION
-// ══════════════════════════════════════════════════════════════════════
+// ============================================================
+// 6. CONCLUSION (redesign élégant)
+// ============================================================
 const ConclusionSlide = () => (
     <Page size="A4" orientation="landscape" style={S.page}>
-        <GradBg id="concl" c1={C.charcoal} c2={C.black} x2="1" y2="0.6" />
-        <View style={S.conclRow}>
-            <View style={S.conclLeft}>
-                <View>
-                    <Text style={S.conclTitle}>MERCI DE{"\n"}VOTRE CONFIANCE</Text>
-                    <View style={S.conclAccent} />
-                    <Text style={S.conclText}>
-                        Cette campagne illustre notre engagement à fournir des solutions
-                        publicitaires visibles et mesurables. Nos équipes sont disponibles
-                        pour vous accompagner dans vos prochains déploiements.
-                    </Text>
-                </View>
-                <Image src={IMG_LOGO_MIXTE} style={S.conclLogo} />
+        <View style={S.conclusionPage}>
+            <View style={S.conclusionLeft}>
+                <Text style={S.conclusionTitle}>
+                    MERCI POUR{'\n'}VOTRE CONFIANCE
+                </Text>
+                <Text style={S.conclusionText}>
+                    Cette campagne illustre notre engagement à fournir des solutions
+                    publicitaires visibles et efficaces. Nos équipes restent à votre
+                    disposition pour vos prochains déploiements.
+                </Text>
+                <Image src={IMG_LOGO_MIXTE} style={{ width: 100, height: 30, objectFit: "contain" }} />
             </View>
-            <View style={S.conclRight}>
-                <View>
-                    <Text style={S.conclCtcTitle}>Contact</Text>
-                    <View style={S.conclCtcItem}>
-                        <Text style={S.conclCtcLbl}>Téléphone</Text>
-                        <Text style={S.conclCtcVal}>+229 01 69 81 30 30</Text>
+            <View style={S.conclusionRight}>
+                <View style={S.contactBlock}>
+                    <View style={S.contactItem}>
+                        <Text style={S.contactLabel}>TÉLÉPHONE</Text>
+                        <Text style={S.contactValue}>+229 01 69 81 30 30</Text>
                     </View>
-                    <View style={S.conclCtcItem}>
-                        <Text style={S.conclCtcLbl}>Email</Text>
-                        <Text style={S.conclCtcVal}>info@reseaupub.com</Text>
+                    <View style={S.contactItem}>
+                        <Text style={S.contactLabel}>EMAIL</Text>
+                        <Text style={S.contactValue}>info@reseaupub.com</Text>
                     </View>
-                    <View style={S.conclCtcItem}>
-                        <Text style={S.conclCtcLbl}>Site web</Text>
-                        <Text style={S.conclCtcVal}>www.reseaupub.com</Text>
+                    <View style={S.contactItem}>
+                        <Text style={S.contactLabel}>SITE WEB</Text>
+                        <Text style={S.contactValue}>www.reseaupub.com</Text>
                     </View>
                 </View>
-                <Text style={S.conclCopy}>© {YEAR} RESEAUPUB · Tous droits réservés</Text>
             </View>
         </View>
     </Page>
 );
 
-// ══════════════════════════════════════════════════════════════════════
+// ============================================================
 // COMPOSANT PRINCIPAL
-// ══════════════════════════════════════════════════════════════════════
+// ============================================================
 export default function CampaignReport({ data }: { data: ReportData }) {
-    // Seules les plaques sont exposées — aucun nom personnel
-    const enriched = data.visualEvidence.map((ve) => {
-        if (ve.plaque) return ve;
-        const match = data.prestataires.find(
-            (p) => `${p.prenom ?? ""} ${p.nom ?? ""}`.trim() === ve.prestataire.trim()
+    const ranked = data.visualEvidence.map((ve) => {
+        const prest = data.prestataires.find(
+            (p) => `${p.prenom} ${p.nom}`.trim() === ve.prestataire
         );
-        return { ...ve, plaque: match?.plaque ?? null };
+        const plaque = ve.plaque || prest?.plaque || null;
+        const rank = plaque ? 0 : prest?.idVerification?.trim() ? 1 : 2;
+        return { ve: { ...ve, plaque }, rank };
     });
+    ranked.sort((a, b) => a.rank - b.rank);
+    const enhancedVisualEvidence = ranked.map(({ ve }) => ve);
 
     return (
         <Document title={`RAPPORT_CAMPAGNE_${data.campagne.nom ?? ""}`} author="RESEAUPUB">
-            <CoverSlide     campagne={data.campagne} kpis={data.kpis} />
-            <StatsSlide     data={data} />
-            <PlaquesSlide   prestataires={data.prestataires} />
-            <PhotoDividerSlide total={enriched.length} />
-            <PhotosSlide    visualEvidence={enriched} />
+            <CoverSlide campagneNom={data.campagne.nom ?? ""} />
+            <StatsSlide data={data} />
+            <RecapPlaquesSlide prestataires={data.prestataires} />
+            <AlbumDividerSlide />
+            <VisualEvidenceSlide visualEvidence={enhancedVisualEvidence} />
             <ConclusionSlide />
         </Document>
     );

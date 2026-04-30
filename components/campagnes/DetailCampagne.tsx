@@ -1,49 +1,15 @@
 "use client";
 
 import {
-  ArrowLeft,
-  Megaphone,
-  Calendar,
-  User,
-  Target,
-  Info,
-  Building,
-  MapPin,
-  ClipboardList,
-  Users,
-  Paperclip,
-  PlusCircle,
-  Search,
-  RefreshCw,
-  Link as LinkIcon,
-  Camera,
+  ArrowLeft, Megaphone, Calendar, User, Target, Info, Building, MapPin,
+  ClipboardList, Users, Paperclip, PlusCircle, Search, RefreshCw,
+  Link as LinkIcon, Camera, X, ChevronDown, Upload, FileText,
+  CheckCircle, AlertCircle, Eye, Trash2, ImageIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import RenewCampaignModal from "@/components/campagnes/RenewCampaignModal";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import AddMaterielCaseModal from "@/components/prestataires/AddMaterielCaseModal";
 import UpdateCampaignPhotoModal from "@/components/campagnes/UpdateCampaignPhotoModal";
@@ -51,98 +17,80 @@ import QuickAddPrestataireModal from "./QuickAddPrestataireModal";
 import UnassignPrestataireModal from "@/components/campagnes/UnassignPrestataireModal";
 import DownloadReportButton from "@/components/reports/DownloadReportButton";
 import DownloadPhotosButton from "@/components/reports/DownloadPhotosButton";
+import RenewCampaignModal from "@/components/campagnes/RenewCampaignModal";
 
-// Interfaces (gardées telles quelles)
-interface Client {
-  id_client?: string;
-  nom?: string;
-  prenom?: string;
-  entreprise?: string | null;
-  contact?: string | null;
-  mail?: string | null;
-}
+interface Client { id_client?: string; nom?: string; prenom?: string; entreprise?: string | null; contact?: string | null; mail?: string | null; }
 interface Lieu { id_lieu?: string; nom?: string; ville?: string; }
 interface Service { id_service?: string; nom?: string; description?: string | null; }
 interface Gestionnaire { id_user?: string; nom?: string; prenom?: string; email?: string; }
 interface Affectation {
-  prestataire: {
-    id_prestataire: string;
-    nom?: string;
-    prenom?: string;
-    contact?: string;
-    service?: { nom?: string } | null;
-  };
-  paiement?: Array<{
-    id_paiement?: string;
-    paiement_base?: number;
-    sanction_montant?: number;
-    paiement_final?: number;
-    date_paiement?: string | null;
-    statut_paiement?: boolean;
-    transactions?: Array<{ montant: number }>;
-  }> | null;
+  prestataire: { id_prestataire: string; nom?: string; prenom?: string; contact?: string; service?: { nom?: string } | null; };
+  paiement?: Array<{ id_paiement?: string; paiement_base?: number; sanction_montant?: number; paiement_final?: number; date_paiement?: string | null; statut_paiement?: boolean; transactions?: Array<{ montant: number }>; }> | null;
   date_creation?: string;
+  date_fin?: string;
   status?: string;
   image_affiche?: string | null;
 }
 interface Fichier { id_fichier: string; nom_fichier?: string; url?: string; description?: string | null; type_fichier?: string | null; date_creation?: string; }
 interface PrestataireListItem {
-  id_prestataire: string;
-  nom?: string;
-  prenom?: string;
-  contact?: string | null;
-  service?: { nom?: string } | null;
-  disponible?: boolean;
-  plaque?: string | null;
+  id_prestataire: string; nom?: string; prenom?: string; contact?: string | null;
+  service?: { nom?: string } | null; disponible?: boolean; plaque?: string | null;
   id_verification?: string | null;
-  affectations?: Array<{
-    campagne: {
-      id_campagne: string;
-      nom_campagne?: string;
-      date_fin?: string;
-    }
-  }>;
-  lastCampDate?: string | null;
-  lastCampName?: string | null;
+  affectations?: Array<{ campagne: { id_campagne: string; nom_campagne?: string; date_fin?: string; } }>;
+  lastCampDate?: string | null; lastCampName?: string | null;
 }
 interface Campagne {
-  id_campagne: string; nom_campagne?: string; description?: string | null; objectif?: string | null; quantite_service?: number | null; nbr_prestataire?: number | null; type_campagne?: string | null; date_debut?: string | null; date_fin?: string | null; status?: string | null; date_creation?: string | null; updated_at?: string | null; client?: Client | null; lieu?: Lieu | null; service?: Service | null; gestionnaire?: Gestionnaire | null; affectations?: Affectation[] | null; fichiers?: Fichier[] | null; _count?: { affectations?: number; fichiers?: number; dommages?: number };
+  id_campagne: string; nom_campagne?: string; description?: string | null; objectif?: string | null;
+  quantite_service?: number | null; nbr_prestataire?: number | null; type_campagne?: string | null;
+  date_debut?: string | null; date_fin?: string | null; status?: string | null;
+  date_creation?: string | null; updated_at?: string | null;
+  client?: Client | null; lieu?: Lieu | null; service?: Service | null; gestionnaire?: Gestionnaire | null;
+  affectations?: Affectation[] | null; fichiers?: Fichier[] | null;
+  _count?: { affectations?: number; fichiers?: number; dommages?: number };
   id_campagne_parent?: string | null;
   campagne_parent?: { id_campagne: string; nom_campagne: string } | null;
 }
 
-// Composant pour afficher une information
-const InfoItem = ({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) => (
-  <div className="flex items-start gap-3">
-    <div className="text-gray-500 dark:text-gray-400 mt-1">{icon}</div>
-    <div>
-      <p className="text-sm font-medium text-gray-600 dark:text-gray-300">{label}</p>
-      <p className="text-base font-semibold">{value || "-"}</p>
+const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
+  EN_COURS:  { label: "En cours",  className: "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 ring-1 ring-blue-200 dark:ring-blue-800" },
+  TERMINEE:  { label: "Terminée",  className: "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 ring-1 ring-emerald-200 dark:ring-emerald-800" },
+  PLANIFIEE: { label: "Planifiée", className: "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 ring-1 ring-amber-200 dark:ring-amber-800" },
+  ANNULEE:   { label: "Annulée",   className: "bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400 ring-1 ring-red-200 dark:ring-red-800" },
+};
+
+const FILE_TYPE_LABELS: Record<string, string> = {
+  RAPPORT_JOURNALIER: "Rapport journalier",
+  RAPPORT_FINAL: "Rapport final",
+  PIGE: "Pigé",
+};
+
+const fmt = (n: number) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "XOF", minimumFractionDigits: 0 }).format(n);
+
+const InfoRow = ({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) => (
+  <div className="flex items-start gap-3 py-2.5 border-b border-gray-50 dark:border-gray-700/50 last:border-0">
+    <div className="w-7 h-7 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center shrink-0 mt-0.5 text-gray-500 dark:text-gray-400">
+      {icon}
+    </div>
+    <div className="min-w-0">
+      <p className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wider">{label}</p>
+      <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 mt-0.5">{value || "—"}</p>
     </div>
   </div>
 );
 
-// Mapping des status et couleurs de badge
-const statusMap: { [key: string]: { label: string; color: "default" | "destructive" | "outline" | "secondary" } } = {
-  PLANIFIEE: { label: "Planifiée", color: "secondary" },
-  EN_COURS: { label: "En cours", color: "secondary" }, // Modifié pour correspondre aux types valides
-  TERMINEE: { label: "Terminée", color: "default" },    // Modifié pour correspondre aux types valides
-  ANNULEE: { label: "Annulée", color: "destructive" },
-};
-
 export default function DetailCampagne({ id }: { id: string }) {
-  const { apiClient } = useAuth();
+  const { apiClient, user } = useAuth();
+  const isAdmin = user?.type_user === "ADMIN";
+  const canWrite = isAdmin || user?.type_user === "SUPERVISEUR_CAMPAGNE";
+
   const [campagne, setCampagne] = useState<Campagne | null>(null);
   const [loading, setLoading] = useState(true);
+
   const [isUnassignModalOpen, setIsUnassignModalOpen] = useState(false);
-  const [unassignLoading, setUnassignLoading] = useState(false);
   const [selectedPrestataireToUnassign, setSelectedPrestataireToUnassign] = useState<{ id: string; nom: string; prenom: string } | null>(null);
 
   const [isAssigning, setIsAssigning] = useState(false);
   const [isRenewModalOpen, setIsRenewModalOpen] = useState(false);
-
-
-  // Assign prestataire states
   const [prestataires, setPrestataires] = useState<PrestataireListItem[]>([]);
   const [selectedPrestataires, setSelectedPrestataires] = useState<string[]>([]);
   const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
@@ -150,32 +98,16 @@ export default function DetailCampagne({ id }: { id: string }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [assignmentsSearchQuery, setAssignmentsSearchQuery] = useState("");
 
-
-  /* State: Update Campaign Photo */
   const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
-  const [selectedPrestataireForPhoto, setSelectedPrestataireForPhoto] = useState<{ id: string, photo_url: string | null } | null>(null);
-
-  /* State: Lightbox */
+  const [selectedPrestataireForPhoto, setSelectedPrestataireForPhoto] = useState<{ id: string; photo_url: string | null } | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
-
-  // Upload fichier states
   const [fileType, setFileType] = useState("");
   const [fileUpload, setFileUpload] = useState<File | null>(null);
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
 
-
-
-  // Vérification matériel modal states
   const [isMaterielCaseModalOpen, setIsMaterielCaseModalOpen] = useState(false);
-  const [selectedPrestataireForMateriel, setSelectedPrestataireForMateriel] = useState<{
-    id: string;
-    nom: string;
-    prenom: string;
-  } | null>(null);
-
-  // Verification Materielle states
-
+  const [selectedPrestataireForMateriel, setSelectedPrestataireForMateriel] = useState<{ id: string; nom: string; prenom: string } | null>(null);
 
   const fileTypes = ["RAPPORT_JOURNALIER", "RAPPORT_FINAL", "PIGE"];
 
@@ -184,23 +116,15 @@ export default function DetailCampagne({ id }: { id: string }) {
     setLoading(true);
     try {
       const res = await apiClient(`/api/campagnes/${id}`);
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || `Erreur ${res.status}`);
-      }
+      if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.error || `Erreur ${res.status}`); }
       const data = await res.json();
       setCampagne(data.campagne ?? null);
     } catch (err) {
-      console.error("Erreur fetch campagne:", err);
       toast.error(err instanceof Error ? err.message : "Erreur lors du chargement");
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   }, [id, apiClient]);
 
-  useEffect(() => {
-    fetchCampagne();
-  }, [fetchCampagne]);
+  useEffect(() => { fetchCampagne(); }, [fetchCampagne]);
 
   const fetchPrestataires = useCallback(async () => {
     if (!campagne?.service?.id_service) return;
@@ -208,971 +132,630 @@ export default function DetailCampagne({ id }: { id: string }) {
       const res = await apiClient(`/api/prestataires?disponible=true&limit=-1&serviceId=${campagne.service.id_service}`);
       if (!res.ok) throw new Error(`Erreur ${res.status}`);
       const data = await res.json();
-
-      // Récupérer la dernière campagne (la plus récente) pour chaque prestataire
-      const prestatairesWithLastCamp = data.prestataires.map((p: any) => {
-        // Trier les affectations par date de fin décroissante pour obtenir la plus récente
-        const sortedAffectations = p.affectations?.sort((a: any, b: any) =>
-          new Date(b.campagne.date_fin).getTime() - new Date(a.campagne.date_fin).getTime()
-        );
-        const lastCamp = sortedAffectations?.[0]; // Prendre la plus récente
-        return {
-          ...p,
-          id_verification: p.id_verification,
-          lastCampDate: lastCamp?.campagne?.date_fin || null,
-          lastCampName: lastCamp?.campagne?.nom_campagne || null
-        };
-      });
-
-      // Trier les prestataires par date de fin de dernière campagne en ordre croissant (A-Z)
-      const sortedPrestataires = prestatairesWithLastCamp.sort((a: any, b: any) => {
-        // Les prestataires sans campagne viennent en premier
+      const enriched = data.prestataires.map((p: PrestataireListItem & { affectations?: any[] }) => {
+        const sorted = p.affectations?.sort((a, b) => new Date(b.campagne.date_fin ?? 0).getTime() - new Date(a.campagne.date_fin ?? 0).getTime());
+        return { ...p, lastCampDate: sorted?.[0]?.campagne?.date_fin || null, lastCampName: sorted?.[0]?.campagne?.nom_campagne || null };
+      }).sort((a: PrestataireListItem, b: PrestataireListItem) => {
         if (!a.lastCampDate && !b.lastCampDate) return 0;
         if (!a.lastCampDate) return -1;
         if (!b.lastCampDate) return 1;
         return new Date(a.lastCampDate).getTime() - new Date(b.lastCampDate).getTime();
       });
-
-      setPrestataires(sortedPrestataires);
-    } catch (err) {
-      console.error("Erreur fetch prestataires:", err);
-      toast.error(err instanceof Error ? err.message : "Erreur lors du chargement des prestataires");
-    }
+      setPrestataires(enriched);
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Erreur chargement prestataires"); }
   }, [apiClient, campagne]);
 
   const handleFileUpload = async () => {
-    if (!fileUpload || !fileType) {
-      toast.error("Veuillez sélectionner un fichier et un type");
-      return;
-    }
+    if (!fileUpload || !fileType) { toast.error("Veuillez sélectionner un fichier et un type"); return; }
     try {
       const formData = new FormData();
       formData.append("file", fileUpload);
       formData.append("type_fichier", fileType);
-
       const res = await apiClient(`/api/campagnes/${id}/fichiers`, { method: "POST", body: formData });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || "Erreur upload fichier");
-
       toast.success("Fichier téléchargé avec succès");
       setCampagne(prev => prev ? { ...prev, fichiers: [body.fichier, ...(prev.fichiers || [])] } : null);
       setFileUpload(null); setFileType(""); setIsUploadDialogOpen(false);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Erreur upload");
-    }
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Erreur upload"); }
   };
 
   const handleAssign = async () => {
-    if (selectedPrestataires.length === 0) {
-      toast.error("Veuillez sélectionner au moins un prestataire");
-      return;
-    }
-
-
+    if (selectedPrestataires.length === 0) { toast.error("Veuillez sélectionner au moins un prestataire"); return; }
     setIsAssigning(true);
-
     try {
       const res = await apiClient(`/api/campagnes/${id}/prestataires`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id_prestataires: selectedPrestataires
-        })
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id_prestataires: selectedPrestataires }),
       });
-
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
-
       toast.success(body.message || "Prestataire affecté avec succès");
-
-      // Recharger les données de la campagne pour afficher les prestataires assignés
       await fetchCampagne();
-      setSelectedPrestataires([]);
-      setIsAssignDialogOpen(false);
-      setSearchQuery("");
-
-
-    } catch (err) {
-      console.error("Erreur assign prestataire:", err);
-      toast.error(err instanceof Error ? err.message : "Erreur lors de l'affectation");
-    } finally {
-      setIsAssigning(false);
-    }
+      setSelectedPrestataires([]); setIsAssignDialogOpen(false); setSearchQuery("");
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Erreur lors de l'affectation"); }
+    finally { setIsAssigning(false); }
   };
 
-  const handleQuickAddSuccess = (newPrestataire: any) => {
-    // 1. Add to local list (prepend)
-    const newPrestItem: PrestataireListItem = {
-      id_prestataire: newPrestataire.id_prestataire,
-      nom: newPrestataire.nom,
-      prenom: newPrestataire.prenom,
-      contact: newPrestataire.contact,
-      service: newPrestataire.service ? { nom: newPrestataire.service.nom } : null,
-      disponible: true, // Newly created is available
-      plaque: newPrestataire.plaque,
-      id_verification: newPrestataire.id_verification,
-      lastCampDate: null,
-      lastCampName: null,
+  const handleQuickAddSuccess = (newPrestataire: PrestataireListItem & { service?: { nom?: string } }) => {
+    const item: PrestataireListItem = {
+      id_prestataire: newPrestataire.id_prestataire, nom: newPrestataire.nom, prenom: newPrestataire.prenom,
+      contact: newPrestataire.contact, service: newPrestataire.service ? { nom: newPrestataire.service.nom } : null,
+      disponible: true, plaque: newPrestataire.plaque, id_verification: newPrestataire.id_verification,
+      lastCampDate: null, lastCampName: null,
     };
-    setPrestataires([newPrestItem, ...prestataires]);
-
-    // 2. Auto-select it
-    setSelectedPrestataires((prev) => [...prev, newPrestItem.id_prestataire]);
-
-    // 3. Close modal
+    setPrestataires([item, ...prestataires]);
+    setSelectedPrestataires(prev => [...prev, item.id_prestataire]);
     setIsQuickAddOpen(false);
   };
 
   if (loading) return (
-    <div className="flex flex-col items-center justify-center py-10">
-      <div className="w-10 h-10 border-4 border-[#d61353]/30 border-t-[#d61353] rounded-full animate-spin"></div>
-      <p className="mt-3 text-gray-600 dark:text-gray-300 font-medium">Chargement...</p>
+    <div className="flex flex-col items-center justify-center py-24 gap-3">
+      <div className="w-10 h-10 border-4 border-[#d61353]/20 border-t-[#d61353] rounded-full animate-spin" />
+      <p className="text-sm text-gray-400">Chargement...</p>
     </div>
   );
 
   if (!campagne) return (
-    <div className="p-6 text-center">
-      <p className="text-gray-500">Campagne non trouvée.</p>
-      <Link href="/dashboard/campagnes" className="mt-4 inline-block">
-        <Button variant="outline"><ArrowLeft className="w-4 h-4 mr-2" /> Retour</Button>
+    <div className="flex flex-col items-center justify-center py-24 gap-3">
+      <p className="text-sm text-gray-500">Campagne introuvable.</p>
+      <Link href="/dashboard/campagnes" className="text-sm text-[#d61353] hover:underline flex items-center gap-1">
+        <ArrowLeft className="w-4 h-4" /> Retour
       </Link>
     </div>
   );
 
-  const currentStatus = statusMap[campagne.status || ""] || { label: campagne.status, color: "default" };
+  const statusCfg = STATUS_CONFIG[campagne.status ?? ""] ?? { label: campagne.status ?? "-", className: "bg-gray-100 text-gray-600 ring-1 ring-gray-200" };
+  const assigned = campagne._count?.affectations ?? 0;
+  const total = campagne.nbr_prestataire ?? 0;
+  const pct = total > 0 ? Math.round((assigned / total) * 100) : 0;
 
-  // --- Search Logic ---
-  const normalizeString = (str: string) => str.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const normalizePlaque = (str: string) => str.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const normalize = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const normPlaque = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
   const filteredPrestataires = prestataires.filter(p => {
-    const search = normalizeString(searchQuery);
-    const searchPlaque = normalizePlaque(searchQuery);
-
-    const matchName = normalizeString(p.nom || "").includes(search);
-    const matchPrenom = normalizeString(p.prenom || "").includes(search);
-    const matchService = normalizeString(p.service?.nom || "").includes(search);
-
-    // Recherche intelligente sur la plaque : on compare les versions "nettoyées" (sans tirets/espaces)
-    const matchPlaque = p.plaque && normalizePlaque(p.plaque).includes(searchPlaque);
-
-    const valVerif = String(p.id_verification || "");
-    const matchVerification =
-      normalizeString(valVerif).includes(search) ||
-      normalizePlaque(valVerif).includes(searchPlaque);
-
-    return matchName || matchPrenom || matchService || matchPlaque || matchVerification;
+    const q = normalize(searchQuery); const qp = normPlaque(searchQuery);
+    return normalize(p.nom || "").includes(q) || normalize(p.prenom || "").includes(q) ||
+      normalize(p.service?.nom || "").includes(q) || (p.plaque && normPlaque(p.plaque).includes(qp));
   });
 
   const filteredAssignments = campagne.affectations?.filter(a => {
     if (!a.prestataire) return false;
-    const search = normalizeString(assignmentsSearchQuery);
-    return (
-      normalizeString(a.prestataire.nom || "").includes(search) ||
-      normalizeString(a.prestataire.prenom || "").includes(search)
-    );
+    const q = normalize(assignmentsSearchQuery);
+    return normalize(a.prestataire.nom || "").includes(q) || normalize(a.prestataire.prenom || "").includes(q);
   }) || [];
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6 space-y-5">
+
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <Link href="/dashboard/campagnes">
-          <Button variant="outline" className="flex items-center gap-2">
-            <ArrowLeft className="w-5 h-5" />
-            Retour
-          </Button>
-        </Link>
-        <div className="flex items-center gap-3 text-[#d61353]">
-          <Megaphone className="w-7 h-7" />
-          <div className="flex flex-col">
-            <h1 className="text-3xl font-bold">{campagne.nom_campagne}</h1>
-            {campagne.id_campagne_parent && campagne.campagne_parent && (
-              <Link href={`/dashboard/campagnes/${campagne.id_campagne_parent}`} className="text-sm text-gray-500 hover:text-[#d61353] flex items-center gap-1 mt-1 transition-colors">
-                <LinkIcon className="w-3 h-3" />
-                Renouvellement de {campagne.campagne_parent.nom_campagne}
-              </Link>
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link href="/dashboard/campagnes" className="flex items-center justify-center w-9 h-9 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0">
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-base font-bold text-gray-900 dark:text-white truncate">{campagne.nom_campagne}</h1>
+                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${statusCfg.className}`}>
+                  {statusCfg.label}
+                </span>
+              </div>
+              {campagne.id_campagne_parent && campagne.campagne_parent && (
+                <Link href={`/dashboard/campagnes/${campagne.id_campagne_parent}`} className="text-xs text-gray-400 hover:text-[#d61353] flex items-center gap-1 mt-0.5 transition-colors">
+                  <LinkIcon className="w-3 h-3" />
+                  Renouvellement de {campagne.campagne_parent.nom_campagne}
+                </Link>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <DownloadPhotosButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
+            <DownloadReportButton campagneId={id} campagneName={campagne.nom_campagne || "campagne"} apiClient={apiClient} />
+            {campagne.status === "TERMINEE" && canWrite && (
+              <button onClick={() => setIsRenewModalOpen(true)} className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-4 h-9 rounded-lg text-sm font-medium transition shadow-sm">
+                <RefreshCw className="w-4 h-4" />
+                Renouveler
+              </button>
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <DownloadPhotosButton
-            campagneNom={campagne.nom_campagne || "campagne"}
-            affectations={campagne.affectations || []}
-          />
-          <DownloadReportButton
-            campagneId={id}
-            campagneName={campagne.nom_campagne || "campagne"}
-            apiClient={apiClient}
-          />
-          {campagne.status === "TERMINEE" && (
-            <Button onClick={() => setIsRenewModalOpen(true)} className="gap-2 bg-amber-600 hover:bg-amber-700 text-white">
-              <RefreshCw className="w-4 h-4" />
-              Renouveler
-            </Button>
+      </div>
+
+      {/* Infos + Stats */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* Infos générales */}
+        <div className="lg:col-span-2 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
+          <h2 className="text-sm font-bold text-gray-800 dark:text-white mb-3">Informations générales</h2>
+          {campagne.description && (
+            <p className="text-sm text-gray-500 dark:text-gray-400 mb-4 pb-3 border-b border-gray-100 dark:border-gray-700">{campagne.description}</p>
           )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
+            <InfoRow icon={<Calendar className="w-3.5 h-3.5" />} label="Période" value={`${campagne.date_debut ? new Date(campagne.date_debut).toLocaleDateString("fr-FR") : "—"} → ${campagne.date_fin ? new Date(campagne.date_fin).toLocaleDateString("fr-FR") : "—"}`} />
+            <InfoRow icon={<User className="w-3.5 h-3.5" />} label="Client" value={`${campagne.client?.nom ?? ""} ${campagne.client?.prenom ?? ""}${campagne.client?.entreprise ? ` (${campagne.client.entreprise})` : ""}`} />
+            <InfoRow icon={<MapPin className="w-3.5 h-3.5" />} label="Lieu" value={`${campagne.lieu?.nom ?? "—"}${campagne.lieu?.ville ? `, ${campagne.lieu.ville}` : ""}`} />
+            <InfoRow icon={<ClipboardList className="w-3.5 h-3.5" />} label="Service" value={campagne.service?.nom ?? "—"} />
+            <InfoRow icon={<Info className="w-3.5 h-3.5" />} label="Type" value={campagne.type_campagne ?? "—"} />
+            <InfoRow icon={<Target className="w-3.5 h-3.5" />} label="Objectif" value={campagne.objectif ?? "—"} />
+            <InfoRow icon={<User className="w-3.5 h-3.5" />} label="Gestionnaire" value={campagne.gestionnaire ? `${campagne.gestionnaire.nom} ${campagne.gestionnaire.prenom}` : "—"} />
+          </div>
+        </div>
+
+        {/* Stats rapides */}
+        <div className="flex flex-col gap-4">
+          {/* Prestataires progress */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-9 h-9 rounded-xl bg-[#d61353]/10 flex items-center justify-center">
+                <Users className="w-4.5 h-4.5 text-[#d61353]" />
+              </div>
+              <div>
+                <p className="text-xs text-gray-400">Prestataires</p>
+                <p className="text-xl font-bold text-gray-900 dark:text-white">{assigned}<span className="text-sm font-normal text-gray-400">/{total}</span></p>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs text-gray-500">
+                <span>Taux d'assignation</span>
+                <span className="font-semibold">{pct}%</span>
+              </div>
+              <div className="h-2 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
+                <div className={`h-full rounded-full transition-all duration-500 ${pct >= 100 ? "bg-emerald-500" : "bg-[#d61353]"}`} style={{ width: `${Math.min(100, pct)}%` }} />
+              </div>
+            </div>
+          </div>
+
+          {/* Fichiers */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-violet-50 dark:bg-violet-900/20 flex items-center justify-center">
+                <Paperclip className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+              </div>
+              <div>
+                <p className="text-xs text-gray-400">Fichiers</p>
+                <p className="text-xl font-bold text-gray-900 dark:text-white">{campagne._count?.fichiers ?? 0}</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Photos */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-sky-50 dark:bg-sky-900/20 flex items-center justify-center">
+                <Camera className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+              </div>
+              <div>
+                <p className="text-xs text-gray-400">Photos affichage</p>
+                <p className="text-xl font-bold text-gray-900 dark:text-white">{campagne.affectations?.filter(a => !!a.image_affiche).length ?? 0}</p>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Carte Principale */}
-      <Card>
-        <CardHeader>
-          <div className="flex justify-between items-start">
-            <div>
-              <CardTitle>Synthèse de la Campagne</CardTitle>
-              <CardDescription>
-                {campagne.description || "Aucune description"}
-              </CardDescription>
-            </div>
-            <Badge variant={currentStatus.color}>{currentStatus.label}</Badge>
-          </div>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          <InfoItem
-            icon={<Calendar size={20} />}
-            label="Période"
-            value={`${campagne.date_debut
-              ? new Date(campagne.date_debut).toLocaleDateString("fr-FR")
-              : "-"
-              } au ${campagne.date_fin
-                ? new Date(campagne.date_fin).toLocaleDateString("fr-FR")
-                : "-"
-              }`}
-          />
-          <InfoItem
-            icon={<User size={20} />}
-            label="Client"
-            value={`${campagne.client?.nom ?? ""} ${campagne.client?.prenom ?? ""
-              } (${campagne.client?.entreprise ?? "N/A"})`}
-          />
-          <InfoItem
-            icon={<MapPin size={20} />}
-            label="Lieu"
-            value={`${campagne.lieu?.nom ?? "-"} (${campagne.lieu?.ville ?? "N/A"
-              })`}
-          />
-          <InfoItem
-            icon={<ClipboardList size={20} />}
-            label="Service"
-            value={campagne.service?.nom ?? "-"}
-          />
-          <InfoItem
-            icon={<Target size={20} />}
-            label="Objectif"
-            value={campagne.objectif}
-          />
-          <InfoItem
-            icon={<Info size={20} />}
-            label="Type"
-            value={campagne.type_campagne}
-          />
-          <InfoItem
-            icon={<Users size={20} />}
-            label="Prestataires"
-            value={`${campagne._count?.affectations ?? 0} / ${campagne.nbr_prestataire ?? "N/A"
-              }`}
-          />
-          <InfoItem
-            icon={<Paperclip size={20} />}
-            label="Fichiers"
-            value={campagne._count?.fichiers ?? 0}
-          />
-          <InfoItem
-            icon={<User size={20} />}
-            label="Gestionnaire"
-            value={
-              campagne.gestionnaire
-                ? `${campagne.gestionnaire.nom} ${campagne.gestionnaire.prenom}`
-                : "-"
-            }
-          />
-        </CardContent>
-      </Card>
-
       {/* Section Fichiers */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle>Fichiers de la Campagne</CardTitle>
-            <CardDescription>
-              Consultez et ajoutez des rapports et autres documents.
-            </CardDescription>
-          </div>
-          <Dialog
-            open={isUploadDialogOpen}
-            onOpenChange={setIsUploadDialogOpen}
-          >
-            <DialogTrigger asChild>
-              <Button>
-                <PlusCircle className="mr-2 h-4 w-4" /> Ajouter Fichier
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Ajouter un nouveau fichier</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-4 py-4">
-                <div className="space-y-2">
-                  <Label htmlFor="fileType">Type de fichier</Label>
-                  <Select onValueChange={setFileType} value={fileType}>
-                    <SelectTrigger id="fileType">
-                      <SelectValue placeholder="-- Sélectionner un type --" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {fileTypes.map((t) => (
-                        <SelectItem key={t} value={t}>
-                          {t}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="fileUpload">Fichier</Label>
-                  <Input
-                    id="fileUpload"
-                    type="file"
-                    onChange={(e) => setFileUpload(e.target.files?.[0] || null)}
-                  />
-                </div>
-              </div>
-              <DialogFooter>
-                <Button
-                  variant="outline"
-                  onClick={() => setIsUploadDialogOpen(false)}
-                >
-                  Annuler
-                </Button>
-                <Button onClick={handleFileUpload}>Uploader</Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        </CardHeader>
-        <CardContent>
-          {campagne.fichiers && campagne.fichiers.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Nom du fichier</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Date</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {campagne.fichiers.map((f) => (
-                  <TableRow key={f.id_fichier}>
-                    <TableCell className="font-medium">
-                      {f.nom_fichier ?? "Fichier"}
-                    </TableCell>
-                    <TableCell>{f.type_fichier}</TableCell>
-                    <TableCell>
-                      {f.date_creation
-                        ? new Date(f.date_creation).toLocaleDateString("fr-FR")
-                        : ""}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : (
-            <p className="text-sm text-center text-gray-500 py-8">
-              Aucun fichier associé.
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Section Album Photos */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle>Album Photos</CardTitle>
-            <CardDescription>
-              Preuves visuelles des affichages réalisés par les prestataires.
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {campagne.affectations && campagne.affectations.filter(a => !!a.image_affiche).length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-              {campagne.affectations
-                .filter(a => !!a.image_affiche)
-                .map((a, idx) => (
-                  <div key={idx} className="flex flex-col border border-gray-100 dark:border-gray-800 rounded-lg overflow-hidden group bg-white dark:bg-gray-900 shadow-sm hover:shadow-md transition-all">
-                    <button
-                      type="button"
-                      onClick={() => setLightboxUrl(a.image_affiche!)}
-                      className="relative w-full aspect-square bg-gray-100 dark:bg-gray-800 overflow-hidden cursor-zoom-in"
-                    >
-                      <img
-                        src={a.image_affiche!}
-                        alt={`Affiche de ${a.prestataire?.nom} ${a.prestataire?.prenom}`}
-                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                      <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                        <Search className="w-8 h-8 text-white drop-shadow-md" />
-                      </div>
-                    </button>
-                    <div className="p-3">
-                      <p className="font-semibold text-sm text-gray-900 dark:text-gray-100 truncate">
-                        {a.prestataire?.nom ?? "-"} {a.prestataire?.prenom ?? ""}
-                      </p>
-                      <p className="text-xs text-gray-500 flex items-center gap-1 mt-1.5">
-                        <Calendar className="w-3 h-3" />
-                        {a.date_creation ? new Date(a.date_creation).toLocaleDateString("fr-FR") : "-"}
-                      </p>
-                    </div>
-                  </div>
-                ))}
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-violet-50 dark:bg-violet-900/20 flex items-center justify-center">
+              <FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />
             </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-10 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-dashed border-gray-200 dark:border-gray-700">
-              <Camera className="w-10 h-10 text-gray-300 dark:text-gray-600 mb-3" />
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Aucune photo d'affichage pour cette campagne.
-              </p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Section Prestataires */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle>Prestataires Assignés</CardTitle>
-            <CardDescription>
-              Gérez les prestataires affectés à cette campagne.
-            </CardDescription>
+            <h2 className="text-sm font-bold text-gray-800 dark:text-white">Fichiers</h2>
           </div>
-          <Dialog
-            open={isAssignDialogOpen}
-            onOpenChange={setIsAssignDialogOpen}
-          >
-            <DialogTrigger asChild>
-              <Button
-                onClick={() => {
-                  if (!prestataires.length) fetchPrestataires();
-                }}
-              >
-                <PlusCircle className="mr-2 h-4 w-4" /> Assigner
-              </Button>
-            </DialogTrigger>
-
-            <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
-              <QuickAddPrestataireModal
-                isOpen={isQuickAddOpen}
-                onClose={() => setIsQuickAddOpen(false)}
-                onSuccess={handleQuickAddSuccess}
-                defaultServiceId={campagne.service?.id_service}
-                defaultServiceName={campagne.service?.nom}
-              />
-              <DialogHeader>
-                <DialogTitle className="flex justify-between items-center">
-                  <span>Assigner un nouveau prestataire</span>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="text-xs bg-[#d61353]/10 text-[#d61353] hover:bg-[#d61353]/20"
-                    onClick={() => setIsQuickAddOpen(true)}
-                  >
-                    <PlusCircle className="mr-1 h-3 w-3" /> Nouveau Prestataire
-                  </Button>
-                </DialogTitle>
-              </DialogHeader>
-              <div className="flex-1 overflow-y-auto min-h-0 py-4 pr-1">
-                <Label className="mb-4 block">Sélectionner un prestataire disponible</Label>
-
-                <div className="relative mb-4">
-                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-gray-500" />
-                  <Input
-                    placeholder="Rechercher par nom, service, plaque ou verification..."
-                    className="pl-9"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                  />
+          {canWrite && (
+            <button onClick={() => setIsUploadDialogOpen(true)} className="flex items-center gap-2 bg-violet-600 hover:bg-violet-700 text-white px-3 h-8 rounded-lg text-xs font-medium transition">
+              <Upload className="w-3.5 h-3.5" />
+              Ajouter
+            </button>
+          )}
+        </div>
+        {campagne.fichiers && campagne.fichiers.length > 0 ? (
+          <div className="divide-y divide-gray-50 dark:divide-gray-700/50">
+            {campagne.fichiers.map(f => (
+              <div key={f.id_fichier} className="flex items-center gap-4 px-5 py-3 hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition">
+                <div className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center shrink-0">
+                  <FileText className="w-4 h-4 text-gray-400" />
                 </div>
-
-                {prestataires.length === 0 ? (
-                  <p className="text-center text-gray-500 py-8">Aucun prestataire disponible</p>
-                ) : filteredPrestataires.length === 0 ? (
-                  <p className="text-center text-gray-500 py-8">Aucun résultat trouvé pour &quot;{searchQuery}&quot;</p>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {filteredPrestataires.map((p) => (
-                      <div
-                        key={p.id_prestataire}
-                        onClick={() => {
-                          setSelectedPrestataires(prev =>
-                            prev.includes(p.id_prestataire)
-                              ? prev.filter(id => id !== p.id_prestataire)
-                              : [...prev, p.id_prestataire]
-                          );
-                        }}
-
-                        className={`relative border rounded-lg p-4 cursor-pointer transition-all
-${selectedPrestataires.includes(p.id_prestataire)
-                            ? "border-[#d61353] bg-[#d61353]/5 shadow-md"
-                            : "border-gray-200 hover:border-[#d61353]/50"
-                          }`}
-
-                      >
-                        {/* Checkbox */}
-                        <div className="absolute top-3 right-3">
-                          <div
-                            className={`w-5 h-5 border-2 rounded flex items-center justify-center transition-colors ${selectedPrestataires.includes(p.id_prestataire)
-
-                              ? "border-[#d61353] bg-[#d61353]"
-                              : "border-gray-300"
-                              }`}
-                          >
-                            {selectedPrestataires.includes(p.id_prestataire) && (
-                              <svg
-                                className="w-3 h-3 text-white"
-                                fill="none"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth="2"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                              >
-                                <path d="M5 13l4 4L19 7"></path>
-                              </svg>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Contenu de la carte */}
-                        <div className="pr-8">
-                          <h3 className="font-semibold text-lg mb-2">
-                            {p.nom} {p.prenom}
-                          </h3>
-
-                          <div className="space-y-1.5 text-sm">
-                            {/* Service */}
-                            <div className="flex items-center gap-2">
-                              <Building className="w-4 h-4 text-gray-400" />
-                              <span className="text-gray-600">
-                                {p.service?.nom || "Service non défini"}
-                              </span>
-                            </div>
-
-                            {/* Dernière campagne */}
-                            <div className="flex items-center gap-2">
-                              <Calendar className="w-4 h-4 text-gray-400" />
-                              <span className="text-gray-600">
-                                {p.lastCampDate
-                                  ? `Dernière campagne: ${new Date(p.lastCampDate).toLocaleDateString("fr-FR")}`
-                                  : "Aucune campagne"}
-                              </span>
-                            </div>
-
-                            {/* Plaque (si présente) */}
-                            {p.plaque && (
-                              <div className="flex items-center gap-2">
-                                <div className="text-gray-400 font-mono text-xs border px-1 rounded bg-gray-50">
-                                  {p.plaque}
-                                </div>
-                                {normalizePlaque(searchQuery).length > 2 && normalizePlaque(p.plaque).includes(normalizePlaque(searchQuery)) && (
-                                  <span className="text-xs text-green-600 font-medium">✨ Correspondance plaque</span>
-                                )}
-                              </div>
-                            )}
-
-                            {/* Disponibilité */}
-                            <div className="flex items-center gap-2">
-                              <div className={`w-2 h-2 rounded-full ${p.disponible ? "bg-green-500" : "bg-red-500"}`} />
-                              <span className="text-gray-600">
-                                {p.disponible ? "Disponible" : "Non disponible"}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-100 truncate">{f.nom_fichier ?? "Fichier"}</p>
+                  <p className="text-xs text-gray-400 mt-0.5">{FILE_TYPE_LABELS[f.type_fichier ?? ""] ?? f.type_fichier}</p>
+                </div>
+                <span className="text-xs text-gray-400 shrink-0">{f.date_creation ? new Date(f.date_creation).toLocaleDateString("fr-FR") : ""}</span>
+                {f.url && (
+                  <a href={f.url} target="_blank" rel="noreferrer" className="p-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0">
+                    <Eye className="w-3.5 h-3.5" />
+                  </a>
                 )}
               </div>
-              <DialogFooter>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setSelectedPrestataires([]);
-                    setIsAssignDialogOpen(false);
-                    setSearchQuery("");
-                  }}
-                >
-                  Annuler
-                </Button>
-                <Button
-                  onClick={handleAssign}
-                  disabled={selectedPrestataires.length === 0 || isAssigning}
-                  className="flex items-center gap-2"
-                >
-                  {isAssigning && (
-                    <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                  )}
-                  {isAssigning ? "Assignation..." : "Assigner"}
-                </Button>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-10 gap-2">
+            <FileText className="w-8 h-8 text-gray-200 dark:text-gray-600" />
+            <p className="text-sm text-gray-400">Aucun fichier associé</p>
+          </div>
+        )}
+      </div>
 
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        </CardHeader>
-        <CardContent>
-          <div className="flex justify-end mb-4">
-            <div className="relative w-full md:w-72">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-gray-500" />
-              <Input
-                placeholder="Rechercher affectation..."
-                value={assignmentsSearchQuery}
-                onChange={(e) => setAssignmentsSearchQuery(e.target.value)}
-                className="pl-9"
+      {/* Album Photos */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100 dark:border-gray-700">
+          <div className="w-8 h-8 rounded-lg bg-sky-50 dark:bg-sky-900/20 flex items-center justify-center">
+            <Camera className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+          </div>
+          <h2 className="text-sm font-bold text-gray-800 dark:text-white">Album photos</h2>
+          <span className="ml-auto text-xs text-gray-400">{campagne.affectations?.filter(a => !!a.image_affiche).length ?? 0} photo(s)</span>
+        </div>
+        {campagne.affectations && campagne.affectations.filter(a => !!a.image_affiche).length > 0 ? (
+          <div className="p-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+            {campagne.affectations.filter(a => !!a.image_affiche).map((a, idx) => (
+              <div key={idx} className="group flex flex-col rounded-xl border border-gray-100 dark:border-gray-700 overflow-hidden bg-white dark:bg-gray-900 hover:shadow-md transition-shadow">
+                <button type="button" onClick={() => setLightboxUrl(a.image_affiche!)} className="relative aspect-square bg-gray-100 dark:bg-gray-800 overflow-hidden cursor-zoom-in">
+                  <img src={a.image_affiche!} alt="" className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                    <Search className="w-6 h-6 text-white" />
+                  </div>
+                </button>
+                <div className="p-2.5">
+                  <p className="text-xs font-semibold text-gray-800 dark:text-gray-100 truncate">{a.prestataire?.nom} {a.prestataire?.prenom}</p>
+                  <p className="text-[11px] text-gray-400 mt-0.5">{a.date_creation ? new Date(a.date_creation).toLocaleDateString("fr-FR") : "—"}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-10 gap-2">
+            <ImageIcon className="w-8 h-8 text-gray-200 dark:text-gray-600" />
+            <p className="text-sm text-gray-400">Aucune photo d'affichage</p>
+          </div>
+        )}
+      </div>
+
+      {/* Prestataires assignés */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-5 py-4 border-b border-gray-100 dark:border-gray-700">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-[#d61353]/10 flex items-center justify-center">
+              <Users className="w-4 h-4 text-[#d61353]" />
+            </div>
+            <h2 className="text-sm font-bold text-gray-800 dark:text-white">Prestataires assignés</h2>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+              <input
+                type="text" value={assignmentsSearchQuery} onChange={e => setAssignmentsSearchQuery(e.target.value)}
+                placeholder="Rechercher..." className="pl-8 pr-3 h-8 text-xs rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 w-48"
               />
             </div>
+            {canWrite && (
+              <button
+                onClick={() => { if (!prestataires.length) fetchPrestataires(); setIsAssignDialogOpen(true); }}
+                className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-3 h-8 rounded-lg text-xs font-medium transition shadow-sm whitespace-nowrap"
+              >
+                <PlusCircle className="w-3.5 h-3.5" />
+                Assigner
+              </button>
+            )}
           </div>
-          {filteredAssignments.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Prestataire</TableHead>
-                  <TableHead>Image</TableHead>
-                  <TableHead>Date d&apos;assignation</TableHead>
-                  <TableHead>Date de fin</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Montant à Payer</TableHead>
-                  <TableHead>Pénalité</TableHead>
-                  <TableHead>Montant Payé</TableHead>
-                  <TableHead>Reste à Payer</TableHead>
-                  <TableHead className="hidden md:table-cell">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+        </div>
+
+        {filteredAssignments.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full">
+              <thead>
+                <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
+                  {["Prestataire", "Photo", "Assigné le", "Fin", "Statut", "À payer", "Pénalité", "Payé", "Reste", "Actions"].map(h => (
+                    <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
                 {filteredAssignments.map((a, idx) => {
                   if (!a) return null;
-
-                  // Calculs pour les paiements
-                  const paiementBase = a.paiement?.[0]?.paiement_base ?? 0;
+                  const paiementFinal = a.paiement?.[0]?.paiement_final ?? 0;
                   const penalite = a.paiement?.[0]?.sanction_montant ?? 0;
-                  const montantAPayer = a.paiement?.[0]?.paiement_final ?? 0;
+                  const totalPaye = a.paiement?.[0]?.transactions?.reduce((s, t) => s + t.montant, 0) ?? 0;
+                  const reste = Math.max(0, paiementFinal - totalPaye);
+                  const hasPaiement = (a.paiement?.length ?? 0) > 0;
 
-                  // Calcul du total payé via les transactions
-                  const totalPaye = a.paiement?.[0]?.transactions?.reduce((sum, t) => sum + t.montant, 0) ?? 0;
-
-                  // Calcul du reste
-                  const resteAPayer = Math.max(0, montantAPayer - totalPaye);
-
-                  // Format money helper
-                  const formatMoney = (amount: number) => {
-                    return new Intl.NumberFormat("fr-FR", {
-                      style: "currency",
-                      currency: "XOF",
-                      minimumFractionDigits: 0,
-                    }).format(amount);
-                  };
+                  const heures = a.date_creation ? (Date.now() - new Date(a.date_creation).getTime()) / (1000 * 60 * 60) : Infinity;
+                  const peutDesassigner = heures <= 24 && !a.image_affiche && !hasPaiement && canWrite;
 
                   return (
-                    <TableRow key={idx}>
-                      <TableCell className="font-medium">
-                        <div className="flex items-center justify-between gap-2">
-                          {/* Nom du prestataire */}
-                          <span className="truncate">
-                            {a.prestataire?.nom ?? "-"} {a.prestataire?.prenom ?? ""}
-                          </span>
-
-                          {/* Actions MOBILE */}
-                          {a.prestataire && (
-                            <div className="flex gap-1 md:hidden">
-                              {/* Bouton Photo : masqué si image_affiche existe déjà */}
-                              {!a.image_affiche && (
-                                <Button
-                                  variant="outline"
-                                  size="icon"
-                                  onClick={() => {
-                                    setSelectedPrestataireForPhoto({
-                                      id: a.prestataire.id_prestataire,
-                                      photo_url: a.image_affiche || null
-                                    });
-                                    setIsPhotoModalOpen(true);
-                                  }}
-                                >
-                                  📷
-                                </Button>
-                              )}
-
-                              {/* Bouton Vérification matériel : masqué si un paiement existe */}
-                              {(!a.paiement || a.paiement.length === 0) && (
-                                <Button
-                                  variant="outline"
-                                  size="icon"
-                                  onClick={() => {
-                                    setSelectedPrestataireForMateriel({
-                                      id: a.prestataire.id_prestataire,
-                                      nom: a.prestataire.nom || "",
-                                      prenom: a.prestataire.prenom || ""
-                                    });
-                                    setIsMaterielCaseModalOpen(true);
-                                  }}
-                                >
-                                  🔧
-                                </Button>
-                              )}
-
-                              <Link href={`/prestataires/${a.prestataire.id_prestataire}`}>
-                                <Button variant="outline" size="icon">
-                                  👁
-                                </Button>
-                              </Link>
-                            </div>
-                          )}
+                    <tr key={idx} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-full bg-[#d61353]/10 flex items-center justify-center text-[#d61353] text-xs font-bold shrink-0">
+                            {(a.prestataire?.nom?.[0] ?? "").toUpperCase()}
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-gray-900 dark:text-white whitespace-nowrap">
+                              {a.prestataire?.nom} {a.prestataire?.prenom}
+                            </p>
+                            {a.prestataire?.service?.nom && (
+                              <p className="text-xs text-gray-400">{a.prestataire.service.nom}</p>
+                            )}
+                          </div>
                         </div>
-                      </TableCell>
+                      </td>
 
-
-                      <TableCell>
+                      <td className="px-4 py-3">
                         {a.image_affiche ? (
-                          <button
-                            type="button"
-                            onClick={() => setLightboxUrl(a.image_affiche!)}
-                            className="group relative h-10 w-10 rounded overflow-hidden border bg-gray-100 block cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-[#d61353]"
-                            title="Voir en grand"
-                          >
-                            <img src={a.image_affiche} alt="Affiche" className="h-full w-full object-cover transition-opacity group-hover:opacity-70" />
-                            <span className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-white text-xs">
-                              🔍
-                            </span>
+                          <button type="button" onClick={() => setLightboxUrl(a.image_affiche!)} className="group relative h-10 w-10 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-600 cursor-zoom-in">
+                            <img src={a.image_affiche} alt="Affiche" className="h-full w-full object-cover group-hover:opacity-70 transition" />
                           </button>
                         ) : (
-                          <div className="h-10 w-10 rounded bg-gray-100 flex items-center justify-center text-gray-400">
-                            <span className="text-[10px]">N/A</span>
+                          <div className="h-10 w-10 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
+                            <ImageIcon className="w-4 h-4 text-gray-300 dark:text-gray-500" />
                           </div>
                         )}
-                      </TableCell>
+                      </td>
 
-                      <TableCell>
-                        {a.date_creation ? new Date(a.date_creation).toLocaleDateString("fr-FR") : "-"}
-                      </TableCell>
+                      <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                        {a.date_creation ? new Date(a.date_creation).toLocaleDateString("fr-FR") : "—"}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                        {a.date_fin ? new Date(a.date_fin).toLocaleDateString("fr-FR") : "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        {a.status ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
+                            {a.status}
+                          </span>
+                        ) : <span className="text-xs text-gray-300">—</span>}
+                      </td>
+                      <td className="px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-100 whitespace-nowrap">{hasPaiement ? fmt(paiementFinal) : "—"}</td>
+                      <td className="px-4 py-3 text-sm text-red-500 whitespace-nowrap">{hasPaiement ? `-${fmt(penalite)}` : "—"}</td>
+                      <td className="px-4 py-3 text-sm font-medium text-blue-600 dark:text-blue-400 whitespace-nowrap">{hasPaiement ? fmt(totalPaye) : "—"}</td>
+                      <td className="px-4 py-3 text-sm font-bold whitespace-nowrap">
+                        {hasPaiement ? (
+                          <span className={reste > 0 ? "text-[#d61353]" : "text-emerald-600"}>{fmt(reste)}</span>
+                        ) : "—"}
+                      </td>
 
-                      <TableCell>
-                        {a.date_fin ? new Date(a.date_fin).toLocaleDateString("fr-FR") : "-"}
-                      </TableCell>
-
-                      <TableCell>{a.status ?? "-"}</TableCell>
-
-                      {/* Colonnes Financières */}
-                      <TableCell className="font-semibold text-gray-900 dark:text-gray-100">
-                        {a.paiement && a.paiement.length > 0 ? formatMoney(montantAPayer) : "-"}
-                      </TableCell>
-                      <TableCell className="text-red-500">{a.paiement && a.paiement.length > 0 ? `-${formatMoney(penalite)}` : "-"}</TableCell>
-                      <TableCell className="font-medium text-blue-600 dark:text-blue-400">
-                        {a.paiement && a.paiement.length > 0 ? formatMoney(totalPaye) : "-"}
-                      </TableCell>
-                      <TableCell className={`font-bold ${a.paiement && a.paiement.length > 0 ? (resteAPayer > 0 ? "text-[#d61353]" : "text-green-600") : ""}`}>
-                        {a.paiement && a.paiement.length > 0 ? formatMoney(resteAPayer) : "-"}
-                      </TableCell>
-
-                      <TableCell className="max-md:hidden">
-                        {a.prestataire && (
-                          <div className="flex flex-row gap-2 flex-wrap">
-                            {/* Bouton Photo : masqué si une photo existe déjà */}
-                            {!a.image_affiche && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setSelectedPrestataireForPhoto({
-                                    id: a.prestataire.id_prestataire,
-                                    photo_url: a.image_affiche || null
-                                  });
-                                  setIsPhotoModalOpen(true);
-                                }}
-                              >
-                                Photo
-                              </Button>
-                            )}
-                            {/* Bouton Vérification : masqué si un paiement existe */}
-                            {(!a.paiement || a.paiement.length === 0) && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setSelectedPrestataireForMateriel({
-                                    id: a.prestataire.id_prestataire,
-                                    nom: a.prestataire.nom || "",
-                                    prenom: a.prestataire.prenom || ""
-                                  });
-                                  setIsMaterielCaseModalOpen(true);
-                                }}
-                              >
-                                Vérification
-                              </Button>
-                            )}
-                            <Link href={`/prestataires/${a.prestataire.id_prestataire}`}>
-                              <Button variant="outline" size="sm">Voir</Button>
-                            </Link>
-                            {/* Bouton Désassigner : visible seulement si < 24h, pas de photo, pas de paiement */}
-                            {(() => {
-                              const heuresDepuisAssign = a.date_creation
-                                ? (Date.now() - new Date(a.date_creation).getTime()) / (1000 * 60 * 60)
-                                : Infinity;
-                              const peutDesassigner =
-                                heuresDepuisAssign <= 24 &&
-                                !a.image_affiche &&
-                                (!a.paiement || a.paiement.length === 0);
-                              return peutDesassigner ? (
-                                <Button
-                                  variant="destructive"
-                                  size="sm"
-                                  onClick={() => {
-                                    setSelectedPrestataireToUnassign({
-                                      id: a.prestataire.id_prestataire,
-                                      nom: a.prestataire.nom || "",
-                                      prenom: a.prestataire.prenom || ""
-                                    });
-                                    setIsUnassignModalOpen(true);
-                                  }}
-                                >
-                                  Désassigner
-                                </Button>
-                              ) : null;
-                            })()}
-                          </div>
-                        )}
-                      </TableCell>
-                    </TableRow>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-1.5">
+                          {canWrite && !a.image_affiche && (
+                            <button
+                              title="Ajouter photo"
+                              onClick={() => { setSelectedPrestataireForPhoto({ id: a.prestataire.id_prestataire, photo_url: a.image_affiche || null }); setIsPhotoModalOpen(true); }}
+                              className="p-1.5 rounded-lg bg-sky-50 dark:bg-sky-900/20 text-sky-600 dark:text-sky-400 hover:bg-sky-100 dark:hover:bg-sky-900/40 transition"
+                            >
+                              <Camera className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {canWrite && !hasPaiement && (
+                            <button
+                              title="Vérification matériel"
+                              onClick={() => { setSelectedPrestataireForMateriel({ id: a.prestataire.id_prestataire, nom: a.prestataire.nom || "", prenom: a.prestataire.prenom || "" }); setIsMaterielCaseModalOpen(true); }}
+                              className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition"
+                            >
+                              <ClipboardList className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          <Link href={`/prestataires/${a.prestataire.id_prestataire}`}>
+                            <button title="Voir profil" className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                          </Link>
+                          {peutDesassigner && (
+                            <button
+                              title="Désassigner"
+                              onClick={() => { setSelectedPrestataireToUnassign({ id: a.prestataire.id_prestataire, nom: a.prestataire.nom || "", prenom: a.prestataire.prenom || "" }); setIsUnassignModalOpen(true); }}
+                              className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
                   );
                 })}
-              </TableBody>
-            </Table>
-          ) : (
-            <p className="text-sm text-center text-gray-500 py-8">
-              Aucun prestataire assigné.
-            </p>
-          )}
-        </CardContent>
-      </Card>
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-10 gap-2">
+            <Users className="w-8 h-8 text-gray-200 dark:text-gray-600" />
+            <p className="text-sm text-gray-400">Aucun prestataire assigné</p>
+          </div>
+        )}
+      </div>
 
-      {/* Modal Vérification Matériel */}
-      {
-        selectedPrestataireForMateriel && (
-          <AddMaterielCaseModal
-            isOpen={isMaterielCaseModalOpen}
-            onClose={() => {
-              setIsMaterielCaseModalOpen(false);
-              setSelectedPrestataireForMateriel(null);
-            }}
-            prestataireId={selectedPrestataireForMateriel.id}
-            affectations={[
-              {
-                campagne: {
-                  id_campagne: campagne?.id_campagne || "",
-                  nom_campagne: campagne?.nom_campagne || ""
-                }
-              }
-            ]}
-            onIncidentAdded={() => {
-              fetchCampagne();
-              toast.success("Vérification matériel enregistrée avec succès");
-            }}
-          />
-        )
-      }
-
-
-
-      {/* Campaign Photo Modal */}
-      {
-        selectedPrestataireForPhoto && (
-          <UpdateCampaignPhotoModal
-            isOpen={isPhotoModalOpen}
-            onClose={() => setIsPhotoModalOpen(false)}
-            campagneId={id}
-            prestataireId={selectedPrestataireForPhoto.id}
-            initialPhotoUrl={selectedPrestataireForPhoto.photo_url}
-            onPhotoUpdated={() => {
-              fetchCampagne();
-              toast.success("Photo de la campagne mise à jour avec succès");
-            }}
-          />
-        )
-      }
-
-      {/* Modal Désassignation */}
-      <UnassignPrestataireModal
-        isOpen={isUnassignModalOpen}
-        onClose={() => {
-          setIsUnassignModalOpen(false);
-          setSelectedPrestataireToUnassign(null);
-        }}
-        prestataire={selectedPrestataireToUnassign}
-        onUnassigned={() => {
-          setIsUnassignModalOpen(false);
-          setSelectedPrestataireToUnassign(null);
-          fetchCampagne();
-        }}
-        onUnassign={async (prestataireId) => {
-          try {
-            const res = await apiClient(`/api/campagnes/${id}/prestataires/${prestataireId}`, {
-              method: 'DELETE',
-            });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'Erreur lors de la désassignation');
-            toast.success('Prestataire désassigné avec succès');
-          } catch (error) {
-            toast.error(error instanceof Error ? error.message : 'Erreur lors de la désassignation');
-            throw error;
-          }
-        }}
-      />
-
-      {/* Lightbox */}
-      {lightboxUrl && (
-        <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 backdrop-blur-sm"
-          onClick={() => setLightboxUrl(null)}
-          onKeyDown={(e) => e.key === 'Escape' && setLightboxUrl(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Aperçu de l'image"
-          tabIndex={-1}
-        >
-          <div
-            className="relative max-w-[90vw] max-h-[90vh] flex flex-col items-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              onClick={() => setLightboxUrl(null)}
-              className="absolute -top-10 right-0 text-white text-3xl font-bold leading-none hover:text-gray-300 transition-colors"
-              aria-label="Fermer"
-            >
-              &times;
-            </button>
-            <img
-              src={lightboxUrl}
-              alt="Aperçu"
-              className="max-w-full max-h-[85vh] rounded-lg shadow-2xl object-contain"
-            />
+      {/* Modal Upload Fichier */}
+      {isUploadDialogOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setIsUploadDialogOpen(false)} />
+          <div className="relative z-10 w-full max-w-sm bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-xl bg-violet-50 dark:bg-violet-900/20 flex items-center justify-center">
+                  <Upload className="w-4 h-4 text-violet-600" />
+                </div>
+                <h2 className="text-base font-bold text-gray-900 dark:text-white">Ajouter un fichier</h2>
+              </div>
+              <button onClick={() => setIsUploadDialogOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="px-5 py-5 space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-gray-600 dark:text-gray-300">Type de fichier</label>
+                <Select onValueChange={setFileType} value={fileType}>
+                  <SelectTrigger className="h-9 text-sm">
+                    <SelectValue placeholder="Sélectionner un type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {fileTypes.map(t => <SelectItem key={t} value={t}>{FILE_TYPE_LABELS[t] ?? t}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-gray-600 dark:text-gray-300">Fichier</label>
+                <input type="file" onChange={e => setFileUpload(e.target.files?.[0] || null)}
+                  className="w-full text-sm text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 bg-gray-50 dark:bg-gray-700 file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-[#d61353]/10 file:text-[#d61353] hover:file:bg-[#d61353]/20"
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50">
+              <button onClick={() => setIsUploadDialogOpen(false)} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition">
+                Annuler
+              </button>
+              <button onClick={handleFileUpload} disabled={!fileUpload || !fileType} className="px-5 h-9 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg shadow-sm transition">
+                Uploader
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {
-        isRenewModalOpen && campagne && (
-          <RenewCampaignModal
-            isOpen={isRenewModalOpen}
-            onClose={() => setIsRenewModalOpen(false)}
-            campagneId={campagne.id_campagne}
-            nomCampagne={campagne.nom_campagne || ""}
-            prestataires={campagne.affectations?.map((a) => ({
-              id_prestataire: a.prestataire.id_prestataire,
-              nom: a.prestataire.nom || "",
-              prenom: a.prestataire.prenom || "",
-              contact: a.prestataire.contact || "",
-              disponible: true,
-            })) || []}
-          />
-        )
-      }
+      {/* Modal Assigner Prestataire */}
+      {isAssignDialogOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => { setIsAssignDialogOpen(false); setSelectedPrestataires([]); }} />
+          <div className="relative z-10 w-full max-w-2xl bg-white dark:bg-gray-800 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
+            <QuickAddPrestataireModal isOpen={isQuickAddOpen} onClose={() => setIsQuickAddOpen(false)} onSuccess={handleQuickAddSuccess} defaultServiceId={campagne.service?.id_service} defaultServiceName={campagne.service?.nom} />
+            {/* Header */}
+            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700 shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-xl bg-[#d61353]/10 flex items-center justify-center">
+                  <Users className="w-4 h-4 text-[#d61353]" />
+                </div>
+                <h2 className="text-base font-bold text-gray-900 dark:text-white">Assigner un prestataire</h2>
+              </div>
+              <div className="flex items-center gap-2">
+                <button onClick={() => setIsQuickAddOpen(true)} className="flex items-center gap-1.5 px-3 h-8 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-medium transition">
+                  <PlusCircle className="w-3.5 h-3.5" /> Nouveau
+                </button>
+                <button onClick={() => { setIsAssignDialogOpen(false); setSelectedPrestataires([]); }} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            {/* Search */}
+            <div className="px-5 pt-4 shrink-0">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Rechercher par nom, service, plaque..." className="w-full pl-9 pr-3 h-9 text-sm rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30" />
+              </div>
+              {selectedPrestataires.length > 0 && (
+                <p className="text-xs text-[#d61353] font-medium mt-2">{selectedPrestataires.length} sélectionné(s)</p>
+              )}
+            </div>
+            {/* List */}
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-2 min-h-0">
+              {prestataires.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-10 gap-2">
+                  <Users className="w-8 h-8 text-gray-200 dark:text-gray-600" />
+                  <p className="text-sm text-gray-400">Aucun prestataire disponible</p>
+                </div>
+              ) : filteredPrestataires.length === 0 ? (
+                <p className="text-center text-sm text-gray-400 py-6">Aucun résultat pour &ldquo;{searchQuery}&rdquo;</p>
+              ) : (
+                filteredPrestataires.map(p => {
+                  const isSelected = selectedPrestataires.includes(p.id_prestataire);
+                  return (
+                    <div key={p.id_prestataire} onClick={() => setSelectedPrestataires(prev => isSelected ? prev.filter(id => id !== p.id_prestataire) : [...prev, p.id_prestataire])}
+                      className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${isSelected ? "border-[#d61353] bg-[#d61353]/5 dark:bg-[#d61353]/10" : "border-gray-100 dark:border-gray-700 hover:border-[#d61353]/40 hover:bg-gray-50 dark:hover:bg-gray-700/30"}`}>
+                      <div className={`w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 transition-colors ${isSelected ? "border-[#d61353] bg-[#d61353]" : "border-gray-300 dark:border-gray-500"}`}>
+                        {isSelected && <svg className="w-3 h-3 text-white" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" viewBox="0 0 24 24" stroke="currentColor"><path d="M5 13l4 4L19 7" /></svg>}
+                      </div>
+                      <div className="w-9 h-9 rounded-full bg-[#d61353]/10 flex items-center justify-center text-[#d61353] text-sm font-bold shrink-0">
+                        {(p.nom?.[0] ?? "").toUpperCase()}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-gray-900 dark:text-white">{p.nom} {p.prenom}</p>
+                        <div className="flex items-center gap-3 mt-0.5 text-xs text-gray-400">
+                          {p.service?.nom && <span>{p.service.nom}</span>}
+                          {p.plaque && <span className="font-mono bg-gray-100 dark:bg-gray-700 px-1.5 rounded">{p.plaque}</span>}
+                          {p.lastCampDate ? <span>Dernier: {new Date(p.lastCampDate).toLocaleDateString("fr-FR")}</span> : <span>Aucune campagne</span>}
+                        </div>
+                      </div>
+                      <div className={`w-2 h-2 rounded-full shrink-0 ${p.disponible ? "bg-emerald-500" : "bg-red-400"}`} />
+                    </div>
+                  );
+                })
+              )}
+            </div>
+            {/* Footer */}
+            <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 shrink-0">
+              <button onClick={() => { setIsAssignDialogOpen(false); setSelectedPrestataires([]); }} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition">
+                Annuler
+              </button>
+              <button onClick={handleAssign} disabled={selectedPrestataires.length === 0 || isAssigning} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2">
+                {isAssigning && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+                {isAssigning ? "Assignation..." : `Assigner${selectedPrestataires.length > 0 ? ` (${selectedPrestataires.length})` : ""}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox */}
+      {lightboxUrl && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/85 backdrop-blur-sm" onClick={() => setLightboxUrl(null)}>
+          <button onClick={() => setLightboxUrl(null)} className="absolute top-4 right-4 w-10 h-10 flex items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition">
+            <X className="w-5 h-5" />
+          </button>
+          <div className="relative max-w-[90vw] max-h-[90vh]" onClick={e => e.stopPropagation()}>
+            <img src={lightboxUrl} alt="Aperçu" className="max-w-full max-h-[90vh] rounded-xl shadow-2xl object-contain" />
+          </div>
+        </div>
+      )}
+
+      {/* Modaux */}
+      {selectedPrestataireForMateriel && (
+        <AddMaterielCaseModal
+          isOpen={isMaterielCaseModalOpen}
+          onClose={() => { setIsMaterielCaseModalOpen(false); setSelectedPrestataireForMateriel(null); }}
+          prestataireId={selectedPrestataireForMateriel.id}
+          affectations={[{ campagne: { id_campagne: campagne?.id_campagne || "", nom_campagne: campagne?.nom_campagne || "" } }]}
+          onIncidentAdded={() => { fetchCampagne(); toast.success("Vérification enregistrée"); }}
+        />
+      )}
+
+      {selectedPrestataireForPhoto && (
+        <UpdateCampaignPhotoModal
+          isOpen={isPhotoModalOpen}
+          onClose={() => setIsPhotoModalOpen(false)}
+          campagneId={id}
+          prestataireId={selectedPrestataireForPhoto.id}
+          initialPhotoUrl={selectedPrestataireForPhoto.photo_url}
+          onPhotoUpdated={() => { fetchCampagne(); toast.success("Photo mise à jour"); }}
+        />
+      )}
+
+      <UnassignPrestataireModal
+        isOpen={isUnassignModalOpen}
+        onClose={() => { setIsUnassignModalOpen(false); setSelectedPrestataireToUnassign(null); }}
+        prestataire={selectedPrestataireToUnassign}
+        onUnassigned={() => { setIsUnassignModalOpen(false); setSelectedPrestataireToUnassign(null); fetchCampagne(); }}
+        onUnassign={async (prestataireId) => {
+          const res = await apiClient(`/api/campagnes/${id}/prestataires/${prestataireId}`, { method: "DELETE" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Erreur lors de la désassignation");
+          toast.success("Prestataire désassigné");
+        }}
+      />
+
+      {isRenewModalOpen && campagne && (
+        <RenewCampaignModal
+          isOpen={isRenewModalOpen}
+          onClose={() => setIsRenewModalOpen(false)}
+          campagneId={campagne.id_campagne}
+          nomCampagne={campagne.nom_campagne || ""}
+          prestataires={campagne.affectations?.map(a => ({
+            id_prestataire: a.prestataire.id_prestataire,
+            nom: a.prestataire.nom || "",
+            prenom: a.prestataire.prenom || "",
+            contact: a.prestataire.contact || "",
+            disponible: true,
+          })) || []}
+        />
+      )}
     </div>
   );
 }
