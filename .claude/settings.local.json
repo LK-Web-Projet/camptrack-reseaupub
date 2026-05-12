@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git -C /c/Users/HP/Desktop/Dev/camptrack-reseaupub log --oneline --all)",
+      "Bash(git -C /c/Users/HP/Desktop/Dev/camptrack-reseaupub ls-files)"
+    ]
+  }
+}
