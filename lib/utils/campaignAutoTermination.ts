@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { libererPrestataires } from '@/lib/business/uninstallation';
 
 /**
  * Interface pour le résultat de l'auto-clôture des campagnes
@@ -50,15 +51,20 @@ export async function autoTerminateCampaigns(
             };
         }
 
-        // Mettre à jour uniquement le statut des campagnes
-        // Les prestataires restent affectés jusqu'à leur date_fin personnelle
+        // Mettre à jour le statut des campagnes expirées
         await prisma.campagne.updateMany({
             where: { id_campagne: { in: expiredCampaignIds } },
             data: { status: 'TERMINEE' }
         });
 
-        // Log pour le monitoring
-        console.log(`[AUTO-TERMINATION] ${expiredCampaignIds.length} campagne(s) clôturée(s)`, {
+        // Libérer les prestataires de chaque campagne terminée
+        let totalProvidersReleased = 0;
+        for (const campagneId of expiredCampaignIds) {
+            const released = await libererPrestataires(campagneId);
+            totalProvidersReleased += released;
+        }
+
+        console.log(`[AUTO-TERMINATION] ${expiredCampaignIds.length} campagne(s) clôturée(s), ${totalProvidersReleased} prestataire(s) libéré(s)`, {
             campaigns: expiredCampaigns.map((c: { id_campagne: string; nom_campagne: string; date_fin: Date }) => ({
                 id: c.id_campagne,
                 name: c.nom_campagne,
@@ -70,8 +76,8 @@ export async function autoTerminateCampaigns(
         return {
             success: true,
             campaignsTerminated: expiredCampaignIds.length,
-            providersReleased: 0, // Plus de libération automatique
-            affectationsClosed: 0, // Plus de clôture automatique
+            providersReleased: totalProvidersReleased,
+            affectationsClosed: 0,
             terminatedCampaignIds: expiredCampaignIds
         };
 

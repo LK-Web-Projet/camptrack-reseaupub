@@ -9,7 +9,7 @@ import { fr } from "date-fns/locale"
 import { saveAs } from "file-saver"
 import type { RapportTerrainData, Saisie } from "./PhotoTerrainRapportPDF"
 
-interface Campagne { id_campagne: string; nom_campagne: string }
+interface Campagne { id_campagne: string; nom_campagne: string; id_campagne_parent?: string | null }
 
 const TYPE_LABELS: Record<string, string> = {
   journalier: "Journalier", hebdomadaire: "Hebdomadaire", mensuel: "Mensuel",
@@ -27,7 +27,7 @@ export default function PhotoTerrainRapport() {
 
   useEffect(() => {
     apiClient("/api/campagnes?limit=200").then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.campagnes) setCampagnes(d.campagnes) }).catch(() => {})
+      .then(d => { if (d?.campagnes) setCampagnes(d.campagnes.filter((c: Campagne) => !c.id_campagne_parent)) }).catch(() => {})
   }, [apiClient])
 
   async function genererRapport() {

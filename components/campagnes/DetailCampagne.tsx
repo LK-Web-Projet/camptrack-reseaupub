@@ -4,7 +4,7 @@ import {
   ArrowLeft, Megaphone, Calendar, User, Target, Info, Building, MapPin,
   ClipboardList, Users, Paperclip, PlusCircle, Search, RefreshCw,
   Link as LinkIcon, Camera, X, ChevronDown, Upload, FileText,
-  CheckCircle, AlertCircle, Eye, Trash2, ImageIcon,
+  CheckCircle, AlertCircle, Eye, Trash2, ImageIcon, PackageOpen,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useCallback } from "react";
@@ -19,6 +19,7 @@ import DownloadReportButton from "@/components/reports/DownloadReportButton";
 import DownloadPhotosButton from "@/components/reports/DownloadPhotosButton";
 import RenewCampaignModal from "@/components/campagnes/RenewCampaignModal";
 import CampagnePhotosTerrain from "@/components/campagnes/CampagnePhotosTerrain";
+import EndAssignmentModal from "@/components/campagnes/EndAssignmentModal";
 import { ROLES } from "@/lib/permissions";
 
 interface Client { id_client?: string; nom?: string; prenom?: string; entreprise?: string | null; contact?: string | null; mail?: string | null; }
@@ -32,6 +33,7 @@ interface Affectation {
   date_fin?: string;
   status?: string;
   image_affiche?: string | null;
+  date_desinstallation?: string | null;
 }
 interface Fichier { id_fichier: string; nom_fichier?: string; url?: string; description?: string | null; type_fichier?: string | null; date_creation?: string; }
 interface PrestataireListItem {
@@ -153,6 +155,9 @@ export default function DetailCampagne({ id }: { id: string }) {
 
   const [isMaterielCaseModalOpen, setIsMaterielCaseModalOpen] = useState(false);
   const [selectedPrestataireForMateriel, setSelectedPrestataireForMateriel] = useState<{ id: string; nom: string; prenom: string } | null>(null);
+
+  const [isDesinstallModalOpen, setIsDesinstallModalOpen] = useState(false);
+  const [selectedPrestataireForDesinstall, setSelectedPrestataireForDesinstall] = useState<{ id: string; nom: string; prenom: string } | null>(null);
 
   const fileTypes = ["RAPPORT_JOURNALIER", "RAPPORT_FINAL", "PIGE"];
 
@@ -438,8 +443,8 @@ export default function DetailCampagne({ id }: { id: string }) {
         )}
       </CollapsibleSection>
 
-      {/* Photos Terrain — collapsible, visible selon rôle */}
-      {canSeePhotosTerrain && (
+      {/* Photos Terrain — visible selon rôle et uniquement pour les campagnes originales (pas les renouvellements) */}
+      {canSeePhotosTerrain && !campagne.id_campagne_parent && (
         <CollapsibleSection
           icon={<Camera className="w-4 h-4 text-[#d61353]" />}
           iconBg="bg-[#d61353]/10"
@@ -572,6 +577,30 @@ export default function DetailCampagne({ id }: { id: string }) {
                               <Eye className="w-3.5 h-3.5" />
                             </button>
                           </Link>
+                          {/* Bouton désinstallation — visible si campagne TERMINEE et pas encore désinstallé */}
+                          {campagne.status === "TERMINEE" && canWrite && !a.date_desinstallation && (
+                            <button
+                              title="Désinstaller"
+                              onClick={() => {
+                                setSelectedPrestataireForDesinstall({
+                                  id: a.prestataire.id_prestataire,
+                                  nom: a.prestataire.nom || "",
+                                  prenom: a.prestataire.prenom || "",
+                                });
+                                setIsDesinstallModalOpen(true);
+                              }}
+                              className="p-1.5 rounded-lg bg-orange-50 dark:bg-orange-900/20 text-orange-600 dark:text-orange-400 hover:bg-orange-100 dark:hover:bg-orange-900/40 transition"
+                            >
+                              <PackageOpen className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {/* Badge si déjà désinstallé */}
+                          {a.date_desinstallation && (
+                            <span title={`Désinstallé le ${new Date(a.date_desinstallation).toLocaleDateString("fr-FR")}`}
+                              className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400">
+                              <CheckCircle className="w-3.5 h-3.5" />
+                            </span>
+                          )}
                           {peutDesassigner && (
                             <button
                               title="Désassigner"
@@ -772,6 +801,18 @@ export default function DetailCampagne({ id }: { id: string }) {
           toast.success("Prestataire désassigné");
         }}
       />
+
+      {/* Modal désinstallation depuis la page détail */}
+      {selectedPrestataireForDesinstall && (
+        <EndAssignmentModal
+          isOpen={isDesinstallModalOpen}
+          onClose={() => { setIsDesinstallModalOpen(false); setSelectedPrestataireForDesinstall(null); }}
+          onSuccess={() => { fetchCampagne(); }}
+          campagneId={id}
+          prestataireId={selectedPrestataireForDesinstall.id}
+          prestataireName={`${selectedPrestataireForDesinstall.prenom} ${selectedPrestataireForDesinstall.nom}`}
+        />
+      )}
 
       {isRenewModalOpen && campagne && (
         <RenewCampaignModal

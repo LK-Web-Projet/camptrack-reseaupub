@@ -102,6 +102,7 @@ export async function GET(request: NextRequest) {
             email: true
           }
         },
+        id_campagne_parent: true,
         _count: {
           select: {
             affectations: {

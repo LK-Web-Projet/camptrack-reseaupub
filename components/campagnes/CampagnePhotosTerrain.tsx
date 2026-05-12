@@ -9,6 +9,8 @@ import { fr } from "date-fns/locale"
 import { saveAs } from "file-saver"
 import type { RapportTerrainData } from "@/components/photos-terrain/PhotoTerrainRapportPDF"
 
+interface Campagne { id_campagne: string; nom_campagne: string; id_campagne_parent?: string | null }
+
 interface Saisie {
   id_saisie:  string
   lieu_nom:   string

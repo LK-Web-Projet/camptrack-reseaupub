@@ -118,7 +118,8 @@ export async function GET(
             date_creation: true,
             date_fin: true,
             status: true,
-            image_affiche: true
+            image_affiche: true,
+            date_desinstallation: true
           }
         },
         fichiers: {

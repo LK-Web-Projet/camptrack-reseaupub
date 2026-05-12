@@ -5,7 +5,7 @@ import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
 import { Camera, Upload, X, ImageIcon } from "lucide-react"
 
-interface Campagne { id_campagne: string; nom_campagne: string }
+interface Campagne { id_campagne: string; nom_campagne: string; id_campagne_parent?: string | null }
 interface Lieu { id_lieu: string; nom: string; ville: string }
 interface PhotoPreview { file: File; preview: string }
 
@@ -42,7 +42,7 @@ export default function PhotoTerrainForm({ onSuccess }: { onSuccess?: () => void
   useEffect(() => {
     apiClient("/api/campagnes?limit=200")
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.campagnes) setCampagnes(d.campagnes) })
+      .then(d => { if (d?.campagnes) setCampagnes(d.campagnes.filter((c: Campagne) => !c.id_campagne_parent)) })
       .catch(() => {})
 
     // L'API retourne { lieux: [...], pagination: {...} }

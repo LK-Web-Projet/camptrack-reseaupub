@@ -2,6 +2,29 @@ import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/utils/errorHandler";
 
 /**
+ * Libère tous les prestataires d'une campagne (disponible = true).
+ * Appelé dès que la campagne passe en TERMINEE (manuelle ou auto).
+ * La désinstallation physique est un processus séparé et indépendant.
+ */
+export async function libererPrestataires(campagneId: string): Promise<number> {
+  const affectations = await prisma.prestataireCampagne.findMany({
+    where: { id_campagne: campagneId },
+    select: { id_prestataire: true },
+  });
+
+  if (affectations.length === 0) return 0;
+
+  const ids = affectations.map(a => a.id_prestataire);
+
+  const result = await prisma.prestataire.updateMany({
+    where: { id_prestataire: { in: ids } },
+    data: { disponible: true },
+  });
+
+  return result.count;
+}
+
+/**
  * Confirme la désinstallation des panneaux pour un prestataire sur une campagne.
  * - Vérifie que la campagne est terminée ou passée.
  * - Met à jour la date de désinstallation.
@@ -63,15 +86,8 @@ export async function confirmUninstallation(
       }
     });
 
-    // 3.2 Remettre le prestataire comme disponible
-    const updatedPrestataire = await tx.prestataire.update({
-      where: {
-        id_prestataire
-      },
-      data: {
-        disponible: true
-      }
-    });
+    // Note: disponible = true est maintenant géré à la clôture de la campagne.
+    // confirmUninstallation gère uniquement la date de désinstallation et le paiement.
 
     let paiement = null;
 
@@ -90,7 +106,7 @@ export async function confirmUninstallation(
       });
     }
 
-    return { updatedAffectation, updatedPrestataire, paiement };
+    return { updatedAffectation, paiement };
   });
 
   return result;

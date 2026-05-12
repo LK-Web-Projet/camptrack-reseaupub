@@ -9,7 +9,7 @@ import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 import { toast } from "react-toastify"
 
-interface Campagne { id_campagne: string; nom_campagne: string }
+interface Campagne { id_campagne: string; nom_campagne: string; id_campagne_parent?: string | null }
 interface Saisie {
   id_saisie:  string
   lieu_nom:   string
@@ -62,7 +62,7 @@ export default function PhotoTerrainHistorique() {
 
   useEffect(() => {
     apiClient("/api/campagnes?limit=200").then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.campagnes) setCampagnes(d.campagnes) }).catch(() => {})
+      .then(d => { if (d?.campagnes) setCampagnes(d.campagnes.filter((c: Campagne) => !c.id_campagne_parent)) }).catch(() => {})
   }, [apiClient])
 
   const fetchSaisies = useCallback(async () => {
