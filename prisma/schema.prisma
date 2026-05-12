@@ -114,6 +114,7 @@ model User {
   dysfonctionnements_crees     Dysfonctionnement[] @relation("DysfonctCreateur")
   dysfonctionnements_modifies  Dysfonctionnement[] @relation("DysfonctModificateur")
   documents                    DocumentService[]
+  photos_terrain               PhotoTerrain[]
 
   @@map("users")
 }
@@ -273,6 +274,7 @@ model Campagne {
   fichiers         FichierCampagne[]
   dommages         MaterielsCase[]
   affectations     PrestataireCampagne[]
+  photos_terrain   PhotoTerrain[]
 
   @@map("campagnes")
 }
@@ -480,6 +482,26 @@ model DocumentService {
   @@index([id_service])
   @@index([type_fichier])
   @@map("documents_service")
+}
+
+model PhotoTerrain {
+  id_saisie   String   @id @default(cuid())
+  id_campagne String
+  id_auteur   String
+  lieu_nom    String
+  lieu_ville  String?
+  objet       String?
+  urls        Json     // String[] — toutes les photos d'une même saisie
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  campagne    Campagne @relation(fields: [id_campagne], references: [id_campagne])
+  auteur      User     @relation(fields: [id_auteur], references: [id_user])
+
+  @@index([id_campagne])
+  @@index([id_auteur])
+  @@index([created_at])
+  @@map("photos_terrain")
 }
 
 model Dysfonctionnement {

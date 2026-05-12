@@ -14,6 +14,7 @@ import {
   Phone,
   AlertTriangle,
   BookOpen,
+  Camera,
 } from "lucide-react"
 
 import {
@@ -109,6 +110,12 @@ const NAV_ITEMS: NavItem[] = [
     icon: BookOpen,
     url: "/documentation",
     roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE"],
+  },
+  {
+    title: "Photos terrain",
+    icon: Camera,
+    url: "/photos-terrain",
+    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "EQUIPE"],
   },
 ]
 

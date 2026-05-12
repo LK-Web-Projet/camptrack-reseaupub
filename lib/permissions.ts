@@ -49,9 +49,9 @@ export const ROLES = {
     ecriture: [UserRole.ADMIN, UserRole.SUPERVISEUR],
   },
 
-  // Lieux : admin gère, les autres consultent
+  // Lieux : admin gère, les autres consultent (EQUIPE peut lire pour le formulaire photo)
   lieux: {
-    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL],
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE],
     ecriture: [UserRole.ADMIN],
   },
 
@@ -100,6 +100,14 @@ export const ROLES = {
   // Paramètres système
   parametres: {
     acces: [UserRole.ADMIN],
+  },
+
+  // Photos terrain : saisie réservée à l'équipe terrain, consultation pour ADMIN/SUPERVISEUR/CONTROLEUR/EQUIPE
+  photos_terrain: {
+    lecture:      [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.EQUIPE],
+    ecriture:     [UserRole.EQUIPE],                   // création (formulaire saisie)
+    modification: [UserRole.ADMIN, UserRole.EQUIPE],   // modifier / supprimer
+    rapports:     [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.EQUIPE],
   },
 } as const;
 

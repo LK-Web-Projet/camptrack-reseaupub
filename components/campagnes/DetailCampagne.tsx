@@ -18,6 +18,8 @@ import UnassignPrestataireModal from "@/components/campagnes/UnassignPrestataire
 import DownloadReportButton from "@/components/reports/DownloadReportButton";
 import DownloadPhotosButton from "@/components/reports/DownloadPhotosButton";
 import RenewCampaignModal from "@/components/campagnes/RenewCampaignModal";
+import CampagnePhotosTerrain from "@/components/campagnes/CampagnePhotosTerrain";
+import { ROLES } from "@/lib/permissions";
 
 interface Client { id_client?: string; nom?: string; prenom?: string; entreprise?: string | null; contact?: string | null; mail?: string | null; }
 interface Lieu { id_lieu?: string; nom?: string; ville?: string; }
@@ -77,6 +79,49 @@ const InfoRow = ({ icon, label, value }: { icon: React.ReactNode; label: string;
     </div>
   </div>
 );
+
+function CollapsibleSection({ icon, iconBg, title, badge, action, children }: {
+  icon: React.ReactNode; iconBg: string; title: string;
+  badge?: number; action?: React.ReactNode; children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => setOpen(v => !v)}
+        onKeyDown={e => { if (e.key === "Enter" || e.key === " ") setOpen(v => !v); }}
+        className="flex items-center justify-between px-5 py-4 cursor-pointer select-none transition-colors hover:bg-gray-50/50 dark:hover:bg-gray-700/20"
+      >
+        {/* Partie gauche : icône + titre + badge */}
+        <div className="flex items-center gap-3 min-w-0">
+          <div className={`w-8 h-8 rounded-lg ${iconBg} flex items-center justify-center shrink-0`}>{icon}</div>
+          <h2 className="text-sm font-bold text-gray-800 dark:text-white truncate">{title}</h2>
+          {badge !== undefined && (
+            <span className="text-xs font-semibold text-gray-400 bg-gray-100 dark:bg-gray-700 px-2 py-0.5 rounded-full shrink-0">{badge}</span>
+          )}
+        </div>
+
+        {/* Partie droite : action (stopPropagation isolé) + chevron (propagation normale) */}
+        <div className="flex items-center gap-2 shrink-0">
+          {action && (
+            <div onClick={e => e.stopPropagation()}>
+              {action}
+            </div>
+          )}
+          <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform duration-200 shrink-0 ${open ? "rotate-180" : ""}`} />
+        </div>
+      </div>
+
+      {open && (
+        <div className="border-t border-gray-100 dark:border-gray-700">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function DetailCampagne({ id }: { id: string }) {
   const { apiClient, user } = useAuth();
@@ -213,6 +258,8 @@ export default function DetailCampagne({ id }: { id: string }) {
   const normalize = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   const normPlaque = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
+  const canSeePhotosTerrain = ROLES.photos_terrain.lecture.includes(user?.type_user as typeof ROLES.photos_terrain.lecture[number]);
+
   const filteredPrestataires = prestataires.filter(p => {
     const q = normalize(searchQuery); const qp = normPlaque(searchQuery);
     return normalize(p.nom || "").includes(q) || normalize(p.prenom || "").includes(q) ||
@@ -263,93 +310,74 @@ export default function DetailCampagne({ id }: { id: string }) {
         </div>
       </div>
 
-      {/* Infos + Stats */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Infos générales */}
-        <div className="lg:col-span-2 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
-          <h2 className="text-sm font-bold text-gray-800 dark:text-white mb-3">Informations générales</h2>
-          {campagne.description && (
-            <p className="text-sm text-gray-500 dark:text-gray-400 mb-4 pb-3 border-b border-gray-100 dark:border-gray-700">{campagne.description}</p>
-          )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
-            <InfoRow icon={<Calendar className="w-3.5 h-3.5" />} label="Période" value={`${campagne.date_debut ? new Date(campagne.date_debut).toLocaleDateString("fr-FR") : "—"} → ${campagne.date_fin ? new Date(campagne.date_fin).toLocaleDateString("fr-FR") : "—"}`} />
-            <InfoRow icon={<User className="w-3.5 h-3.5" />} label="Client" value={`${campagne.client?.nom ?? ""} ${campagne.client?.prenom ?? ""}${campagne.client?.entreprise ? ` (${campagne.client.entreprise})` : ""}`} />
-            <InfoRow icon={<MapPin className="w-3.5 h-3.5" />} label="Lieu" value={`${campagne.lieu?.nom ?? "—"}${campagne.lieu?.ville ? `, ${campagne.lieu.ville}` : ""}`} />
-            <InfoRow icon={<ClipboardList className="w-3.5 h-3.5" />} label="Service" value={campagne.service?.nom ?? "—"} />
-            <InfoRow icon={<Info className="w-3.5 h-3.5" />} label="Type" value={campagne.type_campagne ?? "—"} />
-            <InfoRow icon={<Target className="w-3.5 h-3.5" />} label="Objectif" value={campagne.objectif ?? "—"} />
-            <InfoRow icon={<User className="w-3.5 h-3.5" />} label="Gestionnaire" value={campagne.gestionnaire ? `${campagne.gestionnaire.nom} ${campagne.gestionnaire.prenom}` : "—"} />
-          </div>
-        </div>
-
-        {/* Stats rapides */}
-        <div className="flex flex-col gap-4">
-          {/* Prestataires progress */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-9 h-9 rounded-xl bg-[#d61353]/10 flex items-center justify-center">
-                <Users className="w-4.5 h-4.5 text-[#d61353]" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-400">Prestataires</p>
-                <p className="text-xl font-bold text-gray-900 dark:text-white">{assigned}<span className="text-sm font-normal text-gray-400">/{total}</span></p>
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs text-gray-500">
-                <span>Taux d'assignation</span>
-                <span className="font-semibold">{pct}%</span>
-              </div>
-              <div className="h-2 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
-                <div className={`h-full rounded-full transition-all duration-500 ${pct >= 100 ? "bg-emerald-500" : "bg-[#d61353]"}`} style={{ width: `${Math.min(100, pct)}%` }} />
-              </div>
+      {/* Infos + Stats — collapsible */}
+      <CollapsibleSection
+        icon={<Info className="w-4 h-4 text-gray-500 dark:text-gray-400" />}
+        iconBg="bg-gray-100 dark:bg-gray-700"
+        title="Informations générales"
+      >
+        <div className="p-5 grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="lg:col-span-2">
+            {campagne.description && (
+              <p className="text-sm text-gray-500 dark:text-gray-400 mb-4 pb-3 border-b border-gray-100 dark:border-gray-700">{campagne.description}</p>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
+              <InfoRow icon={<Calendar className="w-3.5 h-3.5" />} label="Période" value={`${campagne.date_debut ? new Date(campagne.date_debut).toLocaleDateString("fr-FR") : "—"} → ${campagne.date_fin ? new Date(campagne.date_fin).toLocaleDateString("fr-FR") : "—"}`} />
+              <InfoRow icon={<User className="w-3.5 h-3.5" />} label="Client" value={`${campagne.client?.nom ?? ""} ${campagne.client?.prenom ?? ""}${campagne.client?.entreprise ? ` (${campagne.client.entreprise})` : ""}`} />
+              <InfoRow icon={<MapPin className="w-3.5 h-3.5" />} label="Lieu" value={`${campagne.lieu?.nom ?? "—"}${campagne.lieu?.ville ? `, ${campagne.lieu.ville}` : ""}`} />
+              <InfoRow icon={<ClipboardList className="w-3.5 h-3.5" />} label="Service" value={campagne.service?.nom ?? "—"} />
+              <InfoRow icon={<Info className="w-3.5 h-3.5" />} label="Type" value={campagne.type_campagne ?? "—"} />
+              <InfoRow icon={<Target className="w-3.5 h-3.5" />} label="Objectif" value={campagne.objectif ?? "—"} />
+              <InfoRow icon={<User className="w-3.5 h-3.5" />} label="Gestionnaire" value={campagne.gestionnaire ? `${campagne.gestionnaire.nom} ${campagne.gestionnaire.prenom}` : "—"} />
             </div>
           </div>
-
-          {/* Fichiers */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-violet-50 dark:bg-violet-900/20 flex items-center justify-center">
-                <Paperclip className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+          <div className="flex flex-col gap-4">
+            <div className="bg-gray-50 dark:bg-gray-700/50 rounded-xl border border-gray-100 dark:border-gray-600 p-4">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-8 h-8 rounded-xl bg-[#d61353]/10 flex items-center justify-center">
+                  <Users className="w-4 h-4 text-[#d61353]" />
+                </div>
+                <div>
+                  <p className="text-xs text-gray-400">Prestataires</p>
+                  <p className="text-xl font-bold text-gray-900 dark:text-white">{assigned}<span className="text-sm font-normal text-gray-400">/{total}</span></p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-gray-400">Fichiers</p>
-                <p className="text-xl font-bold text-gray-900 dark:text-white">{campagne._count?.fichiers ?? 0}</p>
+              <div className="flex justify-between text-xs text-gray-500 mb-1"><span>Taux d'assignation</span><span className="font-semibold">{pct}%</span></div>
+              <div className="h-2 bg-gray-200 dark:bg-gray-600 rounded-full overflow-hidden">
+                <div className={`h-full rounded-full ${pct >= 100 ? "bg-emerald-500" : "bg-[#d61353]"}`} style={{ width: `${Math.min(100, pct)}%` }} />
               </div>
             </div>
-          </div>
-
-          {/* Photos */}
-          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-sky-50 dark:bg-sky-900/20 flex items-center justify-center">
-                <Camera className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+            <div className="flex gap-3">
+              <div className="flex-1 bg-gray-50 dark:bg-gray-700/50 rounded-xl border border-gray-100 dark:border-gray-600 p-4 flex items-center gap-3">
+                <div className="w-8 h-8 rounded-xl bg-violet-50 dark:bg-violet-900/20 flex items-center justify-center">
+                  <Paperclip className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+                </div>
+                <div><p className="text-xs text-gray-400">Fichiers</p><p className="text-xl font-bold text-gray-900 dark:text-white">{campagne._count?.fichiers ?? 0}</p></div>
               </div>
-              <div>
-                <p className="text-xs text-gray-400">Photos affichage</p>
-                <p className="text-xl font-bold text-gray-900 dark:text-white">{campagne.affectations?.filter(a => !!a.image_affiche).length ?? 0}</p>
+              <div className="flex-1 bg-gray-50 dark:bg-gray-700/50 rounded-xl border border-gray-100 dark:border-gray-600 p-4 flex items-center gap-3">
+                <div className="w-8 h-8 rounded-xl bg-sky-50 dark:bg-sky-900/20 flex items-center justify-center">
+                  <Camera className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                </div>
+                <div><p className="text-xs text-gray-400">Photos</p><p className="text-xl font-bold text-gray-900 dark:text-white">{campagne.affectations?.filter(a => !!a.image_affiche).length ?? 0}</p></div>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </CollapsibleSection>
 
-      {/* Section Fichiers */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-violet-50 dark:bg-violet-900/20 flex items-center justify-center">
-              <FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-            </div>
-            <h2 className="text-sm font-bold text-gray-800 dark:text-white">Fichiers</h2>
-          </div>
-          {canWrite && (
-            <button onClick={() => setIsUploadDialogOpen(true)} className="flex items-center gap-2 bg-violet-600 hover:bg-violet-700 text-white px-3 h-8 rounded-lg text-xs font-medium transition">
-              <Upload className="w-3.5 h-3.5" />
-              Ajouter
-            </button>
-          )}
-        </div>
+      {/* Fichiers — collapsible */}
+      <CollapsibleSection
+        icon={<FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
+        iconBg="bg-violet-50 dark:bg-violet-900/20"
+        title="Fichiers"
+        badge={campagne._count?.fichiers ?? 0}
+        action={canWrite ? (
+          <button onClick={() => setIsUploadDialogOpen(true)}
+            className="flex items-center gap-1.5 bg-violet-600 hover:bg-violet-700 text-white px-3 h-7 rounded-lg text-xs font-medium transition">
+            <Upload className="w-3 h-3" />Ajouter
+          </button>
+        ) : undefined}
+      >
         {campagne.fichiers && campagne.fichiers.length > 0 ? (
           <div className="divide-y divide-gray-50 dark:divide-gray-700/50">
             {campagne.fichiers.map(f => (
@@ -376,17 +404,15 @@ export default function DetailCampagne({ id }: { id: string }) {
             <p className="text-sm text-gray-400">Aucun fichier associé</p>
           </div>
         )}
-      </div>
+      </CollapsibleSection>
 
-      {/* Album Photos */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100 dark:border-gray-700">
-          <div className="w-8 h-8 rounded-lg bg-sky-50 dark:bg-sky-900/20 flex items-center justify-center">
-            <Camera className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-          </div>
-          <h2 className="text-sm font-bold text-gray-800 dark:text-white">Album photos</h2>
-          <span className="ml-auto text-xs text-gray-400">{campagne.affectations?.filter(a => !!a.image_affiche).length ?? 0} photo(s)</span>
-        </div>
+      {/* Album Photos — collapsible */}
+      <CollapsibleSection
+        icon={<Camera className="w-4 h-4 text-sky-600 dark:text-sky-400" />}
+        iconBg="bg-sky-50 dark:bg-sky-900/20"
+        title="Album photos"
+        badge={campagne.affectations?.filter(a => !!a.image_affiche).length ?? 0}
+      >
         {campagne.affectations && campagne.affectations.filter(a => !!a.image_affiche).length > 0 ? (
           <div className="p-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
             {campagne.affectations.filter(a => !!a.image_affiche).map((a, idx) => (
@@ -410,38 +436,44 @@ export default function DetailCampagne({ id }: { id: string }) {
             <p className="text-sm text-gray-400">Aucune photo d'affichage</p>
           </div>
         )}
-      </div>
+      </CollapsibleSection>
 
-      {/* Prestataires assignés */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-5 py-4 border-b border-gray-100 dark:border-gray-700">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-[#d61353]/10 flex items-center justify-center">
-              <Users className="w-4 h-4 text-[#d61353]" />
-            </div>
-            <h2 className="text-sm font-bold text-gray-800 dark:text-white">Prestataires assignés</h2>
-          </div>
-          <div className="flex items-center gap-2">
+      {/* Photos Terrain — collapsible, visible selon rôle */}
+      {canSeePhotosTerrain && (
+        <CollapsibleSection
+          icon={<Camera className="w-4 h-4 text-[#d61353]" />}
+          iconBg="bg-[#d61353]/10"
+          title="Photos terrain"
+        >
+          <CampagnePhotosTerrain campagneId={id} />
+        </CollapsibleSection>
+      )}
+
+      {/* Prestataires assignés — collapsible */}
+      <CollapsibleSection
+        icon={<Users className="w-4 h-4 text-[#d61353]" />}
+        iconBg="bg-[#d61353]/10"
+        title="Prestataires assignés"
+        badge={campagne._count?.affectations ?? 0}
+        action={
+          <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
-              <input
-                type="text" value={assignmentsSearchQuery} onChange={e => setAssignmentsSearchQuery(e.target.value)}
-                placeholder="Rechercher..." className="pl-8 pr-3 h-8 text-xs rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 w-48"
-              />
+              <input type="text" value={assignmentsSearchQuery} onChange={e => setAssignmentsSearchQuery(e.target.value)}
+                placeholder="Rechercher..." className="pl-8 pr-3 h-7 text-xs rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 w-36" />
             </div>
             {canWrite && (
-              <button
-                onClick={() => { if (!prestataires.length) fetchPrestataires(); setIsAssignDialogOpen(true); }}
-                className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-3 h-8 rounded-lg text-xs font-medium transition shadow-sm whitespace-nowrap"
-              >
-                <PlusCircle className="w-3.5 h-3.5" />
-                Assigner
+              <button onClick={() => { if (!prestataires.length) fetchPrestataires(); setIsAssignDialogOpen(true); }}
+                className="flex items-center gap-1.5 bg-[#d61353] hover:bg-[#b01044] text-white px-3 h-7 rounded-lg text-xs font-medium transition shadow-sm whitespace-nowrap">
+                <PlusCircle className="w-3 h-3" />Assigner
               </button>
             )}
           </div>
-        </div>
+        }
+      >
 
         {filteredAssignments.length > 0 ? (
+
           <div className="overflow-x-auto">
             <table className="min-w-full">
               <thead>
@@ -563,7 +595,7 @@ export default function DetailCampagne({ id }: { id: string }) {
             <p className="text-sm text-gray-400">Aucun prestataire assigné</p>
           </div>
         )}
-      </div>
+      </CollapsibleSection>
 
       {/* Modal Upload Fichier */}
       {isUploadDialogOpen && (
