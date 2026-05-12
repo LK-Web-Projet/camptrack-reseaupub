@@ -1,0 +1,308 @@
+"use client"
+
+import { Document, Page, Text, View, StyleSheet, Image } from "@react-pdf/renderer"
+import { IMG_LOGO_MIXTE } from "@/lib/pdf-assets"
+import { format } from "date-fns"
+import { fr } from "date-fns/locale"
+
+// ── Design system identique à CampaignReport ──────────────────────────────
+const C = {
+  white:    "#ffffff",
+  offwhite: "#f8f9fa",
+  gray100:  "#e9ecef",
+  gray200:  "#dee2e6",
+  gray400:  "#adb5bd",
+  gray600:  "#495057",
+  ink:      "#212529",
+  red:      "#d61353",
+  redDark:  "#b00f45",
+  redLight: "#fde8ef",
+}
+const F = { bold: "Helvetica-Bold", reg: "Helvetica", obl: "Helvetica-Oblique" }
+
+const TYPE_FR: Record<string, string> = {
+  journalier:   "JOURNALIER",
+  hebdomadaire: "HEBDOMADAIRE",
+  mensuel:      "MENSUEL",
+}
+
+const S = StyleSheet.create({
+  page: { fontFamily: F.reg, backgroundColor: C.white, color: C.ink, padding: 0 },
+
+  // Header / Footer
+  header: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: 40, paddingVertical: 14,
+    backgroundColor: C.white, borderBottomWidth: 1, borderBottomColor: C.gray100,
+  },
+  headerTitle: { fontFamily: F.bold, fontSize: 11, color: C.gray600, textTransform: "uppercase", letterSpacing: 1 },
+  headerLogo:  { width: 80, height: 24, objectFit: "contain" },
+  footer: {
+    position: "absolute", bottom: 0, left: 0, right: 0, height: 28,
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: 40, borderTopWidth: 1, borderTopColor: C.gray100, backgroundColor: C.white,
+  },
+  footerText:    { fontSize: 8, color: C.gray400 },
+  footerPageNum: { fontSize: 8, color: C.gray600, fontFamily: F.bold },
+
+  // Body
+  body: { flex: 1, paddingHorizontal: 40, paddingTop: 20, paddingBottom: 36 },
+
+  // Cover
+  cover:       { flex: 1, backgroundColor: C.ink, position: "relative" },
+  coverAccent: { position: "absolute", top: 0, right: 0, bottom: 0, width: "40%", backgroundColor: C.red, opacity: 0.12 },
+  coverContent:{ flex: 1, padding: 55, justifyContent: "space-between", zIndex: 1 },
+  coverLogo:   { width: 110, height: 34, objectFit: "contain", backgroundColor: C.white, padding: 8, borderRadius: 4, marginBottom: 36 },
+  coverTitle:  { fontFamily: F.bold, fontSize: 44, color: C.white, lineHeight: 1.1, marginBottom: 12 },
+  coverSub:    { fontSize: 20, color: C.gray400, marginBottom: 10 },
+  coverDesc:   { fontSize: 11, color: C.gray400, lineHeight: 1.6, maxWidth: "65%", marginBottom: 30 },
+  coverMeta:   { borderTopWidth: 1, borderTopColor: C.gray600, paddingTop: 18, flexDirection: "row", gap: 28 },
+  coverMetaLbl:{ fontSize: 9, color: C.gray400 },
+  coverMetaVal:{ fontFamily: F.bold, color: C.white, fontSize: 11 },
+
+  // Stats card
+  statsRow:    { flexDirection: "row", gap: 12, marginTop: 16 },
+  statCard:    { flex: 1, borderWidth: 1, borderColor: C.gray200, borderRadius: 8, padding: 16, alignItems: "center" },
+  statLbl:     { fontSize: 9, color: C.gray400, textTransform: "uppercase", marginBottom: 6 },
+  statVal:     { fontFamily: F.bold, fontSize: 28, color: C.ink },
+  statValRed:  { color: C.red },
+
+  // Section title
+  sectionTitle:{
+    fontFamily: F.bold, fontSize: 16, color: C.ink, marginBottom: 16,
+    borderBottomWidth: 2, borderBottomColor: C.red, paddingBottom: 6, width: "35%",
+  },
+
+  // Photo grid (2 x 2 per page)
+  photoGrid:   { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 },
+  photoCard:   { width: "48%", borderWidth: 1, borderColor: C.gray200, borderRadius: 6, overflow: "hidden" },
+  photoImg:    { width: "100%", height: 155, objectFit: "cover" },
+  photoMeta:   { padding: 8, backgroundColor: C.offwhite },
+  photoLieu:   { fontFamily: F.bold, fontSize: 9, color: C.ink, marginBottom: 2 },
+  photoInfo:   { fontSize: 8, color: C.gray600 },
+  photoObjet:  { fontSize: 8, color: C.gray400, fontFamily: F.obl, marginTop: 1 },
+
+  // Divider slide
+  divider:     { flex: 1, backgroundColor: C.ink, justifyContent: "center", alignItems: "center", padding: 40 },
+  dividerTitle:{ fontFamily: F.bold, fontSize: 52, color: C.white, textAlign: "center", marginBottom: 16 },
+  dividerSub:  { fontSize: 14, color: C.gray400, textAlign: "center", maxWidth: "70%" },
+
+  // Conclusion
+  concluPage:  { flex: 1, flexDirection: "row" },
+  concluLeft:  { flex: 1, backgroundColor: C.ink, padding: 50, justifyContent: "center" },
+  concluRight: { width: "35%", backgroundColor: C.red, padding: 36, justifyContent: "center" },
+  concluTitle: { fontFamily: F.bold, fontSize: 28, color: C.white, marginBottom: 16, lineHeight: 1.2 },
+  concluText:  { fontSize: 11, color: C.gray400, lineHeight: 1.6 },
+  contactLbl:  { fontSize: 8, color: "rgba(255,255,255,0.6)", textTransform: "uppercase", marginBottom: 3, marginTop: 16 },
+  contactVal:  { fontFamily: F.bold, fontSize: 13, color: C.white },
+})
+
+// ── Types ─────────────────────────────────────────────────────────────────
+export interface Saisie {
+  id_saisie:  string
+  lieu_nom:   string
+  lieu_ville: string | null
+  objet:      string | null
+  created_at: string
+  urls:       string[]
+  campagne:   { id_campagne: string; nom_campagne: string }
+  auteur:     { id_user: string; nom: string; prenom: string }
+}
+
+export interface RapportTerrainData {
+  type:          string
+  periode:       { debut: string; fin: string }
+  totalSaisies:  number
+  totalPhotos:   number
+  saisies:       Saisie[]
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+const fmt = (d: string) => {
+  try { return format(new Date(d), "dd MMMM yyyy", { locale: fr }) } catch { return d }
+}
+const fmtShort = (d: string) => {
+  try { return format(new Date(d), "dd/MM/yyyy HH:mm") } catch { return d }
+}
+
+// ── Shared components ─────────────────────────────────────────────────────
+const Header = ({ title }: { title: string }) => (
+  <View style={S.header} fixed>
+    <Text style={S.headerTitle}>{title}</Text>
+    <Image src={IMG_LOGO_MIXTE} style={S.headerLogo} />
+  </View>
+)
+
+const Footer = () => (
+  <View style={S.footer} fixed>
+    <Text style={S.footerText}>RESEAUPUB · Photos Terrain · Document confidentiel</Text>
+    <Text style={S.footerPageNum} render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
+  </View>
+)
+
+// ── 1. Couverture ─────────────────────────────────────────────────────────
+const Cover = ({ data }: { data: RapportTerrainData }) => {
+  const debut = fmt(data.periode.debut)
+  const fin   = fmt(data.periode.fin)
+  const isJour = data.type === "journalier"
+  return (
+    <Page size="A4" orientation="landscape" style={S.page}>
+      <View style={S.cover}>
+        <View style={S.coverAccent} />
+        <View style={S.coverContent}>
+          <View><Image src={IMG_LOGO_MIXTE} style={S.coverLogo} /></View>
+          <View>
+            <Text style={S.coverTitle}>RAPPORT PHOTOS{'\n'}TERRAIN</Text>
+            <Text style={S.coverSub}>{TYPE_FR[data.type] ?? data.type}</Text>
+            <Text style={S.coverDesc}>
+              {isJour
+                ? `Photos enregistrées le ${debut}`
+                : `Photos enregistrées du ${debut} au ${fin}`}
+            </Text>
+          </View>
+          <View style={S.coverMeta}>
+            <View>
+              <Text style={S.coverMetaLbl}>SAISIES</Text>
+              <Text style={S.coverMetaVal}>{data.totalSaisies}</Text>
+            </View>
+            <View>
+              <Text style={S.coverMetaLbl}>PHOTOS</Text>
+              <Text style={S.coverMetaVal}>{data.totalPhotos}</Text>
+            </View>
+            <View>
+              <Text style={S.coverMetaLbl}>DATE D'ÉDITION</Text>
+              <Text style={S.coverMetaVal}>{format(new Date(), "dd/MM/yyyy", { locale: fr })}</Text>
+            </View>
+          </View>
+        </View>
+      </View>
+    </Page>
+  )
+}
+
+// ── 2. Statistiques ───────────────────────────────────────────────────────
+const Stats = ({ data }: { data: RapportTerrainData }) => {
+  const campagnesSet = new Set(data.saisies.map(s => s.campagne.nom_campagne))
+  const lieuxSet     = new Set(data.saisies.map(s => s.lieu_nom))
+  const moy = data.totalSaisies > 0 ? (data.totalPhotos / data.totalSaisies).toFixed(1) : "0"
+
+  return (
+    <Page size="A4" orientation="landscape" style={S.page}>
+      <Header title="SYNTHÈSE" />
+      <View style={S.body}>
+        <Text style={S.sectionTitle}>INDICATEURS</Text>
+        <View style={S.statsRow}>
+          {[
+            { lbl: "Saisies",           val: String(data.totalSaisies), accent: false },
+            { lbl: "Photos",            val: String(data.totalPhotos),  accent: true  },
+            { lbl: "Moy. photos/saisie",val: moy,                       accent: false },
+            { lbl: "Lieux couverts",    val: String(lieuxSet.size),     accent: false },
+            { lbl: "Campagnes",         val: String(campagnesSet.size), accent: false },
+          ].map(({ lbl, val, accent }) => (
+            <View key={lbl} style={S.statCard}>
+              <Text style={S.statLbl}>{lbl}</Text>
+              <Text style={accent ? [S.statVal, S.statValRed] : S.statVal}>{val}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+      <Footer />
+    </Page>
+  )
+}
+
+// ── 3. Intercalaire photos ────────────────────────────────────────────────
+const Divider = () => (
+  <Page size="A4" orientation="landscape" style={S.page}>
+    <View style={S.divider}>
+      <Text style={S.dividerTitle}>ALBUM{'\n'}PHOTOS</Text>
+      <Text style={S.dividerSub}>Documentation photographique des saisies terrain</Text>
+    </View>
+  </Page>
+)
+
+// ── 4. Pages photos (grille 2×2) ──────────────────────────────────────────
+const PhotoPages = ({ saisies }: { saisies: Saisie[] }) => {
+  // Aplatir toutes les photos avec leurs métadonnées
+  const allPhotos: Array<{ url: string; saisie: Saisie; index: number }> = []
+  saisies.forEach(saisie => {
+    const urls = Array.isArray(saisie.urls) ? saisie.urls : []
+    urls.forEach((url, index) => allPhotos.push({ url, saisie, index }))
+  })
+
+  if (allPhotos.length === 0) return null
+
+  const PER_PAGE = 4
+  const pages: typeof allPhotos[] = []
+  for (let i = 0; i < allPhotos.length; i += PER_PAGE) pages.push(allPhotos.slice(i, i + PER_PAGE))
+
+  return (
+    <>
+      {pages.map((pagePhotos, pi) => (
+        <Page key={pi} size="A4" orientation="landscape" style={S.page}>
+          <Header title="PHOTOS TERRAIN" />
+          <View style={S.body}>
+            <View style={S.photoGrid}>
+              {pagePhotos.map(({ url, saisie, index }, ci) => (
+                <View key={ci} style={S.photoCard}>
+                  <Image src={url} style={S.photoImg} />
+                  <View style={S.photoMeta}>
+                    <Text style={S.photoLieu}>
+                      {saisie.lieu_nom}{saisie.lieu_ville ? `, ${saisie.lieu_ville}` : ""}
+                    </Text>
+                    <Text style={S.photoInfo}>{saisie.campagne.nom_campagne}</Text>
+                    <Text style={S.photoInfo}>
+                      {saisie.auteur.prenom} {saisie.auteur.nom} · {fmtShort(saisie.created_at)}
+                    </Text>
+                    {saisie.objet ? <Text style={S.photoObjet}>{saisie.objet}</Text> : null}
+                    {(saisie.urls as string[]).length > 1 && (
+                      <Text style={S.photoInfo}>Photo {index + 1}/{(saisie.urls as string[]).length}</Text>
+                    )}
+                  </View>
+                </View>
+              ))}
+            </View>
+          </View>
+          <Footer />
+        </Page>
+      ))}
+    </>
+  )
+}
+
+// ── 5. Conclusion ─────────────────────────────────────────────────────────
+const Conclusion = () => (
+  <Page size="A4" orientation="landscape" style={S.page}>
+    <View style={S.concluPage}>
+      <View style={S.concluLeft}>
+        <Text style={S.concluTitle}>MERCI POUR{'\n'}VOTRE CONFIANCE</Text>
+        <Text style={S.concluText}>
+          Ce rapport de terrain illustre le suivi rigoureux de nos équipes sur le terrain.
+          Nos équipes restent à votre disposition pour toute information complémentaire.
+        </Text>
+        <Image src={IMG_LOGO_MIXTE} style={{ width: 90, height: 28, objectFit: "contain", marginTop: 24 }} />
+      </View>
+      <View style={S.concluRight}>
+        <Text style={S.contactLbl}>TÉLÉPHONE</Text>
+        <Text style={S.contactVal}>+229 01 69 81 30 30</Text>
+        <Text style={S.contactLbl}>EMAIL</Text>
+        <Text style={S.contactVal}>info@reseaupub.com</Text>
+        <Text style={S.contactLbl}>SITE WEB</Text>
+        <Text style={S.contactVal}>www.reseaupub.com</Text>
+      </View>
+    </View>
+  </Page>
+)
+
+// ── Composant principal ───────────────────────────────────────────────────
+export default function PhotoTerrainRapportPDF({ data }: { data: RapportTerrainData }) {
+  const titre = `RAPPORT_TERRAIN_${TYPE_FR[data.type] ?? data.type}`
+  return (
+    <Document title={titre} author="RESEAUPUB">
+      <Cover   data={data} />
+      {data.totalPhotos > 0 && <Divider />}
+      <PhotoPages saisies={data.saisies} />
+      <Conclusion />
+    </Document>
+  )
+}

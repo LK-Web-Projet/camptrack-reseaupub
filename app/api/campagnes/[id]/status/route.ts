@@ -1,16 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/middleware/authMiddleware";
+import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { ROLES } from "@/lib/permissions";
 import { campagneStatusSchema, validateData } from "@/lib/validation/campagneSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { libererPrestataires } from "@/lib/business/uninstallation";
 
 // PUT /api/campagnes/[id]/status - Changer le statut d'une campagne
 export async function PUT(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> } 
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.campagnes.modification);
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params; 
@@ -23,7 +25,7 @@ export async function PUT(
       throw new AppError(validation.error, 400);
     }
 
-    const { status } = validation.data;
+    const { status } = validation.data as { status: string };
 
     const existingCampagne = await prisma.campagne.findUnique({
       where: { id_campagne: campagneId }
@@ -41,7 +43,7 @@ export async function PUT(
       'ANNULEE': [] // Une fois annulée, on ne peut plus changer
     };
 
-    if (!transitionsValides[existingCampagne.status].includes(status)) {
+    if (!(transitionsValides[existingCampagne.status] as string[]).includes(status)) {
       throw new AppError(
         `Transition de statut non autorisée: ${existingCampagne.status} → ${status}`,
         400
@@ -65,7 +67,7 @@ export async function PUT(
 
     const updatedCampagne = await prisma.campagne.update({
       where: { id_campagne: campagneId },
-      data: { status },
+      data: { status: status as any },
       select: {
         id_campagne: true,
         nom_campagne: true,
@@ -76,9 +78,16 @@ export async function PUT(
       }
     });
 
+    // Libérer automatiquement les prestataires quand la campagne est terminée
+    let prestatairesLiberes = 0;
+    if (status === 'TERMINEE') {
+      prestatairesLiberes = await libererPrestataires(campagneId);
+    }
+
     return NextResponse.json({
       message: "Statut de la campagne modifié avec succès",
-      campagne: updatedCampagne
+      campagne: updatedCampagne,
+      prestatairesLiberes,
     });
 
   } catch (error) {

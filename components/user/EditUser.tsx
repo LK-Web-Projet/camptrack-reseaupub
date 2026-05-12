@@ -1,151 +1,118 @@
-
 "use client"
 
 import { useFormik } from "formik"
 import * as Yup from "yup"
-import { X } from "lucide-react"
+import { X, Pencil } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
-import { Button } from "@/components/ui/button"
 
 interface User {
-  id_user: string
-  nom: string
-  prenom: string
-  type_user: string
-  email: string
-  contact: string
-  created_at: string
+  id_user: string; nom: string; prenom: string; type_user: string; email: string; contact: string; created_at: string
+}
+interface EditUserModalProps {
+  isOpen: boolean; onClose: () => void; onEditUser: (user: User) => void; user: User | null
 }
 
-interface EditUserModalProps {
-  isOpen: boolean
-  onClose: () => void
-  onEditUser: (updatedUser: User) => void
-  user: User | null
-  // user?: User | null
-}
+const inputCls = "w-full px-3 h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 focus:border-[#d61353] transition"
+const labelCls = "block text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1"
 
 export default function EditUserModal({ isOpen, onClose, user, onEditUser }: EditUserModalProps) {
   const { apiClient } = useAuth()
   const formik = useFormik({
     enableReinitialize: true,
     initialValues: {
-      nom: user?.nom || "",
-      prenom: user?.prenom || "",
-      type_user: user?.type_user || "",
-      email: user?.email || "",
-      contact: user?.contact || "",
+      nom: user?.nom || "", prenom: user?.prenom || "", type_user: user?.type_user || "",
+      email: user?.email || "", contact: user?.contact || "",
     },
     validationSchema: Yup.object({
       nom: Yup.string().required("Champ obligatoire"),
       prenom: Yup.string().required("Champ obligatoire"),
-      type_user: Yup.string().required("Champ obligatoire"),
+      type_user: Yup.string().required("Rôle obligatoire"),
       email: Yup.string().email("Email invalide").required("Champ obligatoire"),
       contact: Yup.string().required("Champ obligatoire"),
     }),
     onSubmit: async (values, { resetForm, setSubmitting }) => {
-      if (!user) return;
+      if (!user) return
       try {
         const res = await apiClient(`/api/users/${user.id_user}`, {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(values),
+          method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values),
         })
         if (!res.ok) throw new Error("Erreur lors de la modification")
         const data = await res.json()
         onEditUser(data.user)
-        toast.success("Informations de l'utilisateur modifiées avec succès")
-        window.location.href = "/dashboard/users"; // Actualiser la page pour refléter les changements
-
-        resetForm()
-        onClose()
-      } catch (error) {
-        console.error("Erreur modification utilisateur:", error)
-        toast.error("Erreur lors de la modification des informations de l'utilisateur")
-      } finally {
-        setSubmitting(false)
-      }
+        toast.success("Utilisateur modifié avec succès")
+        resetForm(); onClose()
+      } catch {
+        toast.error("Erreur lors de la modification")
+      } finally { setSubmitting(false) }
     },
   })
 
   if (!isOpen || !user) return null
 
-  const fields = ["nom", "prenom", "email", "contact"] as const
-  type FieldKey = typeof fields[number]
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      {/* Fond semi-transparent */}
-      <div
-        className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-        onClick={onClose}
-      ></div>      <div className="bg-white dark:bg-gray-900 p-6 rounded-lg w-full max-w-md shadow-xl relative border border-gray-200 dark:border-gray-700">
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 text-gray-500 hover:text-gray-700"
-        >
-          <X className="w-5 h-5" />
-        </button>
-        <h2 className="text-xl font-semibold mb-4 text-[#d61353]">Modifier l&apos;utilisateur</h2>
-        <form onSubmit={formik.handleSubmit} className="space-y-4">
-          {fields.map((field: FieldKey) => (
-            <div key={field}>
-              <label className="block text-sm font-medium mb-1 capitalize">
-                {field.replace("_", " ")}
-              </label>
-              <input
-                type="text"
-                name={field}
-                value={formik.values[field]}
-                onChange={formik.handleChange}
-                onBlur={formik.handleBlur}
-                className="w-full px-4 py-2 border rounded-md dark:bg-gray-800 dark:text-white"
-              />
-              {formik.touched[field] && formik.errors[field] && (
-                <p className="text-red-500 text-sm mt-1">{formik.errors[field]}</p>
-              )}
-            </div>
-          ))}
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative z-10 w-full max-w-md bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
 
-          <div>
-            <label className="block text-sm font-medium mb-1">Type d&apos;utilisateur</label>
-            <select
-              name="type_user"
-              value={formik.values.type_user}
-              onChange={formik.handleChange}
-              onBlur={formik.handleBlur}
-              className="w-full px-4 py-2 border rounded-md dark:bg-gray-800 dark:text-white"
-            >
-              <option value="">Sélectionner</option>
-              <option value="ADMIN">ADMIN</option>
-              <option value="SUPERVISEUR_CAMPAGNE">SUPERVISEUR CAMPAGNE</option>
-              <option value="CONTROLEUR">CONTROLEUR</option>
-              <option value="OPERATIONNEL">OPERATIONNEL</option>
-              <option value="EQUIPE">EQUIPE</option>
-            </select>
-            {formik.touched.type_user && formik.errors.type_user && (
-              <p className="text-red-500 text-sm mt-1">{formik.errors.type_user}</p>
-            )}
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
+              <Pencil className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            </div>
+            <h2 className="text-base font-bold text-gray-900 dark:text-white">Modifier l&apos;utilisateur</h2>
+          </div>
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={formik.handleSubmit} className="flex flex-col flex-1 overflow-hidden">
+          <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              {(["nom", "prenom"] as const).map(f => (
+                <div key={f}>
+                  <label className={labelCls}>{f === "nom" ? "Nom" : "Prénom"}</label>
+                  <input type="text" name={f} value={formik.values[f]} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                  {formik.touched[f] && formik.errors[f] && <p className="text-red-500 text-xs mt-1">{formik.errors[f]}</p>}
+                </div>
+              ))}
+            </div>
+
+            <div>
+              <label className={labelCls}>Email</label>
+              <input type="email" name="email" value={formik.values.email} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+              {formik.touched.email && formik.errors.email && <p className="text-red-500 text-xs mt-1">{formik.errors.email}</p>}
+            </div>
+
+            <div>
+              <label className={labelCls}>Téléphone</label>
+              <input type="text" name="contact" value={formik.values.contact} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+              {formik.touched.contact && formik.errors.contact && <p className="text-red-500 text-xs mt-1">{formik.errors.contact}</p>}
+            </div>
+
+            <div>
+              <label className={labelCls}>Rôle</label>
+              <select name="type_user" value={formik.values.type_user} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls}>
+                <option value="">Sélectionner un rôle</option>
+                <option value="ADMIN">Administrateur</option>
+                <option value="SUPERVISEUR_CAMPAGNE">Superviseur campagne</option>
+                <option value="CONTROLEUR">Contrôleur</option>
+                <option value="OPERATIONNEL">Opérationnel</option>
+                <option value="EQUIPE">Équipe</option>
+              </select>
+              {formik.touched.type_user && formik.errors.type_user && <p className="text-red-500 text-xs mt-1">{formik.errors.type_user}</p>}
+            </div>
           </div>
 
-          <div className="flex justify-between gap-4 mt-6">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-md border hover:bg-gray-100 dark:hover:bg-gray-800 transition-smooth"
-            >
+          <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 shrink-0">
+            <button type="button" onClick={onClose} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition">
               Annuler
             </button>
-            <Button
-              type="submit"
-              loading={formik.isSubmitting}
-              className="px-4 py-2 rounded-md bg-[#d61353] text-white hover:bg-[#b01044] transition-smooth"
-            >
-              Valider
-            </Button>
+            <button type="submit" disabled={formik.isSubmitting} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2">
+              {formik.isSubmitting && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+              {formik.isSubmitting ? "Modification..." : "Enregistrer"}
+            </button>
           </div>
         </form>
       </div>

@@ -29,17 +29,16 @@ interface Campagne {
   _count?: { affectations?: number }
 }
 
-const getCampagneStatusColor = (status?: string) => {
-  switch (status) {
-    case "EN_COURS": return "bg-blue-100 text-blue-800";
-    case "TERMINEE": return "bg-green-100 text-green-800";
-    case "PLANIFIEE": return "bg-yellow-100 text-yellow-800";
-    default: return "bg-red-100 text-red-800";
-  }
+const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
+  EN_COURS:  { label: "En cours",  className: "bg-blue-50  text-blue-700  dark:bg-blue-900/30  dark:text-blue-400  ring-1 ring-blue-200  dark:ring-blue-800" },
+  TERMINEE:  { label: "Terminée",  className: "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 ring-1 ring-emerald-200 dark:ring-emerald-800" },
+  PLANIFIEE: { label: "Planifiée", className: "bg-amber-50  text-amber-700  dark:bg-amber-900/30  dark:text-amber-400  ring-1 ring-amber-200  dark:ring-amber-800" },
+  ANNULEE:   { label: "Annulée",   className: "bg-red-50    text-red-600    dark:bg-red-900/30    dark:text-red-400    ring-1 ring-red-200    dark:ring-red-800" },
 };
 
 export default function CampagneTable() {
-  const { apiClient } = useAuth()
+  const { apiClient, user } = useAuth()
+  const isAdmin = user?.type_user === "ADMIN"
   const [campagnes, setCampagnes] = useState<Campagne[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -108,164 +107,153 @@ export default function CampagneTable() {
   const handleEditCampagne = () => fetchCampagnes()
 
   return (
-    <div className="p-6 text-gray-900 dark:text-white">
-      {/* HEADER */}
-      <div className="flex flex-col sm:flex-row items-center justify-between mb-6 bg-white dark:bg-gray-900 p-4 rounded-2xl shadow-md border border-gray-100 dark:border-gray-800">
-        <div className="flex items-center gap-2 text-[#d61353]">
-          <Megaphone className="w-6 h-6" />
-          <h1 className="text-xl sm:text-2xl font-bold">Gestion des campagnes</h1>
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6">
+
+      {/* En-tête */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#d61353]/10 flex items-center justify-center shrink-0">
+            <Megaphone className="w-5 h-5 text-[#d61353]" />
+          </div>
+          <div>
+            <h1 className="text-lg font-bold text-gray-900 dark:text-white">Campagnes</h1>
+            <p className="text-xs text-gray-400 dark:text-gray-500">{campagnes.length} résultat{campagnes.length > 1 ? "s" : ""}</p>
+          </div>
         </div>
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="flex items-center gap-2 bg-[#d61353] text-white px-3 py-2 md:px-4 md:py-2 rounded-lg hover:bg-[#b01044] transition text-sm md:text-base"
-        >
-          <Plus className="w-4 h-4 md:w-5 md:h-5 cursor-pointer" />
-          <span>Ajouter une campagne</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 sm:w-60">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <Input
+              placeholder="Rechercher une campagne..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              className="pl-9 h-9 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-sm"
+            />
+          </div>
+          {isAdmin && (
+            <button
+              onClick={() => setIsModalOpen(true)}
+              className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              <span className="hidden sm:inline">Nouvelle campagne</span>
+              <span className="sm:hidden">Ajouter</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="flex justify-end mb-4">
-        <div className="relative w-full md:w-72">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-gray-500" />
-          <Input
-            placeholder="Rechercher..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            className="pl-9 bg-white dark:bg-gray-800"
-          />
-        </div>
-      </div>
-
-      <div className="overflow-x-auto bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-100 dark:border-gray-800">
+      {/* Table card */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-10">
-            <div className="w-10 h-10 border-4 border-[#d61353]/30 border-t-[#d61353] rounded-full animate-spin"></div>
-            <p className="mt-3 text-gray-600 dark:text-gray-300 font-medium">
-              Chargement des campagnes...
-            </p>
+          <div className="flex flex-col items-center justify-center py-16 gap-3">
+            <div className="w-8 h-8 border-4 border-[#d61353]/20 border-t-[#d61353] rounded-full animate-spin" />
+            <p className="text-sm text-gray-400 dark:text-gray-500">Chargement des campagnes...</p>
           </div>
         ) : error ? (
-
-          <div className="text-center text-red-500 py-8">{error}</div>
+          <div className="flex flex-col items-center justify-center py-16 gap-3">
+            <div className="w-12 h-12 rounded-xl bg-red-50 dark:bg-red-900/20 flex items-center justify-center">
+              <Megaphone className="w-6 h-6 text-red-400" />
+            </div>
+            <p className="text-sm text-red-500">{error}</p>
+          </div>
         ) : campagnes.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">Aucune campagne trouvé</div>
+          <div className="flex flex-col items-center justify-center py-16 gap-3">
+            <div className="w-14 h-14 rounded-2xl bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
+              <Megaphone className="w-7 h-7 text-gray-300 dark:text-gray-500" />
+            </div>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Aucune campagne trouvée</p>
+          </div>
         ) : (
-          <div>
-            <table className="min-w-full border-collapse">
+          <div className="overflow-x-auto">
+            <table className="min-w-full">
               <thead>
-                <tr className="bg-gray-50 dark:bg-gray-800">
-                  <th className="px-3 md:px-6 py-3 text-xs md:text-sm font-semibold">Nom</th>
-                  <th className="px-3 md:px-6 py-3 text-xs md:text-sm font-semibold">Type</th>
-                  <th className="px-3 md:px-6 py-3 text-xs md:text-sm font-semibold">Status</th>
-                  <th className="px-3 md:px-6 py-3 text-xs md:text-sm font-semibold">Date début</th>
-                  <th className="px-3 md:px-6 py-3 text-xs md:text-sm font-semibold">Date fin</th>
-                  <th className="px-3 md:px-6 py-3 text-xs md:text-sm font-semibold">Service</th>
-                  <th className="px-3 md:px-6 py-3 text-xs md:text-sm font-semibold">Assignations</th>
-                  <th className="px-3 md:px-6 py-3 text-xs md:text-sm font-semibold text-center">Actions</th>
+                <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
+                  {["Campagne", "Type", "Statut", "Période", "Service", "Assignations", "Actions"].map(h => (
+                    <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap">
+                      {h}
+                    </th>
+                  ))}
                 </tr>
               </thead>
-              <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
-                {loading && (
-                  <tr>
-                    <td colSpan={8} className="p-4 text-center text-sm text-gray-500">Chargement...</td>
-                  </tr>
-                )}
+              <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
+                {campagnes.map((campagne) => {
+                  const statusCfg = STATUS_CONFIG[campagne.status ?? ""] ?? { label: campagne.status ?? "-", className: "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400 ring-1 ring-gray-200" };
+                  const assigned = campagne._count?.affectations || 0;
+                  const total = campagne.nbr_prestataire || 0;
+                  const pct = total > 0 ? Math.round((assigned / total) * 100) : 0;
 
-                {!loading && campagnes.length === 0 && (
-                  <tr>
-                    <td colSpan={8} className="p-4 text-center text-sm text-gray-500">Aucune campagne trouvée</td>
-                  </tr>
-                )}
-
-                {campagnes.map((campagne) => (
-                  <tr key={campagne.id_campagne} className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                    <td className="px-3 md:px-6 py-3 md:py-4 text-xs md:text-sm">{campagne.nom_campagne}</td>
-                    <td className="px-3 md:px-6 py-3 md:py-4 text-xs md:text-sm">{campagne.type_campagne ?? '-'}</td>
-                    <td className="px-3 md:px-6 py-3 md:py-4 text-xs md:text-sm">
-                      <span className={`px-2 py-1 rounded-full text-xs ${getCampagneStatusColor(campagne.status)}`}>
-                        {campagne.status ?? '-'}
-                      </span>
-                    </td>
-                    <td className="px-3 md:px-6 py-3 md:py-4 text-xs md:text-sm">{campagne.date_debut ? new Date(campagne.date_debut).toLocaleDateString('fr-FR') : '-'}</td>
-                    <td className="px-3 md:px-6 py-3 md:py-4 text-xs md:text-sm">{campagne.date_fin ? new Date(campagne.date_fin).toLocaleDateString('fr-FR') : '-'}</td>
-                    <td className="px-3 md:px-6 py-3 md:py-4 text-xs md:text-sm">{campagne.service?.nom ?? '-'}</td>
-                    <td className="px-3 md:px-6 py-3 md:py-4 text-xs md:text-sm">
-                      {(() => {
-                        const assigned = campagne._count?.affectations || 0;
-                        const total = campagne.nbr_prestataire || 0;
-                        if (total > 0) {
-                          const percentage = Math.round((assigned / total) * 100);
-                          return (
-                            <div className="flex flex-col gap-1 w-full min-w-[100px] max-w-[140px]">
-                              <div className="flex justify-between items-center text-xs">
-                                <span className="text-gray-600 dark:text-gray-300">{assigned} / {total}</span>
-                                <span className="font-semibold text-gray-800 dark:text-gray-100">{percentage}%</span>
-                              </div>
-                              <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-1.5">
-                                <div
-                                  className={`h-1.5 rounded-full ${percentage >= 100 ? 'bg-green-500' : 'bg-[#d61353]'}`}
-                                  style={{ width: `${Math.min(100, Math.max(0, percentage))}%` }}
-                                ></div>
-                              </div>
+                  return (
+                    <tr key={campagne.id_campagne} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
+                      <td className="px-4 py-3.5">
+                        <span className="text-sm font-medium text-gray-900 dark:text-white">{campagne.nom_campagne}</span>
+                        {campagne.client?.entreprise && (
+                          <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{campagne.client.entreprise}</p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap">
+                        {campagne.type_campagne ?? "-"}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${statusCfg.className}`}>
+                          {statusCfg.label}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                        <div>{campagne.date_debut ? new Date(campagne.date_debut).toLocaleDateString("fr-FR") : "-"}</div>
+                        <div className="text-gray-400">{campagne.date_fin ? new Date(campagne.date_fin).toLocaleDateString("fr-FR") : "-"}</div>
+                      </td>
+                      <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{campagne.service?.nom ?? "-"}</td>
+                      <td className="px-4 py-3.5">
+                        {total > 0 ? (
+                          <div className="w-32 space-y-1">
+                            <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400">
+                              <span>{assigned}/{total}</span>
+                              <span className="font-semibold">{pct}%</span>
                             </div>
-                          );
-                        }
-                        return campagne.quantite_service ?? assigned ?? '-';
-                      })()}
-                    </td>
-                    <td className="px-3 md:px-6 py-3 md:py-4 text-xs md:text-sm text-center">
-                      <div className="flex justify-center gap-3">
-                        <Link href={`/dashboard/campagnes/${campagne.id_campagne}`}>
-                          <button className="p-2 rounded-lg cursor-pointer bg-green-50 dark:bg-green-900/30 text-green-600 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-800 transition">
-                            <Eye className="w-4 h-4" />
-                          </button>
-                        </Link>
-
-                        <button
-                          onClick={() => { setCampagneToEdit(campagne); setIsEditModalOpen(true) }}
-                          className="p-2 rounded-lg bg-blue-50 cursor-pointer dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-800 transition"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-
-                        <button
-                          onClick={() => { setCampagneToDelete(campagne); setIsDeleteOpen(true) }}
-                          className="p-2 rounded-lg cursor-pointer bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-800 transition"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                            <div className="h-1.5 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${pct >= 100 ? "bg-emerald-500" : "bg-[#d61353]"}`}
+                                style={{ width: `${Math.min(100, pct)}%` }}
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-gray-400">-</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-center gap-1.5">
+                          <Link href={`/dashboard/campagnes/${campagne.id_campagne}`}>
+                            <button title="Voir" className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
+                              <Eye className="w-4 h-4" />
+                            </button>
+                          </Link>
+                          {isAdmin && (
+                            <>
+                              <button title="Modifier" onClick={() => { setCampagneToEdit(campagne); setIsEditModalOpen(true) }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              <button title="Supprimer" onClick={() => { setCampagneToDelete(campagne); setIsDeleteOpen(true) }} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
-            {totalPages > 1 && <Paginate pages={totalPages} currentPage={page} />}
+            {totalPages > 1 && <div className="border-t border-gray-100 dark:border-gray-700"><Paginate pages={totalPages} currentPage={page} /></div>}
           </div>
         )}
       </div>
 
-      <AddCampagneModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onAddCampagne={handleAddCampagne}
-      />
-
-      {campagneToEdit && (
-        <EditCampagneModal
-          isOpen={isEditModalOpen}
-          campagne={campagneToEdit}
-          onClose={() => setIsEditModalOpen(false)}
-          onEditCampagne={handleEditCampagne}
-        />
-      )}
-
-      <DeleteCampagneModal
-        isOpen={isDeleteOpen}
-        campagne={campagneToDelete}
-        onClose={() => { setIsDeleteOpen(false); setCampagneToDelete(null) }}
-        onCampagneUpdated={() => { fetchCampagnes(); setIsDeleteOpen(false); setCampagneToDelete(null) }}
-      />
+      <AddCampagneModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onAddCampagne={handleAddCampagne} />
+      {campagneToEdit && <EditCampagneModal isOpen={isEditModalOpen} campagne={campagneToEdit} onClose={() => setIsEditModalOpen(false)} onEditCampagne={handleEditCampagne} />}
+      <DeleteCampagneModal isOpen={isDeleteOpen} campagne={campagneToDelete} onClose={() => { setIsDeleteOpen(false); setCampagneToDelete(null) }} onCampagneUpdated={() => { fetchCampagnes(); setIsDeleteOpen(false); setCampagneToDelete(null) }} />
     </div>
   )
 }

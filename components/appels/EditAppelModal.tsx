@@ -95,16 +95,22 @@ export default function EditAppelModal({ isOpen, onClose, appel, onEditAppel }: 
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="fixed inset-0 bg-black/40" onClick={onClose} />
-            <div className="relative z-10 w-full max-w-lg bg-white dark:bg-gray-900 rounded-2xl shadow-xl p-6 max-h-[90vh] overflow-y-auto">
-                <div className="flex items-center justify-between mb-4">
-                    <h2 className="text-xl font-semibold text-[#d61353]">Modifier l&apos;appel</h2>
-                    <button onClick={onClose} className="text-gray-600 hover:text-[#d61353]">
-                        <X className="w-5 h-5" />
+            <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+            <div className="relative z-10 w-full max-w-lg bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+                <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700 shrink-0">
+                    <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
+                            <X className="w-4 h-4 text-blue-600 dark:text-blue-400 rotate-45" />
+                        </div>
+                        <h2 className="text-base font-bold text-gray-900 dark:text-white">Modifier l&apos;appel</h2>
+                    </div>
+                    <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+                        <X className="w-4 h-4" />
                     </button>
                 </div>
 
-                <form onSubmit={formik.handleSubmit} className="space-y-4">
+                <form onSubmit={formik.handleSubmit} className="flex flex-col flex-1 overflow-hidden">
+                <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
                     {/* Prestataire */}
                     <div>
                         <label className="block text-sm mb-1 font-medium">Prestataire *</label>
@@ -198,21 +204,15 @@ export default function EditAppelModal({ isOpen, onClose, appel, onEditAppel }: 
                         />
                     </div>
 
-                    <div className="flex justify-between gap-2 mt-4">
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="px-4 py-2 rounded bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition"
-                        >
+                </div>
+                    <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 shrink-0">
+                        <button type="button" onClick={onClose} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition">
                             Annuler
                         </button>
-                        <Button
-                            type="submit"
-                            loading={formik.isSubmitting}
-                            className="px-4 py-2 rounded bg-[#d61353] text-white hover:bg-[#b01044]"
-                        >
-                            Sauvegarder
-                        </Button>
+                        <button type="submit" disabled={formik.isSubmitting} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2">
+                            {formik.isSubmitting && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+                            {formik.isSubmitting ? "Sauvegarde..." : "Sauvegarder"}
+                        </button>
                     </div>
                 </form>
             </div>

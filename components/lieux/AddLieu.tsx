@@ -2,116 +2,62 @@
 
 import { useFormik } from "formik";
 import * as Yup from "yup";
-import { X } from "lucide-react";
+import { X, MapPin } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
 
-export type Lieu = {
-  id_lieu: string;
-  nom: string;
-  ville: string;
-  created_at: string;
-};
+export type Lieu = { id_lieu: string; nom: string; ville: string; created_at: string };
+interface AddLieuProps { isOpen: boolean; onClose: () => void; onLieuUpdated: () => void }
 
-interface AddLieuProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onLieuUpdated: () => void;
-}
+const inputCls = "w-full px-3 h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 focus:border-[#d61353] transition"
+const labelCls = "block text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1"
 
 export default function AddLieu({ isOpen, onClose, onLieuUpdated }: AddLieuProps) {
   const { apiClient } = useAuth();
-
   const formik = useFormik({
-    initialValues: {
-      nom: "",
-      ville: "",
-    },
-    validationSchema: Yup.object({
-      nom: Yup.string().required("Nom requis"),
-      ville: Yup.string().required("Ville requise"),
-    }),
+    initialValues: { nom: "", ville: "" },
+    validationSchema: Yup.object({ nom: Yup.string().required("Nom requis"), ville: Yup.string().required("Ville requise") }),
     onSubmit: async (values, { resetForm }) => {
       try {
-        const res = await apiClient("/api/lieux/", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(values),
-        });
-
+        const res = await apiClient("/api/lieux/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
         if (!res.ok) throw new Error("Erreur lors de l'ajout");
-
-        const data = await res.json();
-        toast.success(data.message || "Lieu ajouté avec succès");
-        onLieuUpdated();
-        resetForm();
-        onClose();
-      } catch (err) {
-        console.error(err);
-        toast.error("Erreur lors de l'ajout du lieu");
-      }
+        toast.success("Lieu ajouté avec succès");
+        onLieuUpdated(); resetForm(); onClose();
+      } catch { toast.error("Erreur lors de l'ajout du lieu"); }
     },
   });
 
   if (!isOpen) return null;
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Fond semi-transparent */}
-      <div className="fixed inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-lg bg-white dark:bg-gray-900 rounded-2xl shadow-xl p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-semibold text-[#d61353]">Ajouter un lieu</h2>
-          <button onClick={onClose} className="text-gray-600 hover:text-[#d61353]">
-            <X className="w-5 h-5" />
-          </button>
+      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative z-10 w-full max-w-sm bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center">
+              <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            </div>
+            <h2 className="text-base font-bold text-gray-900 dark:text-white">Ajouter un lieu</h2>
+          </div>
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition"><X className="w-4 h-4" /></button>
         </div>
-
-        <form onSubmit={formik.handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm mb-1">Nom</label>
-            <input
-              type="text"
-              name="nom"
-              value={formik.values.nom}
-              onChange={formik.handleChange}
-              onBlur={formik.handleBlur}
-              className="w-full px-3 py-2 border rounded dark:bg-gray-800 dark:text-white"
-            />
-            {formik.touched.nom && formik.errors.nom && (
-              <div className="text-red-500 text-sm mt-1">{formik.errors.nom}</div>
-            )}
+        <form onSubmit={formik.handleSubmit}>
+          <div className="px-5 py-5 space-y-4">
+            <div>
+              <label className={labelCls}>Nom *</label>
+              <input type="text" name="nom" value={formik.values.nom} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+              {formik.touched.nom && formik.errors.nom && <p className="text-red-500 text-xs mt-1">{formik.errors.nom}</p>}
+            </div>
+            <div>
+              <label className={labelCls}>Ville *</label>
+              <input type="text" name="ville" value={formik.values.ville} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+              {formik.touched.ville && formik.errors.ville && <p className="text-red-500 text-xs mt-1">{formik.errors.ville}</p>}
+            </div>
           </div>
-
-          <div>
-            <label className="block text-sm mb-1">Ville</label>
-            <input
-              type="text"
-              name="ville"
-              value={formik.values.ville}
-              onChange={formik.handleChange}
-              onBlur={formik.handleBlur}
-              className="w-full px-3 py-2 border rounded dark:bg-gray-800 dark:text-white"
-            />
-            {formik.touched.ville && formik.errors.ville && (
-              <div className="text-red-500 text-sm mt-1">{formik.errors.ville}</div>
-            )}
-          </div>
-
-          <div className="flex justify-end gap-2 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition"
-            >
-              Annuler
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 rounded bg-[#d61353] text-white hover:bg-[#b80d45] transition"
-            >
+          <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50">
+            <button type="button" onClick={onClose} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition">Annuler</button>
+            <button type="submit" disabled={formik.isSubmitting} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2">
+              {formik.isSubmitting && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
               Ajouter
             </button>
           </div>
@@ -120,4 +66,3 @@ export default function AddLieu({ isOpen, onClose, onLieuUpdated }: AddLieuProps
     </div>
   );
 }
-

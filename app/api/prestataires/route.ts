@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/middleware/authMiddleware";
+import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { prestataireCreateSchema, validateData } from "@/lib/validation/prestataireSchemas";
+import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { Prisma, TypePanneau } from "@prisma/client";
 
@@ -41,7 +42,7 @@ interface PrestataireCreateInput {
 // GET /api/prestataires - Lister tous les prestataires avec filtres avancés
 export async function GET(request: NextRequest) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.prestataires.lecture);
     if (!authCheck.ok) return authCheck.response;
 
     const { searchParams } = new URL(request.url);
@@ -200,7 +201,7 @@ export async function GET(request: NextRequest) {
 // POST /api/prestataires - Créer un nouveau prestataire
 export async function POST(request: NextRequest) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.prestataires.ecriture);
     if (!authCheck.ok) return authCheck.response;
 
     const body = await request.json();

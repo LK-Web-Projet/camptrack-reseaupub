@@ -105,151 +105,173 @@ export default function DesinstallationPage() {
 
     if (loading) {
         return (
-            <div className="flex justify-center items-center h-64">
-                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#d61353]"></div>
+            <div className="flex flex-col items-center justify-center py-24 gap-3">
+                <div className="w-10 h-10 border-4 border-[#d61353]/20 border-t-[#d61353] rounded-full animate-spin" />
+                <p className="text-sm text-gray-400">Chargement...</p>
             </div>
         );
     }
 
+    const totalPrestataires = filteredCampagnes.reduce((acc, c) => acc + c.affectations.length, 0);
+    const totalDone = filteredCampagnes.reduce((acc, c) => acc + c.affectations.filter(a => !!a.date_desinstallation).length, 0);
+
     return (
-        <div className="p-6 space-y-6">
-            <div className="flex flex-col gap-4 bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-bold flex items-center gap-2 text-gray-900 dark:text-white">
-                            <Archive className="w-8 h-8 text-[#d61353]" />
-                            Gestion des Désinstallations
-                        </h1>
-                        <p className="text-gray-500 dark:text-gray-400 mt-1">
-                            Gérez le retrait des panneaux et les paiements associés pour les campagnes terminées.
-                        </p>
+        <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6 space-y-5">
+
+            {/* En-tête */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-[#d61353]/10 flex items-center justify-center shrink-0">
+                            <Archive className="w-5 h-5 text-[#d61353]" />
+                        </div>
+                        <div>
+                            <h1 className="text-lg font-bold text-gray-900 dark:text-white">Désinstallations</h1>
+                            <p className="text-xs text-gray-400 dark:text-gray-500">
+                                Retrait des panneaux pour les campagnes terminées
+                            </p>
+                        </div>
                     </div>
                     <button
                         onClick={() => setIsManualModalOpen(true)}
-                        className="mt-4 sm:mt-0 px-4 py-2 bg-[#d61353] text-white rounded-lg hover:bg-[#b01044] transition flex items-center gap-2 shadow-lg shadow-pink-500/20 whitespace-nowrap"
+                        className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm whitespace-nowrap"
                     >
-                        <span>+ Ajouter Campagne Manuelle</span>
+                        <span>+ Campagne manuelle</span>
                     </button>
                 </div>
 
-                {/* Barre de recherche */}
-                <div className="relative w-full sm:max-w-md">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Rechercher un prestataire..."
-                        className="w-full pl-10 pr-9 py-2.5 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#d61353]/40 focus:border-[#d61353] transition"
-                    />
-                    {searchQuery && (
-                        <button
-                            onClick={() => setSearchQuery("")}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition"
-                        >
-                            <X className="w-4 h-4" />
-                        </button>
-                    )}
+                {/* Stats + Recherche */}
+                <div className="mt-4 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                    {/* Mini stats */}
+                    <div className="flex items-center gap-4">
+                        <div className="flex items-center gap-2">
+                            <div className="w-2 h-2 rounded-full bg-emerald-500" />
+                            <span className="text-xs text-gray-500 dark:text-gray-400">
+                                <span className="font-semibold text-gray-800 dark:text-white">{totalDone}</span> / {totalPrestataires} désinstallés
+                            </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <div className="w-2 h-2 rounded-full bg-amber-400" />
+                            <span className="text-xs text-gray-500 dark:text-gray-400">
+                                <span className="font-semibold text-amber-600">{totalPrestataires - totalDone}</span> en attente
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* Recherche */}
+                    <div className="relative flex-1 sm:max-w-sm">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Rechercher un prestataire..."
+                            className="w-full pl-9 pr-8 h-9 text-sm rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 focus:border-[#d61353] transition"
+                        />
+                        {searchQuery && (
+                            <button onClick={() => setSearchQuery("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition">
+                                <X className="w-3.5 h-3.5" />
+                            </button>
+                        )}
+                    </div>
                 </div>
-                {searchQuery.trim() !== "" && (
-                    <p className="text-xs text-gray-500 dark:text-gray-400 -mt-2">
-                        {filteredCampagnes.reduce((acc, c) => acc + c.affectations.length, 0)} prestataire(s) trouvé(s) pour &laquo;&nbsp;{searchQuery}&nbsp;&raquo;
-                    </p>
-                )}
             </div>
 
+            {/* Contenu */}
             {campagnes.length === 0 ? (
-                <div className="text-center py-12 bg-white dark:bg-gray-900 rounded-xl shadow border border-gray-100 dark:border-gray-800">
-                    <Archive className="w-12 h-12 mx-auto text-gray-300 mb-4" />
-                    <h3 className="text-lg font-medium text-gray-900 dark:text-white">Aucune campagne terminée</h3>
-                    <p className="text-gray-500">Toutes les campagnes sont en cours ou ont déjà été traitées.</p>
+                <div className="flex flex-col items-center justify-center py-20 gap-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm">
+                    <div className="w-16 h-16 rounded-2xl bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
+                        <Archive className="w-8 h-8 text-gray-300 dark:text-gray-500" />
+                    </div>
+                    <div className="text-center">
+                        <h3 className="text-base font-semibold text-gray-700 dark:text-gray-200">Aucune campagne terminée</h3>
+                        <p className="text-sm text-gray-400 mt-1">Toutes les campagnes sont en cours ou déjà traitées.</p>
+                    </div>
                 </div>
             ) : filteredCampagnes.length === 0 ? (
-                <div className="text-center py-12 bg-white dark:bg-gray-900 rounded-xl shadow border border-gray-100 dark:border-gray-800">
-                    <Search className="w-12 h-12 mx-auto text-gray-300 mb-4" />
-                    <h3 className="text-lg font-medium text-gray-900 dark:text-white">Aucun résultat</h3>
-                    <p className="text-gray-500">Aucun prestataire ne correspond à &laquo;&nbsp;{searchQuery}&nbsp;&raquo;.</p>
-                    <button onClick={() => setSearchQuery("")} className="mt-4 text-sm text-[#d61353] hover:underline">Effacer la recherche</button>
+                <div className="flex flex-col items-center justify-center py-20 gap-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm">
+                    <div className="w-16 h-16 rounded-2xl bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
+                        <Search className="w-8 h-8 text-gray-300 dark:text-gray-500" />
+                    </div>
+                    <div className="text-center">
+                        <h3 className="text-base font-semibold text-gray-700 dark:text-gray-200">Aucun résultat</h3>
+                        <p className="text-sm text-gray-400 mt-1">Aucun prestataire pour &laquo; {searchQuery} &raquo;</p>
+                        <button onClick={() => setSearchQuery("")} className="mt-3 text-sm text-[#d61353] hover:underline">Effacer la recherche</button>
+                    </div>
                 </div>
             ) : (
-                <div className="grid gap-4">
+                <div className="space-y-3">
                     {filteredCampagnes.map((campagne) => {
                         const isExpanded = expandedCampaigns.has(campagne.id_campagne);
+                        const done = campagne.affectations.filter(a => !!a.date_desinstallation).length;
+                        const total = campagne.affectations.length;
+                        const allDone = done === total;
 
                         return (
-                            <div key={campagne.id_campagne} className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden transition-all duration-200">
-                                {/* Accordion Header */}
-                                <div
-                                    className="p-4 bg-gray-50 dark:bg-gray-800 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-750 transition"
+                            <div key={campagne.id_campagne} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
+                                {/* Accordion header */}
+                                <button
+                                    type="button"
+                                    className="w-full flex items-center justify-between gap-4 p-4 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition text-left"
                                     onClick={() => toggleCampaign(campagne.id_campagne)}
                                 >
-                                    <div className="flex-1">
-                                        <div className="flex items-center gap-3">
-                                            {isExpanded ? <ChevronUp className="w-5 h-5 text-gray-500" /> : <ChevronDown className="w-5 h-5 text-gray-500" />}
-                                            <h3 className="font-bold text-lg text-gray-900 dark:text-white">{campagne.nom_campagne}</h3>
-                                        </div>
-                                        <div className="text-sm text-gray-500 flex items-center gap-2 mt-1 ml-8">
-                                            <span className="font-medium text-gray-700 dark:text-gray-300">{campagne.client.nom || campagne.client.entreprise}</span>
-                                            <span>•</span>
-                                            <span className="flex items-center gap-1">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <div className={`w-2 h-8 rounded-full shrink-0 ${allDone ? "bg-emerald-500" : "bg-amber-400"}`} />
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-bold text-gray-900 dark:text-white truncate">{campagne.nom_campagne}</p>
+                                            <div className="flex items-center gap-2 mt-0.5 text-xs text-gray-400">
+                                                <span>{campagne.client.nom || campagne.client.entreprise}</span>
+                                                <span>·</span>
                                                 <Calendar className="w-3 h-3" />
-                                                Fin: {new Date(campagne.date_fin).toLocaleDateString()}
-                                            </span>
+                                                <span>{new Date(campagne.date_fin).toLocaleDateString("fr-FR")}</span>
+                                            </div>
                                         </div>
                                     </div>
-                                    <div className="flex items-center gap-2">
-                                        <span className="px-3 py-1 rounded-full text-xs font-medium bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-300">
-                                            {campagne.affectations.length} Prestataire(s)
-                                        </span>
+                                    <div className="flex items-center gap-3 shrink-0">
+                                        <div className="flex flex-col items-end gap-0.5">
+                                            <span className={`text-xs font-semibold ${allDone ? "text-emerald-600" : "text-amber-600"}`}>
+                                                {done}/{total}
+                                            </span>
+                                            <div className="w-16 h-1.5 bg-gray-100 dark:bg-gray-600 rounded-full overflow-hidden">
+                                                <div className={`h-full rounded-full ${allDone ? "bg-emerald-500" : "bg-amber-400"}`} style={{ width: `${total > 0 ? (done / total) * 100 : 0}%` }} />
+                                            </div>
+                                        </div>
+                                        {isExpanded ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
                                     </div>
-                                </div>
+                                </button>
 
-                                {/* Accordion Content */}
+                                {/* Accordion content */}
                                 {isExpanded && (
-                                    <div className="divide-y divide-gray-100 dark:divide-gray-800 animate-in slide-in-from-top-2 fade-in duration-200">
+                                    <div className="border-t border-gray-100 dark:border-gray-700 divide-y divide-gray-50 dark:divide-gray-700/50">
                                         {campagne.affectations.map((aff) => {
                                             const isDone = !!aff.date_desinstallation;
-                                            // On vérifie si un paiement de désinstallation existe
-                                            const hasPayment = aff.paiement?.some(p => p.type === "DESINSTALLATION");
-
                                             return (
-                                                <div key={aff.id_prestataire} className="p-4 flex flex-col sm:flex-row items-center justify-between gap-4 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition pl-8">
-                                                    <div className="flex items-center gap-3 w-full sm:w-auto">
-                                                        <div className={`flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-white font-bold
-                                            ${isDone ? 'bg-green-500' : 'bg-gray-400'}`}>
-                                                            {aff.prestataire.nom.charAt(0)}
+                                                <div key={aff.id_prestataire} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-5 py-3.5 hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className={`w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0 ${isDone ? "bg-emerald-500" : "bg-gray-300 dark:bg-gray-600"}`}>
+                                                            {aff.prestataire.nom[0]?.toUpperCase()}
                                                         </div>
                                                         <div>
-                                                            <p className="font-medium text-gray-900 dark:text-white">{aff.prestataire.nom} {aff.prestataire.prenom}</p>
-                                                            <p className="text-xs text-gray-500">{aff.prestataire.contact}</p>
+                                                            <p className="text-sm font-medium text-gray-900 dark:text-white">
+                                                                {aff.prestataire.nom} {aff.prestataire.prenom}
+                                                            </p>
+                                                            <p className="text-xs text-gray-400">{aff.prestataire.contact}</p>
                                                         </div>
                                                     </div>
 
-                                                    <div className="flex items-center gap-4 w-full sm:w-auto justify-between sm:justify-end">
+                                                    <div className="flex items-center gap-3 ml-12 sm:ml-0">
                                                         {isDone ? (
-                                                            <div className="flex items-center gap-4">
-                                                                <span className="text-xs text-green-600 flex items-center gap-1 bg-green-50 px-2 py-1 rounded">
-                                                                    <CheckCircle className="w-3 h-3" />
-                                                                    Désinstallé le {new Date(aff.date_desinstallation!).toLocaleDateString()}
-                                                                </span>
-                                                                {hasPayment && (
-                                                                    <span className="text-xs text-blue-600 flex items-center gap-1 bg-blue-50 px-2 py-1 rounded" title="Paiement généré">
-                                                                        <DollarSign className="w-3 h-3" />
-                                                                        2000 FCFA
-                                                                    </span>
-                                                                )}
-                                                            </div>
+                                                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/40">
+                                                                <CheckCircle className="w-3.5 h-3.5" />
+                                                                Désinstallé le {new Date(aff.date_desinstallation!).toLocaleDateString("fr-FR")}
+                                                            </span>
                                                         ) : (
                                                             <button
-                                                                onClick={() => openEndAssignmentModal(
-                                                                    campagne.id_campagne,
-                                                                    aff.id_prestataire,
-                                                                    aff.prestataire.nom,
-                                                                    aff.prestataire.prenom
-                                                                )}
-                                                                className="text-sm px-4 py-2 bg-white border border-[#d61353] text-[#d61353] rounded-lg hover:bg-[#d61353] hover:text-white transition w-full sm:w-auto flex items-center justify-center gap-2"
+                                                                onClick={() => openEndAssignmentModal(campagne.id_campagne, aff.id_prestataire, aff.prestataire.nom, aff.prestataire.prenom)}
+                                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#d61353] text-[#d61353] hover:bg-[#d61353] hover:text-white transition"
                                                             >
-                                                                Fin de Mission
+                                                                <CheckCircle className="w-3.5 h-3.5" />
+                                                                Fin de mission
                                                             </button>
                                                         )}
                                                     </div>
@@ -263,28 +285,18 @@ export default function DesinstallationPage() {
                     })}
                 </div>
             )}
-            {/* End Assignment Modal */}
+
             {selectedPrestataireForEndAssignment && (
                 <EndAssignmentModal
                     isOpen={isEndAssignmentModalOpen}
-                    onClose={() => {
-                        setIsEndAssignmentModalOpen(false);
-                        setSelectedPrestataireForEndAssignment(null);
-                    }}
-                    onSuccess={() => {
-                        fetchCampagnes();
-                    }}
+                    onClose={() => { setIsEndAssignmentModalOpen(false); setSelectedPrestataireForEndAssignment(null); }}
+                    onSuccess={() => { fetchCampagnes(); }}
                     campagneId={selectedPrestataireForEndAssignment.id_campagne}
                     prestataireId={selectedPrestataireForEndAssignment.id_prestataire}
                     prestataireName={`${selectedPrestataireForEndAssignment.nom} ${selectedPrestataireForEndAssignment.prenom}`}
                 />
             )}
-
-            <ManualCampaignModal
-                isOpen={isManualModalOpen}
-                onClose={() => setIsManualModalOpen(false)}
-                onSuccess={fetchCampagnes}
-            />
+            <ManualCampaignModal isOpen={isManualModalOpen} onClose={() => setIsManualModalOpen(false)} onSuccess={fetchCampagnes} />
         </div>
     );
 }

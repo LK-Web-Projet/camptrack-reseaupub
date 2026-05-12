@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { confirmUninstallation } from "@/lib/business/uninstallation";
 import { AppError } from "@/lib/utils/errorHandler";
+import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { ROLES } from "@/lib/permissions";
 import { z } from "zod";
 
 const uninstallationSchema = z.object({
@@ -11,6 +13,9 @@ const uninstallationSchema = z.object({
 
 export async function POST(req: NextRequest) {
     try {
+        const authCheck = await requireRoles(req, ROLES.desinstallation.ecriture);
+        if (!authCheck.ok) return authCheck.response;
+
         const body = await req.json();
         const validation = uninstallationSchema.safeParse(body);
 

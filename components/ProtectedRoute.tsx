@@ -5,25 +5,41 @@ import { useAuth } from "@/app/context/AuthContext";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 
-export default function ProtectedRoute({ children }: { children: ReactNode }) {
+interface ProtectedRouteProps {
+  children: ReactNode;
+  allowedRoles?: readonly string[];
+}
+
+export default function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
   const { user, isLoading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (isLoading) return; // on attend la fin du chargement
+    if (isLoading) return;
 
     if (!user) {
       toast.info("Veuillez vous connecter avant d'accéder à cette page.");
       const timeout = setTimeout(() => {
         router.replace("/");
       }, 800);
-
       return () => clearTimeout(timeout);
     }
-  }, [isLoading, user, router]);
 
-  // En attente = on n'affiche rien (évite un rendu inutile)
+    // Si des rôles sont requis, vérifier que l'utilisateur en fait partie
+    if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user.type_user as string)) {
+      toast.error("Accès refusé — vous n'avez pas les droits pour accéder à cette page.");
+      const timeout = setTimeout(() => {
+        router.replace("/dashboard/admin");
+      }, 800);
+      return () => clearTimeout(timeout);
+    }
+  }, [isLoading, user, router, allowedRoles]);
+
   if (isLoading || !user) {
+    return null;
+  }
+
+  if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user.type_user as string)) {
     return null;
   }
 

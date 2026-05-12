@@ -1,521 +1,443 @@
 "use client"
 
-import { ArrowLeft, Users, User, Phone, Briefcase, Car, Palette, Fingerprint, ShieldCheck, Wrench, Calendar, Hash, AlertTriangle, FileText, Star, TrendingUp, Camera, Image as ImageIcon } from "lucide-react"
+import {
+  ArrowLeft, Users, User, Phone, Briefcase, Car, Palette, Fingerprint,
+  ShieldCheck, Wrench, Calendar, Hash, AlertTriangle, FileText, Star,
+  TrendingUp, Camera, Image as ImageIcon, CheckCircle, XCircle, X, Eye,
+} from "lucide-react"
 import Link from "next/link"
 import { useState, useEffect, useCallback } from "react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import AddMaterielCaseModal from "./AddMaterielCaseModal"
 import AddIncidentModal from "./AddIncidentModal"
 import DeletePhotoModal from "./DeletePhotoModal"
 
-// Interfaces (gardées telles quelles)
-interface Service {
-  id_service: string
-  nom: string
-  description?: string
-}
+interface Service { id_service: string; nom: string; description?: string }
 interface Affectation {
   campagne: { id_campagne: string; nom_campagne: string; date_debut: string; date_fin: string; status: string }
-  date_creation: string
-  status?: string
-  image_affiche?: string | null
+  date_creation: string; status?: string; image_affiche?: string | null
 }
 interface Dommage {
-  id_materiels_case: string;
-  etat: string;
-  description: string;
-  montant_penalite: number;
-  penalite_appliquer: boolean;
-  date_creation: string;
-  photo_url?: string | null;
-  preuve_media?: string | null;
-  campagne?: { nom_campagne: string };
+  id_materiels_case: string; etat: string; description: string; montant_penalite: number;
+  penalite_appliquer: boolean; date_creation: string; photo_url?: string | null; preuve_media?: string | null;
+  campagne?: { nom_campagne: string }
 }
-interface IncidentPhoto {
-  id_photo: string
-  url: string
-  created_at: string
-}
+interface IncidentPhoto { id_photo: string; url: string; created_at: string }
 interface Incident {
-  id_incident: string
-  id_prestataire: string
-  date_incident: string
-  commentaire: string
-  created_at: string
-  type_incident: {
-    id_type_incident: string
-    nom: string
-    description?: string
-  }
-  photos: IncidentPhoto[]
+  id_incident: string; id_prestataire: string; date_incident: string; commentaire: string; created_at: string;
+  type_incident: { id_type_incident: string; nom: string; description?: string }; photos: IncidentPhoto[]
 }
-interface PrestatairePhoto {
-  id_photo: string
-  url: string
-}
-interface PrestataireFichier {
-  id_fichier: string
-  url: string
-  nom: string
-  type?: string
-}
+interface PrestatairePhoto { id_photo: string; url: string }
+interface PrestataireFichier { id_fichier: string; url: string; nom: string; type?: string }
 interface Prestataire {
-  id_prestataire: string; nom: string; prenom: string; contact: string; disponible: boolean; type_panneau?: string | null; couleur?: string | null; marque?: string | null; modele?: string | null; plaque?: string | null; id_verification?: string | null; contrat_valide?: boolean | null; equipe_gps?: boolean | null; etat_vehicule?: number | null; score?: number | null; service?: Service; created_at?: string; updated_at?: string; affectations?: Affectation[]; dommages?: Dommage[]; incidents?: Incident[]; photos?: PrestatairePhoto[]; fichiers?: PrestataireFichier[]; _count?: { affectations: number; dommages: number; incidents: number }
+  id_prestataire: string; nom: string; prenom: string; contact: string; disponible: boolean;
+  type_panneau?: string | null; couleur?: string | null; marque?: string | null; modele?: string | null;
+  plaque?: string | null; id_verification?: string | null; contrat_valide?: boolean | null;
+  equipe_gps?: boolean | null; etat_vehicule?: number | null; score?: number | null;
+  service?: Service; created_at?: string; updated_at?: string;
+  affectations?: Affectation[]; dommages?: Dommage[]; incidents?: Incident[];
+  photos?: PrestatairePhoto[]; fichiers?: PrestataireFichier[];
+  _count?: { affectations: number; dommages: number; incidents: number }
 }
 
-// Composant pour afficher une information
-const InfoItem = ({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) => (
-  <div className="flex items-start gap-3">
-    <div className="text-gray-500 dark:text-gray-400 mt-1">{icon}</div>
-    <div>
-      <p className="text-sm font-medium text-gray-600 dark:text-gray-300">{label}</p>
-      <p className="text-base font-semibold">{value || "-"}</p>
+const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
+  EN_COURS:  { label: "En cours",  className: "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 ring-1 ring-blue-200 dark:ring-blue-800" },
+  TERMINEE:  { label: "Terminée",  className: "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 ring-1 ring-emerald-200 dark:ring-emerald-800" },
+  PLANIFIEE: { label: "Planifiée", className: "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 ring-1 ring-amber-200 dark:ring-amber-800" },
+  ANNULEE:   { label: "Annulée",   className: "bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400 ring-1 ring-red-200 dark:ring-red-800" },
+}
+
+const ETAT_CONFIG: Record<string, { label: string; className: string }> = {
+  BON:     { label: "Bon",    className: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400 dark:ring-emerald-800" },
+  MOYEN:   { label: "Moyen", className: "bg-amber-50 text-amber-700 ring-1 ring-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:ring-amber-800" },
+  MAUVAIS: { label: "Mauvais", className: "bg-red-50 text-red-600 ring-1 ring-red-200 dark:bg-red-900/30 dark:text-red-400 dark:ring-red-800" },
+}
+
+const InfoRow = ({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) => (
+  <div className="flex items-start gap-3 py-2.5 border-b border-gray-50 dark:border-gray-700/50 last:border-0">
+    <div className="w-7 h-7 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center shrink-0 mt-0.5 text-gray-500 dark:text-gray-400">{icon}</div>
+    <div className="min-w-0">
+      <p className="text-[11px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wider">{label}</p>
+      <div className="text-sm font-semibold text-gray-800 dark:text-gray-100 mt-0.5">{value || "—"}</div>
     </div>
   </div>
-);
-
-// Composant pour le badge de disponibilité
-const AvailabilityBadge = ({ available }: { available: boolean }) => (
-  <Badge variant={available ? "success" : "destructive"}>
-    {available ? "Disponible" : "Non disponible"}
-  </Badge>
-);
+)
 
 export default function DetailPrestataire({ id }: { id: string }) {
-  const { apiClient } = useAuth()
+  const { apiClient, user } = useAuth()
+  const canWrite = user?.type_user === "ADMIN" || user?.type_user === "SUPERVISEUR_CAMPAGNE"
   const [prestataire, setPrestataire] = useState<Prestataire | null>(null)
   const [incidents, setIncidents] = useState<Incident[]>([])
   const [loading, setLoading] = useState(true)
   const [isMaterielCaseModalOpen, setIsMaterielCaseModalOpen] = useState(false)
   const [isIncidentModalOpen, setIsIncidentModalOpen] = useState(false)
-  // Suppression photo
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [photoToDelete, setPhotoToDelete] = useState<string | null>(null)
   const [loadingDelete, setLoadingDelete] = useState(false)
-  // Suppression d'une photo
-  const openDeleteModal = (photoId: string) => {
-    setPhotoToDelete(photoId);
-    setDeleteModalOpen(true);
-  };
-
-  const closeDeleteModal = () => {
-    setDeleteModalOpen(false);
-    setPhotoToDelete(null);
-  };
-
-  // confirmDeletePhoto doit être déclaré après fetchPrestataire
-  // (déplacement après toutes les fonctions useCallback)
-
-  // ...existing code...
-
-  // Suppression d'une photo : déjà défini plus bas, on supprime cette déclaration en trop
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
 
   const fetchPrestataire = useCallback(async () => {
     if (!id) return;
     setLoading(true)
     try {
       const res = await apiClient(`/api/prestataires/${id}`)
-      if (!res.ok) throw new Error("Erreur lors du chargement du prestataire")
+      if (!res.ok) throw new Error("Erreur lors du chargement")
       const data = await res.json()
       setPrestataire(data.prestataire)
-    } catch (err) {
-      console.error("Erreur fetch prestataire:", err)
-      const msg = err instanceof Error ? err.message : "Erreur lors du chargement"
-      toast.error(msg)
-    } finally {
-      setLoading(false)
-    }
-  }, [id, apiClient]);
-
-  // Suppression d'une photo (après fetchPrestataire)
-  const confirmDeletePhoto = useCallback(async () => {
-    if (!photoToDelete || !prestataire) return;
-    setLoadingDelete(true);
-    try {
-      const res = await apiClient(`/api/prestataires/${prestataire.id_prestataire}/photos/${photoToDelete}`, {
-        method: "DELETE"
-      });
-      if (!res.ok) throw new Error("Erreur suppression photo");
-      toast.success("Photo supprimée");
-      // Recharger le prestataire
-      await fetchPrestataire();
-    } catch (err) {
-      toast.error("Erreur lors de la suppression");
-    } finally {
-      setLoadingDelete(false);
-      closeDeleteModal();
-    }
-  }, [photoToDelete, prestataire, apiClient, fetchPrestataire]);
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Erreur chargement") }
+    finally { setLoading(false) }
+  }, [id, apiClient])
 
   const fetchIncidents = useCallback(async () => {
     if (!id) return;
     try {
       const res = await apiClient(`/api/incidents?prestataireId=${id}`)
-      if (!res.ok) throw new Error("Erreur lors du chargement des incidents")
-      const data = await res.json()
-      setIncidents(data)
-    } catch (err) {
-      console.error("Erreur fetch incidents:", err)
-    }
-  }, [id, apiClient]);
+      if (!res.ok) return
+      setIncidents(await res.json())
+    } catch { /* ignore */ }
+  }, [id, apiClient])
 
-  useEffect(() => {
-    fetchPrestataire()
-    fetchIncidents()
-  }, [fetchPrestataire, fetchIncidents])
+  const confirmDeletePhoto = useCallback(async () => {
+    if (!photoToDelete || !prestataire) return;
+    setLoadingDelete(true)
+    try {
+      const res = await apiClient(`/api/prestataires/${prestataire.id_prestataire}/photos/${photoToDelete}`, { method: "DELETE" })
+      if (!res.ok) throw new Error("Erreur suppression photo")
+      toast.success("Photo supprimée")
+      await fetchPrestataire()
+    } catch { toast.error("Erreur lors de la suppression") }
+    finally { setLoadingDelete(false); setDeleteModalOpen(false); setPhotoToDelete(null) }
+  }, [photoToDelete, prestataire, apiClient, fetchPrestataire])
 
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-10">
-        <div className="w-10 h-10 border-4 border-[#d61353]/30 border-t-[#d61353] rounded-full animate-spin"></div>
-        <p className="mt-3 text-gray-600 dark:text-gray-300 font-medium">Chargement du prestataire...</p>
-      </div>
-    )
-  }
+  useEffect(() => { fetchPrestataire(); fetchIncidents() }, [fetchPrestataire, fetchIncidents])
 
-  if (!prestataire) {
-    return (
-      <div className="p-6 text-center">
-        <p className="text-gray-500">Prestataire non trouvé.</p>
-        <Link href="/dashboard/prestataires" className="mt-4 inline-block">
-          <Button variant="outline"><ArrowLeft className="w-4 h-4 mr-2" /> Retour</Button>
-        </Link>
-      </div>
-    )
-  }
+  if (loading) return (
+    <div className="flex flex-col items-center justify-center py-24 gap-3">
+      <div className="w-10 h-10 border-4 border-[#d61353]/20 border-t-[#d61353] rounded-full animate-spin" />
+      <p className="text-sm text-gray-400">Chargement...</p>
+    </div>
+  )
+
+  if (!prestataire) return (
+    <div className="flex flex-col items-center justify-center py-24 gap-3">
+      <p className="text-sm text-gray-500">Prestataire introuvable.</p>
+      <Link href="/prestataires" className="text-sm text-[#d61353] hover:underline flex items-center gap-1">
+        <ArrowLeft className="w-4 h-4" /> Retour
+      </Link>
+    </div>
+  )
 
   return (
-    <div className="p-6 space-y-6">
-      {/* HEADER */}
-      <div className="flex items-center justify-between">
-        <Link href="/prestataires">
-          <Button variant="outline" className="flex items-center gap-2">
-            <ArrowLeft className="w-5 h-5" />
-            Retour
-          </Button>
-        </Link>
-        <div className="flex items-center gap-3 text-[#d61353]">
-          <Users className="w-7 h-7" />
-          <h1 className="text-3xl font-bold">{prestataire.nom} {prestataire.prenom}</h1>
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6 space-y-5">
+
+      {/* Header */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
+        <div className="flex items-center gap-3">
+          <Link href="/prestataires" className="flex items-center justify-center w-9 h-9 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0">
+            <ArrowLeft className="w-4 h-4" />
+          </Link>
+          <div className="w-12 h-12 rounded-full bg-[#d61353]/10 flex items-center justify-center shrink-0 text-[#d61353] font-bold text-base">
+            {prestataire.nom[0]?.toUpperCase()}{prestataire.prenom[0]?.toUpperCase()}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-base font-bold text-gray-900 dark:text-white">{prestataire.nom} {prestataire.prenom}</h1>
+              <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ring-1 ${prestataire.disponible ? "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400 dark:ring-emerald-800" : "bg-gray-100 text-gray-600 ring-gray-200 dark:bg-gray-700 dark:text-gray-400 dark:ring-gray-600"}`}>
+                {prestataire.disponible ? <CheckCircle className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
+                {prestataire.disponible ? "Disponible" : "Indisponible"}
+              </span>
+              {prestataire.contrat_valide && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 ring-1 ring-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:ring-blue-800">
+                  <ShieldCheck className="w-3 h-3" /> Contrat valide
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-gray-400 mt-0.5">{prestataire.service?.nom ?? "Service non défini"} · {prestataire.contact}</p>
+          </div>
         </div>
-        <div />
       </div>
 
-      {/* Carte Principale */}
-      <Card>
-        <CardHeader>
-          <div className="flex justify-between items-start">
-            <CardTitle>Synthèse du Prestataire</CardTitle>
-            <AvailabilityBadge available={prestataire.disponible} />
+      {/* Infos + Stats */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* Informations */}
+        <div className="lg:col-span-2 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
+          <h2 className="text-sm font-bold text-gray-800 dark:text-white mb-3">Informations du prestataire</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
+            <InfoRow icon={<Phone className="w-3.5 h-3.5" />} label="Contact" value={prestataire.contact} />
+            <InfoRow icon={<Briefcase className="w-3.5 h-3.5" />} label="Service" value={prestataire.service?.nom} />
+            <InfoRow icon={<Car className="w-3.5 h-3.5" />} label="Véhicule" value={`${prestataire.marque ?? ""} ${prestataire.modele ?? ""}`.trim() || null} />
+            <InfoRow icon={<Fingerprint className="w-3.5 h-3.5" />} label="Plaque" value={prestataire.plaque} />
+            <InfoRow icon={<Palette className="w-3.5 h-3.5" />} label="Couleur" value={prestataire.couleur} />
+            <InfoRow icon={<ShieldCheck className="w-3.5 h-3.5" />} label="Type panneau" value={prestataire.type_panneau} />
+            <InfoRow icon={<Hash className="w-3.5 h-3.5" />} label="ID Vérification" value={prestataire.id_verification} />
+            <InfoRow icon={<Calendar className="w-3.5 h-3.5" />} label="Créé le" value={prestataire.created_at ? new Date(prestataire.created_at).toLocaleDateString("fr-FR") : null} />
           </div>
-          <CardDescription>Informations personnelles et matériel du prestataire.</CardDescription>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          <InfoItem icon={<User size={20} />} label="Nom complet" value={`${prestataire.nom} ${prestataire.prenom}`} />
-          <InfoItem icon={<Phone size={20} />} label="Contact" value={prestataire.contact} />
-          <InfoItem icon={<Briefcase size={20} />} label="Service" value={prestataire.service?.nom} />
-          <InfoItem icon={<Car size={20} />} label="Véhicule" value={`${prestataire.marque ?? ''} ${prestataire.modele ?? ''}`} />
-          <InfoItem icon={<Palette size={20} />} label="Couleur" value={prestataire.couleur} />
-          <InfoItem icon={<Fingerprint size={20} />} label="Plaque" value={prestataire.plaque} />
-          <InfoItem icon={<ShieldCheck size={20} />} label="Type Panneau" value={prestataire.type_panneau} />
-          <InfoItem icon={<Hash size={20} />} label="ID Vérification" value={prestataire.id_verification} />
-          <InfoItem
-            icon={<Star size={20} />}
-            label="État du véhicule"
-            value={
-              prestataire.etat_vehicule ? (
-                <div className="flex items-center gap-1">
-                  {[...Array(5)].map((_, i) => (
-                    <span key={i} className={i < (prestataire.etat_vehicule || 0) ? "text-yellow-400" : "text-gray-300"}>
-                      ★
-                    </span>
-                  ))}
-                  <span className="ml-1 text-sm">({prestataire.etat_vehicule}/5)</span>
-                </div>
-              ) : "Non évalué"
-            }
-          />
+        </div>
+
+        {/* Stats rapides */}
+        <div className="flex flex-col gap-4">
+          {/* Score */}
           {prestataire.score !== null && prestataire.score !== undefined && (
-            <InfoItem
-              icon={<TrendingUp size={20} />}
-              label="Score"
-              value={prestataire.score.toFixed(2)}
-            />
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-900/20 flex items-center justify-center">
+                  <TrendingUp className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                </div>
+                <div>
+                  <p className="text-xs text-gray-400">Score</p>
+                  <p className="text-xl font-bold text-gray-900 dark:text-white">{prestataire.score.toFixed(2)}</p>
+                </div>
+              </div>
+            </div>
           )}
-          <InfoItem icon={<Calendar size={20} />} label="Date de création" value={prestataire.created_at ? new Date(prestataire.created_at).toLocaleDateString('fr-FR') : '-'} />
-        </CardContent>
-      </Card>
-
-      {/* PHOTOS DU PRESTATAIRE */}
-      {prestataire.photos && prestataire.photos.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Photos du Prestataire / Véhicule</CardTitle>
-            <CardDescription>Images associées à ce prestataire.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
-              {prestataire.photos.map((photo) => (
-                <div key={photo.id_photo} className="relative aspect-square group cursor-pointer overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
-                  <img
-                    src={photo.url}
-                    alt="Prestataire"
-                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => openDeleteModal(photo.id_photo)}
-                    className="absolute top-1 right-1 p-1 bg-black/50 text-white rounded-full hover:bg-black/70"
-                    disabled={loadingDelete}
-                  >
-                    <svg width="16" height="16" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" d="M18 6L6 18M6 6l12 12" /></svg>
-                  </button>
-                </div>
-              ))}
-            </div>
-            {/* Modal de suppression */}
-            <DeletePhotoModal
-              isOpen={deleteModalOpen}
-              onClose={closeDeleteModal}
-              onConfirm={confirmDeletePhoto}
-            />
-          </CardContent>
-        </Card>
-      )}
-
-      {/* DOCUMENTS ADMINISTRATIFS */}
-      {prestataire.fichiers && prestataire.fichiers.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Documents Administratifs</CardTitle>
-            <CardDescription>Documents et fichiers associés à ce prestataire.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {prestataire.fichiers.map((file) => (
-                <div key={file.id_fichier} className="flex items-center p-3 border rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition text-decoration-none">
-                  <div className="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg mr-3">
-                    <FileText className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <a
-                      href={file.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-sm font-medium text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 truncate block"
-                    >
-                      {file.nom}
-                    </a>
-                    <p className="text-xs text-gray-500 truncate">{file.type || 'Document'}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* AFFECTATIONS */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Affectations en Campagnes ({prestataire._count?.affectations ?? 0})</CardTitle>
-          <CardDescription>Historique des campagnes auxquelles ce prestataire a été assigné.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {prestataire.affectations && prestataire.affectations.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Campagne</TableHead>
-                  <TableHead>Début</TableHead>
-                  <TableHead>Fin</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Photo Vérification</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {prestataire.affectations.map((aff) => (
-                  <TableRow key={aff.campagne.id_campagne}>
-                    <TableCell className="font-medium">{aff.campagne.nom_campagne}</TableCell>
-                    <TableCell>{new Date(aff.campagne.date_debut).toLocaleDateString("fr-FR")}</TableCell>
-                    <TableCell>{aff.campagne.date_fin ? new Date(aff.campagne.date_fin).toLocaleDateString("fr-FR") : "-"}</TableCell>
-                    <TableCell><Badge variant="secondary">{aff.campagne.status}</Badge></TableCell>
-                    <TableCell>
-                      {aff.image_affiche ? (
-                        <div
-                          className="relative w-12 h-12 rounded overflow-hidden border border-gray-200 cursor-pointer hover:opacity-80 transition-opacity"
-                          onClick={() => window.open(aff.image_affiche!, '_blank')}
-                        >
-                          <img src={aff.image_affiche} alt="Vérification matériel" className="w-full h-full object-cover" />
-                        </div>
-                      ) : (
-                        <span className="text-gray-400 text-xs flex items-center gap-1">
-                          <ImageIcon className="w-3 h-3" />
-                          Aucune photo
-                        </span>
-                      )}
-                    </TableCell>
-                  </TableRow>
+          {/* Etat véhicule */}
+          {prestataire.etat_vehicule && (
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
+              <p className="text-xs text-gray-400 mb-2">État du véhicule</p>
+              <div className="flex items-center gap-1">
+                {[...Array(5)].map((_, i) => (
+                  <Star key={i} className={`w-5 h-5 ${i < (prestataire.etat_vehicule || 0) ? "fill-amber-400 text-amber-400" : "text-gray-200 dark:text-gray-600"}`} />
                 ))}
-              </TableBody>
-            </Table>
-          ) : (
-            <p className="text-sm text-center text-gray-500 py-8">Aucune affectation à afficher.</p>
+                <span className="ml-2 text-sm font-semibold text-gray-700 dark:text-gray-300">{prestataire.etat_vehicule}/5</span>
+              </div>
+            </div>
           )}
-        </CardContent>
-      </Card>
+          {/* Compteurs */}
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-gray-400">Campagnes</span>
+              <span className="text-sm font-bold text-gray-800 dark:text-white">{prestataire._count?.affectations ?? 0}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-gray-400">Incidents</span>
+              <span className="text-sm font-bold text-gray-800 dark:text-white">{incidents.length}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-gray-400">Dommages</span>
+              <span className="text-sm font-bold text-gray-800 dark:text-white">{prestataire._count?.dommages ?? 0}</span>
+            </div>
+          </div>
+        </div>
+      </div>
 
-      {/* DOMMAGES */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle>Déclarations d&apos;incidents ({incidents.length})</CardTitle>
-            <CardDescription>Historique des incidents enregistrés pour ce prestataire.</CardDescription>
+      {/* Photos */}
+      {prestataire.photos && prestataire.photos.length > 0 && (
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <Camera className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+            <h2 className="text-sm font-bold text-gray-800 dark:text-white">Photos du prestataire / Véhicule</h2>
+            <span className="ml-auto text-xs text-gray-400">{prestataire.photos.length} photo(s)</span>
           </div>
-          <div className="flex gap-2">
-            <Button onClick={() => setIsIncidentModalOpen(true)} className="bg-[#d61353] hover:bg-[#b01044] text-white">
-              <AlertTriangle className="w-4 h-4 mr-2" />
-              Déclarer un Incident
-            </Button>
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
+            {prestataire.photos.map((photo) => (
+              <div key={photo.id_photo} className="relative aspect-square group rounded-xl overflow-hidden border border-gray-100 dark:border-gray-700">
+                <img src={photo.url} alt="Prestataire" className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 cursor-zoom-in" onClick={() => setLightboxUrl(photo.url)} />
+                {canWrite && (
+                  <button type="button" onClick={() => { setPhotoToDelete(photo.id_photo); setDeleteModalOpen(true); }} disabled={loadingDelete} className="absolute top-1 right-1 w-6 h-6 flex items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 transition opacity-0 group-hover:opacity-100">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            ))}
           </div>
-        </CardHeader>
-        <CardContent>
-          {incidents && incidents.length > 0 ? (
-            <div className="space-y-4">
-              {incidents.map((incident) => (
-                <div key={incident.id_incident} className="border border-gray-200 dark:border-gray-700 rounded-lg p-4">
-                  <div className="flex justify-between items-start mb-3">
-                    <div>
-                      <p className="font-semibold text-lg">{incident.type_incident?.nom}</p>
-                      <p className="text-sm text-gray-600 dark:text-gray-400">{incident.commentaire}</p>
-                      <p className="text-xs text-gray-500 mt-1">Enregistré le: {new Date(incident.date_incident).toLocaleDateString("fr-FR")}</p>
-                    </div>
-                    <Badge variant="secondary">{incident.type_incident?.nom}</Badge>
+          <DeletePhotoModal isOpen={deleteModalOpen} onClose={() => { setDeleteModalOpen(false); setPhotoToDelete(null); }} onConfirm={confirmDeletePhoto} />
+        </div>
+      )}
+
+      {/* Documents */}
+      {prestataire.fichiers && prestataire.fichiers.length > 0 && (
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
+          <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100 dark:border-gray-700">
+            <FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+            <h2 className="text-sm font-bold text-gray-800 dark:text-white">Documents administratifs</h2>
+          </div>
+          <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {prestataire.fichiers.map((file) => (
+              <a key={file.id_fichier} href={file.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 p-3 rounded-xl border border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition">
+                <div className="w-9 h-9 rounded-xl bg-violet-50 dark:bg-violet-900/20 flex items-center justify-center shrink-0">
+                  <FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-100 truncate">{file.nom}</p>
+                  <p className="text-xs text-gray-400">{file.type || "Document"}</p>
+                </div>
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Affectations */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100 dark:border-gray-700">
+          <Users className="w-4 h-4 text-[#d61353]" />
+          <h2 className="text-sm font-bold text-gray-800 dark:text-white">Affectations en campagnes</h2>
+          <span className="ml-auto text-xs text-gray-400">{prestataire._count?.affectations ?? 0}</span>
+        </div>
+        {prestataire.affectations && prestataire.affectations.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full">
+              <thead>
+                <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
+                  {["Campagne", "Début", "Fin", "Statut", "Photo"].map(h => (
+                    <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
+                {prestataire.affectations.map((aff) => {
+                  const sc = STATUS_CONFIG[aff.campagne.status] ?? { label: aff.campagne.status, className: "bg-gray-100 text-gray-600 ring-1 ring-gray-200" }
+                  return (
+                    <tr key={aff.campagne.id_campagne} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
+                      <td className="px-4 py-3">
+                        <Link href={`/dashboard/campagnes/${aff.campagne.id_campagne}`} className="text-sm font-medium text-gray-900 dark:text-white hover:text-[#d61353] transition">{aff.campagne.nom_campagne}</Link>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{new Date(aff.campagne.date_debut).toLocaleDateString("fr-FR")}</td>
+                      <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{aff.campagne.date_fin ? new Date(aff.campagne.date_fin).toLocaleDateString("fr-FR") : "—"}</td>
+                      <td className="px-4 py-3">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${sc.className}`}>{sc.label}</span>
+                      </td>
+                      <td className="px-4 py-3">
+                        {aff.image_affiche ? (
+                          <button type="button" onClick={() => setLightboxUrl(aff.image_affiche!)} className="group relative w-10 h-10 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-600 cursor-zoom-in">
+                            <img src={aff.image_affiche} alt="" className="w-full h-full object-cover group-hover:opacity-70 transition" />
+                          </button>
+                        ) : (
+                          <span className="text-xs text-gray-400 flex items-center gap-1"><ImageIcon className="w-3 h-3" /> Aucune</span>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-10 gap-2">
+            <Users className="w-8 h-8 text-gray-200 dark:text-gray-600" />
+            <p className="text-sm text-gray-400">Aucune affectation</p>
+          </div>
+        )}
+      </div>
+
+      {/* Incidents */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
+          <div className="flex items-center gap-3">
+            <AlertTriangle className="w-4 h-4 text-amber-500" />
+            <h2 className="text-sm font-bold text-gray-800 dark:text-white">Incidents déclarés</h2>
+            <span className="text-xs text-gray-400">{incidents.length}</span>
+          </div>
+          {canWrite && (
+            <button onClick={() => setIsIncidentModalOpen(true)} className="flex items-center gap-1.5 px-3 h-8 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-medium transition">
+              <AlertTriangle className="w-3.5 h-3.5" /> Déclarer
+            </button>
+          )}
+        </div>
+        {incidents.length > 0 ? (
+          <div className="divide-y divide-gray-50 dark:divide-gray-700/50 p-5 space-y-3">
+            {incidents.map((inc) => (
+              <div key={inc.id_incident} className="p-4 rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-700/20">
+                <div className="flex items-start justify-between gap-3 mb-2">
+                  <div>
+                    <p className="text-sm font-semibold text-gray-800 dark:text-white">{inc.type_incident?.nom}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{inc.commentaire}</p>
                   </div>
+                  <span className="text-xs text-gray-400 shrink-0">{new Date(inc.date_incident).toLocaleDateString("fr-FR")}</span>
+                </div>
+                {inc.photos && inc.photos.length > 0 && (
+                  <div className="flex gap-2 mt-3 flex-wrap">
+                    {inc.photos.map((p) => (
+                      <button key={p.id_photo} type="button" onClick={() => setLightboxUrl(p.url)} className="w-16 h-16 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-600 cursor-zoom-in">
+                        <img src={p.url} alt="" className="w-full h-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-10 gap-2">
+            <AlertTriangle className="w-8 h-8 text-gray-200 dark:text-gray-600" />
+            <p className="text-sm text-gray-400">Aucun incident enregistré</p>
+          </div>
+        )}
+      </div>
 
-                  {incident.photos && incident.photos.length > 0 && (
-                    <div className="mt-3">
-                      <p className="text-sm font-medium mb-2">Photos ({incident.photos.length})</p>
-                      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
-                        {incident.photos.map((photo) => (
-                          <div key={photo.id_photo} className="relative">
-                            <img
-                              src={photo.url}
-                              alt="Photo incident"
-                              className="w-full h-24 object-cover rounded border border-gray-300 dark:border-gray-600"
-                            />
-                          </div>
-                        ))}
-                      </div>
+      {/* Dommages */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
+          <div className="flex items-center gap-3">
+            <Wrench className="w-4 h-4 text-orange-500" />
+            <h2 className="text-sm font-bold text-gray-800 dark:text-white">Dommages et cas matériels</h2>
+            <span className="text-xs text-gray-400">{prestataire._count?.dommages ?? 0}</span>
+          </div>
+          {canWrite && (
+            <button onClick={() => setIsMaterielCaseModalOpen(true)} className="flex items-center gap-1.5 px-3 h-8 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-xs font-medium transition">
+              <Wrench className="w-3.5 h-3.5" /> Vérification
+            </button>
+          )}
+        </div>
+        {prestataire.dommages && prestataire.dommages.length > 0 ? (
+          <div className="p-5 space-y-3">
+            {prestataire.dommages.map((dmg) => {
+              let photos: string[] = []
+              if (dmg.preuve_media) { try { photos = JSON.parse(dmg.preuve_media) } catch { if (dmg.photo_url) photos = [dmg.photo_url] } }
+              else if (dmg.photo_url) photos = [dmg.photo_url]
+              const etatCfg = ETAT_CONFIG[dmg.etat] ?? { label: dmg.etat, className: "bg-gray-100 text-gray-600 ring-1 ring-gray-200" }
+
+              return (
+                <div key={dmg.id_materiels_case} className="p-4 rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-700/20">
+                  <div className="flex items-start justify-between gap-3 mb-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-gray-800 dark:text-white truncate">{dmg.campagne?.nom_campagne ?? "Campagne non spécifiée"}</p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{dmg.description ?? "Pas de description"}</p>
+                      <p className="text-xs text-gray-400 mt-1">{new Date(dmg.date_creation).toLocaleDateString("fr-FR")}</p>
+                    </div>
+                    <div className="shrink-0 flex flex-col items-end gap-1">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${etatCfg.className}`}>{etatCfg.label}</span>
+                      {dmg.montant_penalite > 0 && <p className="text-sm font-bold text-[#d61353]">{dmg.montant_penalite.toLocaleString("fr-FR")} FCFA</p>}
+                      {dmg.penalite_appliquer && <p className="text-xs text-emerald-600 font-medium">Pénalité appliquée</p>}
+                    </div>
+                  </div>
+                  {photos.length > 0 && (
+                    <div className="flex gap-2 mt-3 overflow-x-auto pb-1">
+                      {photos.map((url, i) => (
+                        <button key={i} type="button" onClick={() => setLightboxUrl(url)} className="shrink-0 w-16 h-16 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-600 cursor-zoom-in">
+                          <img src={url} alt="" className="w-full h-full object-cover hover:scale-105 transition-transform" />
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-center text-gray-500 py-8">Aucun incident enregistré.</p>
-          )}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle>Dommages et Cas Matériels ({prestataire._count?.dommages ?? 0})</CardTitle>
-            <CardDescription>Historique des dommages matériels enregistrés pour ce prestataire.</CardDescription>
+              )
+            })}
           </div>
-          <div className="flex gap-2"> {/* Added a div to group buttons */}
-
-            <Button onClick={() => setIsMaterielCaseModalOpen(true)} className="bg-orange-500 hover:bg-orange-600 text-white">
-              <Wrench className="w-4 h-4 mr-2" />
-              Matériel cassé verification pour campagnes
-            </Button>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-10 gap-2">
+            <Wrench className="w-8 h-8 text-gray-200 dark:text-gray-600" />
+            <p className="text-sm text-gray-400">Aucun dommage enregistré</p>
           </div>
-        </CardHeader>
-        <CardContent>
-          {prestataire.dommages && prestataire.dommages.length > 0 ? (
-            <div className="space-y-4">
-              {prestataire.dommages.map((dmg) => {
-                let photos: string[] = [];
-                if (dmg.preuve_media) {
-                  try {
-                    photos = JSON.parse(dmg.preuve_media);
-                  } catch (e) {
-                    if (dmg.photo_url) photos = [dmg.photo_url];
-                  }
-                } else if (dmg.photo_url) {
-                  photos = [dmg.photo_url];
-                }
+        )}
+      </div>
 
-                return (
-                  <div key={dmg.id_materiels_case} className="border border-gray-200 dark:border-gray-700 rounded-lg p-4">
-                    <div className="flex justify-between items-start mb-3">
-                      <div>
-                        <p className="font-semibold text-lg">{dmg.campagne?.nom_campagne ?? "Campagne non spécifiée"}</p>
-                        <p className="text-sm text-gray-600 dark:text-gray-400">{dmg.description ?? "Pas de description"}</p>
-                        <p className="text-xs text-gray-500 mt-1">Enregistré le: {new Date(dmg.date_creation).toLocaleDateString("fr-FR")}</p>
-                      </div>
-                      <div className="text-right">
-                        <Badge variant={dmg.etat === 'MAUVAIS' ? 'destructive' : dmg.etat === 'MOYEN' ? 'warning' : 'success'}>
-                          {dmg.etat}
-                        </Badge>
-                        <p className="text-lg font-bold mt-1">{dmg.montant_penalite ? `${dmg.montant_penalite} FCFA` : ""}</p>
-                        {dmg.penalite_appliquer && <p className="text-xs text-green-600 font-medium">Pénalité appliquée</p>}
-                      </div>
-                    </div>
+      {/* Lightbox */}
+      {lightboxUrl && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/85 backdrop-blur-sm" onClick={() => setLightboxUrl(null)}>
+          <button onClick={() => setLightboxUrl(null)} className="absolute top-4 right-4 w-10 h-10 flex items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition">
+            <X className="w-5 h-5" />
+          </button>
+          <div className="relative max-w-[90vw] max-h-[90vh]" onClick={e => e.stopPropagation()}>
+            <img src={lightboxUrl} alt="Aperçu" className="max-w-full max-h-[90vh] rounded-xl shadow-2xl object-contain" />
+          </div>
+        </div>
+      )}
 
-                    {photos.length > 0 && (
-                      <div className="mt-3">
-                        <p className="text-xs font-medium text-gray-500 mb-2 flex items-center gap-1">
-                          <Camera className="w-3 h-3" />
-                          Photos ({photos.length})
-                        </p>
-                        <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-gray-200">
-                          {photos.map((url, i) => (
-                            <div key={i} className="relative flex-shrink-0 w-24 h-24 rounded-lg overflow-hidden border border-gray-100 group">
-                              <img
-                                src={url}
-                                alt={`Dommage photo ${i + 1}`}
-                                className="w-full h-full object-cover cursor-pointer hover:scale-110 transition-transform"
-                                onClick={() => window.open(url, '_blank')}
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="text-sm text-center text-gray-500 py-8">Aucun dommage enregistré.</p>
-          )}
-        </CardContent>
-      </Card>
-      {/* New Incident Modal */}
-      <AddIncidentModal
-        isOpen={isIncidentModalOpen}
-        onClose={() => setIsIncidentModalOpen(false)}
-        prestataireId={id}
-        onIncidentAdded={() => {
-          fetchPrestataire()
-          fetchIncidents()
-        }}
-      />
-
-      {/* Materiel Case Modal (renamed) */}
-      <AddMaterielCaseModal
-        isOpen={isMaterielCaseModalOpen}
-        onClose={() => setIsMaterielCaseModalOpen(false)}
-        prestataireId={id}
-        affectations={prestataire.affectations || []}
-        onIncidentAdded={fetchPrestataire}
-      />
-    </div >
+      {/* Modals */}
+      <AddIncidentModal isOpen={isIncidentModalOpen} onClose={() => setIsIncidentModalOpen(false)} prestataireId={id} onIncidentAdded={() => { fetchPrestataire(); fetchIncidents() }} />
+      <AddMaterielCaseModal isOpen={isMaterielCaseModalOpen} onClose={() => setIsMaterielCaseModalOpen(false)} prestataireId={id} affectations={prestataire.affectations || []} onIncidentAdded={fetchPrestataire} />
+    </div>
   )
 }

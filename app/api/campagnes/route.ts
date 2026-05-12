@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/middleware/authMiddleware";
+import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { campagneCreateSchema, validateData } from "@/lib/validation/campagneSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { autoTerminateCampaigns, autoTerminationCache } from "@/lib/utils/campaignAutoTermination";
 import { UserType } from "@prisma/client";
+import { ROLES } from "@/lib/permissions";
 
 // GET /api/campagnes - Lister toutes les campagnes
 export async function GET(request: NextRequest) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.campagnes.lecture);
     if (!authCheck.ok) return authCheck.response;
 
     // ========================================================================
@@ -101,6 +102,7 @@ export async function GET(request: NextRequest) {
             email: true
           }
         },
+        id_campagne_parent: true,
         _count: {
           select: {
             affectations: {

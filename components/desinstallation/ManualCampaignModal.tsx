@@ -177,24 +177,19 @@ export default function ManualCampaignModal({ isOpen, onClose, onSuccess }: Manu
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-            <div className="bg-white dark:bg-gray-900 p-6 rounded-xl w-full max-w-2xl shadow-2xl relative border border-gray-200 dark:border-gray-800 max-h-[90vh] flex flex-col">
-                <Button
-                    variant="ghost"
-                    onClick={onClose}
-                    className="absolute top-4 right-4 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
-                >
-                    <X className="w-5 h-5" />
-                </Button>
-
-                <div className="mb-4">
-                    <h2 className="text-xl font-bold text-[#d61353]">Ajout Manuel de Campagne</h2>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">
-                        Pour les campagnes existantes avant l'application. Crée une campagne terminée et prépare les désinstallations.
-                    </p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+                <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700 shrink-0">
+                    <div>
+                        <h2 className="text-base font-bold text-gray-900 dark:text-white">Ajout manuel de campagne</h2>
+                        <p className="text-xs text-gray-400 mt-0.5">Pour les campagnes existantes avant l&apos;application.</p>
+                    </div>
+                    <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+                        <X className="w-4 h-4" />
+                    </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto px-1">
+                <div className="flex-1 overflow-y-auto px-5 py-5">
                     <form className="space-y-4">
                         <div className="space-y-2">
                             <Label htmlFor="nom_campagne">Nom de la campagne</Label>
@@ -336,17 +331,14 @@ export default function ManualCampaignModal({ isOpen, onClose, onSuccess }: Manu
                     </form>
                 </div>
 
-                <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-gray-100 dark:border-gray-800">
-                    <Button variant="outline" onClick={onClose} type="button">
+                <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 shrink-0">
+                    <button type="button" onClick={onClose} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition">
                         Annuler
-                    </Button>
-                    <Button
-                        onClick={() => formik.handleSubmit()}
-                        disabled={submitting || loading}
-                        className="bg-[#d61353] hover:bg-[#b01044] text-white"
-                    >
+                    </button>
+                    <button type="button" onClick={() => formik.handleSubmit()} disabled={submitting || loading} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2">
+                        {submitting && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
                         {submitting ? "Création..." : "Ajouter & Suivre"}
-                    </Button>
+                    </button>
                 </div>
             </div>
         </div>

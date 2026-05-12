@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/middleware/authMiddleware";
+import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { handleApiError } from "@/lib/utils/errorHandler";
+import { ROLES } from "@/lib/permissions";
 
 // GET /api/statistiques - Obtenir les statistiques globales
 export async function GET(request: NextRequest) {
     try {
-        // Vérification de l'authentification (admin requis pour voir les stats globales)
-        const authCheck = await requireAdmin(request);
+        const authCheck = await requireRoles(request, ROLES.statistiques.lecture);
         if (!authCheck.ok) return authCheck.response;
 
         const [

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/middleware/authMiddleware"; // Or appropriate auth check
+import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { ROLES } from "@/lib/permissions"; // Or appropriate auth check
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { z } from "zod";
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/middleware/authMiddleware";
+import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { ROLES } from "@/lib/permissions";
 import { campagneUpdateSchema, validateData } from "@/lib/validation/campagneSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { UserType } from "@prisma/client";
@@ -11,7 +12,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.campagnes.lecture);
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;
@@ -117,7 +118,8 @@ export async function GET(
             date_creation: true,
             date_fin: true,
             status: true,
-            image_affiche: true
+            image_affiche: true,
+            date_desinstallation: true
           }
         },
         fichiers: {
@@ -157,7 +159,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.campagnes.modification);
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;

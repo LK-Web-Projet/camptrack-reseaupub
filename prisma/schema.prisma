@@ -73,6 +73,27 @@ enum DirectionAppel {
   SORTANT
 }
 
+enum StatutDysfonctionnement {
+  OUVERT
+  EN_COURS
+  RESOLU
+}
+
+enum TypeDocFichier {
+  TXT
+  MD
+  PDF
+  DOCX
+  DOC
+}
+
+enum PrioriteDysfonctionnement {
+  FAIBLE
+  MOYENNE
+  ELEVEE
+  CRITIQUE
+}
+
 model User {
   id_user               String         @id @default(cuid())
   nom                   String
@@ -85,11 +106,15 @@ model User {
   is_active             Boolean        @default(true)
   created_at            DateTime       @default(now())
   updated_at            DateTime       @updatedAt
-  campagnes             Campagne[]
-  campagnes_supervisees Campagne[]     @relation("CampagneSuperviseur")
-  notifications         Notification[]
-  refreshTokens         RefreshToken[]
-  revokedTokens         RevokedToken[]
+  campagnes                    Campagne[]
+  campagnes_supervisees        Campagne[]          @relation("CampagneSuperviseur")
+  notifications                Notification[]
+  refreshTokens                RefreshToken[]
+  revokedTokens                RevokedToken[]
+  dysfonctionnements_crees     Dysfonctionnement[] @relation("DysfonctCreateur")
+  dysfonctionnements_modifies  Dysfonctionnement[] @relation("DysfonctModificateur")
+  documents                    DocumentService[]
+  photos_terrain               PhotoTerrain[]
 
   @@map("users")
 }
@@ -154,12 +179,14 @@ model Lieu {
 }
 
 model Service {
-  id_service   String        @id @default(cuid())
-  nom          String
-  description  String?
-  created_at   DateTime      @default(now())
-  campagnes    Campagne[]
-  prestataires Prestataire[]
+  id_service         String              @id @default(cuid())
+  nom                String
+  description        String?
+  created_at         DateTime            @default(now())
+  campagnes          Campagne[]
+  prestataires       Prestataire[]
+  dysfonctionnements Dysfonctionnement[]
+  documents          DocumentService[]
 
   @@map("services")
 }
@@ -247,6 +274,7 @@ model Campagne {
   fichiers         FichierCampagne[]
   dommages         MaterielsCase[]
   affectations     PrestataireCampagne[]
+  photos_terrain   PhotoTerrain[]
 
   @@map("campagnes")
 }
@@ -433,4 +461,70 @@ model Appel {
   prestataire    Prestataire    @relation(fields: [id_prestataire], references: [id_prestataire], onDelete: Cascade)
 
   @@map("appels")
+}
+
+model DocumentService {
+  id_document   String         @id @default(cuid())
+  titre         String
+  description   String?
+  id_service    String?
+  nom_fichier   String
+  url_fichier   String
+  type_fichier  TypeDocFichier
+  taille_octets Int
+  id_createur   String
+  created_at    DateTime       @default(now())
+  updated_at    DateTime       @updatedAt
+
+  service       Service?       @relation(fields: [id_service], references: [id_service])
+  createur      User           @relation(fields: [id_createur], references: [id_user])
+
+  @@index([id_service])
+  @@index([type_fichier])
+  @@map("documents_service")
+}
+
+model PhotoTerrain {
+  id_saisie   String   @id @default(cuid())
+  id_campagne String
+  id_auteur   String
+  lieu_nom    String
+  lieu_ville  String?
+  objet       String?
+  urls        Json     // String[] — toutes les photos d'une même saisie
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  campagne    Campagne @relation(fields: [id_campagne], references: [id_campagne])
+  auteur      User     @relation(fields: [id_auteur], references: [id_user])
+
+  @@index([id_campagne])
+  @@index([id_auteur])
+  @@index([created_at])
+  @@map("photos_terrain")
+}
+
+model Dysfonctionnement {
+  id_dysfonctionnement String                    @id @default(cuid())
+  titre                String
+  description          String
+  id_service           String?
+  statut               StatutDysfonctionnement   @default(OUVERT)
+  priorite             PrioriteDysfonctionnement @default(MOYENNE)
+  solution             String?
+  date_occurrence      DateTime                  @default(now())
+  date_resolution      DateTime?
+  id_createur          String
+  id_modificateur      String?
+  created_at           DateTime                  @default(now())
+  updated_at           DateTime                  @updatedAt
+
+  service              Service?                  @relation(fields: [id_service], references: [id_service])
+  createur             User                      @relation("DysfonctCreateur", fields: [id_createur], references: [id_user])
+  modificateur         User?                     @relation("DysfonctModificateur", fields: [id_modificateur], references: [id_user])
+
+  @@index([statut])
+  @@index([priorite])
+  @@index([id_service])
+  @@map("dysfonctionnements")
 }

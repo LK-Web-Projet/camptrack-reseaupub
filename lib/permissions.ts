@@ -1,0 +1,144 @@
+/**
+ * Matrice centralisée des permissions par rôle.
+ * C'est ici et uniquement ici que les règles d'accès sont définies.
+ * Modifier ce fichier suffit à changer les droits sur toute l'application.
+ */
+
+export const UserRole = {
+  ADMIN: "ADMIN",
+  SUPERVISEUR: "SUPERVISEUR_CAMPAGNE",
+  CONTROLEUR: "CONTROLEUR",
+  OPERATIONNEL: "OPERATIONNEL",
+  EQUIPE: "EQUIPE",
+} as const;
+
+export type UserRoleType = (typeof UserRole)[keyof typeof UserRole];
+
+/**
+ * Groupes de rôles réutilisables dans les routes API et les pages frontend.
+ *
+ * Utilisation dans une route :
+ *   const auth = await requireRoles(req, ROLES.paiements.ecriture);
+ *
+ * Utilisation dans le sidebar / ProtectedRoute :
+ *   allowedRoles={ROLES.clients.lecture}
+ */
+export const ROLES = {
+  // Seul l'admin peut créer/modifier/supprimer des clients
+  clients: {
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR],
+    ecriture: [UserRole.ADMIN],
+  },
+
+  // Seul l'admin peut créer/modifier/supprimer des services
+  services: {
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL],
+    ecriture: [UserRole.ADMIN],
+  },
+
+  // Campagnes : lecture large, écriture restreinte
+  campagnes: {
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE],
+    ecriture: [UserRole.ADMIN],
+    modification: [UserRole.ADMIN, UserRole.SUPERVISEUR], // le superviseur peut modifier la sienne
+  },
+
+  // Prestataires : admin + superviseur peuvent créer/assigner
+  prestataires: {
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL],
+    ecriture: [UserRole.ADMIN, UserRole.SUPERVISEUR],
+  },
+
+  // Lieux : admin gère, les autres consultent (EQUIPE peut lire pour le formulaire photo)
+  lieux: {
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE],
+    ecriture: [UserRole.ADMIN],
+  },
+
+  // Paiements : admin + superviseur gèrent, controleur consulte seulement
+  paiements: {
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR],
+    ecriture: [UserRole.ADMIN, UserRole.SUPERVISEUR],
+  },
+
+  // Appels : equipe incluse en lecture pour accéder à la page et créer
+  appels: {
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE],
+    ecriture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE],
+  },
+
+  // Dysfonctionnements : equipe incluse en lecture pour accéder à la page et signaler
+  dysfonctionnements: {
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE],
+    ecriture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE],
+    validation: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR],
+  },
+
+  // Documentation
+  documentation: {
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE],
+    ecriture: [UserRole.ADMIN, UserRole.SUPERVISEUR],
+  },
+
+  // Désinstallation
+  desinstallation: {
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL],
+    ecriture: [UserRole.ADMIN, UserRole.CONTROLEUR, UserRole.OPERATIONNEL],
+  },
+
+  // Gestion des utilisateurs : admin uniquement
+  utilisateurs: {
+    lecture: [UserRole.ADMIN],
+    ecriture: [UserRole.ADMIN],
+  },
+
+  // Statistiques et exports
+  statistiques: {
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR],
+  },
+
+  // Paramètres système
+  parametres: {
+    acces: [UserRole.ADMIN],
+  },
+
+  // Photos terrain : saisie réservée à l'équipe terrain, consultation pour ADMIN/SUPERVISEUR/CONTROLEUR/EQUIPE
+  photos_terrain: {
+    lecture:      [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.EQUIPE],
+    ecriture:     [UserRole.EQUIPE],                   // création (formulaire saisie)
+    modification: [UserRole.ADMIN, UserRole.EQUIPE],   // modifier / supprimer
+    rapports:     [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.EQUIPE],
+  },
+} as const;
+
+/**
+ * Page d'accueil après connexion selon le rôle.
+ * Utilisée dans AuthContext (redirection) et AppSidebar (lien "Tableau de bord").
+ */
+export const DASHBOARD_BY_ROLE: Record<string, string> = {
+  [UserRole.ADMIN]: "/dashboard/admin",
+  [UserRole.SUPERVISEUR]: "/dashboard/campagnes",
+  [UserRole.CONTROLEUR]: "/dysfonctionnements",
+  [UserRole.OPERATIONNEL]: "/dashboard/appels",
+  [UserRole.EQUIPE]: "/dashboard/appels",
+};
+
+/** Tous les rôles sauf EQUIPE (pour les consultations générales) */
+export const TOUS_SAUF_EQUIPE: UserRoleType[] = [
+  UserRole.ADMIN,
+  UserRole.SUPERVISEUR,
+  UserRole.CONTROLEUR,
+  UserRole.OPERATIONNEL,
+];
+
+/** Uniquement admin et superviseur (gestion de campagne) */
+export const MANAGEMENT: UserRoleType[] = [UserRole.ADMIN, UserRole.SUPERVISEUR];
+
+/** Tous les rôles authentifiés */
+export const TOUS: UserRoleType[] = [
+  UserRole.ADMIN,
+  UserRole.SUPERVISEUR,
+  UserRole.CONTROLEUR,
+  UserRole.OPERATIONNEL,
+  UserRole.EQUIPE,
+];

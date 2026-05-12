@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, ReactNode, useEffect, useCallback } from "react"
 import { useRouter, usePathname } from "next/navigation"
+import { DASHBOARD_BY_ROLE } from "@/lib/permissions"
 
 type User = {
   id_user: string
@@ -100,12 +101,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(data.user)
       setToken(data.accessToken)
 
-      // Redirection
-      if (data.user.type_user === "ADMIN") {
-        router.push("/dashboard/admin")
-      } else {
-        router.push("/") // Ou dashboard standard
-      }
+      const destination = DASHBOARD_BY_ROLE[data.user.type_user] ?? "/dashboard/campagnes"
+      router.push(destination)
       return true
     } catch {
       return false

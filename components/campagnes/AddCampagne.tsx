@@ -3,46 +3,23 @@
 import { useCallback, useEffect, useState } from "react"
 import { useFormik } from "formik"
 import * as Yup from "yup"
-import { PlusCircle, X } from "lucide-react"
+import { PlusCircle, X, Megaphone } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
-
-import { Button } from "../ui/button"
-import { Input } from "../ui/input"
-import { Label } from "../ui/label"
-import { Textarea } from "../ui/textarea"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import AddClientModal, { Client } from "../clients/AddClient"
 
-interface Lieu {
-  id_lieu: string
-  nom: string
-  ville?: string
-}
-
-interface Service {
-  id_service: string
-  nom: string
-  description?: string
-}
-
-interface User {
-  id_user: string
-  nom: string
-  prenom: string
-}
+interface Lieu { id_lieu: string; nom: string; ville?: string }
+interface Service { id_service: string; nom: string; description?: string }
+interface User { id_user: string; nom: string; prenom: string }
 
 interface AddCampagneModalProps {
-  isOpen: boolean
-  onClose: () => void
-  onAddCampagne: () => void
+  isOpen: boolean; onClose: () => void; onAddCampagne: () => void
 }
+
+const inputCls = "w-full px-3 h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 focus:border-[#d61353] transition"
+const labelCls = "block text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1"
+const errCls = "text-red-500 text-xs mt-1"
 
 export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: AddCampagneModalProps) {
   const { apiClient } = useAuth()
@@ -57,111 +34,63 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
   const fetchOptions = useCallback(async () => {
     setLoading(true)
     try {
-      const [clientRes, lieuRes, serviceRes, superviseurRes] = await Promise.all([
+      const [cR, lR, sR, suR] = await Promise.all([
         apiClient("/api/clients?limit=500"),
         apiClient("/api/lieux?limit=500"),
         apiClient("/api/services?limit=500"),
         apiClient("/api/users?type=SUPERVISEUR_CAMPAGNE"),
       ])
-
-      if (clientRes.ok) {
-        const data = await clientRes.json()
-        setClients(data.clients || [])
-      }
-      if (lieuRes.ok) {
-        const data = await lieuRes.json()
-        setLieux(data.lieux || [])
-      }
-      if (serviceRes.ok) {
-        const data = await serviceRes.json()
-        setServices(data.services || [])
-      }
-      if (superviseurRes.ok) {
-        const data = await superviseurRes.json()
-        setSuperviseurs(data.users || [])
-      }
-    } catch (err) {
-      console.error("Erreur chargement options:", err)
-      toast.error("Erreur lors du chargement des options.")
-    } finally {
-      setLoading(false)
-    }
+      if (cR.ok) setClients((await cR.json()).clients || [])
+      if (lR.ok) setLieux((await lR.json()).lieux || [])
+      if (sR.ok) setServices((await sR.json()).services || [])
+      if (suR.ok) setSuperviseurs((await suR.json()).users || [])
+    } catch { toast.error("Erreur lors du chargement des options.") }
+    finally { setLoading(false) }
   }, [apiClient])
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchOptions()
-    }
-  }, [isOpen, fetchOptions])
+  useEffect(() => { if (isOpen) fetchOptions() }, [isOpen, fetchOptions])
 
   const handleClientAdded = (newClient: Client) => {
-    fetchOptions() // Re-fetch all options to get the latest client list
-    formik.setFieldValue("id_client", newClient.id_client) // Set the new client as selected
-    setIsAddClientOpen(false) // Close the add client modal
+    fetchOptions()
+    formik.setFieldValue("id_client", newClient.id_client)
+    setIsAddClientOpen(false)
   }
 
   const formik = useFormik({
     initialValues: {
-      nom_campagne: "",
-      type_campagne: "",
-      status: "PLANIFIEE",
-      description: "",
-      objectif: "",
-      date_debut: "",
-      date_fin: "",
-      id_client: "",
-      id_lieu: "",
-      id_service: "",
-      id_superviseur: "",
-      quantite_service: "",
-      nbr_prestataire: "",
+      nom_campagne: "", type_campagne: "", status: "PLANIFIEE", description: "", objectif: "",
+      date_debut: "", date_fin: "", id_client: "", id_lieu: "", id_service: "", id_superviseur: "",
+      quantite_service: "", nbr_prestataire: "",
     },
     validationSchema: Yup.object({
       nom_campagne: Yup.string().required("Champ obligatoire"),
       type_campagne: Yup.string().required("Champ obligatoire"),
-      status: Yup.string().required("Status obligatoire"),
+      status: Yup.string().required("Champ obligatoire"),
       date_debut: Yup.string().required("Champ obligatoire"),
       date_fin: Yup.string().required("Champ obligatoire"),
       id_client: Yup.string().required("Client obligatoire"),
       id_lieu: Yup.string().required("Lieu obligatoire"),
       id_service: Yup.string().required("Service obligatoire"),
-      id_superviseur: Yup.string().nullable(),
-      quantite_service: Yup.number()
-        .typeError("La quantité doit être un nombre")
-        .positive("La quantité doit être positive"),
-      nbr_prestataire: Yup.number().typeError("Le nombre doit être un nombre"),
+      quantite_service: Yup.number().typeError("Nombre requis").positive("Doit être positif").nullable(),
+      nbr_prestataire: Yup.number().typeError("Nombre requis").nullable(),
     }),
     onSubmit: async (values) => {
       setSubmitting(true)
       try {
         const res = await apiClient("/api/campagnes", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             ...values,
             quantite_service: values.quantite_service ? parseInt(values.quantite_service) : null,
             nbr_prestataire: values.nbr_prestataire ? parseInt(values.nbr_prestataire) : null,
           }),
         })
-
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}))
-          throw new Error(body?.error || `Erreur ${res.status}`)
-        }
-
+        if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b?.error || `Erreur ${res.status}`) }
         toast.success("Campagne créée avec succès")
-        formik.resetForm()
-        onAddCampagne()
-        onClose()
+        formik.resetForm(); onAddCampagne(); onClose()
       } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : "Erreur lors de la création"
-        console.error("Erreur création campagne:", err)
-        toast.error(message)
-      } finally {
-        setSubmitting(false)
-      }
+        toast.error(err instanceof Error ? err.message : "Erreur lors de la création")
+      } finally { setSubmitting(false) }
     },
   })
 
@@ -169,284 +98,155 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
-        <div className="bg-white dark:bg-gray-900 p-6 rounded-lg w-full max-w-2xl shadow-xl relative border border-gray-200 dark:border-gray-700 max-h-screen overflow-y-auto">
-          <Button
-            variant="ghost"
-            onClick={onClose}
-            className="absolute top-4 right-4"
-          >
-            <X className="w-5 h-5" />
-          </Button>
-          <h2 className="text-xl font-semibold mb-4 text-[#d61353]">Ajouter une campagne</h2>
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+        <div className="relative z-10 w-full max-w-2xl bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+
+          <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700 shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-[#d61353]/10 flex items-center justify-center">
+                <Megaphone className="w-4 h-4 text-[#d61353]" />
+              </div>
+              <h2 className="text-base font-bold text-gray-900 dark:text-white">Nouvelle campagne</h2>
+            </div>
+            <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
 
           {loading ? (
-            <p className="text-center text-gray-500">Chargement des options...</p>
+            <div className="flex items-center justify-center py-12 gap-3">
+              <div className="w-6 h-6 border-4 border-[#d61353]/20 border-t-[#d61353] rounded-full animate-spin" />
+              <span className="text-sm text-gray-400">Chargement...</span>
+            </div>
           ) : (
-            <form onSubmit={formik.handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="nom_campagne">Nom de la campagne</Label>
-                  <Input
-                    id="nom_campagne"
-                    name="nom_campagne"
-                    onChange={formik.handleChange}
-                    onBlur={formik.handleBlur}
-                    value={formik.values.nom_campagne}
-                  />
-                  {formik.touched.nom_campagne && formik.errors.nom_campagne && (
-                    <p className="text-red-500 text-xs mt-1">{formik.errors.nom_campagne}</p>
-                  )}
+            <form onSubmit={formik.handleSubmit} className="flex flex-col flex-1 overflow-hidden">
+              <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelCls}>Nom *</label>
+                    <input type="text" name="nom_campagne" value={formik.values.nom_campagne} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                    {formik.touched.nom_campagne && formik.errors.nom_campagne && <p className={errCls}>{formik.errors.nom_campagne}</p>}
+                  </div>
+                  <div>
+                    <label className={labelCls}>Type *</label>
+                    <Select value={formik.values.type_campagne} onValueChange={v => formik.setFieldValue("type_campagne", v)}>
+                      <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
+                      <SelectContent><SelectItem value="MASSE">Masse</SelectItem><SelectItem value="PROXIMITE">Proximité</SelectItem></SelectContent>
+                    </Select>
+                    {formik.touched.type_campagne && formik.errors.type_campagne && <p className={errCls}>{formik.errors.type_campagne}</p>}
+                  </div>
                 </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="type_campagne">Type de campagne</Label>
-                  <Select
-                    name="type_campagne"
-                    onValueChange={(value) => formik.setFieldValue("type_campagne", value)}
-                    value={formik.values.type_campagne}
-                  >
-                    <SelectTrigger onBlur={() => formik.setFieldTouched("type_campagne", true)}>
-                      <SelectValue placeholder="-- Sélectionner --" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="MASSE">MASSE</SelectItem>
-                      <SelectItem value="PROXIMITE">PROXIMITE</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  {formik.touched.type_campagne && formik.errors.type_campagne && (
-                    <p className="text-red-500 text-xs mt-1">{formik.errors.type_campagne}</p>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="id_client">Client</Label>
-                  <div className="flex items-center gap-2">
-                    <Select
-                      name="id_client"
-                      onValueChange={(value) => formik.setFieldValue("id_client", value)}
-                      value={formik.values.id_client}
-                    >
-                      <SelectTrigger onBlur={() => formik.setFieldTouched("id_client", true)} className="flex-grow">
-                        <SelectValue placeholder="-- Sélectionner un client --" />
-                      </SelectTrigger>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelCls}>Client *</label>
+                    <div className="flex gap-2">
+                      <Select value={formik.values.id_client} onValueChange={v => formik.setFieldValue("id_client", v)}>
+                        <SelectTrigger className="flex-1 h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
+                        <SelectContent>{clients.map(c => <SelectItem key={c.id_client} value={c.id_client}>{c.nom} {c.prenom}{c.entreprise ? ` (${c.entreprise})` : ""}</SelectItem>)}</SelectContent>
+                      </Select>
+                      <button type="button" onClick={() => setIsAddClientOpen(true)} className="w-9 h-9 flex items-center justify-center rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0" title="Nouveau client">
+                        <PlusCircle className="w-4 h-4" />
+                      </button>
+                    </div>
+                    {formik.touched.id_client && formik.errors.id_client && <p className={errCls}>{formik.errors.id_client}</p>}
+                  </div>
+                  <div>
+                    <label className={labelCls}>Statut *</label>
+                    <Select value={formik.values.status} onValueChange={v => formik.setFieldValue("status", v)}>
+                      <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        {clients.map((client) => (
-                          <SelectItem key={client.id_client} value={client.id_client}>
-                            {client.nom} {client.prenom} {client.entreprise ? `(${client.entreprise})` : ""}
-                          </SelectItem>
-                        ))}
+                        <SelectItem value="PLANIFIEE">Planifiée</SelectItem>
+                        <SelectItem value="EN_COURS">En cours</SelectItem>
+                        <SelectItem value="TERMINEE">Terminée</SelectItem>
+                        <SelectItem value="ANNULEE">Annulée</SelectItem>
                       </SelectContent>
                     </Select>
-                    <Button type="button" variant="outline" size="icon" onClick={() => setIsAddClientOpen(true)}>
-                      <PlusCircle className="h-4 w-4" />
-                    </Button>
                   </div>
-                  {formik.touched.id_client && formik.errors.id_client && (
-                    <p className="text-red-500 text-xs mt-1">{formik.errors.id_client}</p>
-                  )}
                 </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="status">Status</Label>
-                  <Select
-                    name="status"
-                    onValueChange={(value) => formik.setFieldValue("status", value)}
-                    value={formik.values.status}
-                  >
-                    <SelectTrigger onBlur={() => formik.setFieldTouched("status", true)}>
-                      <SelectValue placeholder="-- Sélectionner --" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="PLANIFIEE">PLANIFIEE</SelectItem>
-                      <SelectItem value="EN_COURS">EN_COURS</SelectItem>
-                      <SelectItem value="TERMINEE">TERMINEE</SelectItem>
-                      <SelectItem value="ANNULEE">ANNULEE</SelectItem>
-                    </SelectContent>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelCls}>Lieu *</label>
+                    <Select value={formik.values.id_lieu} onValueChange={v => formik.setFieldValue("id_lieu", v)}>
+                      <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
+                      <SelectContent>{lieux.map(l => <SelectItem key={l.id_lieu} value={l.id_lieu}>{l.nom}{l.ville ? ` (${l.ville})` : ""}</SelectItem>)}</SelectContent>
+                    </Select>
+                    {formik.touched.id_lieu && formik.errors.id_lieu && <p className={errCls}>{formik.errors.id_lieu}</p>}
+                  </div>
+                  <div>
+                    <label className={labelCls}>Service *</label>
+                    <Select value={formik.values.id_service} onValueChange={v => formik.setFieldValue("id_service", v)}>
+                      <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
+                      <SelectContent>{services.map(s => <SelectItem key={s.id_service} value={s.id_service}>{s.nom}</SelectItem>)}</SelectContent>
+                    </Select>
+                    {formik.touched.id_service && formik.errors.id_service && <p className={errCls}>{formik.errors.id_service}</p>}
+                  </div>
+                </div>
+
+                <div>
+                  <label className={labelCls}>Superviseur (optionnel)</label>
+                  <Select value={formik.values.id_superviseur} onValueChange={v => formik.setFieldValue("id_superviseur", v)}>
+                    <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
+                    <SelectContent>{superviseurs.map(u => <SelectItem key={u.id_user} value={u.id_user}>{u.nom} {u.prenom}</SelectItem>)}</SelectContent>
                   </Select>
-                  {formik.touched.status && formik.errors.status && (
-                    <p className="text-red-500 text-xs mt-1">{formik.errors.status}</p>
-                  )}
+                </div>
+
+                <div>
+                  <label className={labelCls}>Description</label>
+                  <textarea name="description" value={formik.values.description} onChange={formik.handleChange} rows={2} className={`${inputCls} h-auto py-2 resize-none`} />
+                </div>
+
+                <div>
+                  <label className={labelCls}>Objectif</label>
+                  <textarea name="objectif" value={formik.values.objectif} onChange={formik.handleChange} rows={2} className={`${inputCls} h-auto py-2 resize-none`} />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelCls}>Date début *</label>
+                    <input type="date" name="date_debut" value={formik.values.date_debut} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                    {formik.touched.date_debut && formik.errors.date_debut && <p className={errCls}>{formik.errors.date_debut}</p>}
+                  </div>
+                  <div>
+                    <label className={labelCls}>Date fin *</label>
+                    <input type="date" name="date_fin" value={formik.values.date_fin} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                    {formik.touched.date_fin && formik.errors.date_fin && <p className={errCls}>{formik.errors.date_fin}</p>}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelCls}>Quantité de service</label>
+                    <input type="number" name="quantite_service" value={formik.values.quantite_service} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                    {formik.touched.quantite_service && formik.errors.quantite_service && <p className={errCls}>{formik.errors.quantite_service}</p>}
+                  </div>
+                  <div>
+                    <label className={labelCls}>Nombre de prestataires</label>
+                    <input type="number" name="nbr_prestataire" value={formik.values.nbr_prestataire} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                    {formik.touched.nbr_prestataire && formik.errors.nbr_prestataire && <p className={errCls}>{formik.errors.nbr_prestataire}</p>}
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="id_lieu">Lieu</Label>
-                  <Select
-                    name="id_lieu"
-                    onValueChange={(value) => formik.setFieldValue("id_lieu", value)}
-                    value={formik.values.id_lieu}
-                  >
-                    <SelectTrigger onBlur={() => formik.setFieldTouched("id_lieu", true)}>
-                      <SelectValue placeholder="-- Sélectionner --" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {lieux.map((lieu) => (
-                        <SelectItem key={lieu.id_lieu} value={lieu.id_lieu}>
-                          {lieu.nom} {lieu.ville ? `(${lieu.ville})` : ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {formik.touched.id_lieu && formik.errors.id_lieu && (
-                    <p className="text-red-500 text-xs mt-1">{formik.errors.id_lieu}</p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="id_service">Service</Label>
-                  <Select
-                    name="id_service"
-                    onValueChange={(value) => formik.setFieldValue("id_service", value)}
-                    value={formik.values.id_service}
-                  >
-                    <SelectTrigger onBlur={() => formik.setFieldTouched("id_service", true)}>
-                      <SelectValue placeholder="-- Sélectionner --" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {services.map((service) => (
-                        <SelectItem key={service.id_service} value={service.id_service}>
-                          {service.nom}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {formik.touched.id_service && formik.errors.id_service && (
-                    <p className="text-red-500 text-xs mt-1">{formik.errors.id_service}</p>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="id_superviseur">Superviseur (Optionnel)</Label>
-                <Select
-                  name="id_superviseur"
-                  onValueChange={(value) => formik.setFieldValue("id_superviseur", value)}
-                  value={formik.values.id_superviseur}
-                >
-                  <SelectTrigger onBlur={() => formik.setFieldTouched("id_superviseur", true)}>
-                    <SelectValue placeholder="-- Sélectionner --" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {superviseurs.map((user) => (
-                      <SelectItem key={user.id_user} value={user.id_user}>
-                        {user.nom} {user.prenom}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="description">Description</Label>
-                <Textarea
-                  id="description"
-                  name="description"
-                  onChange={formik.handleChange}
-                  onBlur={formik.handleBlur}
-                  value={formik.values.description}
-                  rows={2}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="objectif">Objectif</Label>
-                <Textarea
-                  id="objectif"
-                  name="objectif"
-                  onChange={formik.handleChange}
-                  onBlur={formik.handleBlur}
-                  value={formik.values.objectif}
-                  rows={2}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="date_debut">Date début</Label>
-                  <Input
-                    id="date_debut"
-                    type="date"
-                    name="date_debut"
-                    onChange={formik.handleChange}
-                    onBlur={formik.handleBlur}
-                    value={formik.values.date_debut}
-                  />
-                  {formik.touched.date_debut && formik.errors.date_debut && (
-                    <p className="text-red-500 text-xs mt-1">{formik.errors.date_debut}</p>
-                  )}
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="date_fin">Date fin</Label>
-                  <Input
-                    id="date_fin"
-                    type="date"
-                    name="date_fin"
-                    onChange={formik.handleChange}
-                    onBlur={formik.handleBlur}
-                    value={formik.values.date_fin}
-                  />
-                  {formik.touched.date_fin && formik.errors.date_fin && (
-                    <p className="text-red-500 text-xs mt-1">{formik.errors.date_fin}</p>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="quantite_service">Quantité de service</Label>
-                  <Input
-                    id="quantite_service"
-                    type="number"
-                    name="quantite_service"
-                    onChange={formik.handleChange}
-                    onBlur={formik.handleBlur}
-                    value={formik.values.quantite_service}
-                  />
-                  {formik.touched.quantite_service && formik.errors.quantite_service && (
-                    <p className="text-red-500 text-xs mt-1">{formik.errors.quantite_service}</p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="nbr_prestataire">Nombre de prestataires</Label>
-                  <Input
-                    id="nbr_prestataire"
-                    type="number"
-                    name="nbr_prestataire"
-                    onChange={formik.handleChange}
-                    onBlur={formik.handleBlur}
-                    value={formik.values.nbr_prestataire}
-                  />
-                  {formik.touched.nbr_prestataire && formik.errors.nbr_prestataire && (
-                    <p className="text-red-500 text-xs mt-1">{formik.errors.nbr_prestataire}</p>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex justify-between gap-4 pt-4">
-                <Button type="button" variant="outline" onClick={onClose}>
+              <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 shrink-0">
+                <button type="button" onClick={onClose} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition">
                   Annuler
-                </Button>
-                <Button type="submit" loading={submitting}>
-                  Créer la campagne
-                </Button>
+                </button>
+                <button type="submit" disabled={submitting} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2">
+                  {submitting && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+                  {submitting ? "Création..." : "Créer la campagne"}
+                </button>
               </div>
             </form>
           )}
         </div>
       </div>
 
-      {/* Add Client Modal */}
       {isAddClientOpen && (
-        <AddClientModal
-          isOpen={isAddClientOpen}
-          onClose={() => setIsAddClientOpen(false)}
-          onAddClient={handleClientAdded}
-        />
+        <AddClientModal isOpen={isAddClientOpen} onClose={() => setIsAddClientOpen(false)} onAddClient={handleClientAdded} />
       )}
     </>
   )

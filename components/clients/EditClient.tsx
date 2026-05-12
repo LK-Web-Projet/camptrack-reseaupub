@@ -3,16 +3,13 @@
 import React from "react";
 import { Formik, Form, Field } from "formik";
 import * as Yup from "yup";
-import { X } from "lucide-react";
+import { X, Pencil } from "lucide-react";
 import { Client } from "./AddClient";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
 
 interface EditClientProps {
-  isOpen: boolean;
-  onClose: () => void;
-  client: Client | null;
-  onEditClient: (client: Client) => void;
+  isOpen: boolean; onClose: () => void; client: Client | null; onEditClient: (client: Client) => void;
 }
 
 const Schema = Yup.object().shape({
@@ -23,135 +20,117 @@ const Schema = Yup.object().shape({
   type_client: Yup.string().required("Type requis"),
 });
 
+const inputCls = "w-full px-3 h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 focus:border-[#d61353] transition"
+const labelCls = "block text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1"
+
 export default function EditClientModal({ isOpen, onClose, client, onEditClient }: EditClientProps) {
   const { apiClient } = useAuth();
-
   if (!isOpen || !client) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-lg bg-white dark:bg-gray-900 rounded-2xl shadow-xl p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-semibold text-[#d61353]">Modifier les informations du client</h2>
-          <button onClick={onClose} className="text-gray-600 hover:text-[#d61353] transition">
-            <X className="w-5 h-5" />
+      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative z-10 w-full max-w-lg bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
+              <Pencil className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            </div>
+            <h2 className="text-base font-bold text-gray-900 dark:text-white">Modifier le client</h2>
+          </div>
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         <Formik
           enableReinitialize
           initialValues={{
-            nom: client.nom || "",
-            prenom: client.prenom || "",
-            entreprise: client.entreprise || "",
-            adresse: client.adresse || "",
-            domaine_entreprise: client.domaine_entreprise || "",
-            contact: client.contact || "",
-            mail: client.mail || "",
-            type_client: client.type_client || "CLIENT",
+            nom: client.nom || "", prenom: client.prenom || "", entreprise: client.entreprise || "",
+            adresse: client.adresse || "", domaine_entreprise: client.domaine_entreprise || "",
+            contact: client.contact || "", mail: client.mail || "", type_client: client.type_client || "EXTERNE",
           }}
           validationSchema={Schema}
           onSubmit={async (values, { setSubmitting }) => {
             try {
               const res = await apiClient(`/api/clients/${client.id_client}`, {
-                method: "PUT",
-                headers: {
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify(values),
+                method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values),
               });
-
               if (!res.ok) throw new Error("Erreur lors de la modification");
-
-              const updatedClient: Client = await res.json();
-              onEditClient(updatedClient);
-              toast.success("Informations du client modifiées avec succès");
+              const updated: Client = await res.json();
+              onEditClient(updated);
+              toast.success("Client modifié avec succès");
               onClose();
             } catch (err) {
-              console.error(err);
               toast.error("Erreur lors de la modification du client");
-            } finally {
-              setSubmitting(false);
-            }
+            } finally { setSubmitting(false); }
           }}
         >
           {({ values, setFieldValue, errors, touched, isSubmitting }) => (
-            <Form className="space-y-4">
-              {/* Nom + Prénom */}
-              <div>
-                <label className="block text-sm mb-1">Nom et Prénom</label>
-                <Field
-                  name="nom_prenom"
-                  value={`${values.nom} ${values.prenom}`}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-                    const [nom, ...prenomParts] = e.target.value.split(" ");
-                    setFieldValue("nom", nom || "");
-                    setFieldValue("prenom", prenomParts.join(" ") || "");
-                  }}
-                  className="w-full px-4 py-2 border rounded-md dark:bg-gray-800 dark:text-white"
-                />
-                {(touched.nom || touched.prenom) && (errors.nom || errors.prenom) && (
-                  <p className="text-red-500 text-sm mt-1">{errors.nom || errors.prenom}</p>
-                )}
+            <Form className="flex flex-col flex-1 overflow-hidden">
+              <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelCls}>Nom</label>
+                    <Field name="nom" className={inputCls} />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Prénom</label>
+                    <Field name="prenom" className={inputCls} />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelCls}>Entreprise *</label>
+                    <Field name="entreprise" className={inputCls} />
+                    {touched.entreprise && errors.entreprise && <p className="text-red-500 text-xs mt-1">{errors.entreprise}</p>}
+                  </div>
+                  <div>
+                    <label className={labelCls}>Domaine</label>
+                    <Field name="domaine_entreprise" className={inputCls} />
+                  </div>
+                </div>
+
+                <div>
+                  <label className={labelCls}>Adresse</label>
+                  <Field name="adresse" className={inputCls} />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelCls}>Email</label>
+                    <Field name="mail" type="email" className={inputCls} />
+                    {touched.mail && errors.mail && <p className="text-red-500 text-xs mt-1">{errors.mail}</p>}
+                  </div>
+                  <div>
+                    <label className={labelCls}>Contact</label>
+                    <Field name="contact" className={inputCls} />
+                  </div>
+                </div>
+
+                <div>
+                  <label className={labelCls}>Type</label>
+                  <Field as="select" name="type_client" className={inputCls}>
+                    <option value="EXTERNE">EXTERNE</option>
+                    <option value="INTERNE">INTERNE</option>
+                    <option value="CLIENT">CLIENT</option>
+                    <option value="PROSPECT">PROSPECT</option>
+                    <option value="PARTENAIRE">PARTENAIRE</option>
+                  </Field>
+                  {touched.type_client && errors.type_client && <p className="text-red-500 text-xs mt-1">{errors.type_client}</p>}
+                </div>
               </div>
 
-              {/* Entreprise + Adresse */}
-              <div>
-                <label className="block text-sm mb-1">Entreprise et Adresse</label>
-                <Field
-                  name="entreprise_adresse"
-                  value={`${values.entreprise || ""} ${values.adresse || ""}`}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-                    const [entreprise, ...adresseParts] = e.target.value.split(" ");
-                    setFieldValue("entreprise", entreprise || "");
-                    setFieldValue("adresse", adresseParts.join(" ") || "");
-                  }}
-                  className="w-full px-4 py-2 border rounded-md dark:bg-gray-800 dark:text-white"
-                />
-              </div>
-
-              {/* Domaine */}
-              <div>
-                <label className="block text-sm mb-1">Domaine</label>
-                <Field name="domaine_entreprise" className="w-full px-3 py-2 border rounded" />
-              </div>
-
-              {/* Email */}
-              <div>
-                <label className="block text-sm mb-1">Email</label>
-                <Field name="mail" type="email" className="w-full px-3 py-2 border rounded" />
-                {touched.mail && errors.mail && <p className="text-red-500 text-sm mt-1">{errors.mail}</p>}
-              </div>
-
-              {/* Contact */}
-              <div>
-                <label className="block text-sm mb-1">Contact</label>
-                <Field name="contact" className="w-full px-3 py-2 border rounded" />
-              </div>
-
-              {/* Type */}
-              <div>
-                <label className="block text-sm mb-1">Type</label>
-                <Field as="select" name="type_client" className="w-full px-3 py-2 border rounded">
-                  <option value="CLIENT">CLIENT</option>
-                  <option value="PROSPECT">PROSPECT</option>
-                  <option value="PARTENAIRE">PARTENAIRE</option>
-                </Field>
-                {touched.type_client && errors.type_client && <p className="text-red-500 text-sm mt-1">{errors.type_client}</p>}
-              </div>
-
-              {/* Boutons */}
-              <div className="flex justify-between gap-2">
-                <button type="button" onClick={onClose} className="px-4 py-2 rounded bg-gray-100 dark:bg-gray-700">
+              <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 shrink-0">
+                <button type="button" onClick={onClose} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition">
                   Annuler
                 </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="px-4 py-2 rounded-md bg-[#d61353] text-white hover:bg-[#b01044] transition-smooth"
-                >
-                  {isSubmitting ? "Modification..." : "Valider"}
+                <button type="submit" disabled={isSubmitting} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2">
+                  {isSubmitting && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+                  {isSubmitting ? "Modification..." : "Enregistrer"}
                 </button>
               </div>
             </Form>

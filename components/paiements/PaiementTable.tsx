@@ -56,11 +56,8 @@ export default function PaiementTable() {
     const [error, setError] = useState<string | null>(null);
     const [totaux, setTotaux] = useState<{ totalAPayer: number; totalPaye: number; totalReste: number; count: number } | null>(null);
 
-    // Modal de détails
     const [selectedPaiementId, setSelectedPaiementId] = useState<string | null>(null);
     const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
-
-    // Modal de transaction
     const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
 
     const router = useRouter();
@@ -74,65 +71,43 @@ export default function PaiementTable() {
     const dateFinFromUrl = searchParam?.get("date_fin") || "";
     const [totalPages, setTotalPages] = useState(1);
 
-    // États locaux des inputs
     const [searchInput, setSearchInput] = useState(searchFromUrl);
     const [campagneInput, setCampagneInput] = useState(campagneFromUrl);
 
-    // Debounce recherche texte libre
     useEffect(() => {
         const timer = setTimeout(() => {
             const params = new URLSearchParams(searchParam?.toString());
-            if (searchInput) {
-                params.set("search", searchInput);
-            } else {
-                params.delete("search");
-            }
+            if (searchInput) { params.set("search", searchInput); } else { params.delete("search"); }
             params.set("page", "1");
             router.push(`${pathname}?${params.toString()}`);
         }, 400);
         return () => clearTimeout(timer);
     }, [searchInput]);
 
-    // Debounce filtre campagne
     useEffect(() => {
         const timer = setTimeout(() => {
             const params = new URLSearchParams(searchParam?.toString());
-            if (campagneInput) {
-                params.set("campagne", campagneInput);
-            } else {
-                params.delete("campagne");
-            }
+            if (campagneInput) { params.set("campagne", campagneInput); } else { params.delete("campagne"); }
             params.set("page", "1");
             router.push(`${pathname}?${params.toString()}`);
         }, 400);
         return () => clearTimeout(timer);
     }, [campagneInput]);
 
-    // Changement du filtre statut
     const setFilterStatut = (value: string) => {
         const params = new URLSearchParams(searchParam?.toString());
-        if (value && value !== "all") {
-            params.set("statut", value);
-        } else {
-            params.delete("statut");
-        }
+        if (value && value !== "all") { params.set("statut", value); } else { params.delete("statut"); }
         params.set("page", "1");
         router.push(`${pathname}?${params.toString()}`);
     };
 
-    // Changement d'une date
     const setDateFilter = (key: "date_debut" | "date_fin", value: string) => {
         const params = new URLSearchParams(searchParam?.toString());
-        if (value) {
-            params.set(key, value);
-        } else {
-            params.delete(key);
-        }
+        if (value) { params.set(key, value); } else { params.delete(key); }
         params.set("page", "1");
         router.push(`${pathname}?${params.toString()}`);
     };
 
-    // Réinitialiser tous les filtres
     const clearAllFilters = () => {
         const params = new URLSearchParams();
         params.set("page", "1");
@@ -148,11 +123,7 @@ export default function PaiementTable() {
         setLoading(true);
         setError(null);
         try {
-            const params = new URLSearchParams({
-                limit: "7",
-                page: String(page)
-            });
-
+            const params = new URLSearchParams({ limit: "7", page: String(page) });
             if (statutFromUrl !== "all") params.append("statut", statutFromUrl);
             if (searchFromUrl) params.append("search", searchFromUrl);
             if (campagneFromUrl) params.append("campagne", campagneFromUrl);
@@ -160,17 +131,13 @@ export default function PaiementTable() {
             if (dateFinFromUrl) params.append("date_fin", dateFinFromUrl);
 
             const res = await apiClient(`/api/paiements?${params.toString()}`);
-
-            if (!res.ok) {
-                throw new Error("Erreur lors du chargement des paiements");
-            }
+            if (!res.ok) throw new Error("Erreur lors du chargement des paiements");
 
             const data = await res.json();
             setPaiements(data.paiements || []);
             setTotalPages(data?.pagination?.totalPages || 1);
             setTotaux(data.totaux || null);
         } catch (err) {
-            console.error("Erreur fetch paiements:", err);
             const message = err instanceof Error ? err.message : "Erreur inconnue";
             setError(message);
             toast.error(message);
@@ -179,28 +146,13 @@ export default function PaiementTable() {
         }
     }, [apiClient, statutFromUrl, page, searchFromUrl, campagneFromUrl, dateDebutFromUrl, dateFinFromUrl]);
 
-    useEffect(() => {
-        fetchPaiements();
-    }, [fetchPaiements]);
+    useEffect(() => { fetchPaiements(); }, [fetchPaiements]);
 
-    const formatMoney = (amount: number) => {
-        return new Intl.NumberFormat("fr-FR", {
-            style: "currency",
-            currency: "XOF",
-            minimumFractionDigits: 0,
-        }).format(amount);
-    };
+    const formatMoney = (amount: number) =>
+        new Intl.NumberFormat("fr-FR", { style: "currency", currency: "XOF", minimumFractionDigits: 0 }).format(amount);
 
-    const handleViewDetails = (id: string) => {
-        setSelectedPaiementId(id);
-        setIsDetailModalOpen(true);
-    };
-
-    const handleOpenTransaction = (id: string) => {
-        setSelectedPaiementId(id);
-        setIsTransactionModalOpen(true);
-    };
-
+    const handleViewDetails = (id: string) => { setSelectedPaiementId(id); setIsDetailModalOpen(true); };
+    const handleOpenTransaction = (id: string) => { setSelectedPaiementId(id); setIsTransactionModalOpen(true); };
     const getResteAPayer = (paiement: Paiement) => {
         const totalPaye = paiement.transactions.reduce((acc, t) => acc + t.montant, 0);
         return Math.max(0, paiement.paiement_final - totalPaye);
@@ -208,260 +160,185 @@ export default function PaiementTable() {
 
     const getStatusStyle = (statut: string) => {
         switch (statut) {
-            case "PAYE": return "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400";
-            case "PARTIEL": return "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400";
-            case "ANNULE": return "bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-400";
-            default: return "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400";
+            case "PAYE": return "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 ring-1 ring-emerald-200 dark:ring-emerald-800";
+            case "PARTIEL": return "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 ring-1 ring-blue-200 dark:ring-blue-800";
+            case "ANNULE": return "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400 ring-1 ring-gray-200 dark:ring-gray-600";
+            default: return "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 ring-1 ring-amber-200 dark:ring-amber-800";
         }
     };
 
     const getStatusLabel = (statut: string) => {
         switch (statut) {
-            case "PAYE": return <><CheckCircle className="w-3 h-3 mr-1" /> Payé</>;
-            case "PARTIEL": return <><Clock className="w-3 h-3 mr-1" /> Partiel</>;
-            case "ANNULE": return <><Ban className="w-3 h-3 mr-1" /> Annulé</>;
-            default: return <><AlertCircle className="w-3 h-3 mr-1" /> En attente</>;
+            case "PAYE": return <><CheckCircle className="w-3 h-3 mr-1" />Payé</>;
+            case "PARTIEL": return <><Clock className="w-3 h-3 mr-1" />Partiel</>;
+            case "ANNULE": return <><Ban className="w-3 h-3 mr-1" />Annulé</>;
+            default: return <><AlertCircle className="w-3 h-3 mr-1" />En attente</>;
         }
     };
 
     return (
-        <div className="p-6 text-gray-900 dark:text-white space-y-6">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row items-center justify-between bg-white dark:bg-gray-900 p-4 rounded-2xl shadow-md border border-gray-100 dark:border-gray-800">
-                <div className="flex items-center gap-2 text-[#d61353]">
-                    <CreditCard className="w-6 h-6" />
-                    <h1 className="text-xl sm:text-2xl font-bold">Gestion des Paiements</h1>
-                </div>
+        <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6 space-y-5">
 
-                <div className="flex gap-3 mt-4 sm:mt-0">
-                    <button className="flex items-center gap-2 px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition text-sm">
-                        <Download className="w-4 h-4" />
-                        <span>Exporter</span>
-                    </button>
+            {/* En-tête */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-[#d61353]/10 flex items-center justify-center shrink-0">
+                        <CreditCard className="w-5 h-5 text-[#d61353]" />
+                    </div>
+                    <div>
+                        <h1 className="text-lg font-bold text-gray-900 dark:text-white">Paiements</h1>
+                        <p className="text-xs text-gray-400 dark:text-gray-500">{paiements.length} résultat{paiements.length > 1 ? "s" : ""}</p>
+                    </div>
                 </div>
+                <button className="flex items-center gap-2 px-4 h-9 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition text-sm text-gray-600 dark:text-gray-300 font-medium">
+                    <Download className="w-4 h-4" />
+                    Exporter
+                </button>
             </div>
 
             {/* Filtres */}
-            <div className="bg-white dark:bg-gray-900 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-800 space-y-3">
-                {/* Ligne 1 : Statut + Campagne */}
-                <div className="flex flex-col sm:flex-row gap-3 items-center">
-                    {/* Filtre Statut */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4 space-y-3">
+                <div className="flex flex-wrap gap-3 items-center">
                     <div className="flex items-center gap-2 shrink-0">
-                        <Filter className="w-4 h-4 text-gray-500" />
-                        <span className="text-sm font-medium whitespace-nowrap">Statut :</span>
+                        <Filter className="w-4 h-4 text-gray-400" />
                         <select
                             value={statutFromUrl}
                             onChange={(e) => setFilterStatut(e.target.value)}
-                            className="text-sm border border-gray-300 rounded-md shadow-sm px-2 py-1.5 focus:border-[#d61353] focus:ring focus:ring-[#d61353]/20 dark:bg-gray-800 dark:border-gray-700"
+                            className="h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:border-[#d61353] focus:outline-none focus:ring-2 focus:ring-[#d61353]/20"
                         >
-                            <option value="all">Tous</option>
+                            <option value="all">Tous les statuts</option>
                             <option value="EN_ATTENTE">En attente</option>
                             <option value="PARTIEL">Partiel</option>
                             <option value="PAYE">Payés</option>
                             <option value="ANNULE">Annulés</option>
                         </select>
                     </div>
-
-                    {/* Filtre Campagne */}
-                    <div className="relative flex-1 min-w-[200px]">
-                        <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-gray-400" />
-                        <Input
-                            placeholder="Filtrer par campagne..."
-                            value={campagneInput}
-                            onChange={(e) => setCampagneInput(e.target.value)}
-                            className="pl-9 bg-white dark:bg-gray-800"
-                        />
+                    <div className="relative flex-1 min-w-[180px]">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <Input placeholder="Filtrer par campagne..." value={campagneInput} onChange={(e) => setCampagneInput(e.target.value)} className="pl-9 h-9 bg-white dark:bg-gray-700 border-gray-200 dark:border-gray-600 text-sm" />
                     </div>
-
-                    {/* Recherche globale */}
-                    <div className="relative flex-1 min-w-[200px]">
-                        <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-gray-500" />
-                        <Input
-                            placeholder="Rechercher prestataire, client..."
-                            value={searchInput}
-                            onChange={(e) => setSearchInput(e.target.value)}
-                            className="pl-9 bg-white dark:bg-gray-800"
-                        />
+                    <div className="relative flex-1 min-w-[180px]">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <Input placeholder="Prestataire, client..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} className="pl-9 h-9 bg-white dark:bg-gray-700 border-gray-200 dark:border-gray-600 text-sm" />
                     </div>
                 </div>
-
-                {/* Ligne 2 : Filtre par date de paiement */}
-                <div className="flex flex-col sm:flex-row gap-3 items-center">
-                    <span className="text-sm font-medium text-gray-600 dark:text-gray-400 whitespace-nowrap shrink-0">
-                        Date de paiement :
-                    </span>
-                    <div className="flex items-center gap-2 flex-wrap">
-                        <div className="flex items-center gap-1">
-                            <span className="text-xs text-gray-500">Du</span>
-                            <input
-                                type="date"
-                                value={dateDebutFromUrl}
-                                onChange={(e) => setDateFilter("date_debut", e.target.value)}
-                                className="text-sm border border-gray-300 dark:border-gray-700 rounded-md px-2 py-1.5 bg-white dark:bg-gray-800 focus:border-[#d61353] focus:ring focus:ring-[#d61353]/20 focus:outline-none"
-                            />
-                        </div>
-                        <div className="flex items-center gap-1">
-                            <span className="text-xs text-gray-500">au</span>
-                            <input
-                                type="date"
-                                value={dateFinFromUrl}
-                                min={dateDebutFromUrl || undefined}
-                                onChange={(e) => setDateFilter("date_fin", e.target.value)}
-                                className="text-sm border border-gray-300 dark:border-gray-700 rounded-md px-2 py-1.5 bg-white dark:bg-gray-800 focus:border-[#d61353] focus:ring focus:ring-[#d61353]/20 focus:outline-none"
-                            />
-                        </div>
-
-                        {/* Bouton reset si des filtres actifs */}
-                        {hasActiveFilters && (
-                            <button
-                                onClick={clearAllFilters}
-                                className="flex items-center gap-1 text-xs text-gray-500 hover:text-[#d61353] transition ml-2"
-                                title="Effacer tous les filtres"
-                            >
-                                <X className="w-3.5 h-3.5" />
-                                Effacer les filtres
-                            </button>
-                        )}
+                <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-medium text-gray-500 dark:text-gray-400 whitespace-nowrap">Période :</span>
+                    <div className="flex items-center gap-1.5">
+                        <span className="text-xs text-gray-400">Du</span>
+                        <input type="date" value={dateDebutFromUrl} onChange={(e) => setDateFilter("date_debut", e.target.value)} className="h-8 text-sm border border-gray-200 dark:border-gray-600 rounded-lg px-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:border-[#d61353] focus:outline-none" />
                     </div>
+                    <div className="flex items-center gap-1.5">
+                        <span className="text-xs text-gray-400">au</span>
+                        <input type="date" value={dateFinFromUrl} min={dateDebutFromUrl || undefined} onChange={(e) => setDateFilter("date_fin", e.target.value)} className="h-8 text-sm border border-gray-200 dark:border-gray-600 rounded-lg px-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:border-[#d61353] focus:outline-none" />
+                    </div>
+                    {hasActiveFilters && (
+                        <button onClick={clearAllFilters} className="flex items-center gap-1 text-xs text-gray-400 hover:text-[#d61353] transition">
+                            <X className="w-3.5 h-3.5" /> Effacer
+                        </button>
+                    )}
                 </div>
             </div>
 
-            {/* Bloc totaux — visible quand un filtre campagne est actif et données chargées */}
+            {/* Totaux */}
             {campagneFromUrl && !loading && totaux && totaux.count > 0 && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    {/* Montant à Payer */}
-                    <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 shadow-sm p-4 flex items-center gap-4">
-                        <div className="flex-shrink-0 w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
-                            <DollarSign className="w-5 h-5 text-gray-600 dark:text-gray-300" />
+                    {[
+                        { label: "Total à payer", value: totaux.totalAPayer, Icon: DollarSign, colorText: "text-gray-700 dark:text-gray-200", colorBg: "bg-gray-100 dark:bg-gray-700", colorIcon: "text-gray-500", border: "border-gray-100 dark:border-gray-700", sub: `${totaux.count} paiement(s)` },
+                        { label: "Total payé", value: totaux.totalPaye, Icon: CheckCircle, colorText: "text-emerald-700 dark:text-emerald-400", colorBg: "bg-emerald-50 dark:bg-emerald-900/20", colorIcon: "text-emerald-500", border: "border-emerald-100 dark:border-emerald-900/40", sub: totaux.totalAPayer > 0 ? `${Math.round((totaux.totalPaye / totaux.totalAPayer) * 100)}% du total` : "—" },
+                        { label: "Reste à payer", value: totaux.totalReste, Icon: CreditCard, colorText: totaux.totalReste > 0 ? "text-[#d61353]" : "text-emerald-700 dark:text-emerald-400", colorBg: totaux.totalReste > 0 ? "bg-red-50 dark:bg-red-900/20" : "bg-emerald-50 dark:bg-emerald-900/20", colorIcon: totaux.totalReste > 0 ? "text-[#d61353]" : "text-emerald-500", border: totaux.totalReste > 0 ? "border-red-100 dark:border-red-900/40" : "border-emerald-100 dark:border-emerald-900/40", sub: totaux.totalReste === 0 ? "Entièrement soldé" : `${Math.round((totaux.totalReste / totaux.totalAPayer) * 100)}% restant` },
+                    ].map(({ label, value, Icon, colorText, colorBg, colorIcon, border, sub }) => (
+                        <div key={label} className={`bg-white dark:bg-gray-800 rounded-xl border ${border} shadow-sm p-4 flex items-center gap-4`}>
+                            <div className={`w-10 h-10 rounded-full ${colorBg} flex items-center justify-center shrink-0`}>
+                                <Icon className={`w-5 h-5 ${colorIcon}`} />
+                            </div>
+                            <div>
+                                <p className="text-xs text-gray-400 dark:text-gray-500 uppercase tracking-wide font-medium">{label}</p>
+                                <p className={`text-lg font-bold ${colorText}`}>{formatMoney(value)}</p>
+                                <p className="text-xs text-gray-400">{sub}</p>
+                            </div>
                         </div>
-                        <div>
-                            <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-wide font-medium">Total à Payer</p>
-                            <p className="text-lg font-bold text-gray-900 dark:text-white">{formatMoney(totaux.totalAPayer)}</p>
-                            <p className="text-xs text-gray-400">{totaux.count} paiement(s) · filtre : <span className="font-medium text-gray-600 dark:text-gray-300">{campagneFromUrl}</span></p>
-                        </div>
-                    </div>
-
-                    {/* Montant Payé */}
-                    <div className="bg-white dark:bg-gray-900 rounded-xl border border-green-100 dark:border-green-900/40 shadow-sm p-4 flex items-center gap-4">
-                        <div className="flex-shrink-0 w-10 h-10 rounded-full bg-green-50 dark:bg-green-900/20 flex items-center justify-center">
-                            <CheckCircle className="w-5 h-5 text-green-600" />
-                        </div>
-                        <div>
-                            <p className="text-xs text-green-600 dark:text-green-400 uppercase tracking-wide font-medium">Total Payé</p>
-                            <p className="text-lg font-bold text-green-700 dark:text-green-400">{formatMoney(totaux.totalPaye)}</p>
-                            <p className="text-xs text-gray-400">{totaux.totalAPayer > 0 ? Math.round((totaux.totalPaye / totaux.totalAPayer) * 100) : 0}% du total (toutes pages)</p>
-                        </div>
-                    </div>
-
-                    {/* Reste à Payer */}
-                    <div className={`bg-white dark:bg-gray-900 rounded-xl border shadow-sm p-4 flex items-center gap-4 ${totaux.totalReste > 0 ? "border-red-100 dark:border-red-900/40" : "border-green-100 dark:border-green-900/40"}`}>
-                        <div className={`flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center ${totaux.totalReste > 0 ? "bg-red-50 dark:bg-red-900/20" : "bg-green-50 dark:bg-green-900/20"}`}>
-                            <CreditCard className={`w-5 h-5 ${totaux.totalReste > 0 ? "text-[#d61353]" : "text-green-600"}`} />
-                        </div>
-                        <div>
-                            <p className={`text-xs uppercase tracking-wide font-medium ${totaux.totalReste > 0 ? "text-[#d61353]" : "text-green-600"}`}>Reste à Payer</p>
-                            <p className={`text-lg font-bold ${totaux.totalReste > 0 ? "text-[#d61353]" : "text-green-700 dark:text-green-400"}`}>{formatMoney(totaux.totalReste)}</p>
-                            <p className="text-xs text-gray-400">{totaux.totalReste === 0 ? "✓ Entièrement soldé" : `${Math.round((totaux.totalReste / totaux.totalAPayer) * 100)}% restant`}</p>
-                        </div>
-                    </div>
+                    ))}
                 </div>
             )}
 
-            {/* Tableau */}
-            <div className="overflow-x-auto bg-white dark:bg-gray-900 rounded-2xl shadow-lg border border-gray-100 dark:border-gray-800">
+            {/* Table */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
                 {loading ? (
-                    <div className="flex flex-col items-center justify-center py-12">
-                        <div className="w-10 h-10 border-4 border-[#d61353]/30 border-t-[#d61353] rounded-full animate-spin"></div>
-                        <p className="mt-3 text-gray-600 dark:text-gray-300 font-medium">Chargement des données financières...</p>
-                    </div>
-                ) : error ? (
-                    <div className="text-center text-red-500 py-12 bg-red-50 dark:bg-red-900/10">
-                        <AlertCircle className="w-8 h-8 mx-auto mb-2" />
-                        {error}
+                    <div className="flex flex-col items-center justify-center py-16 gap-3">
+                        <div className="w-8 h-8 border-4 border-[#d61353]/20 border-t-[#d61353] rounded-full animate-spin" />
+                        <p className="text-sm text-gray-400">Chargement des paiements...</p>
                     </div>
                 ) : paiements.length === 0 ? (
-                    <div className="text-center py-12 text-gray-500">
-                        <CreditCard className="w-10 h-10 mx-auto mb-3 opacity-20" />
-                        Aucun paiement trouvé pour ces critères.
+                    <div className="flex flex-col items-center justify-center py-16 gap-3">
+                        <div className="w-14 h-14 rounded-2xl bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
+                            <CreditCard className="w-7 h-7 text-gray-300 dark:text-gray-500" />
+                        </div>
+                        <p className="text-sm text-gray-500 dark:text-gray-400">Aucun paiement trouvé</p>
                     </div>
                 ) : (
-                    <div>
-                        <table className="min-w-full border-collapse text-left">
+                    <div className="overflow-x-auto">
+                        <table className="min-w-full">
                             <thead>
-                                <tr className="bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
-                                    <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Prestataire</th>
-                                    <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">Campagne</th>
-                                    <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider text-right">Montant Base</th>
-                                    <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider text-right">Pénalités</th>
-                                    <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider text-right">Net à Payer</th>
-                                    <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider text-right">Date Paiement</th>
-                                    <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider text-right">Reste</th>
-                                    <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider text-center">Statut</th>
-                                    <th className="px-6 py-4 text-xs font-semibold text-gray-500 uppercase tracking-wider text-center">Actions</th>
+                                <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
+                                    {[
+                                        { label: "Prestataire", align: "text-left" },
+                                        { label: "Campagne", align: "text-left" },
+                                        { label: "Base", align: "text-right" },
+                                        { label: "Pénalités", align: "text-right" },
+                                        { label: "Net", align: "text-right" },
+                                        { label: "Date", align: "text-right" },
+                                        { label: "Reste", align: "text-right" },
+                                        { label: "Statut", align: "text-center" },
+                                        { label: "Actions", align: "text-center" },
+                                    ].map(({ label, align }) => (
+                                        <th key={label} className={`px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider ${align}`}>{label}</th>
+                                    ))}
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+                            <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
                                 {paiements.map((paiement) => {
                                     const reste = getResteAPayer(paiement);
                                     return (
-                                        <tr key={paiement.id_paiement} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
-                                            <td className="px-6 py-4">
-                                                <div className="flex items-center">
-                                                    <div className="h-8 w-8 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center text-xs font-bold mr-3 text-gray-600 dark:text-gray-300">
-                                                        {paiement.affectation.prestataire.nom.charAt(0)}{paiement.affectation.prestataire.prenom.charAt(0)}
+                                        <tr key={paiement.id_paiement} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
+                                            <td className="px-4 py-3.5">
+                                                <div className="flex items-center gap-2.5">
+                                                    <div className="w-8 h-8 rounded-full bg-[#d61353]/10 flex items-center justify-center shrink-0">
+                                                        <span className="text-xs font-bold text-[#d61353]">{paiement.affectation.prestataire.nom[0]}{paiement.affectation.prestataire.prenom[0]}</span>
                                                     </div>
                                                     <div>
-                                                        <div className="font-medium text-gray-900 dark:text-white">
-                                                            {paiement.affectation.prestataire.nom} {paiement.affectation.prestataire.prenom}
-                                                        </div>
-                                                        <div className="text-xs text-gray-500">{paiement.affectation.prestataire.contact}</div>
+                                                        <p className="text-sm font-medium text-gray-900 dark:text-white">{paiement.affectation.prestataire.nom} {paiement.affectation.prestataire.prenom}</p>
+                                                        <p className="text-xs text-gray-400">{paiement.affectation.prestataire.contact}</p>
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-300">
-                                                <div className="font-medium">{paiement.affectation.campagne.nom_campagne}</div>
-                                                <div className="text-xs text-gray-500">{paiement.affectation.campagne.client.nom}</div>
+                                            <td className="px-4 py-3.5">
+                                                <p className="text-sm font-medium text-gray-800 dark:text-gray-200">{paiement.affectation.campagne.nom_campagne}</p>
+                                                <p className="text-xs text-gray-400">{paiement.affectation.campagne.client.nom}</p>
                                             </td>
-                                            <td className="px-6 py-4 text-sm font-medium text-right text-gray-900 dark:text-white">
-                                                {formatMoney(paiement.paiement_base)}
+                                            <td className="px-4 py-3.5 text-sm text-right text-gray-700 dark:text-gray-300 font-medium">{formatMoney(paiement.paiement_base)}</td>
+                                            <td className="px-4 py-3.5 text-sm text-right text-red-500 dark:text-red-400 font-medium">
+                                                {paiement.sanction_montant > 0 ? `-${formatMoney(paiement.sanction_montant)}` : "—"}
                                             </td>
-                                            <td className="px-6 py-4 text-sm font-medium text-right text-red-600 dark:text-red-400">
-                                                {paiement.sanction_montant > 0 ? `-${formatMoney(paiement.sanction_montant)}` : "-"}
-                                            </td>
-                                            <td className="px-6 py-4 text-sm font-bold text-right text-gray-900 dark:text-white">
-                                                {formatMoney(paiement.paiement_final)}
-                                            </td>
-                                            <td className="px-6 py-4 text-sm text-right text-gray-600 dark:text-gray-400">
+                                            <td className="px-4 py-3.5 text-sm text-right font-bold text-gray-900 dark:text-white">{formatMoney(paiement.paiement_final)}</td>
+                                            <td className="px-4 py-3.5 text-sm text-right text-gray-500 dark:text-gray-400 whitespace-nowrap">
                                                 {paiement.transactions?.length > 0
                                                     ? new Date(paiement.transactions[0].date_transaction).toLocaleDateString("fr-FR")
-                                                    : paiement.date_paiement
-                                                        ? new Date(paiement.date_paiement).toLocaleDateString("fr-FR")
-                                                        : "-"}
+                                                    : paiement.date_paiement ? new Date(paiement.date_paiement).toLocaleDateString("fr-FR") : "—"}
                                             </td>
-                                            <td className={`px-6 py-4 text-sm font-bold text-right ${reste > 0 ? "text-[#d61353]" : "text-green-600"}`}>
-                                                {formatMoney(reste)}
-                                            </td>
-                                            <td className="px-6 py-4 text-center">
+                                            <td className={`px-4 py-3.5 text-sm text-right font-bold ${reste > 0 ? "text-[#d61353]" : "text-emerald-600"}`}>{formatMoney(reste)}</td>
+                                            <td className="px-4 py-3.5 text-center">
                                                 <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusStyle(paiement.statut)}`}>
                                                     {getStatusLabel(paiement.statut)}
                                                 </span>
                                             </td>
-                                            <td className="px-6 py-4 text-center">
-                                                <div className="flex items-center justify-center gap-2">
-                                                    <button
-                                                        onClick={() => handleViewDetails(paiement.id_paiement)}
-                                                        className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 hover:text-[#d61353] transition"
-                                                        title="Voir détails"
-                                                    >
+                                            <td className="px-4 py-3.5">
+                                                <div className="flex items-center justify-center gap-1.5">
+                                                    <button title="Voir détails" onClick={() => handleViewDetails(paiement.id_paiement)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
                                                         <Eye className="w-4 h-4" />
                                                     </button>
-
-                                                    {reste > 0 && paiement.statut !== 'ANNULE' && (
-                                                        <button
-                                                            onClick={() => handleOpenTransaction(paiement.id_paiement)}
-                                                            className="p-2 rounded-lg hover:bg-green-50 dark:hover:bg-green-900/20 text-green-600 transition"
-                                                            title="Ajouter un paiement"
-                                                        >
+                                                    {reste > 0 && paiement.statut !== "ANNULE" && (
+                                                        <button title="Ajouter un paiement" onClick={() => handleOpenTransaction(paiement.id_paiement)} className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
                                                             <DollarSign className="w-4 h-4" />
                                                         </button>
                                                     )}
@@ -472,7 +349,7 @@ export default function PaiementTable() {
                                 })}
                             </tbody>
                         </table>
-                        {totalPages > 1 && <Paginate pages={totalPages} currentPage={page} />}
+                        {totalPages > 1 && <div className="border-t border-gray-100 dark:border-gray-700"><Paginate pages={totalPages} currentPage={page} /></div>}
                     </div>
                 )}
             </div>
@@ -480,24 +357,17 @@ export default function PaiementTable() {
             {isDetailModalOpen && selectedPaiementId && (
                 <PaiementDetailModal
                     isOpen={isDetailModalOpen}
-                    onClose={() => {
-                        setIsDetailModalOpen(false);
-                        setSelectedPaiementId(null);
-                        fetchPaiements();
-                    }}
+                    onClose={() => { setIsDetailModalOpen(false); setSelectedPaiementId(null); fetchPaiements(); }}
                     paiementId={selectedPaiementId}
                 />
             )}
-
             {isTransactionModalOpen && selectedPaiementId && (
                 <TransactionModal
                     isOpen={isTransactionModalOpen}
                     onClose={() => setIsTransactionModalOpen(false)}
                     paiementId={selectedPaiementId}
                     resteAPayer={getResteAPayer(paiements.find(p => p.id_paiement === selectedPaiementId)!) || 0}
-                    onSuccess={() => {
-                        fetchPaiements();
-                    }}
+                    onSuccess={() => { fetchPaiements(); }}
                 />
             )}
         </div>

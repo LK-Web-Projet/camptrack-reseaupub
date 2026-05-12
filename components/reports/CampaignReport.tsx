@@ -300,6 +300,9 @@ const S = StyleSheet.create({
     tableCellMissing: {
         backgroundColor: C.redLight,
     },
+    tableCellIdVerif: {
+        backgroundColor: "#fef3e2",
+    },
     tableCellText: {
         fontSize: 10,
         fontFamily: F.bold,
@@ -307,6 +310,9 @@ const S = StyleSheet.create({
     },
     tableCellTextMissing: {
         color: C.red,
+    },
+    tableCellTextIdVerif: {
+        color: C.gold,
     },
     tableNote: {
         marginTop: 15,
@@ -353,49 +359,59 @@ const S = StyleSheet.create({
         opacity: 0.05,
         borderRadius: 150,
     },
-    photoWrapperTopLeft: {
-        position: "absolute",
-        top: 80,
-        left: 40,
-        width: "45%",
-        maxWidth: 500,
-    },
-    photoWrapperBottomRight: {
-        position: "absolute",
-        bottom: 80,
-        right: 40,
-        width: "45%",
-        maxWidth: 500,
-    },
-    photoRow: {
-        flexDirection: "row",
+    photoPageContent: {
+        flex: 1,
+        flexDirection: "column",
         alignItems: "center",
-        gap: 20,
-        width: "100%",
+        justifyContent: "center",
+        paddingHorizontal: 40,
+        paddingVertical: 15,
+        gap: 12,
     },
-    photoImage: {
-        width: 200,
-        height: 130,
-        objectFit: "cover",
+    photoImageLarge: {
+        width: 600,
+        height: 380,
+        objectFit: "contain",
         borderRadius: 8,
         borderWidth: 1,
         borderColor: C.gray200,
     },
-    photoTextContainer: {
-        flex: 1,
-        flexDirection: "column",
+    photoInfoBlock: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
     },
     photoLabel: {
-        fontSize: 10,
+        fontSize: 9,
         color: C.gray400,
         textTransform: "uppercase",
         letterSpacing: 0.5,
-        marginBottom: 4,
     },
     photoPlaque: {
-        fontSize: 18,
+        fontSize: 15,
         fontFamily: F.bold,
+        color: C.ink,
+    },
+    photoBadge: {
+        position: "absolute",
+        top: 15,
+        right: 30,
+        backgroundColor: C.ink,
+        borderRadius: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        flexDirection: "row",
+        alignItems: "center",
+    },
+    photoBadgeAccent: {
+        fontFamily: F.bold,
+        fontSize: 13,
         color: C.red,
+    },
+    photoBadgeText: {
+        fontFamily: F.bold,
+        fontSize: 13,
+        color: C.white,
     },
 
     // ----- PAGE DIVIDER -----
@@ -634,9 +650,11 @@ const RecapPlaquesSlide = ({ prestataires }: { prestataires: ReportData["prestat
     // Séparer les prestataires avec et sans plaque
     const avecPlaque = prestataires.filter(p => p.plaque && p.plaque.trim() !== "");
     const sansPlaque = prestataires.filter(p => !p.plaque || p.plaque.trim() === "");
-    
-    // Fusionner : d'abord ceux avec plaque, puis ceux sans
-    const prestatairesTries = [...avecPlaque, ...sansPlaque];
+    const avecIdVerif = sansPlaque.filter(p => p.idVerification && p.idVerification.trim() !== "");
+    const sansTout = sansPlaque.filter(p => !p.idVerification || p.idVerification.trim() === "");
+
+    // Ordre : plaque → id_verification → sans identification
+    const prestatairesTries = [...avecPlaque, ...avecIdVerif, ...sansTout];
     
     const MAX_ROWS = 12;
     const CELLS_PER_PAGE = 6 * MAX_ROWS;
@@ -667,6 +685,8 @@ const RecapPlaquesSlide = ({ prestataires }: { prestataires: ReportData["prestat
                                     <View key={rIdx} style={S.tableRow}>
                                         {row.map((p, cIdx) => {
                                             const hasPlaque = p.plaque && p.plaque.trim().length > 0;
+                                            const hasIdVerif = !hasPlaque && !!p.idVerification?.trim();
+                                            const isMissing = !hasPlaque && !hasIdVerif;
                                             const isAlt = rIdx % 2 === 1;
                                             return (
                                                 <View
@@ -674,16 +694,18 @@ const RecapPlaquesSlide = ({ prestataires }: { prestataires: ReportData["prestat
                                                     style={[
                                                         S.tableCell,
                                                         isAlt && S.tableCellAlt,
-                                                        !hasPlaque && S.tableCellMissing,
+                                                        isMissing && S.tableCellMissing,
+                                                        hasIdVerif && S.tableCellIdVerif,
                                                     ]}
                                                 >
                                                     <Text
                                                         style={[
                                                             S.tableCellText,
-                                                            !hasPlaque && S.tableCellTextMissing,
+                                                            isMissing && S.tableCellTextMissing,
+                                                            hasIdVerif && S.tableCellTextIdVerif,
                                                         ]}
                                                     >
-                                                        {hasPlaque ? p.plaque : "Non renseigné"}
+                                                        {hasPlaque ? p.plaque : hasIdVerif ? p.idVerification! : "Non renseigné"}
                                                     </Text>
                                                 </View>
                                             );
@@ -702,9 +724,12 @@ const RecapPlaquesSlide = ({ prestataires }: { prestataires: ReportData["prestat
                                     <Text>
                                         <Text style={{ fontFamily: F.bold }}>RÉSUMÉ : </Text>
                                         {prestataires.length} tricycles déployés au total.
-                                        {sansPlaque.length > 0
-                                            ? ` ${sansPlaque.length} sans numéro d'immatriculation (affichés en fin de liste).`
-                                            : " Toutes les plaques sont correctement renseignées."}
+                                        {avecIdVerif.length > 0 && ` ${avecIdVerif.length} identifié(s) par numéro de vérification uniquement (fond doré).`}
+                                        {sansTout.length > 0
+                                            ? ` ${sansTout.length} sans identification (affichés en rouge).`
+                                            : sansTout.length === 0 && avecIdVerif.length === 0
+                                            ? " Toutes les plaques sont correctement renseignées."
+                                            : ""}
                                     </Text>
                                 </View>
                             )}
@@ -741,51 +766,33 @@ const VisualEvidenceSlide = ({
 }) => {
     if (visualEvidence.length === 0) return null;
 
-    const groups: ReportData["visualEvidence"][] = [];
-    for (let i = 0; i < visualEvidence.length; i += 2) {
-        groups.push(visualEvidence.slice(i, i + 2));
-    }
-
+    const total = visualEvidence.length;
     return (
         <>
-            {groups.map((group, pageIdx) => (
+            {visualEvidence.map((evidence, pageIdx) => (
                 <Page key={pageIdx} size="A4" orientation="landscape" style={S.page}>
                     <Header title="PREUVES PHOTOS" />
                     <View style={S.photosPage}>
-                        {/* Éléments de dégradé */}
                         <View style={S.photosBackground} />
                         <View style={S.photosGradient1} />
                         <View style={S.photosGradient2} />
-                        
-                        {/* Première photo en haut à gauche */}
-                        {group[0] && (
-                            <View style={S.photoWrapperTopLeft}>
-                                <View style={S.photoRow}>
-                                    <Image src={group[0].url} style={S.photoImage} />
-                                    <View style={S.photoTextContainer}>
-                                        <Text style={S.photoLabel}>N° Immatriculation</Text>
-                                        <Text style={S.photoPlaque}>
-                                            {group[0].plaque || "Non renseigné"}
-                                        </Text>
-                                    </View>
-                                </View>
+                        <View style={S.photoBadge}>
+                            <Text style={S.photoBadgeAccent}>
+                                {String(pageIdx + 1).padStart(2, "0")}
+                            </Text>
+                            <Text style={S.photoBadgeText}>
+                                {" / " + String(total).padStart(2, "0")}
+                            </Text>
+                        </View>
+                        <View style={S.photoPageContent}>
+                            <Image src={evidence.url} style={S.photoImageLarge} />
+                            <View style={S.photoInfoBlock}>
+                                <Text style={S.photoLabel}>N° IMMATRICULATION —</Text>
+                                <Text style={S.photoPlaque}>
+                                    {evidence.plaque || "Non renseigné"}
+                                </Text>
                             </View>
-                        )}
-
-                        {/* Deuxième photo en bas à droite */}
-                        {group[1] && (
-                            <View style={S.photoWrapperBottomRight}>
-                                <View style={S.photoRow}>
-                                    <Image src={group[1].url} style={S.photoImage} />
-                                    <View style={S.photoTextContainer}>
-                                        <Text style={S.photoLabel}>N° Immatriculation</Text>
-                                        <Text style={S.photoPlaque}>
-                                            {group[1].plaque || "Non renseigné"}
-                                        </Text>
-                                    </View>
-                                </View>
-                            </View>
-                        )}
+                        </View>
                     </View>
                     <Footer />
                 </Page>
@@ -835,12 +842,16 @@ const ConclusionSlide = () => (
 // COMPOSANT PRINCIPAL
 // ============================================================
 export default function CampaignReport({ data }: { data: ReportData }) {
-    const enhancedVisualEvidence = data.visualEvidence.map((ve) => {
+    const ranked = data.visualEvidence.map((ve) => {
         const prest = data.prestataires.find(
             (p) => `${p.prenom} ${p.nom}`.trim() === ve.prestataire
         );
-        return { ...ve, plaque: ve.plaque || prest?.plaque || null };
+        const plaque = ve.plaque || prest?.plaque || null;
+        const rank = plaque ? 0 : prest?.idVerification?.trim() ? 1 : 2;
+        return { ve: { ...ve, plaque }, rank };
     });
+    ranked.sort((a, b) => a.rank - b.rank);
+    const enhancedVisualEvidence = ranked.map(({ ve }) => ve);
 
     return (
         <Document title={`RAPPORT_CAMPAGNE_${data.campagne.nom ?? ""}`} author="RESEAUPUB">

@@ -140,6 +140,10 @@ export async function DELETE(
       throw new AppError("Vous ne pouvez pas supprimer votre propre compte", 403);
     }
 
+    // Supprimer d'abord les tokens liés (contraintes FK)
+    await prisma.refreshToken.deleteMany({ where: { userId } });
+    await prisma.revokedToken.deleteMany({ where: { user_id: userId } });
+
     // Supprimer l'utilisateur
     await prisma.user.delete({
       where: { id_user: userId }
