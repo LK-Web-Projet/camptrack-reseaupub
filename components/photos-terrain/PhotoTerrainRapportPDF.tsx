@@ -125,7 +125,7 @@ const fmt = (d: string) => {
   try { return format(new Date(d), "dd MMMM yyyy", { locale: fr }) } catch { return d }
 }
 const fmtShort = (d: string) => {
-  try { return format(new Date(d), "dd/MM/yyyy HH:mm") } catch { return d }
+  try { return format(new Date(d), "dd/MM/yyyy") } catch { return d }
 }
 
 // ── Shared components ─────────────────────────────────────────────────────
