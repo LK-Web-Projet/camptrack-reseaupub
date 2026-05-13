@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef } from "react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
-import { Camera, Upload, X, ImageIcon } from "lucide-react"
+import { Camera, Upload, X, ImageIcon, CalendarDays } from "lucide-react"
+import { format } from "date-fns"
 
 interface Campagne { id_campagne: string; nom_campagne: string; id_campagne_parent?: string | null }
 interface Lieu { id_lieu: string; nom: string; ville: string }
@@ -36,6 +37,7 @@ export default function PhotoTerrainForm({ onSuccess }: { onSuccess?: () => void
   const [lieuNom,    setLieuNom]    = useState("")
   const [lieuVille,  setLieuVille]  = useState("")
   const [objet,      setObjet]      = useState("")
+  const [datePrise,  setDatePrise]  = useState(format(new Date(), "yyyy-MM-dd")) // Aujourd'hui par défaut
   const [lieuMode,   setLieuMode]   = useState<"liste" | "manuel">("liste")
 
   // ─── Chargement données ───────────────────────────────────────────────────
@@ -160,6 +162,7 @@ export default function PhotoTerrainForm({ onSuccess }: { onSuccess?: () => void
           lieu_nom:    lieuNom.trim(),
           lieu_ville:  lieuVille.trim() || undefined,
           objet:       objet.trim()    || undefined,
+          date_prise:  datePrise,
           urls,
         }),
       })
@@ -169,6 +172,7 @@ export default function PhotoTerrainForm({ onSuccess }: { onSuccess?: () => void
       previews.forEach(p => URL.revokeObjectURL(p.preview))
       setPreviews([])
       setIdCampagne(""); setLieuNom(""); setLieuVille(""); setObjet("")
+      setDatePrise(format(new Date(), "yyyy-MM-dd"))
       onSuccess?.()
     } catch {
       toast.error("Erreur réseau. Veuillez réessayer.")
@@ -228,6 +232,24 @@ export default function PhotoTerrainForm({ onSuccess }: { onSuccess?: () => void
         <div>
           <label className={LABEL_CLASS}>Objet (optionnel)</label>
           <input type="text" placeholder="Description rapide..." value={objet} onChange={e => setObjet(e.target.value)} className={INPUT_CLASS} />
+        </div>
+
+        {/* Date de prise */}
+        <div>
+          <label className={LABEL_CLASS}>
+            <span className="flex items-center gap-1.5">
+              <CalendarDays className="w-3.5 h-3.5" />
+              Date de prise de vue <span className="text-[#d61353]">*</span>
+            </span>
+          </label>
+          <input
+            type="date"
+            value={datePrise}
+            max={format(new Date(), "yyyy-MM-dd")}
+            onChange={e => setDatePrise(e.target.value)}
+            className={INPUT_CLASS}
+          />
+          <p className="text-xs text-gray-400 mt-1">Par défaut : aujourd'hui. Modifiable si la photo a été prise à une autre date.</p>
         </div>
 
         {/* Bouton soumettre */}

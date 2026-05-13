@@ -15,6 +15,7 @@ interface Saisie {
   lieu_nom:   string
   lieu_ville: string | null
   objet:      string | null
+  date_prise: string
   created_at: string
   urls:       string[]
   campagne:   { id_campagne: string; nom_campagne: string }
@@ -53,6 +54,7 @@ export default function PhotoTerrainHistorique() {
   const [editLieuNom,   setEditLieuNom]   = useState("")
   const [editLieuVille, setEditLieuVille] = useState("")
   const [editObjet,     setEditObjet]     = useState("")
+  const [editDatePrise, setEditDatePrise] = useState("")
 
   function setPage(p: number) {
     const params = new URLSearchParams(searchParams?.toString())
@@ -104,7 +106,10 @@ export default function PhotoTerrainHistorique() {
   }
 
   function openEdit(s: Saisie) {
-    setEditLieuNom(s.lieu_nom); setEditLieuVille(s.lieu_ville || ""); setEditObjet(s.objet || "")
+    setEditLieuNom(s.lieu_nom)
+    setEditLieuVille(s.lieu_ville || "")
+    setEditObjet(s.objet || "")
+    setEditDatePrise(format(new Date(s.date_prise), "yyyy-MM-dd"))
     setEditModal(s)
   }
 
@@ -117,7 +122,7 @@ export default function PhotoTerrainHistorique() {
       const res = await apiClient(`/api/photos-terrain/${editModal.id_saisie}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lieu_nom: editLieuNom.trim(), lieu_ville: editLieuVille.trim() || null, objet: editObjet.trim() || null }),
+        body: JSON.stringify({ lieu_nom: editLieuNom.trim(), lieu_ville: editLieuVille.trim() || null, objet: editObjet.trim() || null, date_prise: editDatePrise }),
       })
       if (res.ok) { toast.success("Saisie mise à jour"); setEditModal(null); fetchSaisies() }
       else        { toast.error((await res.json()).message || "Erreur mise à jour") }
@@ -242,7 +247,10 @@ export default function PhotoTerrainHistorique() {
                             <User className="w-3 h-3" />{saisie.auteur.prenom} {saisie.auteur.nom}
                           </span>
                           <span className="flex items-center gap-1">
-                            <Calendar className="w-3 h-3" />{format(new Date(saisie.created_at), "dd MMM yyyy à HH:mm", { locale: fr })}
+                            <Calendar className="w-3 h-3" />
+                            <span title={`Enregistré le ${format(new Date(saisie.created_at), "dd/MM/yyyy HH:mm")}`}>
+                              {format(new Date(saisie.date_prise), "dd MMM yyyy", { locale: fr })}
+                            </span>
                           </span>
                           <span className="bg-[#d61353]/10 text-[#d61353] px-1.5 py-0.5 rounded text-xs font-semibold">
                             {urls.length} photo{urls.length > 1 ? "s" : ""}
@@ -287,6 +295,9 @@ export default function PhotoTerrainHistorique() {
               <div>
                 <p className="font-medium">{lightbox.saisie.lieu_nom}{lightbox.saisie.lieu_ville ? `, ${lightbox.saisie.lieu_ville}` : ""}</p>
                 <p className="text-white/60 text-xs mt-0.5">{lightbox.saisie.campagne.nom_campagne}</p>
+                <p className="text-white/50 text-xs mt-0.5">
+                  Prise le {format(new Date(lightbox.saisie.date_prise), "dd MMMM yyyy", { locale: fr })}
+                </p>
               </div>
               <div className="flex items-center gap-2">
                 {lightbox.imgIndex > 0 && (
@@ -327,6 +338,16 @@ export default function PhotoTerrainHistorique() {
               <div>
                 <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Objet</label>
                 <input type="text" value={editObjet} onChange={e => setEditObjet(e.target.value)} className={INPUT_CLS} placeholder="Description (optionnel)" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Date de prise de vue</label>
+                <input
+                  type="date"
+                  value={editDatePrise}
+                  max={format(new Date(), "yyyy-MM-dd")}
+                  onChange={e => setEditDatePrise(e.target.value)}
+                  className={INPUT_CLS}
+                />
               </div>
               <div className="flex gap-2 pt-2">
                 <button type="button" onClick={() => setEditModal(null)}

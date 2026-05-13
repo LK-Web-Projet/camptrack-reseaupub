@@ -121,7 +121,7 @@ const S = StyleSheet.create({
         flex: 1,
         backgroundColor: C.ink,
         position: "relative",
-        overflow: "hidden",
+        // overflow: hidden retiré — incompatible avec position:absolute dans react-pdf
     },
     coverBackground: {
         position: "absolute",
@@ -136,8 +136,6 @@ const S = StyleSheet.create({
         flex: 1,
         padding: 60,
         justifyContent: "space-between",
-        position: "relative",
-        zIndex: 1,
     },
     coverLogo: {
         width: 120,

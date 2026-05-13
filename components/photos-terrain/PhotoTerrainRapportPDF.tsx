@@ -1,7 +1,7 @@
 "use client"
 
 import { Document, Page, Text, View, StyleSheet, Image } from "@react-pdf/renderer"
-import { IMG_LOGO_MIXTE } from "@/lib/pdf-assets"
+import { IMG_LOGO_MIXTE, IMG_TRICYCLES } from "@/lib/pdf-assets"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 
@@ -49,9 +49,10 @@ const S = StyleSheet.create({
   body: { flex: 1, paddingHorizontal: 40, paddingTop: 20, paddingBottom: 36 },
 
   // Cover
-  cover:       { flex: 1, backgroundColor: C.ink, position: "relative" },
-  coverAccent: { position: "absolute", top: 0, right: 0, bottom: 0, width: "40%", backgroundColor: C.red, opacity: 0.12 },
-  coverContent:{ flex: 1, padding: 55, justifyContent: "space-between", zIndex: 1 },
+  cover:            { flex: 1, backgroundColor: C.ink, position: "relative" },
+  coverAccent:      { position: "absolute", top: 0, right: 0, bottom: 0, width: "40%", backgroundColor: C.red, opacity: 0.12 },
+  coverTricycle:    { position: "absolute", bottom: 0, right: 0, width: "55%", height: "100%", objectFit: "cover", opacity: 0.15 },
+  coverContent:     { flex: 1, padding: 55, justifyContent: "space-between" },
   coverLogo:   { width: 110, height: 34, objectFit: "contain", backgroundColor: C.white, padding: 8, borderRadius: 4, marginBottom: 36 },
   coverTitle:  { fontFamily: F.bold, fontSize: 44, color: C.white, lineHeight: 1.1, marginBottom: 12 },
   coverSub:    { fontSize: 20, color: C.gray400, marginBottom: 10 },
@@ -73,14 +74,15 @@ const S = StyleSheet.create({
     borderBottomWidth: 2, borderBottomColor: C.red, paddingBottom: 6, width: "35%",
   },
 
-  // Photo grid (2 x 2 per page)
-  photoGrid:   { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 },
-  photoCard:   { width: "48%", borderWidth: 1, borderColor: C.gray200, borderRadius: 6, overflow: "hidden" },
-  photoImg:    { width: "100%", height: 155, objectFit: "cover" },
-  photoMeta:   { padding: 8, backgroundColor: C.offwhite },
-  photoLieu:   { fontFamily: F.bold, fontSize: 9, color: C.ink, marginBottom: 2 },
-  photoInfo:   { fontSize: 8, color: C.gray600 },
-  photoObjet:  { fontSize: 8, color: C.gray400, fontFamily: F.obl, marginTop: 1 },
+  // Photo grid (2 par page, côte à côte)
+  photoGrid:    { flexDirection: "row", gap: 12, marginTop: 8 },
+  photoCard:    { flex: 1, borderWidth: 1, borderColor: C.gray200, borderRadius: 6 },
+  photoImgWrap: { backgroundColor: C.ink, borderRadius: 4 },
+  photoImg:     { width: "100%", height: 295, objectFit: "contain" },
+  photoMeta:    { padding: 10, backgroundColor: C.offwhite },
+  photoLieu:    { fontFamily: F.bold, fontSize: 9, color: C.ink, marginBottom: 2 },
+  photoInfo:    { fontSize: 8, color: C.gray600 },
+  photoObjet:   { fontSize: 8, color: C.gray400, fontFamily: F.obl, marginTop: 1 },
 
   // Divider slide
   divider:     { flex: 1, backgroundColor: C.ink, justifyContent: "center", alignItems: "center", padding: 40 },
@@ -103,6 +105,7 @@ export interface Saisie {
   lieu_nom:   string
   lieu_ville: string | null
   objet:      string | null
+  date_prise: string
   created_at: string
   urls:       string[]
   campagne:   { id_campagne: string; nom_campagne: string }
@@ -149,6 +152,7 @@ const Cover = ({ data }: { data: RapportTerrainData }) => {
     <Page size="A4" orientation="landscape" style={S.page}>
       <View style={S.cover}>
         <View style={S.coverAccent} />
+        <Image src={IMG_TRICYCLES} style={S.coverTricycle} />
         <View style={S.coverContent}>
           <View><Image src={IMG_LOGO_MIXTE} style={S.coverLogo} /></View>
           <View>
@@ -232,7 +236,7 @@ const PhotoPages = ({ saisies }: { saisies: Saisie[] }) => {
 
   if (allPhotos.length === 0) return null
 
-  const PER_PAGE = 4
+  const PER_PAGE = 2
   const pages: typeof allPhotos[] = []
   for (let i = 0; i < allPhotos.length; i += PER_PAGE) pages.push(allPhotos.slice(i, i + PER_PAGE))
 
@@ -245,14 +249,16 @@ const PhotoPages = ({ saisies }: { saisies: Saisie[] }) => {
             <View style={S.photoGrid}>
               {pagePhotos.map(({ url, saisie, index }, ci) => (
                 <View key={ci} style={S.photoCard}>
-                  <Image src={url} style={S.photoImg} />
+                  <View style={S.photoImgWrap}>
+                    <Image src={url} style={S.photoImg} />
+                  </View>
                   <View style={S.photoMeta}>
                     <Text style={S.photoLieu}>
                       {saisie.lieu_nom}{saisie.lieu_ville ? `, ${saisie.lieu_ville}` : ""}
                     </Text>
                     <Text style={S.photoInfo}>{saisie.campagne.nom_campagne}</Text>
                     <Text style={S.photoInfo}>
-                      {saisie.auteur.prenom} {saisie.auteur.nom} · {fmtShort(saisie.created_at)}
+                      {saisie.auteur.prenom} {saisie.auteur.nom} · {fmtShort(saisie.date_prise || saisie.created_at)}
                     </Text>
                     {saisie.objet ? <Text style={S.photoObjet}>{saisie.objet}</Text> : null}
                     {(saisie.urls as string[]).length > 1 && (

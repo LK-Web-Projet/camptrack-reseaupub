@@ -5,6 +5,7 @@ export const photoTerrainCreateSchema = Joi.object({
   lieu_nom:    Joi.string().trim().min(1).required().messages({ 'any.required': 'Le lieu est requis' }),
   lieu_ville:  Joi.string().trim().optional().allow('', null),
   objet:       Joi.string().trim().optional().allow('', null),
+  date_prise:  Joi.string().isoDate().optional(), // Par défaut = now() côté API si absent
   urls:        Joi.array().items(Joi.string()).min(1).required().messages({
     'any.required': 'Au moins une photo est requise',
     'array.min':    'Au moins une photo est requise',
@@ -16,6 +17,7 @@ export const photoTerrainUpdateSchema = Joi.object({
   lieu_nom:    Joi.string().trim().min(1).optional(),
   lieu_ville:  Joi.string().trim().optional().allow('', null),
   objet:       Joi.string().trim().optional().allow('', null),
+  date_prise:  Joi.string().isoDate().optional(),
   urls:        Joi.array().items(Joi.string()).min(1).optional(),
 }).min(1)
 

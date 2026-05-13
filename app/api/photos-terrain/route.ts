@@ -71,7 +71,7 @@ export async function POST(req: Request) {
     const v = validate(photoTerrainCreateSchema, body)
     if (!v.success) return NextResponse.json({ message: v.error }, { status: 400 })
 
-    const { id_campagne, lieu_nom, lieu_ville, objet, urls } = v.data as any
+    const { id_campagne, lieu_nom, lieu_ville, objet, date_prise, urls } = v.data as any
 
     // Une saisie = UN enregistrement avec toutes les URLs
     const saisie = await prisma.photoTerrain.create({
@@ -81,6 +81,7 @@ export async function POST(req: Request) {
         lieu_nom,
         lieu_ville: lieu_ville || null,
         objet:      objet      || null,
+        date_prise: date_prise ? new Date(date_prise) : new Date(),
         urls,
       },
       include: {
