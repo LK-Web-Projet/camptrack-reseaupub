@@ -57,7 +57,15 @@ export default function PhotoTerrainRapport() {
       const { pdf }                  = await import("@react-pdf/renderer")
       const { default: RapportPDF }  = await import("./PhotoTerrainRapportPDF")
       const blob = await pdf(<RapportPDF data={rapport} />).toBlob()
-      const titre = `Rapport_Terrain_${TYPE_LABELS[rapport.type]}_${format(new Date(rapport.periode.debut), "dd-MM-yyyy")}`
+
+      const nomCampagne = filterCampagne
+        ? (campagnes.find(c => c.id_campagne === filterCampagne)?.nom_campagne ?? "")
+        : ""
+      const nomPart = nomCampagne
+        ? "_" + nomCampagne.toUpperCase().replace(/\s+/g, "_").replace(/[^A-Z0-9_]/g, "")
+        : ""
+      const datePart = format(new Date(rapport.periode.debut), "dd-MM-yyyy")
+      const titre = `Rapport_Terrain_${TYPE_LABELS[rapport.type]}${nomPart}_${datePart}`
       saveAs(blob, `${titre}.pdf`)
     } catch (e) {
       console.error(e)
@@ -171,7 +179,7 @@ export default function PhotoTerrainRapport() {
                       {saisie.objet && <p className="text-xs text-gray-400 italic truncate">{saisie.objet}</p>}
                       <div className="flex items-center justify-between text-xs text-gray-400 pt-0.5">
                         <span>{saisie.auteur.prenom} {saisie.auteur.nom}</span>
-                        <span>{format(new Date(saisie.created_at), "dd/MM/yy HH:mm")}</span>
+                        <span>{format(new Date(saisie.date_prise || saisie.created_at), "dd/MM/yyyy")}</span>
                       </div>
                     </div>
                   </div>
