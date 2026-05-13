@@ -166,14 +166,6 @@ const Cover = ({ data }: { data: RapportTerrainData }) => {
           </View>
           <View style={S.coverMeta}>
             <View>
-              <Text style={S.coverMetaLbl}>SAISIES</Text>
-              <Text style={S.coverMetaVal}>{data.totalSaisies}</Text>
-            </View>
-            <View>
-              <Text style={S.coverMetaLbl}>PHOTOS</Text>
-              <Text style={S.coverMetaVal}>{data.totalPhotos}</Text>
-            </View>
-            <View>
               <Text style={S.coverMetaLbl}>DATE D'ÉDITION</Text>
               <Text style={S.coverMetaVal}>{format(new Date(), "dd/MM/yyyy", { locale: fr })}</Text>
             </View>
@@ -258,7 +250,7 @@ const PhotoPages = ({ saisies }: { saisies: Saisie[] }) => {
                     </Text>
                     <Text style={S.photoInfo}>{saisie.campagne.nom_campagne}</Text>
                     <Text style={S.photoInfo}>
-                      {saisie.auteur.prenom} {saisie.auteur.nom} · {fmtShort(saisie.date_prise || saisie.created_at)}
+                      {fmtShort(saisie.date_prise || saisie.created_at)}
                     </Text>
                     {saisie.objet ? <Text style={S.photoObjet}>{saisie.objet}</Text> : null}
                     {(saisie.urls as string[]).length > 1 && (
