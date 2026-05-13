@@ -30,8 +30,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         ...(value.id_campagne !== undefined ? { id_campagne: value.id_campagne } : {}),
         ...(value.lieu_nom    !== undefined ? { lieu_nom:    value.lieu_nom }    : {}),
         ...(value.lieu_ville  !== undefined ? { lieu_ville:  value.lieu_ville || null } : {}),
-        ...(value.objet       !== undefined ? { objet:       value.objet || null }      : {}),
-        ...(value.urls        !== undefined ? { urls:        value.urls }         : {}),
+        ...(value.objet       !== undefined ? { objet:       value.objet || null }             : {}),
+        ...(value.date_prise  !== undefined ? { date_prise:  new Date(value.date_prise) }    : {}),
+        ...(value.urls        !== undefined ? { urls:        value.urls }                     : {}),
       },
       include: {
         campagne: { select: { id_campagne: true, nom_campagne: true } },

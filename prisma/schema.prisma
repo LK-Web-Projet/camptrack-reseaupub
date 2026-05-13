@@ -492,6 +492,7 @@ model PhotoTerrain {
   lieu_ville  String?
   objet       String?
   urls        Json     // String[] — toutes les photos d'une même saisie
+  date_prise  DateTime @default(now()) // Date de la prise de vue (modifiable par l'utilisateur)
   created_at  DateTime @default(now())
   updated_at  DateTime @updatedAt
 
@@ -500,6 +501,7 @@ model PhotoTerrain {
 
   @@index([id_campagne])
   @@index([id_auteur])
+  @@index([date_prise])
   @@index([created_at])
   @@map("photos_terrain")
 }

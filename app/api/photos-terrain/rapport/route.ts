@@ -33,7 +33,8 @@ export async function GET(req: Request) {
     const { type, date_reference, id_campagne, lieu_nom } = value
     const { debut, fin } = getDateRange(type, new Date(date_reference))
 
-    const where: Record<string, unknown> = { created_at: { gte: debut, lte: fin } }
+    // Filtrage sur date_prise (date de la prise de vue, pas la date d'enregistrement)
+    const where: Record<string, unknown> = { date_prise: { gte: debut, lte: fin } }
     if (id_campagne) where.id_campagne = id_campagne
     if (lieu_nom)    where.lieu_nom    = { contains: lieu_nom, mode: 'insensitive' }
 
