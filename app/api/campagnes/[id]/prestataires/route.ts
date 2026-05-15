@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 
@@ -120,12 +120,20 @@ export async function POST(
                 nbr_prestataire: true,
                 id_campagne: true,
                 id_service: true,
-                nom_campagne: true
+                nom_campagne: true,
+                status: true
             }
         });
 
         if (!campagne) {
             throw new AppError("Campagne non trouvée", 404);
+        }
+
+        if (campagne.status === 'TERMINEE' || campagne.status === 'ANNULEE') {
+            throw new AppError(
+                `Impossible d'affecter des prestataires à une campagne ${campagne.status.toLowerCase()}`,
+                400
+            );
         }
 
         // 2. Récupérer tous les prestataires demandés

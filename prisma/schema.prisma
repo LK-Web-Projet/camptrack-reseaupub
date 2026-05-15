@@ -94,6 +94,7 @@ enum PrioriteDysfonctionnement {
   CRITIQUE
 }
 
+
 model User {
   id_user               String         @id @default(cuid())
   nom                   String
@@ -284,7 +285,7 @@ model PrestataireCampagne {
   id_prestataire       String
   date_creation        DateTime              @default(now())
   date_fin             DateTime?
-  status               String?
+  status               String? // valeurs valides : ACTIF | INACTIF | TERMINE | ANNULE
   image_affiche        String?
   date_desinstallation DateTime?
   paiement             PaiementPrestataire[]

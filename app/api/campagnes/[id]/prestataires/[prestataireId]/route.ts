@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { Prisma } from "@prisma/client";
@@ -140,24 +140,37 @@ export async function PUT(
       throw new AppError("Aucune donnée à mettre à jour fournie", 400);
     }
 
-    // Mettre à jour l'affectation
-    const updatedAffectation = await prisma.prestataireCampagne.update({
-      where: {
-        id_campagne_id_prestataire: {
-          id_campagne: id,
-          id_prestataire: prestataireId
-        }
-      },
-      data: updateData,
-      include: {
-        prestataire: {
-          select: {
-            id_prestataire: true,
-            nom: true,
-            prenom: true
+    const termineOuAnnule = body.status === "TERMINE" || body.status === "ANNULE";
+
+    // Mettre à jour l'affectation (+ libérer le prestataire si affectation terminée/annulée)
+    const updatedAffectation = await prisma.$transaction(async (tx) => {
+      const result = await tx.prestataireCampagne.update({
+        where: {
+          id_campagne_id_prestataire: {
+            id_campagne: id,
+            id_prestataire: prestataireId
+          }
+        },
+        data: updateData,
+        include: {
+          prestataire: {
+            select: {
+              id_prestataire: true,
+              nom: true,
+              prenom: true
+            }
           }
         }
+      });
+
+      if (termineOuAnnule) {
+        await tx.prestataire.update({
+          where: { id_prestataire: prestataireId },
+          data: { disponible: true }
+        });
       }
+
+      return result;
     });
 
     return NextResponse.json({
