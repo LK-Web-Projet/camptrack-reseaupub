@@ -177,91 +177,74 @@ export async function POST(
             throw new AppError(`Validation échouée:\n${errors.join('\n')}`, 400);
         }
 
-        // 4. Vérifier les affectations existantes (déjà dans CETTE campagne)
-        const existingInCampaign = await prisma.prestataireCampagne.findMany({
-            where: {
-                id_campagne: campagneId,
-                id_prestataire: { in: prestatairesToAssign }
-            }
-        });
-
-        if (existingInCampaign.length > 0) {
-            throw new AppError("Certains prestataires sont déjà affectés à cette campagne", 409);
-        }
-
-        // 5. Vérifier les affectations actives ailleurs (Double check de sécurité, même si disponible=true)
-        // Un prestataire disponible=true ne devrait PAS avoir d'affectation active, mais on vérifie.
-        const activeAssignments = await prisma.prestataireCampagne.findMany({
-            where: {
-                id_prestataire: { in: prestatairesToAssign },
-                id_campagne: { not: campagneId },
-                date_fin: null,
-                campagne: {
-                    status: { notIn: ['TERMINEE', 'ANNULEE'] }
-                }
-            },
-            include: {
-                prestataire: true,
-                campagne: true
-            }
-        });
-
-        if (activeAssignments.length > 0) {
-            const details = activeAssignments.map(a => `${a.prestataire.nom} (${a.campagne.nom_campagne})`).join(', ');
-            throw new AppError(`Certains prestataires sont déjà en mission active : ${details}`, 409);
-        }
-
-        // 6. Vérifier la capacité de la campagne
-        if (campagne.nbr_prestataire !== null) {
-            const currentCount = await prisma.prestataireCampagne.count({
+        // 4-7. Transaction atomique : vérifications + insertion
+        // Les checks de doublon et de capacité sont réalisés DANS la transaction
+        // pour éviter toute race condition entre deux requêtes simultanées.
+        const result = await prisma.$transaction(async (tx) => {
+            // Vérifier les affectations existantes (déjà dans CETTE campagne)
+            const existingInCampaign = await tx.prestataireCampagne.findMany({
                 where: {
                     id_campagne: campagneId,
-                    status: "ACTIF"
+                    id_prestataire: { in: prestatairesToAssign }
                 }
             });
 
-            if (currentCount + prestatairesToAssign.length > campagne.nbr_prestataire) {
-                throw new AppError(
-                    `Capacité insuffisante. Places restantes : ${campagne.nbr_prestataire - currentCount}. Demandées : ${prestatairesToAssign.length}`,
-                    400
-                );
+            if (existingInCampaign.length > 0) {
+                throw new AppError("Certains prestataires sont déjà affectés à cette campagne", 409);
             }
-        }
 
-        // 7. Transaction d'insertion
-        const result = await prisma.$transaction(async (tx) => {
-            // Récupérer les dates de la campagne pour calculer la durée
+            // Vérifier les affectations actives ailleurs
+            const activeAssignments = await tx.prestataireCampagne.findMany({
+                where: {
+                    id_prestataire: { in: prestatairesToAssign },
+                    id_campagne: { not: campagneId },
+                    date_fin: null,
+                    campagne: {
+                        status: { notIn: ['TERMINEE', 'ANNULEE'] }
+                    }
+                },
+                include: { prestataire: true, campagne: true }
+            });
+
+            if (activeAssignments.length > 0) {
+                const details = activeAssignments.map(a => `${a.prestataire.nom} (${a.campagne.nom_campagne})`).join(', ');
+                throw new AppError(`Certains prestataires sont déjà en mission active : ${details}`, 409);
+            }
+
+            // Vérifier la capacité de la campagne
             const campagneWithDates = await tx.campagne.findUnique({
                 where: { id_campagne: campagneId },
-                select: {
-                    date_debut: true,
-                    date_fin: true
-                }
+                select: { date_fin: true, nbr_prestataire: true }
             });
 
             if (!campagneWithDates) {
                 throw new Error("Campagne introuvable");
             }
 
-            // Calculer la durée de la campagne en millisecondes
-            const dureeCampagne = campagneWithDates.date_fin.getTime() - campagneWithDates.date_debut.getTime();
-            const now = new Date();
+            if (campagneWithDates.nbr_prestataire !== null) {
+                const currentCount = await tx.prestataireCampagne.count({
+                    where: { id_campagne: campagneId, status: "ACTIF" }
+                });
 
-            // Calculer la date de fin personnalisée pour chaque prestataire
-            // date_fin = date_affectation + durée_campagne
-            const dateFinPrestataire = new Date(now.getTime() + dureeCampagne);
+                if (currentCount + prestatairesToAssign.length > campagneWithDates.nbr_prestataire) {
+                    throw new AppError(
+                        `Capacité insuffisante. Places restantes : ${campagneWithDates.nbr_prestataire - currentCount}. Demandées : ${prestatairesToAssign.length}`,
+                        400
+                    );
+                }
+            }
 
-            // Créer les affectations avec date_fin personnalisée
+            const dateFinPrestataire = campagneWithDates.date_fin;
+
             const created = await tx.prestataireCampagne.createMany({
                 data: prestatairesToAssign.map(pid => ({
                     id_campagne: campagneId,
                     id_prestataire: pid,
                     status: "ACTIF",
-                    date_fin: dateFinPrestataire // Date de fin personnalisée
+                    date_fin: dateFinPrestataire
                 }))
             });
 
-            // Mettre à jour les status
             await tx.prestataire.updateMany({
                 where: { id_prestataire: { in: prestatairesToAssign } },
                 data: { disponible: false }

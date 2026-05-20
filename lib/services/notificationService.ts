@@ -3,11 +3,10 @@
  * Génère et gère les notifications pour les campagnes et affectations
  */
 
-import { PrismaClient, NotificationType, NotificationRule, NotificationPriority } from '@prisma/client';
+import { NotificationType, NotificationRule, NotificationPriority } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
 import { renderTemplate } from '@/lib/utils/templateEngine';
 import { addDays, startOfDay, endOfDay, formatDate } from '@/lib/utils/dateHelpers';
-
-const prisma = new PrismaClient();
 
 export interface GenerationResult {
     success: boolean;

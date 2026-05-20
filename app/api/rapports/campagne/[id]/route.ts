@@ -164,6 +164,7 @@ export async function GET(
                 dateFin: campagne.date_fin,
                 dateGeneration: new Date().toISOString(),
             },
+            serviceNom: campagne.service?.nom ?? "",
             client: campagne.client,
             lieu: campagne.lieu,
             service: campagne.service,

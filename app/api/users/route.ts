@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/middleware/authMiddleware";
 import { userCreateSchema, validateData } from "@/lib/validation/schemas";
-import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { handleApiError, parsePagination, AppError } from "@/lib/utils/errorHandler";
 type RegisterData = {
   email: string;
   password: string;
@@ -20,13 +20,11 @@ export async function GET(request: NextRequest) {
     const authCheck = await requireAdmin(request);
     if (!authCheck.ok) return authCheck.response;
 
-    // Récupérer les query params pour la pagination et la recherche
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '50');
+    const { page, limit, skip } = parsePagination(searchParams.get('page'), searchParams.get('limit'));
     const search = searchParams.get('search') || '';
     const type = searchParams.get('type') || '';
-    const skip = (page - 1) * limit;
+    
 
     const VALID_TYPES = ['ADMIN', 'SUPERVISEUR_CAMPAGNE', 'CONTROLEUR', 'OPERATIONNEL', 'EQUIPE'];
 

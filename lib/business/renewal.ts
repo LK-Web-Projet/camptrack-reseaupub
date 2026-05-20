@@ -152,10 +152,8 @@ export async function renewCampaign(
             }
         });
 
-        // 4.2 Calculer la durée de la nouvelle campagne
-        const dureeCampagne = nouvelleCampagne.date_fin.getTime() - nouvelleCampagne.date_debut.getTime();
-        const now = new Date();
-        const dateFinPrestataire = new Date(now.getTime() + dureeCampagne);
+        // La date de fin du prestataire correspond à la date de fin de la campagne
+        const dateFinPrestataire = nouvelleCampagne.date_fin;
 
         // 4.3 Créer les affectations
         if (prestataireValides.length > 0) {

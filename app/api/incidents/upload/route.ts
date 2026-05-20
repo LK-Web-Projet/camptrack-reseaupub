@@ -17,7 +17,8 @@ export async function POST(request: NextRequest) {
         }
 
         // Validation du type MIME
-        if (!file.type.startsWith("image/")) {
+        const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+        if (!ALLOWED_TYPES.includes(file.type)) {
             return NextResponse.json({ message: "Le fichier doit être une image" }, { status: 400 });
         }
 

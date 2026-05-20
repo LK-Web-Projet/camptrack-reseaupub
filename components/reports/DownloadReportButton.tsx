@@ -4,7 +4,8 @@ import { useState } from "react";
 import { pdf } from "@react-pdf/renderer";
 import { FileDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import CampaignReport, { type ReportData } from "@/components/reports/CampaignReport";
+import CampaignReport from "@/components/reports/CampaignReport";
+import type { ReportData } from "@/components/reports/CampaignReport";
 
 interface DownloadReportButtonProps {
     campagneId: string;
@@ -29,7 +30,11 @@ export default function DownloadReportButton({
                 const body = await res.json().catch(() => ({}));
                 throw new Error(body.error || `Erreur ${res.status} lors de la récupération des données du rapport`);
             }
-            const { reportData }: { reportData: ReportData } = await res.json();
+            const raw: ReportData & { service?: { nom?: string } } = (await res.json()).reportData;
+            const reportData: ReportData = {
+                ...raw,
+                serviceNom: raw.serviceNom || raw.service?.nom || "",
+            };
 
             // 2. Générer le PDF côté client avec React-PDF
             const blob = await pdf(<CampaignReport data={reportData} />).toBlob();

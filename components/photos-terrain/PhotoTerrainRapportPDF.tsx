@@ -1,11 +1,12 @@
 "use client"
 
 import { Document, Page, Text, View, StyleSheet, Image } from "@react-pdf/renderer"
-import { IMG_LOGO_MIXTE, IMG_TRICYCLES } from "@/lib/pdf-assets"
+import { IMG_LOGO_MIXTE } from "@/lib/pdf-assets"
+import { getServiceCoverImage } from "@/lib/pdf-service-map"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 
-// ── Design system identique à CampaignReport ──────────────────────────────
+// ── Design system ──────────────────────────────────────────────────────────
 const C = {
   white:    "#ffffff",
   offwhite: "#f8f9fa",
@@ -49,32 +50,32 @@ const S = StyleSheet.create({
   body: { flex: 1, paddingHorizontal: 40, paddingTop: 20, paddingBottom: 36 },
 
   // Cover
-  cover:            { flex: 1, backgroundColor: C.ink, position: "relative" },
-  coverAccent:      { position: "absolute", top: 0, right: 0, bottom: 0, width: "40%", backgroundColor: C.red, opacity: 0.12 },
-  coverTricycle:    { position: "absolute", bottom: 0, right: 0, width: "55%", height: "100%", objectFit: "cover", opacity: 0.15 },
-  coverContent:     { flex: 1, padding: 55, justifyContent: "space-between" },
-  coverLogo:   { width: 110, height: 34, objectFit: "contain", backgroundColor: C.white, padding: 8, borderRadius: 4, marginBottom: 36 },
-  coverTitle:  { fontFamily: F.bold, fontSize: 44, color: C.white, lineHeight: 1.1, marginBottom: 12 },
-  coverSub:    { fontSize: 20, color: C.gray400, marginBottom: 10 },
-  coverDesc:   { fontSize: 11, color: C.gray400, lineHeight: 1.6, maxWidth: "65%", marginBottom: 30 },
-  coverMeta:   { borderTopWidth: 1, borderTopColor: C.gray600, paddingTop: 18, flexDirection: "row", gap: 28 },
-  coverMetaLbl:{ fontSize: 9, color: C.gray400 },
-  coverMetaVal:{ fontFamily: F.bold, color: C.white, fontSize: 11 },
+  cover:         { flex: 1, backgroundColor: C.ink, position: "relative" },
+  coverAccent:   { position: "absolute", top: 0, right: 0, bottom: 0, width: "40%", backgroundColor: C.red, opacity: 0.12 },
+  coverTricycle: { position: "absolute", bottom: 0, right: 0, width: "55%", height: "100%", objectFit: "cover", opacity: 0.15 },
+  coverContent:  { flex: 1, padding: 55, justifyContent: "space-between" },
+  coverLogo:     { width: 110, height: 34, objectFit: "contain", backgroundColor: C.white, padding: 8, borderRadius: 4, marginBottom: 36 },
+  coverTitle:    { fontFamily: F.bold, fontSize: 44, color: C.white, lineHeight: 1.1, marginBottom: 12 },
+  coverSub:      { fontSize: 20, color: C.gray400, marginBottom: 10 },
+  coverDesc:     { fontSize: 11, color: C.gray400, lineHeight: 1.6, maxWidth: "65%", marginBottom: 30 },
+  coverMeta:     { borderTopWidth: 1, borderTopColor: C.gray600, paddingTop: 18, flexDirection: "row", gap: 28 },
+  coverMetaLbl:  { fontSize: 9, color: C.gray400 },
+  coverMetaVal:  { fontFamily: F.bold, color: C.white, fontSize: 11 },
 
   // Stats card
-  statsRow:    { flexDirection: "row", gap: 12, marginTop: 16 },
-  statCard:    { flex: 1, borderWidth: 1, borderColor: C.gray200, borderRadius: 8, padding: 16, alignItems: "center" },
-  statLbl:     { fontSize: 9, color: C.gray400, textTransform: "uppercase", marginBottom: 6 },
-  statVal:     { fontFamily: F.bold, fontSize: 28, color: C.ink },
-  statValRed:  { color: C.red },
+  statsRow:   { flexDirection: "row", gap: 12, marginTop: 16 },
+  statCard:   { flex: 1, borderWidth: 1, borderColor: C.gray200, borderRadius: 8, padding: 16, alignItems: "center" },
+  statLbl:    { fontSize: 9, color: C.gray400, textTransform: "uppercase", marginBottom: 6 },
+  statVal:    { fontFamily: F.bold, fontSize: 28, color: C.ink },
+  statValRed: { color: C.red },
 
   // Section title
-  sectionTitle:{
+  sectionTitle: {
     fontFamily: F.bold, fontSize: 16, color: C.ink, marginBottom: 16,
     borderBottomWidth: 2, borderBottomColor: C.red, paddingBottom: 6, width: "35%",
   },
 
-  // Photo grid (2 par page, côte à côte)
+  // Photo grid classique (2 par page)
   photoGrid:    { flexDirection: "row", gap: 12, marginTop: 8 },
   photoCard:    { flex: 1, borderWidth: 1, borderColor: C.gray200, borderRadius: 6 },
   photoImgWrap: { backgroundColor: C.ink, borderRadius: 4 },
@@ -85,9 +86,9 @@ const S = StyleSheet.create({
   photoObjet:   { fontSize: 8, color: C.gray400, fontFamily: F.obl, marginTop: 1 },
 
   // Divider slide
-  divider:     { flex: 1, backgroundColor: C.ink, justifyContent: "center", alignItems: "center", padding: 40 },
-  dividerTitle:{ fontFamily: F.bold, fontSize: 52, color: C.white, textAlign: "center", marginBottom: 16 },
-  dividerSub:  { fontSize: 14, color: C.gray400, textAlign: "center", maxWidth: "70%" },
+  divider:      { flex: 1, backgroundColor: C.ink, justifyContent: "center", alignItems: "center", padding: 40 },
+  dividerTitle: { fontFamily: F.bold, fontSize: 52, color: C.white, textAlign: "center", marginBottom: 16 },
+  dividerSub:   { fontSize: 14, color: C.gray400, textAlign: "center", maxWidth: "70%" },
 
   // Conclusion
   concluPage:  { flex: 1, flexDirection: "row" },
@@ -97,27 +98,56 @@ const S = StyleSheet.create({
   concluText:  { fontSize: 11, color: C.gray400, lineHeight: 1.6 },
   contactLbl:  { fontSize: 8, color: "rgba(255,255,255,0.6)", textTransform: "uppercase", marginBottom: 3, marginTop: 16 },
   contactVal:  { fontFamily: F.bold, fontSize: 13, color: C.white },
+
+  // ── AFFICHE_INDOOR : fiche de présentation ────────────────────────────
+  indoorPage:       { flex: 1, flexDirection: "row", padding: 0 },
+  indoorLeft:       { flex: 1, paddingHorizontal: 40, paddingVertical: 32, justifyContent: "space-between" },
+  indoorRight:      { width: "42%", backgroundColor: C.gray100, overflow: "hidden" },
+  indoorPhoto:      { width: "100%", height: "100%", objectFit: "cover" },
+  indoorPhotoPlaceholder: { flex: 1, backgroundColor: C.gray200, justifyContent: "center", alignItems: "center" },
+  indoorNom:        { fontFamily: F.bold, fontSize: 30, color: C.ink, marginBottom: 20, lineHeight: 1.2, textTransform: "uppercase" },
+  indoorCardsRow:   { flexDirection: "row", gap: 10, marginBottom: 10 },
+  indoorCard:       {
+    flex: 1, backgroundColor: C.red, borderRadius: 8, padding: 12,
+    alignItems: "center", justifyContent: "center",
+  },
+  indoorCardLbl:    { fontFamily: F.bold, fontSize: 9, color: C.white, textTransform: "uppercase", textAlign: "center", marginBottom: 4 },
+  indoorCardVal:    { fontSize: 11, color: C.white, textAlign: "center" },
+  indoorPublicLabel:{ fontFamily: F.bold, fontSize: 11, color: C.red, marginBottom: 6 },
+  indoorPublicText: { fontSize: 10, color: C.gray600, lineHeight: 1.5 },
+
+  // ── AFFICHE_INDOOR : photos panneaux (3 par page landscape) ──────────
+  indoorPhotoGrid:    { flexDirection: "row", gap: 10, marginTop: 8 },
+  indoorPhotoCard:    { flex: 1, borderWidth: 1, borderColor: C.gray200, borderRadius: 6, overflow: "hidden" },
+  indoorPhotoImg:     { width: "100%", height: 250, objectFit: "cover" },
+  indoorPhotoMeta:    { padding: 8, backgroundColor: C.offwhite },
+  indoorPhotoNumLbl:  { fontSize: 8, color: C.gray400 },
 })
 
 // ── Types ─────────────────────────────────────────────────────────────────
 export interface Saisie {
-  id_saisie:  string
-  lieu_nom:   string
-  lieu_ville: string | null
-  objet:      string | null
-  date_prise: string
-  created_at: string
-  urls:       string[]
-  campagne:   { id_campagne: string; nom_campagne: string }
-  auteur:     { id_user: string; nom: string; prenom: string }
+  id_saisie:       string
+  lieu_nom:        string
+  lieu_ville:      string | null
+  objet:           string | null
+  date_prise:      string
+  created_at:      string
+  urls:            string[]
+  url_photo_lieu?: string | null
+  typologie?:      string | null
+  nombre_panneaux?:number | null
+  public_cible?:   string | null
+  campagne: { id_campagne: string; nom_campagne: string }
+  auteur:   { id_user: string; nom: string; prenom: string }
 }
 
 export interface RapportTerrainData {
-  type:          string
-  periode:       { debut: string; fin: string }
-  totalSaisies:  number
-  totalPhotos:   number
-  saisies:       Saisie[]
+  type:         string
+  periode:      { debut: string; fin: string }
+  totalSaisies: number
+  totalPhotos:  number
+  saisies:      Saisie[]
+  serviceNom?:  string
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -126,6 +156,10 @@ const fmt = (d: string) => {
 }
 const fmtShort = (d: string) => {
   try { return format(new Date(d), "dd/MM/yyyy") } catch { return d }
+}
+
+function isIndoor(serviceNom?: string) {
+  return (serviceNom ?? "").toLowerCase().includes("indoor")
 }
 
 // ── Shared components ─────────────────────────────────────────────────────
@@ -145,14 +179,15 @@ const Footer = () => (
 
 // ── 1. Couverture ─────────────────────────────────────────────────────────
 const Cover = ({ data }: { data: RapportTerrainData }) => {
-  const debut = fmt(data.periode.debut)
-  const fin   = fmt(data.periode.fin)
-  const isJour = data.type === "journalier"
+  const debut    = fmt(data.periode.debut)
+  const fin      = fmt(data.periode.fin)
+  const isJour   = data.type === "journalier"
+  const coverImg = getServiceCoverImage(data.serviceNom ?? "")
   return (
     <Page size="A4" orientation="landscape" style={S.page}>
       <View style={S.cover}>
         <View style={S.coverAccent} />
-        <Image src={IMG_TRICYCLES} style={S.coverTricycle} />
+        <Image src={coverImg} style={S.coverTricycle} />
         <View style={S.coverContent}>
           <View><Image src={IMG_LOGO_MIXTE} style={S.coverLogo} /></View>
           <View>
@@ -189,11 +224,11 @@ const Stats = ({ data }: { data: RapportTerrainData }) => {
         <Text style={S.sectionTitle}>INDICATEURS</Text>
         <View style={S.statsRow}>
           {[
-            { lbl: "Saisies",           val: String(data.totalSaisies), accent: false },
-            { lbl: "Photos",            val: String(data.totalPhotos),  accent: true  },
-            { lbl: "Moy. photos/saisie",val: moy,                       accent: false },
-            { lbl: "Lieux couverts",    val: String(lieuxSet.size),     accent: false },
-            { lbl: "Campagnes",         val: String(campagnesSet.size), accent: false },
+            { lbl: "Saisies",            val: String(data.totalSaisies), accent: false },
+            { lbl: "Photos",             val: String(data.totalPhotos),  accent: true  },
+            { lbl: "Moy. photos/saisie", val: moy,                       accent: false },
+            { lbl: "Lieux couverts",     val: String(lieuxSet.size),     accent: false },
+            { lbl: "Campagnes",          val: String(campagnesSet.size), accent: false },
           ].map(({ lbl, val, accent }) => (
             <View key={lbl} style={S.statCard}>
               <Text style={S.statLbl}>{lbl}</Text>
@@ -207,7 +242,7 @@ const Stats = ({ data }: { data: RapportTerrainData }) => {
   )
 }
 
-// ── 3. Intercalaire photos ────────────────────────────────────────────────
+// ── 3. Intercalaire ───────────────────────────────────────────────────────
 const Divider = () => (
   <Page size="A4" orientation="landscape" style={S.page}>
     <View style={S.divider}>
@@ -217,9 +252,8 @@ const Divider = () => (
   </Page>
 )
 
-// ── 4. Pages photos (grille 2×2) ──────────────────────────────────────────
-const PhotoPages = ({ saisies }: { saisies: Saisie[] }) => {
-  // Aplatir toutes les photos avec leurs métadonnées
+// ── 4a. Pages photos classiques (non-INDOOR, 2 par page) ──────────────────
+const PhotoPagesClassic = ({ saisies }: { saisies: Saisie[] }) => {
   const allPhotos: Array<{ url: string; saisie: Saisie; index: number }> = []
   saisies.forEach(saisie => {
     const urls = Array.isArray(saisie.urls) ? saisie.urls : []
@@ -228,9 +262,8 @@ const PhotoPages = ({ saisies }: { saisies: Saisie[] }) => {
 
   if (allPhotos.length === 0) return null
 
-  const PER_PAGE = 2
   const pages: typeof allPhotos[] = []
-  for (let i = 0; i < allPhotos.length; i += PER_PAGE) pages.push(allPhotos.slice(i, i + PER_PAGE))
+  for (let i = 0; i < allPhotos.length; i += 2) pages.push(allPhotos.slice(i, i + 2))
 
   return (
     <>
@@ -249,9 +282,7 @@ const PhotoPages = ({ saisies }: { saisies: Saisie[] }) => {
                       {saisie.lieu_nom}{saisie.lieu_ville ? `, ${saisie.lieu_ville}` : ""}
                     </Text>
                     <Text style={S.photoInfo}>{saisie.campagne.nom_campagne}</Text>
-                    <Text style={S.photoInfo}>
-                      {fmtShort(saisie.date_prise || saisie.created_at)}
-                    </Text>
+                    <Text style={S.photoInfo}>{fmtShort(saisie.date_prise || saisie.created_at)}</Text>
                     {saisie.objet ? <Text style={S.photoObjet}>{saisie.objet}</Text> : null}
                     {(saisie.urls as string[]).length > 1 && (
                       <Text style={S.photoInfo}>Photo {index + 1}/{(saisie.urls as string[]).length}</Text>
@@ -267,6 +298,126 @@ const PhotoPages = ({ saisies }: { saisies: Saisie[] }) => {
     </>
   )
 }
+
+// ── 4b. Fiche présentation AFFICHE_INDOOR ─────────────────────────────────
+const IndoorFichePage = ({ saisie }: { saisie: Saisie }) => {
+  const lieuLocalisation = saisie.lieu_ville ?? ""
+  return (
+    <Page size="A4" orientation="landscape" style={S.page}>
+      <Header title="AFFICHAGE INDOOR" />
+      <View style={{ flex: 1, flexDirection: "row" }}>
+
+        {/* Colonne gauche : infos */}
+        <View style={S.indoorLeft}>
+          <View>
+            <Text style={S.indoorNom}>{saisie.lieu_nom}</Text>
+
+            {/* Ligne 1 : Typologie + Nb panneaux */}
+            <View style={S.indoorCardsRow}>
+              <View style={S.indoorCard}>
+                <Text style={S.indoorCardLbl}>Typologie</Text>
+                <Text style={S.indoorCardVal}>{saisie.typologie ?? "—"}</Text>
+              </View>
+              <View style={S.indoorCard}>
+                <Text style={S.indoorCardLbl}>Nombre de panneaux</Text>
+                <Text style={S.indoorCardVal}>{saisie.nombre_panneaux ?? "—"}</Text>
+              </View>
+            </View>
+
+            {/* Ligne 2 : Ville + Localisation */}
+            <View style={[S.indoorCardsRow, { marginBottom: 20 }]}>
+              <View style={S.indoorCard}>
+                <Text style={S.indoorCardLbl}>Ville</Text>
+                <Text style={S.indoorCardVal}>{saisie.lieu_ville ?? "—"}</Text>
+              </View>
+              <View style={S.indoorCard}>
+                <Text style={S.indoorCardLbl}>Localisation</Text>
+                <Text style={S.indoorCardVal}>{saisie.lieu_nom}</Text>
+              </View>
+            </View>
+
+            {/* Public cible */}
+            {saisie.public_cible ? (
+              <View>
+                <Text style={S.indoorPublicLabel}>PUBLIC CIBLE</Text>
+                <Text style={S.indoorPublicText}>{saisie.public_cible}</Text>
+              </View>
+            ) : null}
+          </View>
+
+          {/* Date et campagne en bas */}
+          <View>
+            <Text style={{ fontSize: 8, color: C.gray400 }}>
+              {saisie.campagne.nom_campagne} · {fmtShort(saisie.date_prise || saisie.created_at)}
+            </Text>
+          </View>
+        </View>
+
+        {/* Colonne droite : photo du lieu */}
+        <View style={S.indoorRight}>
+          {saisie.url_photo_lieu ? (
+            <Image src={saisie.url_photo_lieu} style={S.indoorPhoto} />
+          ) : (
+            <View style={S.indoorPhotoPlaceholder}>
+              <Text style={{ fontSize: 9, color: C.gray400, fontFamily: F.obl }}>Photo du lieu</Text>
+            </View>
+          )}
+        </View>
+      </View>
+      <Footer />
+    </Page>
+  )
+}
+
+// ── 4c. Pages photos panneaux AFFICHE_INDOOR (3 par page) ─────────────────
+const IndoorPanneauxPages = ({ saisie }: { saisie: Saisie }) => {
+  const urls = Array.isArray(saisie.urls) ? saisie.urls : []
+  if (urls.length === 0) return null
+
+  const PER_PAGE = 3
+  const pages: string[][] = []
+  for (let i = 0; i < urls.length; i += PER_PAGE) pages.push(urls.slice(i, i + PER_PAGE))
+
+  return (
+    <>
+      {pages.map((pageUrls, pi) => (
+        <Page key={pi} size="A4" orientation="landscape" style={S.page}>
+          <Header title={`PANNEAUX — ${saisie.lieu_nom.toUpperCase()}`} />
+          <View style={S.body}>
+            <View style={S.indoorPhotoGrid}>
+              {pageUrls.map((url, ci) => {
+                const globalIndex = pi * PER_PAGE + ci
+                return (
+                  <View key={ci} style={S.indoorPhotoCard}>
+                    <Image src={url} style={S.indoorPhotoImg} />
+                    <View style={S.indoorPhotoMeta}>
+                      <Text style={S.indoorPhotoNumLbl}>
+                        Panneau {globalIndex + 1}/{urls.length} · {saisie.lieu_nom}
+                      </Text>
+                    </View>
+                  </View>
+                )
+              })}
+            </View>
+          </View>
+          <Footer />
+        </Page>
+      ))}
+    </>
+  )
+}
+
+// ── 4d. Album AFFICHE_INDOOR (fiche + panneaux par lieu) ──────────────────
+const IndoorAlbum = ({ saisies }: { saisies: Saisie[] }) => (
+  <>
+    {saisies.map(saisie => (
+      <React.Fragment key={saisie.id_saisie}>
+        <IndoorFichePage saisie={saisie} />
+        <IndoorPanneauxPages saisie={saisie} />
+      </React.Fragment>
+    ))}
+  </>
+)
 
 // ── 5. Conclusion ─────────────────────────────────────────────────────────
 const Conclusion = () => (
@@ -293,13 +444,24 @@ const Conclusion = () => (
 )
 
 // ── Composant principal ───────────────────────────────────────────────────
+import React from "react"
+
 export default function PhotoTerrainRapportPDF({ data }: { data: RapportTerrainData }) {
-  const titre = `RAPPORT_TERRAIN_${TYPE_FR[data.type] ?? data.type}`
+  const titre    = `RAPPORT_TERRAIN_${TYPE_FR[data.type] ?? data.type}`
+  const indoor   = isIndoor(data.serviceNom)
+
   return (
     <Document title={titre} author="RESEAUPUB">
-      <Cover   data={data} />
+      <Cover data={data} />
+      <Stats data={data} />
       {data.totalPhotos > 0 && <Divider />}
-      <PhotoPages saisies={data.saisies} />
+
+      {indoor ? (
+        <IndoorAlbum saisies={data.saisies} />
+      ) : (
+        <PhotoPagesClassic saisies={data.saisies} />
+      )}
+
       <Conclusion />
     </Document>
   )

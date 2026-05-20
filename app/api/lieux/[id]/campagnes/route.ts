@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
-import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { handleApiError, parsePagination, AppError } from "@/lib/utils/errorHandler";
 import { Prisma, CampagneStatus } from "@prisma/client";
 
 // GET /api/lieux/[id]/campagnes - Lister les campagnes d'un lieu
@@ -27,9 +27,10 @@ export async function GET(
     }
 
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '50');
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePagination(searchParams.get('page'), searchParams.get('limit'));
+    
+    
+    
     const status = searchParams.get('status');
 
     const where: Prisma.CampagneWhereInput = { id_lieu: lieuId };

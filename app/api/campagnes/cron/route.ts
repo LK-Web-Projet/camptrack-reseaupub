@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { autoTerminateCampaigns } from "@/lib/utils/campaignAutoTermination";
 import { handleApiError } from "@/lib/utils/errorHandler";
@@ -25,14 +26,19 @@ export async function GET(request: NextRequest) {
             );
         }
 
-        // Vérifier le token d'autorisation
+        // Vérification timing-safe pour éviter les timing attacks
         const expectedAuth = `Bearer ${cronSecret}`;
-        if (authHeader !== expectedAuth) {
-            console.warn('[CRON] Tentative d\'accès non autorisée à l\'endpoint cron');
-            return NextResponse.json(
-                { error: 'Non autorisé' },
-                { status: 401 }
-            );
+        let authorized = false;
+        try {
+            authorized = authHeader !== null &&
+                authHeader.length === expectedAuth.length &&
+                timingSafeEqual(Buffer.from(authHeader), Buffer.from(expectedAuth));
+        } catch {
+            authorized = false;
+        }
+
+        if (!authorized) {
+            return NextResponse.json({ error: 'Non autorisé' }, { status: 401 });
         }
 
         // Exécuter l'auto-clôture

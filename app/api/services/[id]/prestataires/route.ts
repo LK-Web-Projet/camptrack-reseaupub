@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
-import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { handleApiError, parsePagination, AppError } from "@/lib/utils/errorHandler";
 import { Prisma } from "@prisma/client";
 
 // GET /api/services/[id]/prestataires - Lister les prestataires d'un service
@@ -29,9 +29,10 @@ export async function GET(
 
     // Récupérer les query params
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '50');
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = parsePagination(searchParams.get('page'), searchParams.get('limit'));
+    
+    
+    
     const disponible = searchParams.get('disponible');
 
     // Construire le where

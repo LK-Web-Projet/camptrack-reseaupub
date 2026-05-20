@@ -8,7 +8,8 @@ import {
     StyleSheet,
     Image,
 } from "@react-pdf/renderer";
-import { IMG_LOGO_MIXTE, IMG_TRICYCLES } from "@/lib/pdf-assets";
+import { IMG_LOGO_MIXTE } from "@/lib/pdf-assets";
+import { getServiceCoverImage, getServiceLabels } from "@/lib/pdf-service-map";
 
 // ============================================================
 // DESIGN SYSTEM — Refonte moderne et élégante
@@ -494,6 +495,7 @@ export type ReportData = {
         dateDebut: string | Date | null;
         dateFin: string | Date | null;
     };
+    serviceNom: string;
     kpis: {
         nbPrestatairesCible: number | null;
         totalPrestataires: number;
@@ -547,52 +549,60 @@ const Footer = () => (
 );
 
 // ============================================================
-// 1. PAGE DE COUVERTURE (avec image tricycle corrigée)
+// 1. PAGE DE COUVERTURE (image et texte dynamiques selon le service)
 // ============================================================
-const CoverSlide = ({ campagneNom }: { campagneNom: string }) => (
-    <Page size="A4" orientation="landscape" style={S.page}>
-        <View style={S.coverPage}>
-            <View style={S.coverBackground} />
-            <Image src={IMG_TRICYCLES} style={S.coverTricycleImage} />
-            <View style={S.coverContent}>
-                <View>
-                    <Image src={IMG_LOGO_MIXTE} style={S.coverLogo} />
-                </View>
-                <View>
-                    <Text style={S.coverMainTitle}>RAPPORT DE{'\n'}CAMPAGNE</Text>
-                    <Text style={S.coverSubTitle}>{campagneNom}</Text>
-                    <Text style={S.coverDescription}>
-                        Analyse complète du déploiement publicitaire sur tricycles.
-                        Statistiques de couverture et preuves visuelles terrain.
-                    </Text>
-                </View>
-                <View style={S.coverMeta}>
+const CoverSlide = ({ campagneNom, serviceNom }: { campagneNom: string; serviceNom: string }) => {
+    const coverImg = getServiceCoverImage(serviceNom);
+    const labels   = getServiceLabels(serviceNom);
+    return (
+        <Page size="A4" orientation="landscape" style={S.page}>
+            <View style={S.coverPage}>
+                <View style={S.coverBackground} />
+                <Image src={coverImg} style={S.coverTricycleImage} />
+                <View style={S.coverContent}>
                     <View>
-                        <Text style={S.coverMetaItem}>DATE D'ÉDITION</Text>
-                        <Text style={S.coverMetaValue}>
-                            {new Date().toLocaleDateString("fr-FR", {
-                                day: "2-digit",
-                                month: "long",
-                                year: "numeric",
-                            })}
-                        </Text>
+                        <Image src={IMG_LOGO_MIXTE} style={S.coverLogo} />
                     </View>
                     <View>
-                        <Text style={S.coverMetaItem}>RÉFÉRENCE</Text>
-                        <Text style={S.coverMetaValue}>CAMP-{campagneNom.slice(0, 4).toUpperCase()}</Text>
+                        <Text style={S.coverMainTitle}>RAPPORT DE{'\n'}CAMPAGNE</Text>
+                        <Text style={S.coverSubTitle}>{campagneNom}</Text>
+                        <Text style={S.coverDescription}>{labels.description}</Text>
+                    </View>
+                    <View style={S.coverMeta}>
+                        <View>
+                            <Text style={S.coverMetaItem}>DATE D'ÉDITION</Text>
+                            <Text style={S.coverMetaValue}>
+                                {new Date().toLocaleDateString("fr-FR", {
+                                    day: "2-digit",
+                                    month: "long",
+                                    year: "numeric",
+                                })}
+                            </Text>
+                        </View>
+                        <View>
+                            <Text style={S.coverMetaItem}>RÉFÉRENCE</Text>
+                            <Text style={S.coverMetaValue}>CAMP-{campagneNom.slice(0, 4).toUpperCase()}</Text>
+                        </View>
+                        {serviceNom && (
+                            <View>
+                                <Text style={S.coverMetaItem}>SERVICE</Text>
+                                <Text style={S.coverMetaValue}>{serviceNom.toUpperCase()}</Text>
+                            </View>
+                        )}
                     </View>
                 </View>
             </View>
-        </View>
-    </Page>
-);
+        </Page>
+    );
+};
 
 // ============================================================
 // 2. STATISTIQUES (transformées en tableau)
 // ============================================================
 const StatsSlide = ({ data }: { data: ReportData }) => {
     const tauxCouverture = ((data.kpis.totalPrestataires / (data.kpis.nbPrestatairesCible || 1)) * 100).toFixed(0);
-    
+    const labels = getServiceLabels(data.serviceNom);
+
     return (
         <Page size="A4" orientation="landscape" style={S.page}>
             <Header title="INDICATEURS CLÉS" />
@@ -602,15 +612,15 @@ const StatsSlide = ({ data }: { data: ReportData }) => {
                     <View style={S.statsTableHeader}>
                         <Text style={S.statsTableHeaderText}>SYNTHÈSE DE LA CAMPAGNE</Text>
                     </View>
-                    
+
                     {/* Première ligne - Objectifs */}
                     <View style={S.statsTableRow}>
                         <View style={S.statsTableCell}>
-                            <Text style={S.statsTableLabel}>Tricycles prévus</Text>
+                            <Text style={S.statsTableLabel}>{labels.prestataires} prévus</Text>
                             <Text style={S.statsTableValue}>{data.kpis.nbPrestatairesCible ?? "—"}</Text>
                         </View>
                         <View style={S.statsTableCell}>
-                            <Text style={S.statsTableLabel}>Tricycles déployés</Text>
+                            <Text style={S.statsTableLabel}>{labels.prestataires} déployés</Text>
                             <Text style={[S.statsTableValue, S.statsTableValueAccent]}>{data.kpis.totalPrestataires}</Text>
                         </View>
                         <View style={[S.statsTableCell, S.statsTableCellLast]}>
@@ -644,7 +654,14 @@ const StatsSlide = ({ data }: { data: ReportData }) => {
 // ============================================================
 // 3. RÉCAPITULATIF DES PLAQUES (sans numéros, plaques vides à la fin)
 // ============================================================
-const RecapPlaquesSlide = ({ prestataires }: { prestataires: ReportData["prestataires"] }) => {
+const RecapPlaquesSlide = ({
+    prestataires,
+    serviceNom,
+}: {
+    prestataires: ReportData["prestataires"];
+    serviceNom: string;
+}) => {
+    const labels = getServiceLabels(serviceNom);
     // Séparer les prestataires avec et sans plaque
     const avecPlaque = prestataires.filter(p => p.plaque && p.plaque.trim() !== "");
     const sansPlaque = prestataires.filter(p => !p.plaque || p.plaque.trim() === "");
@@ -721,7 +738,7 @@ const RecapPlaquesSlide = ({ prestataires }: { prestataires: ReportData["prestat
                                 <View style={S.tableNote}>
                                     <Text>
                                         <Text style={{ fontFamily: F.bold }}>RÉSUMÉ : </Text>
-                                        {prestataires.length} tricycles déployés au total.
+                                        {prestataires.length} {labels.prestataires.toLowerCase()} déployés au total.
                                         {avecIdVerif.length > 0 && ` ${avecIdVerif.length} identifié(s) par numéro de vérification uniquement (fond doré).`}
                                         {sansTout.length > 0
                                             ? ` ${sansTout.length} sans identification (affichés en rouge).`
@@ -853,9 +870,9 @@ export default function CampaignReport({ data }: { data: ReportData }) {
 
     return (
         <Document title={`RAPPORT_CAMPAGNE_${data.campagne.nom ?? ""}`} author="RESEAUPUB">
-            <CoverSlide campagneNom={data.campagne.nom ?? ""} />
+            <CoverSlide campagneNom={data.campagne.nom ?? ""} serviceNom={data.serviceNom ?? ""} />
             <StatsSlide data={data} />
-            <RecapPlaquesSlide prestataires={data.prestataires} />
+            <RecapPlaquesSlide prestataires={data.prestataires} serviceNom={data.serviceNom ?? ""} />
             <AlbumDividerSlide />
             <VisualEvidenceSlide visualEvidence={enhancedVisualEvidence} />
             <ConclusionSlide />

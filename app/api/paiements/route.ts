@@ -241,10 +241,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 3. Récupérer les pénalités appliquées pour cette campagne
+    // 3. Récupérer les pénalités appliquées pour CE prestataire sur CETTE campagne
     const penalites = await prisma.materielsCase.aggregate({
       where: {
         id_campagne,
+        id_prestataire,
         etat: "MAUVAIS",
         penalite_appliquer: true,
       },

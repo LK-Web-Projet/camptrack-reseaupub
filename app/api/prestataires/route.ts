@@ -231,7 +231,6 @@ export async function POST(request: NextRequest) {
       score,
     } = data;
 
-    console.log("🔍 [POST /api/prestataires] Données validées - etat_vehicule:", etat_vehicule, "score:", score); // DEBUG LOG
 
     // Utilisation d'une transaction pour garantir l'unicité et la cohérence
     const prestataire = await prisma.$transaction(async (tx) => {
@@ -273,11 +272,7 @@ export async function POST(request: NextRequest) {
           id_verification, // Génération auto sécurisée
           contrat_valide: contrat_valide !== undefined ? contrat_valide : null,
           equipe_gps: equipe_gps !== undefined ? equipe_gps : null,
-          etat_vehicule: (() => {
-            const val = etat_vehicule !== undefined ? etat_vehicule : null;
-            console.log("💾 [POST /api/prestataires] Saving etat_vehicule:", val);
-            return val;
-          })(),
+          etat_vehicule: etat_vehicule !== undefined ? etat_vehicule : null,
           score: score !== undefined ? score : null,
           ...(data.photos && data.photos.length > 0 ? {
             photos: {

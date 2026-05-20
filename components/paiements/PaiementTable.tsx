@@ -82,7 +82,7 @@ export default function PaiementTable() {
             router.push(`${pathname}?${params.toString()}`);
         }, 400);
         return () => clearTimeout(timer);
-    }, [searchInput]);
+    }, [searchInput, pathname, router, searchParam]);
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -92,7 +92,7 @@ export default function PaiementTable() {
             router.push(`${pathname}?${params.toString()}`);
         }, 400);
         return () => clearTimeout(timer);
-    }, [campagneInput]);
+    }, [campagneInput, pathname, router, searchParam]);
 
     const setFilterStatut = (value: string) => {
         const params = new URLSearchParams(searchParam?.toString());

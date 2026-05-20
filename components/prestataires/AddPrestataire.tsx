@@ -91,6 +91,13 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
     }
   }, [isOpen, apiClient, services.length])
 
+  // Cleanup des URLs blob au démontage du composant
+  useEffect(() => {
+    return () => {
+      previewUrls.forEach(url => URL.revokeObjectURL(url))
+    }
+  }, [previewUrls])
+
   // --- Photo Handling ---
   const handleAddPhoto = (file: File) => {
     setPhotos(prev => [...prev, file])

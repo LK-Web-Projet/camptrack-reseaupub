@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from "uuid"
 import path from "path"
 import { prisma } from "@/lib/prisma"
 import { requireRoles } from "@/lib/middleware/authMiddleware"
-import { handleApiError, AppError } from "@/lib/utils/errorHandler"
+import { handleApiError, parsePagination, AppError } from "@/lib/utils/errorHandler"
 import { Prisma } from "@prisma/client"
 import {
   documentCreateSchema,
@@ -21,8 +21,8 @@ export async function GET(request: NextRequest) {
     if (!authCheck.ok) return authCheck.response
 
     const { searchParams } = new URL(request.url)
-    const page = parseInt(searchParams.get("page") || "1")
-    const limit = parseInt(searchParams.get("limit") || "12")
+    const { page, limit, skip } = parsePagination(searchParams.get("page"), searchParams.get("limit"), 12)
+    
     const search = searchParams.get("search") || ""
     const id_service = searchParams.get("id_service") || ""
     const type_fichier = searchParams.get("type_fichier") || ""
@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
       ]
     }
 
-    const skip = (page - 1) * limit
+    
     const [documents, total] = await Promise.all([
       prisma.documentService.findMany({
         where,

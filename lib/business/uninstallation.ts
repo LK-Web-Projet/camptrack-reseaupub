@@ -132,7 +132,6 @@ export async function confirmUninstallation(
  */
 export async function getCampaignsForUninstallation() {
   const now = new Date();
-  console.log("Recherche campagnes terminées avant:", now.toISOString());
 
   // On cherche les campagnes terminées ou dont la date de fin est passée
   // Et qui ont des prestataires sans date_desinstallation
@@ -164,6 +163,5 @@ export async function getCampaignsForUninstallation() {
     }
   });
 
-  console.log(`${campagnes.length} campagnes trouvées.`);
   return campagnes;
 }

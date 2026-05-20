@@ -9,7 +9,7 @@ import { fr } from "date-fns/locale"
 import { saveAs } from "file-saver"
 import type { RapportTerrainData, Saisie } from "./PhotoTerrainRapportPDF"
 
-interface Campagne { id_campagne: string; nom_campagne: string; id_campagne_parent?: string | null }
+interface Campagne { id_campagne: string; nom_campagne: string; id_campagne_parent?: string | null; service?: { nom: string } }
 
 const TYPE_LABELS: Record<string, string> = {
   journalier: "Journalier", hebdomadaire: "Hebdomadaire", mensuel: "Mensuel",
@@ -39,13 +39,18 @@ export default function PhotoTerrainRapport() {
 
       const res = await apiClient(`/api/photos-terrain/rapport?${params}`)
       if (!res.ok) { toast.error((await res.json()).message || "Erreur"); return }
-      const data: RapportTerrainData = await res.json()
+      const raw: RapportTerrainData = await res.json()
       // Normaliser les urls (le JSON Prisma peut arriver en tant que tableau ou chaîne)
-      data.saisies = data.saisies.map(s => ({
+      raw.saisies = raw.saisies.map(s => ({
         ...s,
         urls: Array.isArray(s.urls) ? s.urls : JSON.parse(s.urls as unknown as string),
       }))
-      setRapport(data)
+      // Si l'API n'a pas retourné serviceNom mais qu'on a une campagne sélectionnée, on le cherche localement
+      if (!raw.serviceNom && filterCampagne) {
+        const camp = campagnes.find(c => c.id_campagne === filterCampagne)
+        if (camp?.service?.nom) raw.serviceNom = camp.service.nom
+      }
+      setRapport(raw)
     } catch { toast.error("Erreur réseau") }
     finally { setLoading(false) }
   }

@@ -49,7 +49,17 @@ export async function GET(req: Request) {
 
     const totalPhotos = saisies.reduce((acc, s) => acc + (Array.isArray(s.urls) ? (s.urls as string[]).length : 0), 0)
 
-    return NextResponse.json({ type, periode: { debut, fin }, totalSaisies: saisies.length, totalPhotos, saisies })
+    // Si filtré par campagne, inclure le nom du service pour l'image de couverture du PDF
+    let serviceNom: string | undefined
+    if (id_campagne) {
+      const campagne = await prisma.campagne.findUnique({
+        where: { id_campagne },
+        select: { service: { select: { nom: true } } },
+      })
+      serviceNom = campagne?.service?.nom ?? undefined
+    }
+
+    return NextResponse.json({ type, periode: { debut, fin }, totalSaisies: saisies.length, totalPhotos, saisies, serviceNom })
   } catch (error) {
     return handleApiError(error)
   }

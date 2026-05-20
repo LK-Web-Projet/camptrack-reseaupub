@@ -2,6 +2,21 @@
 import { NextResponse } from 'next/server'
 import { Prisma } from '@prisma/client'
 
+/**
+ * Parse et sécurise les paramètres de pagination depuis les query params.
+ * Protège contre les NaN, valeurs négatives et limites abusives.
+ */
+export function parsePagination(
+  pageParam: string | null,
+  limitParam: string | null,
+  defaultLimit = 50,
+  maxLimit = 200
+): { page: number; limit: number; skip: number } {
+  const page = Math.max(1, parseInt(pageParam || '1') || 1);
+  const limit = Math.min(maxLimit, Math.max(1, parseInt(limitParam || String(defaultLimit)) || defaultLimit));
+  return { page, limit, skip: (page - 1) * limit };
+}
+
 export class AppError extends Error {
   constructor(
     public message: string,
