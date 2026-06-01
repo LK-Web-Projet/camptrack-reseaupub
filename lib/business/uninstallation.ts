@@ -3,20 +3,31 @@ import { AppError } from "@/lib/utils/errorHandler";
 
 /**
  * Libère tous les prestataires d'une campagne (disponible = true).
- * Appelé dès que la campagne passe en TERMINEE (manuelle ou auto).
- * La désinstallation physique est un processus séparé et indépendant.
+ * Met aussi à jour le status des affectations encore ACTIF/INACTIF → TERMINE.
+ * Accepte un client Prisma ou une transaction pour garantir l'atomicité.
  */
-export async function libererPrestataires(campagneId: string): Promise<number> {
-  const affectations = await prisma.prestataireCampagne.findMany({
+export async function libererPrestataires(campagneId: string, client?: any): Promise<number> {
+  const db = client ?? prisma;
+
+  const affectations = await db.prestataireCampagne.findMany({
     where: { id_campagne: campagneId },
     select: { id_prestataire: true },
   });
 
   if (affectations.length === 0) return 0;
 
-  const ids = affectations.map(a => a.id_prestataire);
+  const ids = affectations.map((a: { id_prestataire: string }) => a.id_prestataire);
 
-  const result = await prisma.prestataire.updateMany({
+  // Marquer les affectations encore actives comme TERMINE
+  await db.prestataireCampagne.updateMany({
+    where: {
+      id_campagne: campagneId,
+      status: { in: ["ACTIF", "INACTIF"] },
+    },
+    data: { status: "TERMINE" },
+  });
+
+  const result = await db.prestataire.updateMany({
     where: { id_prestataire: { in: ids } },
     data: { disponible: true },
   });
@@ -101,6 +112,7 @@ export async function confirmUninstallation(
           paiement_base: 2000,
           paiement_final: 2000,
           statut_paiement: false,
+          statut: "EN_ATTENTE",
           sanction_montant: 0
         }
       });
@@ -120,7 +132,6 @@ export async function confirmUninstallation(
  */
 export async function getCampaignsForUninstallation() {
   const now = new Date();
-  console.log("Recherche campagnes terminées avant:", now.toISOString());
 
   // On cherche les campagnes terminées ou dont la date de fin est passée
   // Et qui ont des prestataires sans date_desinstallation
@@ -152,6 +163,5 @@ export async function getCampaignsForUninstallation() {
     }
   });
 
-  console.log(`${campagnes.length} campagnes trouvées.`);
   return campagnes;
 }

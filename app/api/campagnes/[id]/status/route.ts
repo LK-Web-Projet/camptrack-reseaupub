@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { campagneStatusSchema, validateData } from "@/lib/validation/campagneSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
@@ -65,23 +65,42 @@ export async function PUT(
       }
     }
 
-    const updatedCampagne = await prisma.campagne.update({
-      where: { id_campagne: campagneId },
-      data: { status: status as any },
-      select: {
-        id_campagne: true,
-        nom_campagne: true,
-        status: true,
-        date_debut: true,
-        date_fin: true,
-        updated_at: true
-      }
-    });
-
-    // Libérer automatiquement les prestataires quand la campagne est terminée
+    let updatedCampagne;
     let prestatairesLiberes = 0;
+
     if (status === 'TERMINEE') {
-      prestatairesLiberes = await libererPrestataires(campagneId);
+      // Transaction atomique : mise à jour statut + libération prestataires ensemble
+      const txResult = await prisma.$transaction(async (tx) => {
+        const campagne = await tx.campagne.update({
+          where: { id_campagne: campagneId },
+          data: { status: status as any },
+          select: {
+            id_campagne: true,
+            nom_campagne: true,
+            status: true,
+            date_debut: true,
+            date_fin: true,
+            updated_at: true
+          }
+        });
+        const count = await libererPrestataires(campagneId, tx);
+        return { campagne, count };
+      });
+      updatedCampagne = txResult.campagne;
+      prestatairesLiberes = txResult.count;
+    } else {
+      updatedCampagne = await prisma.campagne.update({
+        where: { id_campagne: campagneId },
+        data: { status: status as any },
+        select: {
+          id_campagne: true,
+          nom_campagne: true,
+          status: true,
+          date_debut: true,
+          date_fin: true,
+          updated_at: true
+        }
+      });
     }
 
     return NextResponse.json({

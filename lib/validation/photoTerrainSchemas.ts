@@ -1,24 +1,34 @@
 import Joi from 'joi'
 
 export const photoTerrainCreateSchema = Joi.object({
-  id_campagne: Joi.string().required().messages({ 'any.required': 'La campagne est requise' }),
-  lieu_nom:    Joi.string().trim().min(1).required().messages({ 'any.required': 'Le lieu est requis' }),
-  lieu_ville:  Joi.string().trim().optional().allow('', null),
-  objet:       Joi.string().trim().optional().allow('', null),
-  date_prise:  Joi.string().isoDate().optional(), // Par défaut = now() côté API si absent
-  urls:        Joi.array().items(Joi.string()).min(1).required().messages({
+  id_campagne:     Joi.string().required().messages({ 'any.required': 'La campagne est requise' }),
+  lieu_nom:        Joi.string().trim().min(1).required().messages({ 'any.required': 'Le lieu est requis' }),
+  lieu_ville:      Joi.string().trim().optional().allow('', null),
+  objet:           Joi.string().trim().optional().allow('', null),
+  date_prise:      Joi.string().isoDate().optional(),
+  urls:            Joi.array().items(Joi.string()).min(1).required().messages({
     'any.required': 'Au moins une photo est requise',
     'array.min':    'Au moins une photo est requise',
   }),
+  // Champs AFFICHE_INDOOR
+  url_photo_lieu:  Joi.string().uri().optional().allow('', null),
+  typologie:       Joi.string().trim().optional().allow('', null),
+  nombre_panneaux: Joi.number().integer().min(1).optional().allow(null),
+  public_cible:    Joi.string().trim().optional().allow('', null),
 })
 
 export const photoTerrainUpdateSchema = Joi.object({
-  id_campagne: Joi.string().optional(),
-  lieu_nom:    Joi.string().trim().min(1).optional(),
-  lieu_ville:  Joi.string().trim().optional().allow('', null),
-  objet:       Joi.string().trim().optional().allow('', null),
-  date_prise:  Joi.string().isoDate().optional(),
-  urls:        Joi.array().items(Joi.string()).min(1).optional(),
+  id_campagne:     Joi.string().optional(),
+  lieu_nom:        Joi.string().trim().min(1).optional(),
+  lieu_ville:      Joi.string().trim().optional().allow('', null),
+  objet:           Joi.string().trim().optional().allow('', null),
+  date_prise:      Joi.string().isoDate().optional(),
+  urls:            Joi.array().items(Joi.string()).min(1).optional(),
+  // Champs AFFICHE_INDOOR
+  url_photo_lieu:  Joi.string().uri().optional().allow('', null),
+  typologie:       Joi.string().trim().optional().allow('', null),
+  nombre_panneaux: Joi.number().integer().min(1).optional().allow(null),
+  public_cible:    Joi.string().trim().optional().allow('', null),
 }).min(1)
 
 export const photoTerrainFilterSchema = Joi.object({

@@ -94,6 +94,7 @@ enum PrioriteDysfonctionnement {
   CRITIQUE
 }
 
+
 model User {
   id_user               String         @id @default(cuid())
   nom                   String
@@ -276,6 +277,9 @@ model Campagne {
   affectations     PrestataireCampagne[]
   photos_terrain   PhotoTerrain[]
 
+  @@index([status])
+  @@index([date_fin])
+  @@index([status, date_fin])
   @@map("campagnes")
 }
 
@@ -284,7 +288,7 @@ model PrestataireCampagne {
   id_prestataire       String
   date_creation        DateTime              @default(now())
   date_fin             DateTime?
-  status               String?
+  status               String? // valeurs valides : ACTIF | INACTIF | TERMINE | ANNULE
   image_affiche        String?
   date_desinstallation DateTime?
   paiement             PaiementPrestataire[]
@@ -292,6 +296,9 @@ model PrestataireCampagne {
   prestataire          Prestataire           @relation(fields: [id_prestataire], references: [id_prestataire])
 
   @@id([id_campagne, id_prestataire])
+  @@index([status])
+  @@index([id_prestataire, status])
+  @@index([date_fin])
   @@map("prestataires_campagne")
 }
 
@@ -313,6 +320,7 @@ model PaiementPrestataire {
   transactions     Transaction[]
 
   @@index([id_campagne, id_prestataire])
+  @@index([statut])
   @@map("paiements_prestataire")
 }
 
@@ -485,16 +493,20 @@ model DocumentService {
 }
 
 model PhotoTerrain {
-  id_saisie   String   @id @default(cuid())
-  id_campagne String
-  id_auteur   String
-  lieu_nom    String
-  lieu_ville  String?
-  objet       String?
-  urls        Json     // String[] — toutes les photos d'une même saisie
-  date_prise  DateTime @default(now()) // Date de la prise de vue (modifiable par l'utilisateur)
-  created_at  DateTime @default(now())
-  updated_at  DateTime @updatedAt
+  id_saisie       String   @id @default(cuid())
+  id_campagne     String
+  id_auteur       String
+  lieu_nom        String
+  lieu_ville      String?
+  objet           String?
+  urls            Json     // String[] — photos des affiches/panneaux installés
+  url_photo_lieu  String?  // Photo du lieu (restaurant, salle...) — AFFICHE_INDOOR
+  typologie       String?  // Type de lieu (Restaurant, Salle de gym...) — AFFICHE_INDOOR
+  nombre_panneaux Int?     // Nombre d'affiches installées — AFFICHE_INDOOR
+  public_cible    String?  // Description du public visé — AFFICHE_INDOOR
+  date_prise      DateTime @default(now()) // Date de la prise de vue (modifiable par l'utilisateur)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
 
   campagne    Campagne @relation(fields: [id_campagne], references: [id_campagne])
   auteur      User     @relation(fields: [id_auteur], references: [id_user])

@@ -46,21 +46,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (res.ok) {
         const data = await res.json();
-        // On stocke le token en mémoire pour les appels API
         setToken(data.accessToken);
 
-        // On décode le token pour avoir les infos user minimales
-        const payload = JSON.parse(atob(data.accessToken.split('.')[1]));
-
-        setUser({
-          id_user: payload.userId,
-          email: payload.email,
-          type_user: payload.role,
-          nom: "",
-          prenom: "",
-          nom_utilisateur: "",
-          contact: ""
+        // Récupérer le profil complet depuis l'API au lieu de décoder le JWT
+        const profileRes = await fetch("/api/auth/me", {
+          headers: { Authorization: `Bearer ${data.accessToken}` }
         });
+
+        if (profileRes.ok) {
+          const profileData = await profileRes.json();
+          setUser(profileData.user);
+        } else {
+          // Fallback minimal si /api/auth/me n'est pas disponible
+          const payload = JSON.parse(atob(data.accessToken.split('.')[1]));
+          setUser({
+            id_user: payload.userId,
+            email: payload.email,
+            type_user: payload.role,
+            nom: "",
+            prenom: "",
+            nom_utilisateur: "",
+            contact: ""
+          });
+        }
         return data.accessToken;
       } else {
         // 400 = pas de cookie (normal après logout), 401 = token expiré/révoqué

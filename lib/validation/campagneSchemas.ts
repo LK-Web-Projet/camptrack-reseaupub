@@ -30,9 +30,9 @@ export const campagneCreateSchema = Joi.object({
     'date.base': 'Date de début invalide',
     'any.required': 'Date de début requise'
   }),
-  date_fin: Joi.date().iso().min(Joi.ref('date_debut')).required().messages({
+  date_fin: Joi.date().iso().greater(Joi.ref('date_debut')).required().messages({
     'date.base': 'Date de fin invalide',
-    'date.min': 'La date de fin doit être après la date de début',
+    'date.greater': 'La date de fin doit être strictement après la date de début',
     'any.required': 'Date de fin requise'
   }),
   id_superviseur: Joi.string().optional().allow(null)

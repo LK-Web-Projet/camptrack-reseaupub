@@ -51,18 +51,38 @@ export async function autoTerminateCampaigns(
             };
         }
 
-        // Mettre à jour le statut des campagnes expirées
-        await prisma.campagne.updateMany({
-            where: { id_campagne: { in: expiredCampaignIds } },
-            data: { status: 'TERMINEE' }
-        });
-
-        // Libérer les prestataires de chaque campagne terminée
+        // Transaction atomique : clôture + libération des prestataires
         let totalProvidersReleased = 0;
-        for (const campagneId of expiredCampaignIds) {
-            const released = await libererPrestataires(campagneId);
-            totalProvidersReleased += released;
-        }
+        await prisma.$transaction(async (tx) => {
+            await tx.campagne.updateMany({
+                where: { id_campagne: { in: expiredCampaignIds } },
+                data: { status: 'TERMINEE' }
+            });
+
+            // Marquer toutes les affectations actives/inactives comme TERMINEE
+            await tx.prestataireCampagne.updateMany({
+                where: {
+                    id_campagne: { in: expiredCampaignIds },
+                    status: { in: ['ACTIF', 'INACTIF'] }
+                },
+                data: { status: 'TERMINE' }
+            });
+
+            // Libérer les prestataires concernés
+            const affectations = await tx.prestataireCampagne.findMany({
+                where: { id_campagne: { in: expiredCampaignIds } },
+                select: { id_prestataire: true }
+            });
+
+            const ids = [...new Set(affectations.map((a: { id_prestataire: string }) => a.id_prestataire))];
+            if (ids.length > 0) {
+                const result = await tx.prestataire.updateMany({
+                    where: { id_prestataire: { in: ids } },
+                    data: { disponible: true }
+                });
+                totalProvidersReleased = result.count;
+            }
+        });
 
         console.log(`[AUTO-TERMINATION] ${expiredCampaignIds.length} campagne(s) clôturée(s), ${totalProvidersReleased} prestataire(s) libéré(s)`, {
             campaigns: expiredCampaigns.map((c: { id_campagne: string; nom_campagne: string; date_fin: Date }) => ({

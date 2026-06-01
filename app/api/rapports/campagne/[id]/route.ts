@@ -4,6 +4,8 @@ import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 
+export const dynamic = "force-dynamic";
+
 /**
  * GET /api/rapports/campagne/[id]
  * Retourne les données agrégées d'une campagne pour la génération du rapport PDF client.
@@ -164,6 +166,7 @@ export async function GET(
                 dateFin: campagne.date_fin,
                 dateGeneration: new Date().toISOString(),
             },
+            serviceNom: campagne.service?.nom ?? "",
             client: campagne.client,
             lieu: campagne.lieu,
             service: campagne.service,

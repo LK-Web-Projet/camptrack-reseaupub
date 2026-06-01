@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { serviceCreateSchema, validateData } from "@/lib/validation/serviceSchemas";
-import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { handleApiError, parsePagination, AppError } from "@/lib/utils/errorHandler";
 import { ROLES } from "@/lib/permissions";
 
 // GET /api/services - Lister tous les services
@@ -14,10 +14,11 @@ export async function GET(request: NextRequest) {
 
     // Récupérer les query params
     const { searchParams } = new URL(request.url);
-    const page = parseInt(searchParams.get('page') || '1');
-    const limit = parseInt(searchParams.get('limit') || '50');
+    const { page, limit, skip } = parsePagination(searchParams.get('page'), searchParams.get('limit'));
+    
+    
     const search = searchParams.get('search') || '';
-    const skip = (page - 1) * limit;
+    
 
     // Construire le filtre de recherche
     const where = search

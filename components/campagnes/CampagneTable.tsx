@@ -73,7 +73,7 @@ export default function CampagneTable() {
       router.push(`${pathname}?${params.toString()}`);
     }, 400);
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, pathname, router, searchParam]);
 
   const fetchCampagnes = useCallback(async () => {
     setLoading(true)

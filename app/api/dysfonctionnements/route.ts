@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { requireRoles } from "@/lib/middleware/authMiddleware"
 import { dysfonctionnementCreateSchema, validateData } from "@/lib/validation/dysfonctionnementSchemas"
-import { handleApiError } from "@/lib/utils/errorHandler"
+import { handleApiError, parsePagination } from "@/lib/utils/errorHandler"
 import { Prisma } from "@prisma/client"
 import { ROLES } from "@/lib/permissions"
 
@@ -12,8 +12,8 @@ export async function GET(request: NextRequest) {
     if (!authCheck.ok) return authCheck.response
 
     const { searchParams } = new URL(request.url)
-    const page = parseInt(searchParams.get("page") || "1")
-    const limit = parseInt(searchParams.get("limit") || "10")
+    const { page, limit, skip } = parsePagination(searchParams.get("page"), searchParams.get("limit"), 10)
+    
     const search = searchParams.get("search") || ""
     const statut = searchParams.get("statut") || ""
     const priorite = searchParams.get("priorite") || ""
@@ -33,7 +33,6 @@ export async function GET(request: NextRequest) {
       ]
     }
 
-    const skip = (page - 1) * limit
     const [dysfonctionnements, total] = await Promise.all([
       prisma.dysfonctionnement.findMany({
         where,
