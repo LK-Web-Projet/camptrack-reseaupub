@@ -8,6 +8,7 @@ import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 import { saveAs } from "file-saver"
 import type { RapportTerrainData } from "@/components/photos-terrain/PhotoTerrainRapportPDF"
+import { prechargerImagesTerrainRapport } from "@/lib/pdf-image-loader"
 
 interface Campagne { id_campagne: string; nom_campagne: string; id_campagne_parent?: string | null }
 
@@ -59,6 +60,7 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
     setGenerating(true)
     try {
       const params = new URLSearchParams({ type: rapportType, date_reference: rapportDate, id_campagne: campagneId })
+      params.set("t", Date.now().toString())
       const res = await apiClient(`/api/photos-terrain/rapport?${params}`)
       if (!res.ok) { toast.error((await res.json()).message || "Erreur"); return }
 
@@ -70,9 +72,12 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
 
       if (data.totalPhotos === 0) { toast.warning("Aucune photo sur cette période"); return }
 
+      toast.info("Chargement des images en cours…")
+      const dataAvecImages = await prechargerImagesTerrainRapport(data)
+
       const { pdf }                 = await import("@react-pdf/renderer")
       const { default: RapportPDF } = await import("@/components/photos-terrain/PhotoTerrainRapportPDF")
-      const blob = await pdf(<RapportPDF data={data} />).toBlob()
+      const blob = await pdf(<RapportPDF data={dataAvecImages} />).toBlob()
       const titre = `Rapport_PhotosTerrain_${TYPE_LABELS[rapportType]}_${format(new Date(rapportDate), "dd-MM-yyyy")}`
       saveAs(blob, `${titre}.pdf`)
       toast.success("Rapport généré avec succès")

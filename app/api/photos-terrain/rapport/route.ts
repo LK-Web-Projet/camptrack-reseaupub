@@ -6,6 +6,8 @@ import { ROLES } from '@/lib/permissions'
 import { photoTerrainRapportSchema } from '@/lib/validation/photoTerrainSchemas'
 import { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from 'date-fns'
 
+export const dynamic = 'force-dynamic'
+
 function getDateRange(type: string, dateRef: Date) {
   switch (type) {
     case 'journalier':   return { debut: startOfDay(dateRef),   fin: endOfDay(dateRef) }
@@ -33,7 +35,6 @@ export async function GET(req: Request) {
     const { type, date_reference, id_campagne, lieu_nom } = value
     const { debut, fin } = getDateRange(type, new Date(date_reference))
 
-    // Filtrage sur date_prise (date de la prise de vue, pas la date d'enregistrement)
     const where: Record<string, unknown> = { date_prise: { gte: debut, lte: fin } }
     if (id_campagne) where.id_campagne = id_campagne
     if (lieu_nom)    where.lieu_nom    = { contains: lieu_nom, mode: 'insensitive' }
@@ -49,7 +50,6 @@ export async function GET(req: Request) {
 
     const totalPhotos = saisies.reduce((acc, s) => acc + (Array.isArray(s.urls) ? (s.urls as string[]).length : 0), 0)
 
-    // Si filtré par campagne, inclure le nom du service pour l'image de couverture du PDF
     let serviceNom: string | undefined
     if (id_campagne) {
       const campagne = await prisma.campagne.findUnique({
