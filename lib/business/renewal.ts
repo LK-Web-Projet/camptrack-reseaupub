@@ -109,7 +109,9 @@ export async function renewCampaign(
             where: {
                 id_prestataire: p.id_prestataire,
                 id_campagne: { not: id_campagne }, // Pas la campagne qu'on renouvelle (elle est finie)
-                date_fin: null,
+                status: {
+                    in: ["ACTIF", "INACTIF"]
+                },
                 campagne: {
                     status: { notIn: ["TERMINEE", "ANNULEE"] }
                 }

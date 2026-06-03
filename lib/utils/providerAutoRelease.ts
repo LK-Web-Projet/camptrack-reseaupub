@@ -24,12 +24,15 @@ export async function autoReleaseProviders(
     try {
         const now = new Date();
 
-        // Trouver les affectations expirées (date_fin passée)
+        // Trouver les affectations expirées (date_fin passée et encore actives/inactives)
         const expiredAssignments = await prisma.prestataireCampagne.findMany({
             where: {
                 date_fin: {
                     lt: now,
                     not: null
+                },
+                status: {
+                    in: ['ACTIF', 'INACTIF']
                 }
             },
             select: {
@@ -62,14 +65,38 @@ export async function autoReleaseProviders(
         // Extraire les IDs uniques des prestataires
         const prestataireIds = [...new Set(expiredAssignments.map((a: { id_prestataire: string }) => a.id_prestataire))];
 
-        // Libérer les prestataires
-        await prisma.prestataire.updateMany({
-            where: { id_prestataire: { in: prestataireIds } },
-            data: { disponible: true }
+        // Mettre à jour le statut des affectations concernées à 'TERMINE'
+        await prisma.prestataireCampagne.updateMany({
+            where: {
+                id_campagne: { in: expiredAssignments.map(a => a.id_campagne) },
+                id_prestataire: { in: prestataireIds },
+                status: { in: ['ACTIF', 'INACTIF'] },
+                date_fin: { lt: now }
+            },
+            data: { status: 'TERMINE' }
         });
 
+        // Pour chaque prestataire libéré, vérifier s'il a d'autres affectations actives avant de le rendre disponible
+        const releasedProviderIds: string[] = [];
+        for (const pid of prestataireIds) {
+            const activeAssignment = await prisma.prestataireCampagne.findFirst({
+                where: {
+                    id_prestataire: pid,
+                    status: { in: ['ACTIF', 'INACTIF'] }
+                }
+            });
+
+            if (!activeAssignment) {
+                await prisma.prestataire.update({
+                    where: { id_prestataire: pid },
+                    data: { disponible: true }
+                });
+                releasedProviderIds.push(pid);
+            }
+        }
+
         // Log pour le monitoring
-        console.log(`[AUTO-RELEASE] ${prestataireIds.length} prestataire(s) libéré(s)`, {
+        console.log(`[AUTO-RELEASE] ${releasedProviderIds.length} prestataire(s) libéré(s) sur ${prestataireIds.length} expiré(s)`, {
             providers: expiredAssignments.map((a: any) => ({
                 id: a.id_prestataire,
                 name: `${a.prestataire.nom} ${a.prestataire.prenom}`,
@@ -81,9 +108,9 @@ export async function autoReleaseProviders(
 
         return {
             success: true,
-            providersReleased: prestataireIds.length,
+            providersReleased: releasedProviderIds.length,
             affectationsClosed: expiredAssignments.length,
-            releasedProviderIds: prestataireIds
+            releasedProviderIds: releasedProviderIds
         };
 
     } catch (error) {

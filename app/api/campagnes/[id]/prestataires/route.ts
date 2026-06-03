@@ -198,7 +198,7 @@ export async function POST(
                 where: {
                     id_prestataire: { in: prestatairesToAssign },
                     id_campagne: { not: campagneId },
-                    date_fin: null,
+                    status: { in: ['ACTIF', 'INACTIF'] },
                     campagne: {
                         status: { notIn: ['TERMINEE', 'ANNULEE'] }
                     }
