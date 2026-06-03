@@ -63,7 +63,7 @@ export async function GET(
           select: {
             affectations: {
               where: {
-                date_fin: null
+                status: { in: ["ACTIF", "INACTIF"] }
               }
             }
           }

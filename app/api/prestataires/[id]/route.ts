@@ -273,7 +273,7 @@ export async function DELETE(
     const affectationsEnCours = await prisma.prestataireCampagne.count({
       where: {
         id_prestataire: prestataireId,
-        date_fin: null // Affectations non terminées
+        status: { in: ["ACTIF", "INACTIF"] }
       }
     });
 
