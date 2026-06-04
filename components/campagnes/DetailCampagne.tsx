@@ -17,6 +17,7 @@ import QuickAddPrestataireModal from "./QuickAddPrestataireModal";
 import UnassignPrestataireModal from "@/components/campagnes/UnassignPrestataireModal";
 import DownloadReportButton from "@/components/reports/DownloadReportButton";
 import DownloadPhotosButton from "@/components/reports/DownloadPhotosButton";
+import DownloadExcelButton from "@/components/reports/DownloadExcelButton";
 import RenewCampaignModal from "@/components/campagnes/RenewCampaignModal";
 import CampagnePhotosTerrain from "@/components/campagnes/CampagnePhotosTerrain";
 import EndAssignmentModal from "@/components/campagnes/EndAssignmentModal";
@@ -304,6 +305,7 @@ export default function DetailCampagne({ id }: { id: string }) {
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <DownloadPhotosButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
+            <DownloadExcelButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
             <DownloadReportButton campagneId={id} campagneName={campagne.nom_campagne || "campagne"} apiClient={apiClient} />
             {campagne.status === "TERMINEE" && canWrite && (
               <button onClick={() => setIsRenewModalOpen(true)} className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-4 h-9 rounded-lg text-sm font-medium transition shadow-sm">
