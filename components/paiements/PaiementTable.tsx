@@ -55,6 +55,7 @@ export default function PaiementTable() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [totaux, setTotaux] = useState<{ totalAPayer: number; totalPaye: number; totalReste: number; count: number } | null>(null);
+    const [isExporting, setIsExporting] = useState(false);
 
     const [selectedPaiementId, setSelectedPaiementId] = useState<string | null>(null);
     const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
@@ -148,6 +149,38 @@ export default function PaiementTable() {
 
     useEffect(() => { fetchPaiements(); }, [fetchPaiements]);
 
+    const handleExport = useCallback(async () => {
+        setIsExporting(true);
+        try {
+            const params = new URLSearchParams();
+            if (statutFromUrl !== "all") params.append("statut", statutFromUrl);
+            if (searchFromUrl) params.append("search", searchFromUrl);
+            if (campagneFromUrl) params.append("campagne", campagneFromUrl);
+            if (dateDebutFromUrl) params.append("date_debut", dateDebutFromUrl);
+            if (dateFinFromUrl) params.append("date_fin", dateFinFromUrl);
+
+            const res = await apiClient(`/api/paiements/export?${params.toString()}`);
+            if (!res.ok) throw new Error("Erreur lors de l'export");
+
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            const today = new Date().toISOString().slice(0, 10);
+            a.href = url;
+            a.download = `paiements_export_${today}.xlsx`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            toast.success("Export téléchargé avec succès !");
+        } catch (err) {
+            const message = err instanceof Error ? err.message : "Erreur lors de l'export";
+            toast.error(message);
+        } finally {
+            setIsExporting(false);
+        }
+    }, [apiClient, statutFromUrl, searchFromUrl, campagneFromUrl, dateDebutFromUrl, dateFinFromUrl]);
+
     const formatMoney = (amount: number) =>
         new Intl.NumberFormat("fr-FR", { style: "currency", currency: "XOF", minimumFractionDigits: 0 }).format(amount);
 
@@ -190,9 +223,22 @@ export default function PaiementTable() {
                         <p className="text-xs text-gray-400 dark:text-gray-500">{paiements.length} résultat{paiements.length > 1 ? "s" : ""}</p>
                     </div>
                 </div>
-                <button className="flex items-center gap-2 px-4 h-9 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition text-sm text-gray-600 dark:text-gray-300 font-medium">
-                    <Download className="w-4 h-4" />
-                    Exporter
+                <button
+                    onClick={handleExport}
+                    disabled={isExporting || loading}
+                    className="flex items-center gap-2 px-4 h-9 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition text-sm text-gray-600 dark:text-gray-300 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                    {isExporting ? (
+                        <>
+                            <span className="w-4 h-4 border-2 border-gray-300 border-t-[#d61353] rounded-full animate-spin" />
+                            Export en cours...
+                        </>
+                    ) : (
+                        <>
+                            <Download className="w-4 h-4" />
+                            Exporter (.xlsx)
+                        </>
+                    )}
                 </button>
             </div>
 

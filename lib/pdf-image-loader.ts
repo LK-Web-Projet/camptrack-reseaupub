@@ -164,3 +164,95 @@ export async function prechargerImagesCampagneRapport<
     })),
   }
 }
+
+// ── Pré-chargement des images de l'historique prestataire ──────────────────
+
+export interface PrestataireHistoriqueData {
+  photos?: { url: string }[];
+  affectations?: {
+    image_affiche?: string | null;
+  }[];
+  incidents?: {
+    photos?: { url: string }[];
+  }[];
+  dommages?: {
+    photo_url?: string | null;
+    preuve_media?: string | null;
+  }[];
+}
+
+export async function prechargerImagesPrestataireHistorique<
+  T extends PrestataireHistoriqueData,
+>(data: T): Promise<T> {
+  const toutesLesUrls: string[] = [];
+
+  data.photos?.forEach((p) => {
+    if (p.url) toutesLesUrls.push(p.url);
+  });
+
+  data.affectations?.forEach((aff) => {
+    if (aff.image_affiche) toutesLesUrls.push(aff.image_affiche);
+  });
+
+  data.incidents?.forEach((inc) => {
+    inc.photos?.forEach((p) => {
+      if (p.url) toutesLesUrls.push(p.url);
+    });
+  });
+
+  data.dommages?.forEach((dmg) => {
+    if (dmg.photo_url) toutesLesUrls.push(dmg.photo_url);
+    if (dmg.preuve_media) {
+      try {
+        const parsed = JSON.parse(dmg.preuve_media);
+        if (Array.isArray(parsed)) {
+          parsed.forEach((url) => {
+            if (url) toutesLesUrls.push(url);
+          });
+        }
+      } catch {
+        // pas du json
+      }
+    }
+  });
+
+  const resultats = await chargerUrlsEnBase64(toutesLesUrls);
+
+  return {
+    ...data,
+    photos: data.photos?.map((p) => ({
+      ...p,
+      url: resultats.get(p.url) ?? p.url,
+    })),
+    affectations: data.affectations?.map((aff) => ({
+      ...aff,
+      image_affiche: aff.image_affiche ? (resultats.get(aff.image_affiche) ?? aff.image_affiche) : aff.image_affiche,
+    })),
+    incidents: data.incidents?.map((inc) => ({
+      ...inc,
+      photos: inc.photos?.map((p) => ({
+        ...p,
+        url: resultats.get(p.url) ?? p.url,
+      })),
+    })),
+    dommages: data.dommages?.map((dmg) => {
+      let finalPreuve = dmg.preuve_media;
+      if (dmg.preuve_media) {
+        try {
+          const parsed = JSON.parse(dmg.preuve_media);
+          if (Array.isArray(parsed)) {
+            const mapped = parsed.map((url) => resultats.get(url) ?? url);
+            finalPreuve = JSON.stringify(mapped);
+          }
+        } catch {
+          // ignorer
+        }
+      }
+      return {
+        ...dmg,
+        photo_url: dmg.photo_url ? (resultats.get(dmg.photo_url) ?? dmg.photo_url) : dmg.photo_url,
+        preuve_media: finalPreuve,
+      };
+    }),
+  };
+}

@@ -12,6 +12,7 @@ import { toast } from "react-toastify"
 import AddMaterielCaseModal from "./AddMaterielCaseModal"
 import AddIncidentModal from "./AddIncidentModal"
 import DeletePhotoModal from "./DeletePhotoModal"
+import DownloadHistoryButton from "./DownloadHistoryButton"
 
 interface Service { id_service: string; nom: string; description?: string }
 interface Affectation {
@@ -154,6 +155,14 @@ export default function DetailPrestataire({ id }: { id: string }) {
               )}
             </div>
             <p className="text-xs text-gray-400 mt-0.5">{prestataire.service?.nom ?? "Service non défini"} · {prestataire.contact}</p>
+          </div>
+          <div className="shrink-0">
+            <DownloadHistoryButton
+              prestataireId={id}
+              prestataireNom={prestataire.nom}
+              prestatairePrenom={prestataire.prenom}
+              apiClient={apiClient}
+            />
           </div>
         </div>
       </div>
