@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
         }
 
         // Exécuter l'auto-libération
-        console.log('[CRON-PROVIDERS] Démarrage de l\'auto-libération des prestataires...');
+        // console.log('[CRON-PROVIDERS] Démarrage de l\'auto-libération des prestataires...');
         const startTime = Date.now();
 
         const result = await autoReleaseProviders(prisma);

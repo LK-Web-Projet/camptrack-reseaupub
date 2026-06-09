@@ -90,7 +90,7 @@ export { incidentCreateSchema, incidentUpdateSchema, typeIncidentCreateSchema } 
 // Exports for appel schemas
 export { appelCreateSchema, appelUpdateSchema } from './appelSchemas';
 
-export function validateData<T>(schema: Joi.ObjectSchema, data: unknown): { success: true; data: T } | { success: false; error: string } {
+export function validateData<T = any>(schema: Joi.ObjectSchema, data: unknown): { success: true; data: T } | { success: false; error: string } {
   const { error, value } = schema.validate(data, {
     abortEarly: false,
     stripUnknown: true

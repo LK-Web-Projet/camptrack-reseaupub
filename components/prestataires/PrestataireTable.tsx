@@ -361,7 +361,7 @@ export default function PrestataireTable() {
       </div>
 
       <AddPrestaireModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onAddPrestataire={handleAddPrestataire} />
-      {prestaireToEdit && <EditPrestaireModal isOpen={isEditModalOpen} prestataire={prestaireToEdit} services={services} onClose={() => setIsEditModalOpen(false)} onEditPrestataire={handleEditPrestataire} />}
+      {prestaireToEdit && <EditPrestaireModal isOpen={isEditModalOpen} prestataire={prestaireToEdit as any} services={services} onClose={() => setIsEditModalOpen(false)} onEditPrestataire={handleEditPrestataire} />}
       {prestaireForPhoto && <QuickAddPhotoModal isOpen={isPhotoModalOpen} prestataireId={prestaireForPhoto.id_prestataire} onClose={() => { setIsPhotoModalOpen(false); setPrestaireForPhoto(null); }} onPhotosAdded={() => { setIsPhotoModalOpen(false); setPrestaireForPhoto(null); }} />}
       {prestaireForFile && <QuickAddFileModal isOpen={isFileModalOpen} prestataireId={prestaireForFile.id_prestataire} onClose={() => { setIsFileModalOpen(false); setPrestaireForFile(null); }} onFilesAdded={() => { setIsFileModalOpen(false); setPrestaireForFile(null); }} />}
       <DeletePrestaireModal isOpen={isDeleteOpen} prestataire={prestaireToDelete} onClose={() => { setIsDeleteOpen(false); setPrestaireToDelete(null); }} onConfirm={handleDeletePrestataire} />

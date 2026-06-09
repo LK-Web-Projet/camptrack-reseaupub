@@ -258,11 +258,29 @@ export async function POST(request: NextRequest) {
           // Si pas d'affectation, on log mais on ne bloque pas (très improbable ici)
           console.warn(`Affectation non trouvée pour paiement: cmp=${id_campagne}, prest=${id_prestataire}`);
         } else {
-          // 2. Récupérer le type de client pour déterminer le paiement de base
+          // 2. Récupérer le type de client pour déterminer le paiement de base, et id_campagne_parent
           const campagne = await prisma.campagne.findUnique({
             where: { id_campagne },
-            select: { client: { select: { type_client: true } } }
+            select: { 
+              id_campagne_parent: true,
+              client: { select: { type_client: true } } 
+            }
           });
+
+          // Si la campagne a un parent (renouvellement), mettre à jour date_creation à la date actuelle
+          if (campagne?.id_campagne_parent) {
+            await prisma.prestataireCampagne.update({
+              where: {
+                id_campagne_id_prestataire: {
+                  id_campagne,
+                  id_prestataire
+                }
+              },
+              data: {
+                date_creation: new Date()
+              }
+            });
+          }
 
           const typeClient = campagne?.client?.type_client ?? 'EXTERNE';
           const paiementBase = typeClient === 'EXTERNE' ? 5000 : 3000;

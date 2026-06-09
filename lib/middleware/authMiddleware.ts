@@ -7,7 +7,7 @@ type TokenPayloadShape = { jti?: string; userId?: string; sub?: string };
 interface AuthResult {
   ok: boolean;
   user?: any;
-  loading: boolean;
+  loading?: boolean;
   response?: NextResponse;
 }
 

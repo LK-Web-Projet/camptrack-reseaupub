@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
         }
 
         // Exécuter l'auto-clôture
-        console.log('[CRON] Démarrage de l\'auto-clôture des campagnes...');
+        // console.log('[CRON] Démarrage de l\'auto-clôture des campagnes...');
         const startTime = Date.now();
 
         const result = await autoTerminateCampaigns(prisma);

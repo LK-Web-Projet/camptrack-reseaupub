@@ -96,9 +96,7 @@ export default function DocumentViewer({ documentId, typeFichier }: Props) {
   if (data.type === "MD" && data.content) {
     return (
       <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-6 overflow-auto">
-        <ReactMarkdown
-          remarkPlugins={[remarkGfm]}
-          className="
+        <div className="
             prose prose-sm sm:prose max-w-none dark:prose-invert
             prose-headings:text-gray-800 dark:prose-headings:text-gray-200
             prose-p:text-gray-700 dark:prose-p:text-gray-300
@@ -108,27 +106,30 @@ export default function DocumentViewer({ documentId, typeFichier }: Props) {
             prose-blockquote:border-l-[#d61353] prose-blockquote:text-gray-500
             prose-table:w-full prose-td:border prose-th:border
             prose-td:px-3 prose-td:py-2 prose-th:px-3 prose-th:py-2 prose-th:bg-gray-100 dark:prose-th:bg-gray-800
-          "
-          components={{
-            h1: ({ children }) => <h1 className="text-2xl font-bold border-b pb-2 mb-4">{children}</h1>,
-            h2: ({ children }) => <h2 className="text-xl font-semibold mt-6 mb-3">{children}</h2>,
-            h3: ({ children }) => <h3 className="text-lg font-medium mt-4 mb-2">{children}</h3>,
-            code: ({ className, children, ...props }) => {
-              const isBlock = className?.includes("language-")
-              return isBlock ? (
-                <code className="block bg-gray-900 text-green-400 rounded-lg p-4 text-sm font-mono overflow-x-auto whitespace-pre" {...props}>
-                  {children}
-                </code>
-              ) : (
-                <code className="bg-gray-100 dark:bg-gray-800 text-[#d61353] px-1.5 py-0.5 rounded text-sm font-mono" {...props}>
-                  {children}
-                </code>
-              )
-            },
-          }}
-        >
-          {data.content}
-        </ReactMarkdown>
+          ">
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            components={{
+              h1: ({ children }) => <h1 className="text-2xl font-bold border-b pb-2 mb-4">{children}</h1>,
+              h2: ({ children }) => <h2 className="text-xl font-semibold mt-6 mb-3">{children}</h2>,
+              h3: ({ children }) => <h3 className="text-lg font-medium mt-4 mb-2">{children}</h3>,
+              code: ({ className, children, ...props }) => {
+                const isBlock = className?.includes("language-")
+                return isBlock ? (
+                  <code className="block bg-gray-900 text-green-400 rounded-lg p-4 text-sm font-mono overflow-x-auto whitespace-pre" {...props}>
+                    {children}
+                  </code>
+                ) : (
+                  <code className="bg-gray-100 dark:bg-gray-800 text-[#d61353] px-1.5 py-0.5 rounded text-sm font-mono" {...props}>
+                    {children}
+                  </code>
+                )
+              },
+            }}
+          >
+            {data.content}
+          </ReactMarkdown>
+        </div>
       </div>
     )
   }

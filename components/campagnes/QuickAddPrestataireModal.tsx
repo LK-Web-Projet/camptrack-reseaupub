@@ -31,6 +31,8 @@ const validationSchema = Yup.object().shape({
     // id_verification removed
     type_panneau: Yup.string().optional(),
     plaque: Yup.string().optional(),
+    numero_momo: Yup.string().optional(),        
+    nom_compte_momo: Yup.string().optional(),
 })
 
 export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, defaultServiceId, defaultServiceName }: QuickAddPrestataireModalProps & { defaultServiceId?: string, defaultServiceName?: string }) {
@@ -69,6 +71,8 @@ export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, d
             type_panneau: "",
             plaque: "",
             disponible: true, // Default
+            numero_momo: "",       
+            nom_compte_momo: "",  
         },
         enableReinitialize: true,
         validationSchema,
@@ -78,6 +82,8 @@ export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, d
                     ...values,
                     type_panneau: values.type_panneau || "",
                     plaque: values.plaque || "",
+                    numero_momo: values.numero_momo || null,        
+                    nom_compte_momo: values.nom_compte_momo || null, 
                     // Mandatory fields for backend that we are omitting in quick form
                     couleur: "",
                     marque: "",
@@ -220,6 +226,29 @@ export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, d
                             placeholder="Ex: AB-123-CD"
                             {...formik.getFieldProps("plaque")}
                         />
+                    </div>
+
+                    {/* === PAIEMENT MOMO (AJOUT RAPIDE) === */}
+                    <div className="border-t border-gray-200 dark:border-gray-700 pt-4 mt-2">
+                        <p className="text-xs font-semibold text-[#d61353] mb-3">Informations de paiement MoMo (optionnel)</p>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <Label htmlFor="numero_momo">Numéro MoMo</Label>
+                                <Input
+                                    id="numero_momo"
+                                    placeholder="Ex: 077 123 456"
+                                    {...formik.getFieldProps("numero_momo")}
+                                />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="nom_compte_momo">Nom du compte MoMo</Label>
+                                <Input
+                                    id="nom_compte_momo"
+                                    placeholder="Ex: Jean Dupont"
+                                    {...formik.getFieldProps("nom_compte_momo")}
+                                />
+                            </div>
+                        </div>
                     </div>
 
                     {/* id_verification input removed */}

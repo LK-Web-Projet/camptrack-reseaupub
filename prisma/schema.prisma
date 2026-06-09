@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum UserType {
@@ -211,6 +212,8 @@ model Prestataire {
   updated_at      DateTime              @updatedAt
   etat_vehicule   Int?
   score           Float?
+  numero_momo     String?
+  nom_compte_momo String?
   incidents       Incident[]
   dommages        MaterielsCase[]
   fichiers        PrestataireFichier[]
@@ -313,6 +316,7 @@ model PaiementPrestataire {
   sanction_montant Float               @default(0)
   created_at       DateTime            @default(now())
   type             TypePaiement        @default(INSTALLATION)
+  description      String?
   affectation      PrestataireCampagne @relation(fields: [id_campagne, id_prestataire], references: [id_campagne, id_prestataire])
   
   // Nouveaux champs pour paiement multiple

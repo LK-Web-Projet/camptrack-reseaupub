@@ -65,20 +65,21 @@ export async function autoReleaseProviders(
         // Extraire les IDs uniques des prestataires
         const prestataireIds = [...new Set(expiredAssignments.map((a: { id_prestataire: string }) => a.id_prestataire))];
 
-        // Mettre à jour le statut des affectations concernées à 'TERMINE'
+        // Mettre à jour le statut des affectations concernées à 'INACTIF'
         await prisma.prestataireCampagne.updateMany({
             where: {
-                id_campagne: { in: expiredAssignments.map(a => a.id_campagne) },
-                id_prestataire: { in: prestataireIds },
+                id_campagne: { in: expiredAssignments.map((a: any) => a.id_campagne) },
+                id_prestataire: { in: prestataireIds as string[] },
                 status: { in: ['ACTIF', 'INACTIF'] },
                 date_fin: { lt: now }
             },
-            data: { status: 'TERMINE' }
+            data: { status: 'INACTIF' }
         });
 
         // Pour chaque prestataire libéré, vérifier s'il a d'autres affectations actives avant de le rendre disponible
         const releasedProviderIds: string[] = [];
-        for (const pid of prestataireIds) {
+        for (const rawPid of prestataireIds) {
+            const pid = rawPid as string;
             const activeAssignment = await prisma.prestataireCampagne.findFirst({
                 where: {
                     id_prestataire: pid,

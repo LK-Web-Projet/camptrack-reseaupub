@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
         // 4. Return file with comprehensive headers
         const filename = `export-${model}-${new Date().toISOString().split('T')[0]}.xlsx`;
 
-        return new NextResponse(buffer, {
+        return new NextResponse(new Uint8Array(buffer), {
             status: 200,
             headers: {
                 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

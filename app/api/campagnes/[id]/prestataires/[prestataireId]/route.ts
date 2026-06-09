@@ -125,14 +125,24 @@ export async function PUT(
       }
       updateData.status = body.status;
 
-      // Si on termine l'affectation, mettre la date de fin
-      if (body.status === "TERMINE" || body.status === "ANNULE") {
+      // Si on rend inactif/termine/annule l'affectation, mettre la date de fin
+      if (body.status === "INACTIF" || body.status === "TERMINE" || body.status === "ANNULE") {
         updateData.date_fin = new Date();
       }
     }
 
     if (body.image_affiche !== undefined) {
       updateData.image_affiche = body.image_affiche;
+      
+      // Si la campagne concernée a un parent (c'est-à-dire id_campagne_parent !== null), 
+      // mettre à jour date_creation de PrestataireCampagne à la date actuelle.
+      const campagne = await prisma.campagne.findUnique({
+        where: { id_campagne: id },
+        select: { id_campagne_parent: true }
+      });
+      if (campagne?.id_campagne_parent) {
+        updateData.date_creation = new Date();
+      }
     }
 
     //  S'assurer qu'au moins un champ est fourni
@@ -140,7 +150,7 @@ export async function PUT(
       throw new AppError("Aucune donnée à mettre à jour fournie", 400);
     }
 
-    const termineOuAnnule = body.status === "TERMINE" || body.status === "ANNULE";
+    const termineOuAnnule = body.status === "INACTIF" || body.status === "TERMINE" || body.status === "ANNULE";
 
     // Mettre à jour l'affectation (+ libérer le prestataire si affectation terminée/annulée)
     const updatedAffectation = await prisma.$transaction(async (tx) => {

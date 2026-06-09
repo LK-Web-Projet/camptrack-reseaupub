@@ -16,11 +16,13 @@ import {
     Clock,
     Ban,
     X,
+    PlusCircle,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Paginate } from "@/components/Paginate";
 import PaiementDetailModal from "./PaiementDetailModal";
 import TransactionModal from "./TransactionModal";
+import AddPaiementTiersModal from "./AddPaiementTiersModal";
 
 interface Transaction {
     id_transaction: string;
@@ -34,6 +36,8 @@ interface Paiement {
     paiement_final: number;
     sanction_montant: number;
     statut: "EN_ATTENTE" | "PARTIEL" | "PAYE" | "ANNULE";
+    type?: string;
+    description?: string | null;
     date_paiement: string | null;
     transactions: Transaction[];
     affectation: {
@@ -60,6 +64,7 @@ export default function PaiementTable() {
     const [selectedPaiementId, setSelectedPaiementId] = useState<string | null>(null);
     const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
     const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
+    const [isAddTiersModalOpen, setIsAddTiersModalOpen] = useState(false);
 
     const router = useRouter();
     const pathname = usePathname();
@@ -223,23 +228,32 @@ export default function PaiementTable() {
                         <p className="text-xs text-gray-400 dark:text-gray-500">{paiements.length} résultat{paiements.length > 1 ? "s" : ""}</p>
                     </div>
                 </div>
-                <button
-                    onClick={handleExport}
-                    disabled={isExporting || loading}
-                    className="flex items-center gap-2 px-4 h-9 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition text-sm text-gray-600 dark:text-gray-300 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                    {isExporting ? (
-                        <>
-                            <span className="w-4 h-4 border-2 border-gray-300 border-t-[#d61353] rounded-full animate-spin" />
-                            Export en cours...
-                        </>
-                    ) : (
-                        <>
-                            <Download className="w-4 h-4" />
-                            Exporter (.xlsx)
-                        </>
-                    )}
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        onClick={() => setIsAddTiersModalOpen(true)}
+                        className="flex items-center gap-2 px-4 h-9 bg-[#d61353] hover:bg-[#b01044] rounded-lg transition text-sm text-white font-medium"
+                    >
+                        <PlusCircle className="w-4 h-4" />
+                        Paiement tiers
+                    </button>
+                    <button
+                        onClick={handleExport}
+                        disabled={isExporting || loading}
+                        className="flex items-center gap-2 px-4 h-9 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition text-sm text-gray-600 dark:text-gray-300 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        {isExporting ? (
+                            <>
+                                <span className="w-4 h-4 border-2 border-gray-300 border-t-[#d61353] rounded-full animate-spin" />
+                                Export en cours...
+                            </>
+                        ) : (
+                            <>
+                                <Download className="w-4 h-4" />
+                                Exporter (.xlsx)
+                            </>
+                        )}
+                    </button>
+                </div>
             </div>
 
             {/* Filtres */}
@@ -359,8 +373,16 @@ export default function PaiementTable() {
                                                 </div>
                                             </td>
                                             <td className="px-4 py-3.5">
-                                                <p className="text-sm font-medium text-gray-800 dark:text-gray-200">{paiement.affectation.campagne.nom_campagne}</p>
+                                                <div className="flex items-center gap-1.5">
+                                                    <p className="text-sm font-medium text-gray-800 dark:text-gray-200">{paiement.affectation.campagne.nom_campagne}</p>
+                                                    {paiement.type === "AUTRE" && (
+                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400 ring-1 ring-purple-200 dark:ring-purple-800 shrink-0">TIERS</span>
+                                                    )}
+                                                </div>
                                                 <p className="text-xs text-gray-400">{paiement.affectation.campagne.client.nom}</p>
+                                                {paiement.description && (
+                                                    <p className="text-xs text-gray-400 italic truncate max-w-[200px]" title={paiement.description}>{paiement.description}</p>
+                                                )}
                                             </td>
                                             <td className="px-4 py-3.5 text-sm text-right text-gray-700 dark:text-gray-300 font-medium">{formatMoney(paiement.paiement_base)}</td>
                                             <td className="px-4 py-3.5 text-sm text-right text-red-500 dark:text-red-400 font-medium">
@@ -413,6 +435,13 @@ export default function PaiementTable() {
                     onClose={() => setIsTransactionModalOpen(false)}
                     paiementId={selectedPaiementId}
                     resteAPayer={getResteAPayer(paiements.find(p => p.id_paiement === selectedPaiementId)!) || 0}
+                    onSuccess={() => { fetchPaiements(); }}
+                />
+            )}
+            {isAddTiersModalOpen && (
+                <AddPaiementTiersModal
+                    isOpen={isAddTiersModalOpen}
+                    onClose={() => setIsAddTiersModalOpen(false)}
                     onSuccess={() => { fetchPaiements(); }}
                 />
             )}

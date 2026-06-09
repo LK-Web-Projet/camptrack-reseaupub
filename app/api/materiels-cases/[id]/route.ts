@@ -146,12 +146,10 @@ export async function PUT(
 
         const totalPenalites = penalitesAgg._sum.montant_penalite ?? 0;
 
-        const existingPaiement = await prisma.paiementPrestataire.findUnique({
+        const existingPaiement = await prisma.paiementPrestataire.findFirst({
           where: {
-            id_campagne_id_prestataire: {
-              id_campagne,
-              id_prestataire
-            }
+            id_campagne: id_campagne,
+            id_prestataire: id_prestataire
           }
         });
 

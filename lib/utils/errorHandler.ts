@@ -70,7 +70,7 @@ export function handleApiError(error: unknown): NextResponse {
     return NextResponse.json(
       {
         error: error.message,
-        ...(error.details && { details: error.details })
+        ...(error.details !== undefined ? { details: error.details } : {})
       },
       { status: error.statusCode }
     )

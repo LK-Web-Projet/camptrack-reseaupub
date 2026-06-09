@@ -50,7 +50,7 @@ export async function POST(req: Request) {
             data: {
               jti: payload.jti,
               user_id: userId,
-              expires_at: new Date(payload.exp * 1000), // Date d'expiration du JWT
+              expires_at: new Date((payload.exp ?? 0) * 1000), // Date d'expiration du JWT
             },
           });
           revokedTokens++;
@@ -75,7 +75,7 @@ export async function POST(req: Request) {
             data: {
               jti: payload.jti,
               user_id: payload.userId,
-              expires_at: new Date(payload.exp * 1000),
+              expires_at: new Date((payload.exp ?? 0) * 1000),
             },
           });
           revokedTokens++;
