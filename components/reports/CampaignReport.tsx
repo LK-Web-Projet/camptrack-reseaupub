@@ -708,16 +708,16 @@ const RecapPlaquesSlide = ({
                                                     key={cIdx}
                                                     style={[
                                                         S.tableCell,
-                                                        isAlt && S.tableCellAlt,
-                                                        isMissing && S.tableCellMissing,
-                                                        hasIdVerif && S.tableCellIdVerif,
+                                                        isAlt ? S.tableCellAlt : {},
+                                                        isMissing ? S.tableCellMissing : {},
+                                                        hasIdVerif ? S.tableCellIdVerif : {},
                                                     ]}
                                                 >
                                                     <Text
                                                         style={[
                                                             S.tableCellText,
-                                                            isMissing && S.tableCellTextMissing,
-                                                            hasIdVerif && S.tableCellTextIdVerif,
+                                                            isMissing ? S.tableCellTextMissing : {},
+                                                            hasIdVerif ? S.tableCellTextIdVerif : {},
                                                         ]}
                                                     >
                                                         {hasPlaque ? p.plaque : hasIdVerif ? p.idVerification! : "Non renseigné"}
@@ -728,7 +728,7 @@ const RecapPlaquesSlide = ({
                                         {Array.from({ length: 6 - row.length }).map((_, i) => (
                                             <View
                                                 key={`empty-${i}`}
-                                                style={[S.tableCell, rIdx % 2 === 1 && S.tableCellAlt]}
+                                                style={[S.tableCell, rIdx % 2 === 1 ? S.tableCellAlt : {}]}
                                             />
                                         ))}
                                     </View>

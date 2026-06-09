@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
     const arrayBuffer = await imageResponse.arrayBuffer()
     const buffer = Buffer.from(arrayBuffer)
 
-    console.log(`[image-proxy] OK: ${decodedUrl.slice(0, 80)}... (${buffer.length} bytes, ${contentType})`)
+    // console.log(`[image-proxy] OK: ${decodedUrl.slice(0, 80)}... (${buffer.length} bytes, ${contentType})`)
 
     return new NextResponse(buffer, {
       status: 200,

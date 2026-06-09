@@ -52,14 +52,14 @@ export async function PUT(
 
     // Vérifications supplémentaires selon le statut
     if (status === 'EN_COURS') {
-      // Vérifier qu'il y a au moins un prestataire affecté
+      // Vérifier qu'il y a au moins un prestataire ACTIF affecté
       const countPrestataires = await prisma.prestataireCampagne.count({
-        where: { id_campagne: campagneId }
+        where: { id_campagne: campagneId, status: "ACTIF" }
       });
 
       if (countPrestataires === 0) {
         throw new AppError(
-          "Impossible de démarrer une campagne sans prestataires affectés",
+          "Impossible de démarrer une campagne sans prestataires actifs affectés",
           400
         );
       }

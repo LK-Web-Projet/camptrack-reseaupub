@@ -64,11 +64,22 @@ export default function DownloadExcelButton({
         const dateAffectation = a.date_creation ? new Date(a.date_creation).toLocaleDateString("fr-FR") : "—";
         const dateFin = a.date_fin ? new Date(a.date_fin).toLocaleDateString("fr-FR") : "—";
         
-        // Calcul des montants
-        const paiementFinal = a.paiement?.[0]?.paiement_final ?? 0;
-        const paiementBase = a.paiement?.[0]?.paiement_base ?? paiementFinal;
-        const penalite = a.paiement?.[0]?.sanction_montant ?? 0;
-        const totalPaye = a.paiement?.[0]?.transactions?.reduce((sum, t) => sum + t.montant, 0) ?? 0;
+        // Calcul des montants (somme de tous les paiements multiples)
+        let paiementBase = 0;
+        let paiementFinal = 0;
+        let penalite = 0;
+        let totalPaye = 0;
+
+        if (a.paiement && a.paiement.length > 0) {
+          a.paiement.forEach(p => {
+            paiementBase += p.paiement_base ?? 0;
+            paiementFinal += p.paiement_final ?? 0;
+            penalite += p.sanction_montant ?? 0;
+            if (p.transactions) {
+              totalPaye += p.transactions.reduce((sum, t) => sum + t.montant, 0);
+            }
+          });
+        }
         const reste = Math.max(0, paiementFinal - totalPaye);
 
         return [

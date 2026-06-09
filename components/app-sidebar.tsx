@@ -43,7 +43,7 @@ const NAV_ITEMS: NavItem[] = [
     title: "Tableau de bord",
     icon: LayoutDashboard,
     url: "__DASHBOARD__", // remplacé dynamiquement selon le rôle
-    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE"],
+    roles: ["ADMIN", "CONTROLEUR", "OPERATIONNEL", "EQUIPE"],
   },
   {
     title: "Utilisateurs",
@@ -55,7 +55,7 @@ const NAV_ITEMS: NavItem[] = [
     title: "Clients",
     icon: UserRound,
     url: "/dashboard/clients",
-    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR"],
+    roles: ["ADMIN", "CONTROLEUR"],
   },
   {
     title: "Campagnes",
@@ -91,7 +91,7 @@ const NAV_ITEMS: NavItem[] = [
     title: "Paiements",
     icon: CreditCard,
     url: "/paiements",
-    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR"],
+    roles: ["ADMIN", "CONTROLEUR"],
   },
   {
     title: "Appels",

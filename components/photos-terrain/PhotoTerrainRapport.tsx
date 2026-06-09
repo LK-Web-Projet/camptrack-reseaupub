@@ -65,7 +65,7 @@ export default function PhotoTerrainRapport() {
       toast.info("Chargement des images en cours…")
 
       // Pré-charger toutes les images via le proxy serveur (résout CORS + images noires)
-      const rapportAvecImages = await prechargerImagesTerrainRapport(rapport)
+      const rapportAvecImages = await prechargerImagesTerrainRapport(rapport) as RapportTerrainData
 
       toast.info("Génération du PDF en cours…")
 

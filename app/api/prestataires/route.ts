@@ -37,6 +37,9 @@ interface PrestataireCreateInput {
   score?: number | null;
   photos?: string[];
   fichiers?: { url: string; nom: string; type: string }[];
+  // PAIEMENT MOMO
+  numero_momo?: string | null;
+  nom_compte_momo?: string | null;
 }
 
 // GET /api/prestataires - Lister tous les prestataires avec filtres avancés
@@ -131,6 +134,8 @@ export async function GET(request: NextRequest) {
         equipe_gps: true,
         etat_vehicule: true,
         score: true,
+        numero_momo: true,
+        nom_compte_momo: true,
         created_at: true,
 
         service: {
@@ -274,6 +279,9 @@ export async function POST(request: NextRequest) {
           equipe_gps: equipe_gps !== undefined ? equipe_gps : null,
           etat_vehicule: etat_vehicule !== undefined ? etat_vehicule : null,
           score: score !== undefined ? score : null,
+          // CHAMPS PAIEMENT MOMO
+          numero_momo: data.numero_momo || null,
+          nom_compte_momo: data.nom_compte_momo || null,
           ...(data.photos && data.photos.length > 0 ? {
             photos: {
               create: data.photos.map((url) => ({ url }))
@@ -306,6 +314,8 @@ export async function POST(request: NextRequest) {
           equipe_gps: true,
           etat_vehicule: true,
           score: true,
+          numero_momo: true,
+          nom_compte_momo: true,
           created_at: true,
           service: {
             select: {

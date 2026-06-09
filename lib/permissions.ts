@@ -55,10 +55,10 @@ export const ROLES = {
     ecriture: [UserRole.ADMIN],
   },
 
-  // Paiements : admin + superviseur gèrent, controleur consulte seulement
+  // Paiements : admin + contrôleur consultent, seul l'admin gère
   paiements: {
-    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR],
-    ecriture: [UserRole.ADMIN, UserRole.SUPERVISEUR],
+    lecture: [UserRole.ADMIN, UserRole.CONTROLEUR],
+    ecriture: [UserRole.ADMIN],
   },
 
   // Appels : equipe incluse en lecture pour accéder à la page et créer
@@ -83,7 +83,7 @@ export const ROLES = {
   // Désinstallation
   desinstallation: {
     lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL],
-    ecriture: [UserRole.ADMIN, UserRole.CONTROLEUR, UserRole.OPERATIONNEL],
+    ecriture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL],
   },
 
   // Gestion des utilisateurs : admin uniquement

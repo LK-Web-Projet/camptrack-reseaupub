@@ -5,8 +5,11 @@ import { AppSidebar } from "@/components/app-sidebar";
 import DashboardHeader from "@/components/ui/DashboardHeader";
 import { SidebarProvider } from "@/components/ui/sidebar";
 
+import { useAutoRelease } from "@/hooks/useAutoRelease";
+
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  useAutoRelease();
 
   return (
     <ProtectedRoute>

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { useAuth } from "@/app/context/AuthContext"
-import { Camera, FileDown, BarChart3, ImageIcon, MapPin, Calendar, User, Loader2 } from "lucide-react"
+import { Camera, FileDown, BarChart3, ImageIcon, MapPin, Calendar, User, Loader2, Trash2, X } from "lucide-react"
 import { toast } from "react-toastify"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
@@ -28,7 +28,9 @@ const TYPE_LABELS: Record<string, string> = {
 }
 
 export default function CampagnePhotosTerrain({ campagneId }: { campagneId: string }) {
-  const { apiClient } = useAuth()
+  const { apiClient, user } = useAuth()
+  const isAdmin = user?.type_user === "ADMIN"
+
   const [saisies,      setSaisies]      = useState<Saisie[]>([])
   const [total,        setTotal]        = useState(0)
   const [loading,      setLoading]      = useState(false)
@@ -37,6 +39,10 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
   const [rapportType,  setRapportType]  = useState("mensuel")
   const [rapportDate,  setRapportDate]  = useState(format(new Date(), "yyyy-MM-dd"))
   const [generating,   setGenerating]   = useState(false)
+
+  // États pour la suppression (admin seulement)
+  const [deleteModal,  setDeleteModal]  = useState<Saisie | null>(null)
+  const [deleting,     setDeleting]     = useState(false)
 
   const fetchSaisies = useCallback(async () => {
     setLoading(true)
@@ -55,6 +61,22 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
   }, [apiClient, campagneId])
 
   useEffect(() => { fetchSaisies() }, [fetchSaisies])
+
+  async function handleDelete() {
+    if (!deleteModal) return
+    setDeleting(true)
+    try {
+      const res = await apiClient(`/api/photos-terrain/${deleteModal.id_saisie}`, { method: "DELETE" })
+      if (res.ok) {
+        toast.success("Saisie supprimée")
+        setDeleteModal(null)
+        fetchSaisies()
+      } else {
+        toast.error((await res.json()).message || "Erreur lors de la suppression")
+      }
+    } catch { toast.error("Erreur réseau") }
+    finally { setDeleting(false) }
+  }
 
   async function genererPDF() {
     setGenerating(true)
@@ -157,15 +179,29 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
               const urls = Array.isArray(saisie.urls) ? saisie.urls : []
               return (
                 <div key={saisie.id_saisie}
-                  className="group relative bg-gray-50 dark:bg-gray-700/50 rounded-xl overflow-hidden border border-gray-100 dark:border-gray-600 hover:shadow-md transition-shadow cursor-pointer"
-                  onClick={() => setLightbox({ saisie, idx: 0 })}
+                  className="group relative bg-gray-50 dark:bg-gray-700/50 rounded-xl overflow-hidden border border-gray-100 dark:border-gray-600 hover:shadow-md transition-shadow"
                 >
-                  <img src={urls[0]} alt="" className="w-full h-36 object-cover" />
-                  {urls.length > 1 && (
-                    <div className="absolute top-2 right-2 bg-black/60 text-white text-xs px-1.5 py-0.5 rounded-full">
-                      +{urls.length - 1}
-                    </div>
+                  {/* Image cliquable */}
+                  <div className="cursor-pointer" onClick={() => setLightbox({ saisie, idx: 0 })}>
+                    <img src={urls[0]} alt="" className="w-full h-36 object-cover" />
+                    {urls.length > 1 && (
+                      <div className="absolute top-2 right-2 bg-black/60 text-white text-xs px-1.5 py-0.5 rounded-full">
+                        +{urls.length - 1}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Bouton supprimer — admin uniquement */}
+                  {isAdmin && (
+                    <button
+                      onClick={e => { e.stopPropagation(); setDeleteModal(saisie) }}
+                      title="Supprimer cette saisie"
+                      className="absolute top-2 left-2 opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-lg bg-red-500/90 hover:bg-red-600 text-white shadow-sm"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   )}
+
                   <div className="p-2 space-y-0.5">
                     <div className="flex items-center gap-1">
                       <MapPin className="w-3 h-3 text-[#d61353] shrink-0" />
@@ -218,6 +254,42 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
                 <button onClick={() => setLightbox(null)}
                   className="px-3 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-xs">Fermer</button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modale de confirmation de suppression */}
+      {deleteModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-sm w-full p-6">
+            <div className="w-12 h-12 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center mx-auto mb-3">
+              <Trash2 className="w-6 h-6 text-red-500" />
+            </div>
+            <h3 className="font-bold text-gray-900 dark:text-white text-center mb-1">Supprimer la saisie</h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400 text-center mb-1">
+              Cette action supprimera définitivement la saisie de{" "}
+              <strong>{deleteModal.urls.length} photo(s)</strong> du <strong>{deleteModal.lieu_nom}</strong>.
+            </p>
+            <p className="text-xs text-gray-400 text-center mb-4">
+              Saisie par {deleteModal.auteur.prenom} {deleteModal.auteur.nom}
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setDeleteModal(null)}
+                className="flex-1 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition"
+              >
+                Annuler
+              </button>
+              <button
+                onClick={handleDelete}
+                disabled={deleting}
+                className="flex-1 py-2 rounded-lg bg-red-500 hover:bg-red-600 disabled:opacity-60 text-white text-sm font-medium transition flex items-center justify-center gap-2"
+              >
+                {deleting
+                  ? <><div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Suppression…</>
+                  : "Supprimer"}
+              </button>
             </div>
           </div>
         </div>

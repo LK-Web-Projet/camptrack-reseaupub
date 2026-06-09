@@ -30,12 +30,14 @@ export async function GET(request: NextRequest) {
             prisma.service.count(),
             prisma.campagne.groupBy({
                 by: ['status'],
+                orderBy: { status: 'asc' },
                 _count: {
                     status: true
                 }
             }),
             prisma.campagne.groupBy({
                 by: ['type_campagne'],
+                orderBy: { type_campagne: 'asc' },
                 _count: {
                     type_campagne: true
                 }
@@ -59,13 +61,13 @@ export async function GET(request: NextRequest) {
                 services: servicesCount
             },
             campagnes: {
-                parStatus: campagnesByStatus.reduce((acc, curr) => {
-                    acc[curr.status] = curr._count.status;
+                parStatus: (campagnesByStatus as any[]).reduce((acc: Record<string, number>, curr: any) => {
+                    acc[curr.status] = curr._count?.status ?? 0;
                     return acc;
                 }, {} as Record<string, number>),
-                parType: campagnesByType.reduce((acc, curr) => {
+                parType: (campagnesByType as any[]).reduce((acc: Record<string, number>, curr: any) => {
                     if (curr.type_campagne) {
-                        acc[curr.type_campagne] = curr._count.type_campagne;
+                        acc[curr.type_campagne] = curr._count?.type_campagne ?? 0;
                     }
                     return acc;
                 }, {} as Record<string, number>)

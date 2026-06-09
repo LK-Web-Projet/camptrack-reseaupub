@@ -30,6 +30,8 @@ interface Prestataire {
   disponible: boolean
   photos?: { url: string }[]
   etat_vehicule?: number
+  numero_momo?: string
+  nom_compte_momo?: string
 }
 
 interface AddPrestaireModalProps {
@@ -53,6 +55,8 @@ const validationSchema = Yup.object().shape({
   contrat_valide: Yup.boolean(),
   equipe_gps: Yup.boolean(),
   etat_vehicule: Yup.number().nullable(),
+  numero_momo: Yup.string(),
+  nom_compte_momo: Yup.string(),
 })
 
 export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }: AddPrestaireModalProps) {
@@ -133,6 +137,8 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
       contrat_valide: false,
       equipe_gps: false,
       etat_vehicule: 0,
+      numero_momo: "",
+      nom_compte_momo: "",
     },
     validationSchema,
     onSubmit: async (values) => {
@@ -172,7 +178,10 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
           contrat_valide: values.contrat_valide,
           equipe_gps: values.equipe_gps,
           etat_vehicule: values.etat_vehicule || null,
-          photos: uploadedPhotoUrls // Attach photo URLs
+          photos: uploadedPhotoUrls,
+          // PAIEMENT MOMO
+          numero_momo: values.numero_momo || null,
+          nom_compte_momo: values.nom_compte_momo || null,
         }
 
         const res = await apiClient("/api/prestataires?page=1&limit=50", {
@@ -445,6 +454,36 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
                   )}
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* === PAIEMENT MOMO === */}
+          <h4 className="text-sm font-semibold text-[#d61353] mb-3 border-b pb-2">Informations de paiement MoMo</h4>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+            <div>
+              <label className="block text-sm font-medium mb-1">Numéro MoMo</label>
+              <input
+                type="text"
+                name="numero_momo"
+                value={formik.values.numero_momo}
+                onChange={formik.handleChange}
+                onBlur={formik.handleBlur}
+                className="w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 border-gray-300 dark:border-gray-600"
+                placeholder="Ex: 077 123 456"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Nom du compte MoMo</label>
+              <input
+                type="text"
+                name="nom_compte_momo"
+                value={formik.values.nom_compte_momo}
+                onChange={formik.handleChange}
+                onBlur={formik.handleBlur}
+                className="w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 border-gray-300 dark:border-gray-600"
+                placeholder="Ex: Jean Dupont"
+              />
             </div>
           </div>
 
