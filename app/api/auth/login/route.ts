@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { comparePassword, hashPassword } from "@/lib/auth/hash";
-import { signAccessToken, signRefreshToken } from "@/lib/auth/jwt";
+import { signAccessToken, signRefreshToken, verifyRefreshToken, TokenPayload } from "@/lib/auth/jwt";
 import { loginSchema, validateData } from "@/lib/validation/schemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 
@@ -54,12 +54,16 @@ export async function POST(req: Request) {
     const accessToken = signAccessToken(tokenPayload);
     const refreshToken = signRefreshToken(tokenPayload);
 
-    // Stockage du refresh token (hashé)
+    // Décoder le refresh token pour extraire son jti
+    const refreshPayload = verifyRefreshToken<TokenPayload>(refreshToken);
+
+    // Stockage du refresh token (hashé) avec son jti pour lookup rapide
     const hashedRefreshToken = await hashPassword(refreshToken);
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 jours
 
     await prisma.refreshToken.create({
       data: {
+        jti: refreshPayload.jti!,
         token_hash: hashedRefreshToken,
         userId: user.id_user,
         expires_at: expiresAt,

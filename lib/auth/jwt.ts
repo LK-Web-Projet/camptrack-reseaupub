@@ -6,15 +6,11 @@ import crypto from "crypto";
 function getAccessSecret(): string {
   const secret = process.env.JWT_ACCESS_SECRET;
 
-  // Allow build to proceed with a placeholder, but warn
   if (!secret) {
     if (process.env.NODE_ENV === 'production') {
-      console.error('WARNING: JWT_ACCESS_SECRET not set in production!');
+      throw new Error("CRITICAL SECURITY ERROR: JWT_ACCESS_SECRET is not set in production!");
     }
-    // Fallback only for build-time (will fail at runtime if not set)
-    return process.env.NODE_ENV === 'production'
-      ? 'REPLACE_ME_IN_PRODUCTION_ENV'
-      : 'dev-secret-key-not-for-production';
+    return 'dev-secret-key-not-for-production';
   }
   return secret;
 }
@@ -24,11 +20,9 @@ function getRefreshSecret(): string {
 
   if (!secret) {
     if (process.env.NODE_ENV === 'production') {
-      console.error('WARNING: JWT_REFRESH_SECRET not set in production!');
+      throw new Error("CRITICAL SECURITY ERROR: JWT_REFRESH_SECRET is not set in production!");
     }
-    return process.env.NODE_ENV === 'production'
-      ? 'REPLACE_ME_IN_PRODUCTION_ENV'
-      : 'dev-refresh-secret-not-for-production';
+    return 'dev-refresh-secret-not-for-production';
   }
   return secret;
 }

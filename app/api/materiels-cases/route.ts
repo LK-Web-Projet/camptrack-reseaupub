@@ -53,46 +53,46 @@ export async function GET(request: NextRequest) {
       where.penalite_appliquer = penalite_appliquer;
     }
 
-    // Compter le total
-    const total = await prisma.materielsCase.count({ where });
-
-    // Récupérer les enregistrements avec les relations
-    const materiels_cases = await prisma.materielsCase.findMany({
-      where,
-      include: {
-        campagne: {
-          select: {
-            id_campagne: true,
-            nom_campagne: true,
-            date_debut: true,
-            date_fin: true,
-            status: true,
-            client: {
-              select: {
-                id_client: true,
-                nom: true,
-                type_client: true
+    // Compter le total et récupérer les enregistrements en parallèle
+    const [total, materiels_cases] = await Promise.all([
+      prisma.materielsCase.count({ where }),
+      prisma.materielsCase.findMany({
+        where,
+        include: {
+          campagne: {
+            select: {
+              id_campagne: true,
+              nom_campagne: true,
+              date_debut: true,
+              date_fin: true,
+              status: true,
+              client: {
+                select: {
+                  id_client: true,
+                  nom: true,
+                  type_client: true
+                }
               }
+            }
+          },
+          prestataire: {
+            select: {
+              id_prestataire: true,
+              nom: true,
+              prenom: true,
+              contact: true,
+              type_panneau: true,
+              plaque: true,
+              marque: true,
+              modele: true
             }
           }
         },
-        prestataire: {
-          select: {
-            id_prestataire: true,
-            nom: true,
-            prenom: true,
-            contact: true,
-            type_panneau: true,
-            plaque: true,
-            marque: true,
-            modele: true
-          }
-        }
-      },
-      orderBy: { date_creation: 'desc' },
-      skip,
-      take: limit
-    });
+        orderBy: { date_creation: 'desc' },
+        skip,
+        take: limit
+      })
+    ]);
 
     return NextResponse.json({
       materiels_cases,

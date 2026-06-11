@@ -86,53 +86,53 @@ export async function GET(request: NextRequest) {
       ? { ...baseWhere, OR: orConditions }
       : baseWhere;
 
-    // Compter le total
-    const total = await prisma.paiementPrestataire.count({ where });
-
-    // Récupérer les paiements paginés
-    const paiements = await prisma.paiementPrestataire.findMany({
-      where,
-      include: {
-        transactions: {
-          orderBy: { date_transaction: 'desc' }
-        },
-        affectation: {
-          select: {
-            id_campagne: true,
-            id_prestataire: true,
-            date_creation: true,
-            date_fin: true,
-            status: true,
-            campagne: {
-              select: {
-                id_campagne: true,
-                nom_campagne: true,
-                date_debut: true,
-                date_fin: true,
-                client: {
-                  select: {
-                    id_client: true,
-                    nom: true,
-                    type_client: true,
+    // Compter le total et récupérer les paiements paginés en parallèle
+    const [total, paiements] = await Promise.all([
+      prisma.paiementPrestataire.count({ where }),
+      prisma.paiementPrestataire.findMany({
+        where,
+        include: {
+          transactions: {
+            orderBy: { date_transaction: 'desc' }
+          },
+          affectation: {
+            select: {
+              id_campagne: true,
+              id_prestataire: true,
+              date_creation: true,
+              date_fin: true,
+              status: true,
+              campagne: {
+                select: {
+                  id_campagne: true,
+                  nom_campagne: true,
+                  date_debut: true,
+                  date_fin: true,
+                  client: {
+                    select: {
+                      id_client: true,
+                      nom: true,
+                      type_client: true,
+                    },
                   },
                 },
               },
-            },
-            prestataire: {
-              select: {
-                id_prestataire: true,
-                nom: true,
-                prenom: true,
-                contact: true,
+              prestataire: {
+                select: {
+                  id_prestataire: true,
+                  nom: true,
+                  prenom: true,
+                  contact: true,
+                },
               },
             },
           },
         },
-      },
-      orderBy: { created_at: "desc" },
-      skip,
-      take: limit,
-    });
+        orderBy: { created_at: "desc" },
+        skip,
+        take: limit,
+      })
+    ]);
 
     // Calculer les totaux agrégés sur TOUS les résultats (sans pagination)
     // Pour totalAPayer : somme de paiement_final

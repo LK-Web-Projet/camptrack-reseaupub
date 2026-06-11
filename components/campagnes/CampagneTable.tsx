@@ -255,7 +255,7 @@ export default function CampagneTable() {
       </div>
 
       <AddCampagneModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onAddCampagne={handleAddCampagne} />
-      {campagneToEdit && <EditCampagneModal isOpen={isEditModalOpen} campagne={campagneToEdit} onClose={() => setIsEditModalOpen(false)} onEditCampagne={handleEditCampagne} />}
+      {campagneToEdit && <EditCampagneModal isOpen={isEditModalOpen} campagne={campagneToEdit as any} onClose={() => setIsEditModalOpen(false)} onEditCampagne={handleEditCampagne} />}
       <DeleteCampagneModal isOpen={isDeleteOpen} campagne={campagneToDelete} onClose={() => { setIsDeleteOpen(false); setCampagneToDelete(null) }} onCampagneUpdated={() => { fetchCampagnes(); setIsDeleteOpen(false); setCampagneToDelete(null) }} />
     </div>
   )

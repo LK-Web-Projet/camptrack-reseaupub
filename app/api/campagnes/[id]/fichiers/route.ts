@@ -52,12 +52,17 @@ export async function GET(
       orderBy: { date_creation: 'desc' }
     });
 
+    const responseFichiers = fichiers.map(({ lien_canva_drive, ...rest }) => ({
+      ...rest,
+      url: lien_canva_drive
+    }));
+
     return NextResponse.json({
       campagne: {
         id_campagne: campagne.id_campagne,
         nom_campagne: campagne.nom_campagne
       },
-      fichiers
+      fichiers: responseFichiers
     });
 
   } catch (error) {
@@ -118,9 +123,18 @@ export async function POST(
       }
     });
 
+    const responseFichier = {
+      id_fichier: fichier.id_fichier,
+      nom_fichier: fichier.nom_fichier,
+      description: fichier.description,
+      type_fichier: fichier.type_fichier,
+      url: fichier.lien_canva_drive,
+      date_creation: fichier.date_creation
+    };
+
     return NextResponse.json({
       message: "Fichier ajouté à la campagne avec succès",
-      fichier
+      fichier: responseFichier
     }, { status: 201 });
 
   } catch (error) {

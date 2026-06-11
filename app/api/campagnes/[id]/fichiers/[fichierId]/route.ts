@@ -39,7 +39,17 @@ export async function GET(
       throw new AppError("Fichier non trouvé", 404);
     }
 
-    return NextResponse.json({ fichier });
+    const responseFichier = {
+      id_fichier: fichier.id_fichier,
+      nom_fichier: fichier.nom_fichier,
+      description: fichier.description,
+      type_fichier: fichier.type_fichier,
+      url: fichier.lien_canva_drive,
+      date_creation: fichier.date_creation,
+      campagne: fichier.campagne
+    };
+
+    return NextResponse.json({ fichier: responseFichier });
 
   } catch (error) {
     return handleApiError(error);
