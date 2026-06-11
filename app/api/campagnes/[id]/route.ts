@@ -96,7 +96,10 @@ export async function GET(
                 couleur: true,
                 marque: true,
                 modele: true,
-                id_verification: true
+                id_verification: true,
+                service: {
+                  select: { nom: true }
+                }
               }
             },
             paiement: {
@@ -126,6 +129,7 @@ export async function GET(
           select: {
             id_fichier: true,
             nom_fichier: true,
+            lien_canva_drive: true,
             description: true,
             type_fichier: true,
             date_creation: true
@@ -146,7 +150,16 @@ export async function GET(
       throw new AppError("Campagne non trouvée", 404);
     }
 
-    return NextResponse.json({ campagne });
+    // Map `lien_canva_drive` to `url` for frontend compatibility
+    const responseCampagne = {
+      ...campagne,
+      fichiers: campagne.fichiers.map(({ lien_canva_drive, ...rest }) => ({
+        ...rest,
+        url: lien_canva_drive
+      }))
+    };
+
+    return NextResponse.json({ campagne: responseCampagne });
 
   } catch (error) {
     return handleApiError(error);

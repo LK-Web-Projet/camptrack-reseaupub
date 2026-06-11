@@ -30,34 +30,35 @@ export async function GET(request: NextRequest) {
       }
       : {};
 
-    const total = await prisma.client.count({ where });
-
-    const clients = await prisma.client.findMany({
-      where,
-      select: {
-        id_client: true,
-        nom: true,
-        prenom: true,
-        entreprise: true,
-        domaine_entreprise: true,
-        adresse: true,
-        contact: true,
-        fonction_contact: true,
-        commentaire: true,
-        mail: true,
-        type_client: true,
-        created_at: true,
-        updated_at: true,
-        _count: {
-          select: {
-            campagnes: true
+    const [total, clients] = await Promise.all([
+      prisma.client.count({ where }),
+      prisma.client.findMany({
+        where,
+        select: {
+          id_client: true,
+          nom: true,
+          prenom: true,
+          entreprise: true,
+          domaine_entreprise: true,
+          adresse: true,
+          contact: true,
+          fonction_contact: true,
+          commentaire: true,
+          mail: true,
+          type_client: true,
+          created_at: true,
+          updated_at: true,
+          _count: {
+            select: {
+              campagnes: true
+            }
           }
-        }
-      },
-      orderBy: { created_at: 'desc' },
-      skip,
-      take: limit
-    });
+        },
+        orderBy: { created_at: 'desc' },
+        skip,
+        take: limit
+      })
+    ]);
 
     return NextResponse.json({
       clients,

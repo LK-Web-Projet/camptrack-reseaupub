@@ -461,7 +461,7 @@ export default function DetailCampagne({ id }: { id: string }) {
         icon={<Users className="w-4 h-4 text-[#d61353]" />}
         iconBg="bg-[#d61353]/10"
         title="Prestataires assignés"
-        badge={campagne.affectations?.filter(a => a.status === "ACTIF").length ?? 0}
+        badge={campagne.affectations?.length ?? 0}
         action={
           <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
             <div className="relative">

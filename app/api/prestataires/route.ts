@@ -171,6 +171,7 @@ export async function GET(request: NextRequest) {
 
     // Pagination OPTIONNELLE
     let pagination = null;
+    let prestataires;
 
     if (pageParam && limitParam) {
       const page = parseInt(pageParam);
@@ -180,7 +181,12 @@ export async function GET(request: NextRequest) {
       prismaOptions.skip = skip;
       prismaOptions.take = limit;
 
-      const total = await prisma.prestataire.count({ where });
+      const [total, fetchedPrestataires] = await Promise.all([
+        prisma.prestataire.count({ where }),
+        prisma.prestataire.findMany(prismaOptions),
+      ]);
+
+      prestataires = fetchedPrestataires;
 
       pagination = {
         page,
@@ -188,10 +194,9 @@ export async function GET(request: NextRequest) {
         total,
         totalPages: Math.ceil(total / limit),
       };
+    } else {
+      prestataires = await prisma.prestataire.findMany(prismaOptions);
     }
-
-    // Requête finale
-    const prestataires = await prisma.prestataire.findMany(prismaOptions);
 
     return NextResponse.json({
       prestataires,

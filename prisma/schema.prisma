@@ -95,6 +95,13 @@ enum PrioriteDysfonctionnement {
   CRITIQUE
 }
 
+enum AffectationStatus {
+  ACTIF
+  INACTIF
+  TERMINE
+  ANNULE
+}
+
 
 model User {
   id_user               String         @id @default(cuid())
@@ -130,6 +137,7 @@ enum StatutPaiement {
 
 model RefreshToken {
   id         String   @id @default(cuid())
+  jti        String?  @unique // JWT ID pour lookup O(1) sans bcrypt en boucle
   token_hash String
   userId     String
   expires_at DateTime
@@ -291,7 +299,7 @@ model PrestataireCampagne {
   id_prestataire       String
   date_creation        DateTime              @default(now())
   date_fin             DateTime?
-  status               String? // valeurs valides : ACTIF | INACTIF | TERMINE | ANNULE
+  status               AffectationStatus?
   image_affiche        String?
   date_desinstallation DateTime?
   paiement             PaiementPrestataire[]

@@ -30,28 +30,28 @@ export async function GET(request: NextRequest) {
       }
       : {};
 
-    // Compter le total
-    const total = await prisma.service.count({ where });
-
-    // Récupérer les services avec pagination et statistiques
-    const services = await prisma.service.findMany({
-      where,
-      select: {
-        id_service: true,
-        nom: true,
-        description: true,
-        created_at: true,
-        _count: {
-          select: {
-            campagnes: true,
-            prestataires: true
+    // Compter le total et récupérer les services en parallèle
+    const [total, services] = await Promise.all([
+      prisma.service.count({ where }),
+      prisma.service.findMany({
+        where,
+        select: {
+          id_service: true,
+          nom: true,
+          description: true,
+          created_at: true,
+          _count: {
+            select: {
+              campagnes: true,
+              prestataires: true
+            }
           }
-        }
-      },
-      orderBy: { created_at: 'desc' },
-      skip,
-      take: limit
-    });
+        },
+        orderBy: { created_at: 'desc' },
+        skip,
+        take: limit
+      })
+    ]);
 
     return NextResponse.json({
       services,
