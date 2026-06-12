@@ -10,6 +10,7 @@ export const UserRole = {
   CONTROLEUR: "CONTROLEUR",
   OPERATIONNEL: "OPERATIONNEL",
   EQUIPE: "EQUIPE",
+  COMPTABLE: "COMPTABLE",
 } as const;
 
 export type UserRoleType = (typeof UserRole)[keyof typeof UserRole];
@@ -38,14 +39,14 @@ export const ROLES = {
 
   // Campagnes : lecture large, écriture restreinte
   campagnes: {
-    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE],
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE, UserRole.COMPTABLE],
     ecriture: [UserRole.ADMIN],
     modification: [UserRole.ADMIN, UserRole.SUPERVISEUR], // le superviseur peut modifier la sienne
   },
 
   // Prestataires : admin + superviseur peuvent créer/assigner
   prestataires: {
-    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL],
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.COMPTABLE],
     ecriture: [UserRole.ADMIN, UserRole.SUPERVISEUR],
   },
 
@@ -55,10 +56,10 @@ export const ROLES = {
     ecriture: [UserRole.ADMIN],
   },
 
-  // Paiements : admin + contrôleur consultent, seul l'admin gère
+  // Paiements : admin + comptable consultent, l'admin et le comptable gèrent
   paiements: {
-    lecture: [UserRole.ADMIN, UserRole.CONTROLEUR],
-    ecriture: [UserRole.ADMIN],
+    lecture: [UserRole.ADMIN, UserRole.COMPTABLE],
+    ecriture: [UserRole.ADMIN, UserRole.COMPTABLE],
   },
 
   // Appels : equipe incluse en lecture pour accéder à la page et créer
@@ -102,10 +103,10 @@ export const ROLES = {
     acces: [UserRole.ADMIN],
   },
 
-  // Photos terrain : saisie réservée à l'équipe terrain, consultation pour ADMIN/SUPERVISEUR/CONTROLEUR/EQUIPE
+  // Photos terrain : saisie réservée à l'équipe terrain/ADMIN, consultation pour ADMIN/SUPERVISEUR/CONTROLEUR/EQUIPE
   photos_terrain: {
     lecture:      [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.EQUIPE],
-    ecriture:     [UserRole.EQUIPE],                   // création (formulaire saisie)
+    ecriture:     [UserRole.ADMIN, UserRole.EQUIPE],                   // création (formulaire saisie)
     modification: [UserRole.ADMIN, UserRole.EQUIPE],   // modifier / supprimer
     rapports:     [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.EQUIPE],
   },
@@ -121,6 +122,7 @@ export const DASHBOARD_BY_ROLE: Record<string, string> = {
   [UserRole.CONTROLEUR]: "/dysfonctionnements",
   [UserRole.OPERATIONNEL]: "/dashboard/appels",
   [UserRole.EQUIPE]: "/dashboard/appels",
+  [UserRole.COMPTABLE]: "/paiements",
 };
 
 /** Tous les rôles sauf EQUIPE (pour les consultations générales) */
@@ -141,4 +143,5 @@ export const TOUS: UserRoleType[] = [
   UserRole.CONTROLEUR,
   UserRole.OPERATIONNEL,
   UserRole.EQUIPE,
+  UserRole.COMPTABLE,
 ];

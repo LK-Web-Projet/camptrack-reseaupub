@@ -31,6 +31,7 @@ vi.mock('next/server', () => ({
 describe('authMiddleware', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
   it('should return 401 if Authorization header is missing', async () => {

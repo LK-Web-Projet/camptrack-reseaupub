@@ -25,8 +25,8 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
       return () => clearTimeout(timeout);
     }
 
-    // Si des rôles sont requis, vérifier que l'utilisateur en fait partie
-    if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user.type_user as string)) {
+    // Si des rôles sont requis, vérifier que l'utilisateur en fait partie (sauf s'il est ADMIN)
+    if (allowedRoles && allowedRoles.length > 0 && user.type_user !== "ADMIN" && !allowedRoles.includes(user.type_user as string)) {
       toast.error("Accès refusé — vous n'avez pas les droits pour accéder à cette page.");
       const timeout = setTimeout(() => {
         router.replace("/dashboard/admin");
@@ -39,7 +39,7 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
     return null;
   }
 
-  if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user.type_user as string)) {
+  if (allowedRoles && allowedRoles.length > 0 && user.type_user !== "ADMIN" && !allowedRoles.includes(user.type_user as string)) {
     return null;
   }
 
