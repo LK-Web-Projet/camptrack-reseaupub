@@ -34,6 +34,7 @@ const ROLE_LABELS: Record<string, string> = {
     [UserRole.CONTROLEUR]: "Contrôleur",
     [UserRole.OPERATIONNEL]: "Opérationnel",
     [UserRole.EQUIPE]: "Équipe",
+    [UserRole.COMPTABLE]: "Comptable",
 };
 
 const STATS_ROLES = ROLES.statistiques.lecture as readonly string[];

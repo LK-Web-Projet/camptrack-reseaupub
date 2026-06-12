@@ -8,7 +8,7 @@ type RegisterData = {
   password: string;
   nom: string;
   prenom: string;
-  type_user: "ADMIN" | "SUPERVISEUR_CAMPAGNE" | "CONTROLEUR" | "OPERATIONNEL" | "EQUIPE";
+  type_user: "ADMIN" | "SUPERVISEUR_CAMPAGNE" | "CONTROLEUR" | "OPERATIONNEL" | "EQUIPE" | "COMPTABLE";
   contact?: string;
   nom_utilisateur?: string;
 };
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     const type = searchParams.get('type') || '';
     
 
-    const VALID_TYPES = ['ADMIN', 'SUPERVISEUR_CAMPAGNE', 'CONTROLEUR', 'OPERATIONNEL', 'EQUIPE'];
+    const VALID_TYPES = ['ADMIN', 'SUPERVISEUR_CAMPAGNE', 'CONTROLEUR', 'OPERATIONNEL', 'EQUIPE', 'COMPTABLE'];
 
     // Construire le filtre (type + recherche texte)
     const where: Record<string, unknown> = {};

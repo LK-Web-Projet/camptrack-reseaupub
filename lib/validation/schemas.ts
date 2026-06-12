@@ -17,7 +17,7 @@ export const registerSchema = Joi.object({
     'string.min': 'Le prénom doit contenir au moins 2 caractères',
     'any.required': 'Prénom requis'
   }),
-  type_user: Joi.string().valid('ADMIN', 'SUPERVISEUR_CAMPAGNE', 'CONTROLEUR', 'OPERATIONNEL', 'EQUIPE').required(),
+  type_user: Joi.string().valid('ADMIN', 'SUPERVISEUR_CAMPAGNE', 'CONTROLEUR', 'OPERATIONNEL', 'EQUIPE', 'COMPTABLE').required(),
   contact: Joi.string().trim().optional(),
   nom_utilisateur: Joi.string().trim().optional()
 })
@@ -60,7 +60,7 @@ export const userCreateSchema = Joi.object({
     'string.min': 'Le prénom doit contenir au moins 2 caractères',
     'any.required': 'Prénom requis'
   }),
-  type_user: Joi.string().valid('ADMIN', 'SUPERVISEUR_CAMPAGNE', 'CONTROLEUR', 'OPERATIONNEL', 'EQUIPE').required(),
+  type_user: Joi.string().valid('ADMIN', 'SUPERVISEUR_CAMPAGNE', 'CONTROLEUR', 'OPERATIONNEL', 'EQUIPE', 'COMPTABLE').required(),
   contact: Joi.string().trim().optional(),
   nom_utilisateur: Joi.string().trim().optional()
 })
@@ -76,7 +76,7 @@ export const userUpdateSchema = Joi.object({
   prenom: Joi.string().min(2).trim().optional().messages({
     'string.min': 'Le prénom doit contenir au moins 2 caractères'
   }),
-  type_user: Joi.string().valid('ADMIN', 'SUPERVISEUR_CAMPAGNE', 'CONTROLEUR', 'OPERATIONNEL', 'EQUIPE').optional(),
+  type_user: Joi.string().valid('ADMIN', 'SUPERVISEUR_CAMPAGNE', 'CONTROLEUR', 'OPERATIONNEL', 'EQUIPE', 'COMPTABLE').optional(),
   contact: Joi.string().trim().optional(),
   nom_utilisateur: Joi.string().trim().optional(),
   is_active: Joi.boolean().optional()

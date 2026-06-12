@@ -14,6 +14,7 @@ enum UserType {
   CONTROLEUR
   OPERATIONNEL
   EQUIPE
+  COMPTABLE
 }
 
 enum ClientType {

@@ -423,7 +423,7 @@ const openApi = {
                   },
                   type_user: {
                     type: "string",
-                    enum: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE"],
+                    enum: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE", "COMPTABLE"],
                     example: "EQUIPE"
                   },
                   contact: {
@@ -618,7 +618,7 @@ const openApi = {
                   },
                   type_user: {
                     type: "string",
-                    enum: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE"],
+                    enum: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE", "COMPTABLE"],
                     example: "SUPERVISEUR_CAMPAGNE"
                   },
                   contact: {
@@ -7889,7 +7889,7 @@ const openApi = {
           },
           type_user: {
             type: "string",
-            enum: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE"],
+            enum: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE", "COMPTABLE"],
             description: "Rôle de l'utilisateur"
           },
           contact: {
@@ -8613,7 +8613,7 @@ const openApi = {
               email: { type: "string" },
               type_user: {
                 type: "string",
-                enum: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE"]
+                enum: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE", "COMPTABLE"]
               }
             }
           },
@@ -8626,7 +8626,7 @@ const openApi = {
               email: { type: "string" },
               type_user: {
                 type: "string",
-                enum: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE"]
+                enum: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE", "COMPTABLE"]
               }
             }
           },

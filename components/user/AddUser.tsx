@@ -95,6 +95,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
                 <option value="CONTROLEUR">Contrôleur</option>
                 <option value="OPERATIONNEL">Opérationnel</option>
                 <option value="EQUIPE">Équipe</option>
+                <option value="COMPTABLE">Comptable</option>
               </select>
               {formik.touched.type_user && formik.errors.type_user && <p className="text-red-500 text-xs mt-1">{formik.errors.type_user}</p>}
             </div>

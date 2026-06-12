@@ -16,7 +16,7 @@ interface User {
   id_user: string
   nom: string
   prenom: string
-  type_user: "ADMIN" | "SUPERVISEUR_CAMPAGNE" | "CONTROLEUR" | "OPERATIONNEL" | "EQUIPE"
+  type_user: "ADMIN" | "SUPERVISEUR_CAMPAGNE" | "CONTROLEUR" | "OPERATIONNEL" | "EQUIPE" | "COMPTABLE"
   email: string
   contact: string
   created_at: string
@@ -28,6 +28,7 @@ const ROLE_CONFIG: Record<string, { label: string; className: string }> = {
   CONTROLEUR:          { label: "Contrôleur",   className: "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 ring-1 ring-amber-200 dark:ring-amber-800" },
   OPERATIONNEL:        { label: "Opérationnel", className: "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 ring-1 ring-emerald-200 dark:ring-emerald-800" },
   EQUIPE:              { label: "Équipe",        className: "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400 ring-1 ring-gray-200 dark:ring-gray-600" },
+  COMPTABLE:           { label: "Comptable",     className: "bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400 ring-1 ring-purple-200 dark:ring-purple-800" },
 }
 
 // ── Menu 3 points par ligne ────────────────────────────────────────────────

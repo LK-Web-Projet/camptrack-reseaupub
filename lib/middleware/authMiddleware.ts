@@ -115,7 +115,7 @@ export async function requireRoles(req: Request, allowedRoles: readonly string[]
     return authResult;
   }
 
-  if (!allowedRoles.includes(authResult.user?.type_user)) {
+  if (authResult.user?.type_user !== "ADMIN" && !allowedRoles.includes(authResult.user?.type_user)) {
     return {
       ok: false,
       response: NextResponse.json({
