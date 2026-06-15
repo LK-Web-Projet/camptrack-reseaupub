@@ -47,9 +47,9 @@ function getGreeting() {
 }
 
 export default function DashboardPage() {
-    const { apiClient, user } = useAuth();
+    const { apiClient, user, isLoading: authLoading } = useAuth();
     const [stats, setStats] = useState<DashboardStats | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [statsLoading, setStatsLoading] = useState(true);
 
     const canSeeStats = user ? STATS_ROLES.includes(user.type_user) : false;
     const roleLabel = user ? (ROLE_LABELS[user.type_user] ?? user.type_user) : "";
@@ -57,16 +57,17 @@ export default function DashboardPage() {
     const firstName = user?.prenom || user?.nom || "";
 
     useEffect(() => {
-        if (!canSeeStats) {
-            setLoading(false);
+        if (authLoading || !canSeeStats) {
             return;
         }
         apiClient("/api/statistiques")
             .then((res) => res.json())
             .then(setStats)
             .catch(() => toast.error("Erreur lors du chargement des statistiques"))
-            .finally(() => setLoading(false));
-    }, [apiClient, canSeeStats]);
+            .finally(() => setStatsLoading(false));
+    }, [apiClient, canSeeStats, authLoading]);
+
+    const loading = authLoading || (canSeeStats && statsLoading);
 
     if (loading) {
         return (

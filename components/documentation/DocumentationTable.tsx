@@ -44,7 +44,7 @@ function formatSize(bytes: number): string {
 }
 
 export default function DocumentationTable() {
-  const { apiClient } = useAuth()
+  const { apiClient, user } = useAuth()
   const [documents, setDocuments] = useState<Document[]>([])
   const [services, setServices] = useState<Service[]>([])
   const [loading, setLoading] = useState(false)
@@ -73,7 +73,7 @@ export default function DocumentationTable() {
       router.push(`${pathname}?${params.toString()}`)
     }, 400)
     return () => clearTimeout(timer)
-  }, [searchInput])
+  }, [searchInput, searchParams, pathname, router])
 
   useEffect(() => {
     apiClient("/api/services?page=1&limit=100").then(r => r.ok ? r.json() : null)
@@ -104,7 +104,7 @@ export default function DocumentationTable() {
 
   useEffect(() => { fetchDocuments() }, [fetchDocuments])
 
-  const canUpload = useAuth().user?.type_user === "ADMIN" || useAuth().user?.type_user === "SUPERVISEUR_CAMPAGNE"
+  const canUpload = user?.type_user === "ADMIN" || user?.type_user === "SUPERVISEUR_CAMPAGNE"
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6">

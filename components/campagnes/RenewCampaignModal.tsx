@@ -280,7 +280,7 @@ export default function RenewCampaignModal({
                         <div className="flex gap-2">
                             <Info className="w-5 h-5 flex-shrink-0" />
                             <p>
-                                <strong>Processus de paiement :</strong> Aucun paiement n'est généré automatiquement.
+                                <strong>Processus de paiement :</strong> Aucun paiement n&apos;est généré automatiquement.
                                 Suivez le processus habituel (vérification matériel → création paiement) une fois la campagne lancée.
                             </p>
                         </div>

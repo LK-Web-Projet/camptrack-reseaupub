@@ -80,7 +80,7 @@ export default function DownloadHistoryButton({
       ) : (
         <>
           <FileDown className="w-4 h-4" />
-          Exporter l'historique (PDF)
+          Exporter l&apos;historique (PDF)
         </>
       )}
     </Button>

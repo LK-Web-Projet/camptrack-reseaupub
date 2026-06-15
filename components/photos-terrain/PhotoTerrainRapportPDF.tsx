@@ -201,7 +201,7 @@ const Cover = ({ data }: { data: RapportTerrainData }) => {
           </View>
           <View style={S.coverMeta}>
             <View>
-              <Text style={S.coverMetaLbl}>DATE D'ÉDITION</Text>
+              <Text style={S.coverMetaLbl}>DATE D&apos;ÉDITION</Text>
               <Text style={S.coverMetaVal}>{format(new Date(), "dd/MM/yyyy", { locale: fr })}</Text>
             </View>
           </View>

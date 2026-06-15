@@ -570,7 +570,7 @@ const CoverSlide = ({ campagneNom, serviceNom }: { campagneNom: string; serviceN
                     </View>
                     <View style={S.coverMeta}>
                         <View>
-                            <Text style={S.coverMetaItem}>DATE D'ÉDITION</Text>
+                            <Text style={S.coverMetaItem}>DATE D&apos;ÉDITION</Text>
                             <Text style={S.coverMetaValue}>
                                 {new Date().toLocaleDateString("fr-FR", {
                                     day: "2-digit",
@@ -694,7 +694,7 @@ const RecapPlaquesSlide = ({
                         <View style={S.body}>
                             <View style={S.tableWrapper}>
                                 <View style={S.tableHeader}>
-                                    <Text style={S.tableHeaderText}>Liste des plaques d'immatriculation</Text>
+                                    <Text style={S.tableHeaderText}>Liste des plaques d&apos;immatriculation</Text>
                                 </View>
                                 {rows.map((row, rIdx) => (
                                     <View key={rIdx} style={S.tableRow}>
