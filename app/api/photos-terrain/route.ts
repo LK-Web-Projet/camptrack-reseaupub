@@ -5,9 +5,13 @@ import { handleApiError } from '@/lib/utils/errorHandler'
 import { ROLES } from '@/lib/permissions'
 import { photoTerrainCreateSchema, photoTerrainFilterSchema } from '@/lib/validation/photoTerrainSchemas'
 
-function validate<T>(schema: { validate: Function }, data: unknown) {
+interface JoiSchema<T = unknown> {
+  validate(data: unknown, options?: object): { error?: { details: { message: string }[] }; value: T }
+}
+
+function validate<T>(schema: JoiSchema<T>, data: unknown) {
   const { error, value } = schema.validate(data, { abortEarly: false, allowUnknown: false })
-  if (error) return { success: false as const, error: error.details.map((d: any) => d.message).join(', ') }
+  if (error) return { success: false as const, error: error.details.map((d) => d.message).join(', ') }
   return { success: true as const, data: value as T }
 }
 
@@ -28,7 +32,9 @@ export async function GET(req: Request) {
     })
     if (!v.success) return NextResponse.json({ message: v.error }, { status: 400 })
 
-    const { page, limit, id_campagne, id_auteur, lieu_nom, date_debut, date_fin } = v.data as any
+    const { id_campagne, id_auteur, lieu_nom, date_debut, date_fin } = v.data as Record<string, string | number | undefined>
+    const page  = Number(v.data['page']  ?? 1)
+    const limit = Number(v.data['limit'] ?? 20)
 
     const where: Record<string, unknown> = {}
     if (id_campagne) where.id_campagne = id_campagne
@@ -36,8 +42,8 @@ export async function GET(req: Request) {
     if (lieu_nom)    where.lieu_nom    = { contains: lieu_nom, mode: 'insensitive' }
     if (date_debut || date_fin) {
       where.created_at = {
-        ...(date_debut ? { gte: new Date(date_debut) } : {}),
-        ...(date_fin   ? { lte: new Date(new Date(date_fin).setHours(23, 59, 59, 999)) } : {}),
+        ...(date_debut ? { gte: new Date(date_debut as string) } : {}),
+        ...(date_fin   ? { lte: new Date(new Date(date_fin as string).setHours(23, 59, 59, 999)) } : {}),
       }
     }
 
@@ -71,8 +77,20 @@ export async function POST(req: Request) {
     const v = validate(photoTerrainCreateSchema, body)
     if (!v.success) return NextResponse.json({ message: v.error }, { status: 400 })
 
+    interface PostData {
+      id_campagne:     string
+      lieu_nom:        string
+      lieu_ville?:     string
+      objet?:          string
+      date_prise?:     string
+      urls:            string[]
+      url_photo_lieu?: string
+      typologie?:      string
+      nombre_panneaux?: number
+      public_cible?:   string
+    }
     const { id_campagne, lieu_nom, lieu_ville, objet, date_prise, urls,
-            url_photo_lieu, typologie, nombre_panneaux, public_cible } = v.data as any
+            url_photo_lieu, typologie, nombre_panneaux, public_cible } = v.data as PostData
 
     // Une saisie = UN enregistrement avec toutes les URLs
     const saisie = await prisma.photoTerrain.create({
@@ -80,14 +98,14 @@ export async function POST(req: Request) {
         id_campagne,
         id_auteur:       authResult.user.id_user,
         lieu_nom,
-        lieu_ville:      lieu_ville      || null,
-        objet:           objet           || null,
+        lieu_ville:      lieu_ville      ?? null,
+        objet:           objet           ?? null,
         date_prise:      date_prise ? new Date(date_prise) : new Date(),
         urls,
-        url_photo_lieu:  url_photo_lieu  || null,
-        typologie:       typologie       || null,
-        nombre_panneaux: nombre_panneaux || null,
-        public_cible:    public_cible    || null,
+        url_photo_lieu:  url_photo_lieu  ?? null,
+        typologie:       typologie       ?? null,
+        nombre_panneaux: nombre_panneaux ?? null,
+        public_cible:    public_cible    ?? null,
       },
       include: {
         campagne: { select: { id_campagne: true, nom_campagne: true } },

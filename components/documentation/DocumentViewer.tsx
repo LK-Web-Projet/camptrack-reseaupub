@@ -20,13 +20,14 @@ interface ContentResponse {
 export default function DocumentViewer({ documentId, typeFichier }: Props) {
   const { apiClient } = useAuth()
   const [data, setData] = useState<ContentResponse | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loadedId, setLoadedId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  // loading est vrai tant que le document en cours n'a pas encore été chargé
+  const loading = loadedId !== documentId
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
-    setError(null)
 
     apiClient(`/api/documentation/${documentId}/contenu`)
       .then(async (res) => {
@@ -36,9 +37,8 @@ export default function DocumentViewer({ documentId, typeFichier }: Props) {
         }
         return res.json() as Promise<ContentResponse>
       })
-      .then((json) => { if (!cancelled) setData(json) })
-      .catch((err: unknown) => { if (!cancelled) setError(err instanceof Error ? err.message : "Erreur de chargement") })
-      .finally(() => { if (!cancelled) setLoading(false) })
+      .then((json) => { if (!cancelled) { setData(json); setError(null); setLoadedId(documentId) } })
+      .catch((err: unknown) => { if (!cancelled) { setError(err instanceof Error ? err.message : "Erreur de chargement"); setData(null); setLoadedId(documentId) } })
 
     return () => { cancelled = true }
   }, [documentId, apiClient])

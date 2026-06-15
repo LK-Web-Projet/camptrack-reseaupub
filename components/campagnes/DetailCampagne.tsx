@@ -349,7 +349,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                   <p className="text-xl font-bold text-gray-900 dark:text-white">{assigned}<span className="text-sm font-normal text-gray-400">/{total}</span></p>
                 </div>
               </div>
-              <div className="flex justify-between text-xs text-gray-500 mb-1"><span>Taux d'assignation</span><span className="font-semibold">{pct}%</span></div>
+              <div className="flex justify-between text-xs text-gray-500 mb-1"><span>{"Taux d'assignation"}</span><span className="font-semibold">{pct}%</span></div>
               <div className="h-2 bg-gray-200 dark:bg-gray-600 rounded-full overflow-hidden">
                 <div className={`h-full rounded-full ${pct >= 100 ? "bg-emerald-500" : "bg-[#d61353]"}`} style={{ width: `${Math.min(100, pct)}%` }} />
               </div>
@@ -440,7 +440,7 @@ export default function DetailCampagne({ id }: { id: string }) {
         ) : (
           <div className="flex flex-col items-center justify-center py-10 gap-2">
             <ImageIcon className="w-8 h-8 text-gray-200 dark:text-gray-600" />
-            <p className="text-sm text-gray-400">Aucune photo d'affichage</p>
+            <p className="text-sm text-gray-400">{"Aucune photo d'affichage"}</p>
           </div>
         )}
       </CollapsibleSection>
