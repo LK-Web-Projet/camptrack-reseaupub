@@ -11,7 +11,7 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 
 RUN npx prisma generate
-RUN pnpm run build
+RUN npm run build
 
 # ── Prisma CLI (isolé) ───────────────────────────────────────────────────────
 # Installation propre du CLI Prisma seul, sans package.json du projet —
