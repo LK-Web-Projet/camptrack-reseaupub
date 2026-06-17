@@ -8,8 +8,16 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [
       {
+        // Vercel Blob — conservé pour les anciennes photos déjà en base
         protocol: "https",
         hostname: "*.public.blob.vercel-storage.com",
+        port: "",
+        pathname: "/**",
+      },
+      {
+        // Cloudinary — pour toutes les nouvelles photos
+        protocol: "https",
+        hostname: "res.cloudinary.com",
         port: "",
         pathname: "/**",
       },

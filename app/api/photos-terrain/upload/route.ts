@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { put } from '@vercel/blob'
 import { v4 as uuidv4 } from 'uuid'
-import path from 'path'
+import { uploadToCloudinary } from '@/lib/cloudinary'
 import { requireRoles } from '@/lib/middleware/authMiddleware'
 import { ROLES } from '@/lib/permissions'
 
@@ -14,10 +13,11 @@ async function uploadFile(file: File): Promise<{ url?: string; error?: string }>
   if (file.size > MAX_SIZE) {
     return { error: `Le fichier "${file.name}" dépasse la taille maximale de 10 Mo` }
   }
-  const extension = path.extname(file.name) || '.jpg'
-  const filename = `photos-terrain/${uuidv4()}${extension}`
-  const blob = await put(filename, file, { access: 'public' })
-  return { url: blob.url }
+
+  const buffer = Buffer.from(await file.arrayBuffer())
+  const publicId = uuidv4()
+  const url = await uploadToCloudinary(buffer, 'photos-terrain', publicId, 'image')
+  return { url }
 }
 
 export async function POST(request: NextRequest) {
@@ -26,11 +26,11 @@ export async function POST(request: NextRequest) {
     if (!authCheck.ok) return authCheck.response
 
     const formData = await request.formData()
-    const files      = formData.getAll('files')      as File[]
-    const photoLieu  = formData.get('photo_lieu')    as File | null
+    const files     = formData.getAll('files')      as File[]
+    const photoLieu = formData.get('photo_lieu')    as File | null
 
     if ((!files || files.length === 0) && !photoLieu) {
-      return NextResponse.json({ message: "Aucun fichier fourni" }, { status: 400 })
+      return NextResponse.json({ message: 'Aucun fichier fourni' }, { status: 400 })
     }
 
     // Upload photo du lieu (optionnel, AFFICHE_INDOOR)
@@ -53,6 +53,6 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Upload error:', error)
     const message = error instanceof Error ? error.message : 'Erreur inconnue'
-    return NextResponse.json({ message: 'Erreur lors de l\'upload.', error: message }, { status: 500 })
+    return NextResponse.json({ message: "Erreur lors de l'upload.", error: message }, { status: 500 })
   }
 }

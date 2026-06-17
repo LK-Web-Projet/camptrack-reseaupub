@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { put } from "@vercel/blob";
 import { v4 as uuidv4 } from "uuid";
-import path from "path";
+import { uploadToCloudinary } from "@/lib/cloudinary";
 import { requireAuth } from "@/lib/middleware/authMiddleware";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 
@@ -34,18 +33,13 @@ export async function POST(request: NextRequest) {
             throw new AppError("L'image ne doit pas dépasser 5MB", 400);
         }
 
-        // Générer un nom de fichier unique
-        const extension = path.extname(file.name) || ".jpg";
-        const filename = `campagnes/${uuidv4()}${extension}`;
-
-        // Upload vers Vercel Blob
-        const blob = await put(filename, file, {
-            access: "public",
-        });
+        const buffer = Buffer.from(await file.arrayBuffer());
+        const publicId = uuidv4();
+        const url = await uploadToCloudinary(buffer, 'campagnes', publicId, 'image');
 
         return NextResponse.json({
             message: "Photo de campagne uploadée avec succès",
-            url: blob.url
+            url
         }, { status: 201 });
 
     } catch (error) {
