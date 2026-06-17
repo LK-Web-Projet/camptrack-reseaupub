@@ -1,6 +1,7 @@
 node_modules
-camptrack-reseaupub/node_modules
-camptrack-reseaupub/.next
+.next
 .git
 .env*
-camptrack-reseaupub/prisma/dev.db
+prisma/dev.db
+infra
+.github
