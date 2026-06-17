@@ -8,7 +8,7 @@ type RegisterData = {
   password: string;
   nom: string;
   prenom: string;
-  type_user: "ADMIN" | "SUPERVISEUR_CAMPAGNE" | "CONTROLEUR" | "OPERATIONNEL" | "EQUIPE";
+  type_user: "ADMIN" | "SUPERVISEUR_CAMPAGNE" | "CONTROLEUR" | "OPERATIONNEL" | "EQUIPE" | "COMPTABLE";
   contact?: string;
   nom_utilisateur?: string;
 };
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     const type = searchParams.get('type') || '';
     
 
-    const VALID_TYPES = ['ADMIN', 'SUPERVISEUR_CAMPAGNE', 'CONTROLEUR', 'OPERATIONNEL', 'EQUIPE'];
+    const VALID_TYPES = ['ADMIN', 'SUPERVISEUR_CAMPAGNE', 'CONTROLEUR', 'OPERATIONNEL', 'EQUIPE', 'COMPTABLE'];
 
     // Construire le filtre (type + recherche texte)
     const where: Record<string, unknown> = {};
@@ -41,28 +41,28 @@ export async function GET(request: NextRequest) {
       ];
     }
 
-    // Compter le total (avec filtre si recherche active)
-    const total = await prisma.user.count({ where });
-
-    // Récupérer les utilisateurs avec pagination et filtre
-    const users = await prisma.user.findMany({
-      where,
-      select: {
-        id_user: true,
-        email: true,
-        nom: true,
-        prenom: true,
-        type_user: true,
-        contact: true,
-        nom_utilisateur: true,
-        is_active: true,
-        created_at: true,
-        updated_at: true
-      },
-      orderBy: { created_at: 'desc' },
-      skip,
-      take: limit
-    });
+    // Exécuter count et findMany en parallèle pour réduire la latence
+    const [total, users] = await Promise.all([
+      prisma.user.count({ where }),
+      prisma.user.findMany({
+        where,
+        select: {
+          id_user: true,
+          email: true,
+          nom: true,
+          prenom: true,
+          type_user: true,
+          contact: true,
+          nom_utilisateur: true,
+          is_active: true,
+          created_at: true,
+          updated_at: true
+        },
+        orderBy: { created_at: 'desc' },
+        skip,
+        take: limit
+      })
+    ]);
 
     return NextResponse.json({
       users,

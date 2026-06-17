@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
             );
         }
 
-        console.log('🚀 Démarrage de la génération des notifications...');
+        // console.log('🚀 Démarrage de la génération des notifications...');
         const startTime = Date.now();
 
         // Générer les notifications

@@ -575,7 +575,7 @@ export default function ProviderHistoryReport({ data }: ProviderHistoryReportPro
             </View>
           </View>
 
-          <Text style={S.sectionTitle}>Indicateurs Clés d'Activité</Text>
+          <Text style={S.sectionTitle}>{"Indicateurs Clés d'Activité"}</Text>
           <View style={S.kpiContainer}>
             <View style={S.kpiCard}>
               <Text style={S.kpiLabel}>Campagnes</Text>
@@ -615,7 +615,7 @@ export default function ProviderHistoryReport({ data }: ProviderHistoryReportPro
                 <Text style={[S.tableHeaderCol, { width: "15%" }]}>Début</Text>
                 <Text style={[S.tableHeaderCol, { width: "15%" }]}>Fin</Text>
                 <Text style={[S.tableHeaderCol, { width: "15%" }]}>Statut Prestataire</Text>
-                <Text style={[S.tableHeaderCol, { width: "20%" }]}>Preuve d'installation</Text>
+                <Text style={[S.tableHeaderCol, { width: "20%" }]}>{"Preuve d'installation"}</Text>
               </View>
               {/* Rows */}
               {data.affectations.map((aff, i) => (

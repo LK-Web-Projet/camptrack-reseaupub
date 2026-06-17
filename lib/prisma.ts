@@ -1,13 +1,14 @@
 import { PrismaClient } from '@prisma/client'
+import { withAccelerate } from '@prisma/extension-accelerate'
 
 const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined
+  prisma: any
 }
 
 // Lazy initialization to avoid build-time database connection
-function getPrismaClient(): PrismaClient {
+function getPrismaClient() {
   if (!globalForPrisma.prisma) {
-    globalForPrisma.prisma = new PrismaClient()
+    globalForPrisma.prisma = new PrismaClient().$extends(withAccelerate())
   }
   return globalForPrisma.prisma
 }
@@ -16,6 +17,6 @@ function getPrismaClient(): PrismaClient {
 export const prisma = new Proxy({} as PrismaClient, {
   get: (target, prop) => {
     const client = getPrismaClient()
-    return client[prop as keyof PrismaClient]
+    return client[prop as keyof typeof client]
   }
 })

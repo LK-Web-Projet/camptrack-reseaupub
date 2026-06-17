@@ -9,7 +9,7 @@ import {
 } from "@/lib/validation/paiementSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 
-// GET /api/paiements/[id_campagne]/[id_prestataire] - Récupérer un paiement spécifique
+// GET /api/paiements/[id_campagne]/[id_prestataire] - Récupérer les paiements pour une affectation
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id_campagne: string; id_prestataire: string }> }
@@ -20,14 +20,15 @@ export async function GET(
 
     const { id_campagne, id_prestataire } = await params;
 
-    const paiement = await prisma.paiementPrestataire.findUnique({
+    const paiements = await prisma.paiementPrestataire.findMany({
       where: {
-        id_campagne_id_prestataire: {
-          id_campagne,
-          id_prestataire,
-        },
+        id_campagne,
+        id_prestataire,
       },
       include: {
+        transactions: {
+          orderBy: { date_transaction: 'desc' }
+        },
         affectation: {
           select: {
             campagne: {
@@ -55,11 +56,7 @@ export async function GET(
       },
     });
 
-    if (!paiement) {
-      throw new AppError("Paiement non trouvé", 404);
-    }
-
-    return NextResponse.json({ paiement });
+    return NextResponse.json({ paiements });
   } catch (error) {
     return handleApiError(error);
   }
@@ -85,54 +82,21 @@ export async function PUT(
 
     const { statut_paiement, date_paiement } = validation.data as Partial<PaiementPrestataire>;
 
-    // Vérifier que le paiement existe
-    const paiementExistant = await prisma.paiementPrestataire.findUnique({
+    // Mettre à jour les paiements pour cette affectation
+    const result = await prisma.paiementPrestataire.updateMany({
       where: {
-        id_campagne_id_prestataire: {
-          id_campagne,
-          id_prestataire,
-        },
-      },
-    });
-
-    if (!paiementExistant) {
-      throw new AppError("Paiement non trouvé", 404);
-    }
-
-    // Mettre à jour le paiement
-    const paiementMisAJour = await prisma.paiementPrestataire.update({
-      where: {
-        id_campagne_id_prestataire: {
-          id_campagne,
-          id_prestataire,
-        },
+        id_campagne,
+        id_prestataire,
       },
       data: {
-        statut_paiement,
+        statut_paiement: statut_paiement ?? false,
         date_paiement: date_paiement ? new Date(date_paiement) : null,
-      },
-      include: {
-        affectation: {
-          select: {
-            campagne: {
-              select: {
-                nom_campagne: true,
-              },
-            },
-            prestataire: {
-              select: {
-                nom: true,
-                prenom: true,
-              },
-            },
-          },
-        },
       },
     });
 
     return NextResponse.json({
-      message: "Paiement mis à jour avec succès",
-      paiement: paiementMisAJour,
+      message: "Paiements mis à jour avec succès",
+      count: result.count,
     });
   } catch (error) {
     return handleApiError(error);

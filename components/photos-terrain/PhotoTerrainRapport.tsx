@@ -20,6 +20,7 @@ export default function PhotoTerrainRapport() {
   const { apiClient } = useAuth()
   const [campagnes, setCampagnes] = useState<Campagne[]>([])
   const [loading,   setLoading]   = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [rapport,   setRapport]   = useState<RapportTerrainData | null>(null)
 
   const [type,           setType]           = useState("journalier")
@@ -59,11 +60,12 @@ export default function PhotoTerrainRapport() {
 
   async function exporterPDF() {
     if (!rapport) return
+    setExporting(true)
     try {
       toast.info("Chargement des images en cours…")
 
       // Pré-charger toutes les images via le proxy serveur (résout CORS + images noires)
-      const rapportAvecImages = await prechargerImagesTerrainRapport(rapport)
+      const rapportAvecImages = await prechargerImagesTerrainRapport(rapport) as RapportTerrainData
 
       toast.info("Génération du PDF en cours…")
 
@@ -83,6 +85,8 @@ export default function PhotoTerrainRapport() {
     } catch (e) {
       console.error(e)
       toast.error("Erreur lors de la génération du PDF")
+    } finally {
+      setExporting(false)
     }
   }
 
@@ -119,7 +123,7 @@ export default function PhotoTerrainRapport() {
             </select>
           </div>
         </div>
-        <button onClick={genererRapport} disabled={loading}
+        <button onClick={genererRapport} disabled={loading || exporting}
           className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-60 text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm">
           {loading
             ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Génération…</>
@@ -146,10 +150,19 @@ export default function PhotoTerrainRapport() {
                 <span className="font-medium text-[#d61353]">{rapport.totalPhotos}</span> photo(s)
               </p>
             </div>
-            <button onClick={exporterPDF}
-              className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-xs font-medium bg-[#d61353] text-white hover:bg-[#b01044] transition shadow-sm">
-              <FileDown className="w-3.5 h-3.5" />
-              Télécharger PDF
+            <button onClick={exporterPDF} disabled={loading || exporting}
+              className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-xs font-medium bg-[#d61353] text-white hover:bg-[#b01044] disabled:opacity-60 transition shadow-sm">
+              {exporting ? (
+                <>
+                  <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  Génération…
+                </>
+              ) : (
+                <>
+                  <FileDown className="w-3.5 h-3.5" />
+                  Télécharger PDF
+                </>
+              )}
             </button>
           </div>
 

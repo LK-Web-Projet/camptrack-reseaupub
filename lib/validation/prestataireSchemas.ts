@@ -30,7 +30,11 @@ export const prestataireCreateSchema = Joi.object({
   equipe_gps: Joi.boolean().optional().allow(null),
   etat_vehicule: Joi.number().integer().min(1).max(5).optional().allow(null, 0),
   score: Joi.number().optional().allow(null),
-  photos: Joi.array().items(Joi.string().uri()).optional()
+  photos: Joi.array().items(Joi.string().uri()).optional(),
+
+  // CHAMPS PAIEMENT MOMO
+  numero_momo: Joi.string().trim().optional().allow(null, ''),
+  nom_compte_momo: Joi.string().trim().optional().allow(null, ''),
 });
 
 export const prestataireUpdateSchema = Joi.object({
@@ -50,7 +54,11 @@ export const prestataireUpdateSchema = Joi.object({
   contrat_valide: Joi.boolean().optional().allow(null),
   equipe_gps: Joi.boolean().optional().allow(null),
   etat_vehicule: Joi.number().integer().min(1).max(5).optional().allow(null, 0),
-  score: Joi.number().optional().allow(null)
+  score: Joi.number().optional().allow(null),
+
+  // CHAMPS PAIEMENT MOMO
+  numero_momo: Joi.string().trim().optional().allow(null, ''),
+  nom_compte_momo: Joi.string().trim().optional().allow(null, ''),
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification'
 });

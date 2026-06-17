@@ -28,25 +28,27 @@ export async function GET(request: NextRequest) {
       }
       : {};
 
-    const total = await prisma.lieu.count({ where });
-
-    const lieux = await prisma.lieu.findMany({
-      where,
-      select: {
-        id_lieu: true,
-        nom: true,
-        ville: true,
-        created_at: true,
-        _count: {
-          select: {
-            campagnes: true
+    // Compter le total et récupérer les lieux en parallèle
+    const [total, lieux] = await Promise.all([
+      prisma.lieu.count({ where }),
+      prisma.lieu.findMany({
+        where,
+        select: {
+          id_lieu: true,
+          nom: true,
+          ville: true,
+          created_at: true,
+          _count: {
+            select: {
+              campagnes: true
+            }
           }
-        }
-      },
-      orderBy: { created_at: 'desc' },
-      skip,
-      take: limit
-    });
+        },
+        orderBy: { created_at: 'desc' },
+        skip,
+        take: limit
+      })
+    ]);
 
     return NextResponse.json({
       lieux,

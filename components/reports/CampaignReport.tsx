@@ -570,7 +570,7 @@ const CoverSlide = ({ campagneNom, serviceNom }: { campagneNom: string; serviceN
                     </View>
                     <View style={S.coverMeta}>
                         <View>
-                            <Text style={S.coverMetaItem}>DATE D'ÉDITION</Text>
+                            <Text style={S.coverMetaItem}>DATE D&apos;ÉDITION</Text>
                             <Text style={S.coverMetaValue}>
                                 {new Date().toLocaleDateString("fr-FR", {
                                     day: "2-digit",
@@ -694,7 +694,7 @@ const RecapPlaquesSlide = ({
                         <View style={S.body}>
                             <View style={S.tableWrapper}>
                                 <View style={S.tableHeader}>
-                                    <Text style={S.tableHeaderText}>Liste des plaques d'immatriculation</Text>
+                                    <Text style={S.tableHeaderText}>Liste des plaques d&apos;immatriculation</Text>
                                 </View>
                                 {rows.map((row, rIdx) => (
                                     <View key={rIdx} style={S.tableRow}>
@@ -708,16 +708,16 @@ const RecapPlaquesSlide = ({
                                                     key={cIdx}
                                                     style={[
                                                         S.tableCell,
-                                                        isAlt && S.tableCellAlt,
-                                                        isMissing && S.tableCellMissing,
-                                                        hasIdVerif && S.tableCellIdVerif,
+                                                        isAlt ? S.tableCellAlt : {},
+                                                        isMissing ? S.tableCellMissing : {},
+                                                        hasIdVerif ? S.tableCellIdVerif : {},
                                                     ]}
                                                 >
                                                     <Text
                                                         style={[
                                                             S.tableCellText,
-                                                            isMissing && S.tableCellTextMissing,
-                                                            hasIdVerif && S.tableCellTextIdVerif,
+                                                            isMissing ? S.tableCellTextMissing : {},
+                                                            hasIdVerif ? S.tableCellTextIdVerif : {},
                                                         ]}
                                                     >
                                                         {hasPlaque ? p.plaque : hasIdVerif ? p.idVerification! : "Non renseigné"}
@@ -728,7 +728,7 @@ const RecapPlaquesSlide = ({
                                         {Array.from({ length: 6 - row.length }).map((_, i) => (
                                             <View
                                                 key={`empty-${i}`}
-                                                style={[S.tableCell, rIdx % 2 === 1 && S.tableCellAlt]}
+                                                style={[S.tableCell, rIdx % 2 === 1 ? S.tableCellAlt : {}]}
                                             />
                                         ))}
                                     </View>

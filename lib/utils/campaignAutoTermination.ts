@@ -53,19 +53,19 @@ export async function autoTerminateCampaigns(
 
         // Transaction atomique : clôture + libération des prestataires
         let totalProvidersReleased = 0;
-        await prisma.$transaction(async (tx) => {
+        await prisma.$transaction(async (tx: any) => {
             await tx.campagne.updateMany({
                 where: { id_campagne: { in: expiredCampaignIds } },
                 data: { status: 'TERMINEE' }
             });
 
-            // Marquer toutes les affectations actives/inactives comme TERMINEE
+            // Marquer toutes les affectations actives/inactives comme INACTIF
             await tx.prestataireCampagne.updateMany({
                 where: {
                     id_campagne: { in: expiredCampaignIds },
                     status: { in: ['ACTIF', 'INACTIF'] }
                 },
-                data: { status: 'TERMINE' }
+                data: { status: 'INACTIF' }
             });
 
             // Libérer les prestataires concernés

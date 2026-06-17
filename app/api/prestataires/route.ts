@@ -37,6 +37,9 @@ interface PrestataireCreateInput {
   score?: number | null;
   photos?: string[];
   fichiers?: { url: string; nom: string; type: string }[];
+  // PAIEMENT MOMO
+  numero_momo?: string | null;
+  nom_compte_momo?: string | null;
 }
 
 // GET /api/prestataires - Lister tous les prestataires avec filtres avancés
@@ -131,6 +134,8 @@ export async function GET(request: NextRequest) {
         equipe_gps: true,
         etat_vehicule: true,
         score: true,
+        numero_momo: true,
+        nom_compte_momo: true,
         created_at: true,
 
         service: {
@@ -166,6 +171,7 @@ export async function GET(request: NextRequest) {
 
     // Pagination OPTIONNELLE
     let pagination = null;
+    let prestataires;
 
     if (pageParam && limitParam) {
       const page = parseInt(pageParam);
@@ -175,7 +181,12 @@ export async function GET(request: NextRequest) {
       prismaOptions.skip = skip;
       prismaOptions.take = limit;
 
-      const total = await prisma.prestataire.count({ where });
+      const [total, fetchedPrestataires] = await Promise.all([
+        prisma.prestataire.count({ where }),
+        prisma.prestataire.findMany(prismaOptions),
+      ]);
+
+      prestataires = fetchedPrestataires;
 
       pagination = {
         page,
@@ -183,10 +194,9 @@ export async function GET(request: NextRequest) {
         total,
         totalPages: Math.ceil(total / limit),
       };
+    } else {
+      prestataires = await prisma.prestataire.findMany(prismaOptions);
     }
-
-    // Requête finale
-    const prestataires = await prisma.prestataire.findMany(prismaOptions);
 
     return NextResponse.json({
       prestataires,
@@ -274,6 +284,9 @@ export async function POST(request: NextRequest) {
           equipe_gps: equipe_gps !== undefined ? equipe_gps : null,
           etat_vehicule: etat_vehicule !== undefined ? etat_vehicule : null,
           score: score !== undefined ? score : null,
+          // CHAMPS PAIEMENT MOMO
+          numero_momo: data.numero_momo || null,
+          nom_compte_momo: data.nom_compte_momo || null,
           ...(data.photos && data.photos.length > 0 ? {
             photos: {
               create: data.photos.map((url) => ({ url }))
@@ -306,6 +319,8 @@ export async function POST(request: NextRequest) {
           equipe_gps: true,
           etat_vehicule: true,
           score: true,
+          numero_momo: true,
+          nom_compte_momo: true,
           created_at: true,
           service: {
             select: {

@@ -33,7 +33,7 @@ export async function POST(
         const validation = renewSchema.safeParse(body);
         if (!validation.success) {
             throw new AppError(
-                `Validation échouée: ${validation.error.errors.map(e => e.message).join(", ")}`,
+                `Validation échouée: ${validation.error.issues.map((e: { message: string }) => e.message).join(", ")}`,
                 400
             );
         }

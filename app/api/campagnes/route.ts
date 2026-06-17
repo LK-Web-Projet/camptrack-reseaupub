@@ -3,7 +3,6 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { campagneCreateSchema, validateData } from "@/lib/validation/campagneSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
-import { autoTerminateCampaigns, autoTerminationCache } from "@/lib/utils/campaignAutoTermination";
 import { UserType } from "@prisma/client";
 import { ROLES } from "@/lib/permissions";
 
@@ -13,15 +12,8 @@ export async function GET(request: NextRequest) {
     const authCheck = await requireRoles(request, ROLES.campagnes.lecture);
     if (!authCheck.ok) return authCheck.response;
 
-    // ========================================================================
-    // AUTO-TERMINATION : Clôturer les campagnes expirées (avec cache)
-    // ========================================================================
-    // Exécuter uniquement si le cache a expiré (toutes les 5 minutes)
-    if (autoTerminationCache.shouldExecute()) {
-      await autoTerminateCampaigns(prisma);
-      autoTerminationCache.markExecuted();
-    }
-    // ========================================================================
+    // Éviter les écritures dans un chemin de lecture : l'auto-clôture est gérée
+    // exclusivement par la route cron dédiée (/api/cron/auto-terminate).
 
     const { searchParams } = new URL(request.url);
     const page = Math.max(1, parseInt(searchParams.get('page') || '1') || 1);
@@ -51,73 +43,71 @@ export async function GET(request: NextRequest) {
       ];
     }
 
-    const total = await prisma.campagne.count({ where });
-
-    const campagnes = await prisma.campagne.findMany({
-      where,
-      select: {
-        id_campagne: true,
-        nom_campagne: true,
-        description: true,
-        objectif: true,
-        quantite_service: true,
-        nbr_prestataire: true,
-        type_campagne: true,
-        date_debut: true,
-        date_fin: true,
-        status: true,
-        date_creation: true,
-        client: {
-          select: {
-            id_client: true,
-            nom: true,
-            prenom: true,
-            entreprise: true
+    // Exécuter count et findMany en parallèle pour réduire la latence
+    const [total, campagnes] = await Promise.all([
+      prisma.campagne.count({ where }),
+      prisma.campagne.findMany({
+        where,
+        select: {
+          id_campagne: true,
+          nom_campagne: true,
+          description: true,
+          objectif: true,
+          quantite_service: true,
+          nbr_prestataire: true,
+          type_campagne: true,
+          date_debut: true,
+          date_fin: true,
+          status: true,
+          date_creation: true,
+          client: {
+            select: {
+              id_client: true,
+              nom: true,
+              prenom: true,
+              entreprise: true
+            }
+          },
+          lieu: {
+            select: {
+              id_lieu: true,
+              nom: true,
+              ville: true
+            }
+          },
+          service: {
+            select: {
+              id_service: true,
+              nom: true
+            }
+          },
+          gestionnaire: {
+            select: {
+              nom: true,
+              prenom: true,
+              email: true
+            }
+          },
+          superviseur: {
+            select: {
+              nom: true,
+              prenom: true,
+              email: true
+            }
+          },
+          id_campagne_parent: true,
+          _count: {
+            select: {
+              affectations: true,
+              fichiers: true
+            }
           }
         },
-        lieu: {
-          select: {
-            id_lieu: true,
-            nom: true,
-            ville: true
-          }
-        },
-        service: {
-          select: {
-            id_service: true,
-            nom: true
-          }
-        },
-        gestionnaire: {
-          select: {
-            nom: true,
-            prenom: true,
-            email: true
-          }
-        },
-        superviseur: {
-          select: {
-            nom: true,
-            prenom: true,
-            email: true
-          }
-        },
-        id_campagne_parent: true,
-        _count: {
-          select: {
-            affectations: {
-              where: {
-                status: 'ACTIF'
-              }
-            },
-            fichiers: true
-          }
-        }
-      },
-      orderBy: { date_debut: 'desc' },
-      skip,
-      take: limit
-    });
+        orderBy: { date_debut: 'desc' },
+        skip,
+        take: limit
+      })
+    ]);
 
     return NextResponse.json({
       campagnes,

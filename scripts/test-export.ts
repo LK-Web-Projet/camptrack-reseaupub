@@ -36,8 +36,9 @@ async function testExport() {
         console.log('🔄 Aplatissement des données...');
         const flattenedData = prestataires.map(item => {
             const flatItem: any = {};
-            for (const key in item) {
-                const value = item[key];
+            const anyItem = item as any;
+            for (const key in anyItem) {
+                const value = anyItem[key];
 
                 // Handle dates
                 if (value instanceof Date) {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
-import { del } from "@vercel/blob"
 import { prisma } from "@/lib/prisma"
+import { deleteFromCloudinary } from "@/lib/cloudinary"
 import { requireAuth } from "@/lib/middleware/authMiddleware"
 import { handleApiError, AppError } from "@/lib/utils/errorHandler"
 
@@ -34,8 +34,17 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     const document = await prisma.documentService.findUnique({ where: { id_document: id } })
     if (!document) throw new AppError("Document introuvable", 404)
 
-    // Supprimer le fichier du blob storage
-    await del(document.url_fichier)
+    // Supprimer le fichier sur Cloudinary
+    // Les fichiers non-image (PDF, DOCX…) sont en "raw" sur Cloudinary
+    const isImage = document.url_fichier.includes("/image/upload/")
+    const resourceType = isImage ? "image" : "raw"
+
+    // On ignore les erreurs de suppression Cloudinary (ex: anciennes URLs Vercel Blob)
+    try {
+      await deleteFromCloudinary(document.url_fichier, resourceType)
+    } catch (storageErr) {
+      console.warn("Impossible de supprimer le fichier du stockage (URL peut-être ancienne) :", storageErr)
+    }
 
     await prisma.documentService.delete({ where: { id_document: id } })
 

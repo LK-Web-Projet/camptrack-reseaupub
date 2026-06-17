@@ -1,3 +1,4 @@
+/* eslint-disable */
 // scripts/gen-pdf-assets.js
 // Génère lib/pdf-assets.ts avec les images statiques encodées en base64 pour react-pdf
 //

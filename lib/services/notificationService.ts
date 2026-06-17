@@ -41,7 +41,7 @@ export class NotificationService {
                 where: { is_active: true }
             });
 
-            console.log(`📋 ${rules.length} règles actives trouvées`);
+            // console.log(`📋 ${rules.length} règles actives trouvées`);
 
             // Traiter chaque règle
             for (const rule of rules) {
@@ -49,11 +49,11 @@ export class NotificationService {
                     if (rule.type === 'CAMPAIGN_EXPIRING') {
                         const count = await this.generateCampaignNotifications(rule);
                         result.campaignNotifications += count;
-                        console.log(`✅ ${count} notifications de campagne créées`);
+                        // console.log(`✅ ${count} notifications de campagne créées`);
                     } else {
                         const count = await this.generateAssignmentNotifications(rule);
                         result.assignmentNotifications += count;
-                        console.log(`✅ ${count} notifications d'affectation créées (${rule.type})`);
+                        // console.log(`✅ ${count} notifications d'affectation créées (${rule.type})`);
                     }
                 } catch (error) {
                     const errorMsg = `Erreur pour la règle ${rule.type}: ${error instanceof Error ? error.message : 'Unknown error'}`;
@@ -64,7 +64,7 @@ export class NotificationService {
             }
 
             result.total = result.campaignNotifications + result.assignmentNotifications;
-            console.log(`\n🎉 Total: ${result.total} notifications générées`);
+            // console.log(`\n🎉 Total: ${result.total} notifications générées`);
 
             return result;
         } catch (error) {
@@ -99,7 +99,7 @@ export class NotificationService {
             }
         });
 
-        console.log(`🔍 ${campaigns.length} campagnes trouvées expirant le ${formatDate(targetDate)}`);
+        // console.log(`🔍 ${campaigns.length} campagnes trouvées expirant le ${formatDate(targetDate)}`);
 
         for (const campaign of campaigns) {
             // Vérifier si la notification existe déjà
@@ -172,7 +172,7 @@ export class NotificationService {
             }
         });
 
-        console.log(`🔍 ${assignments.length} affectations trouvées expirant le ${formatDate(targetDate)}`);
+        // console.log(`🔍 ${assignments.length} affectations trouvées expirant le ${formatDate(targetDate)}`);
 
         for (const assignment of assignments) {
             const entityId = `${assignment.id_campagne}:${assignment.id_prestataire}`;

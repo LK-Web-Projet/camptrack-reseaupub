@@ -39,6 +39,7 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
 export default function CampagneTable() {
   const { apiClient, user } = useAuth()
   const isAdmin = user?.type_user === "ADMIN"
+  const canEdit = isAdmin || user?.type_user === "SUPERVISEUR_CAMPAGNE"
   const [campagnes, setCampagnes] = useState<Campagne[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -229,14 +230,16 @@ export default function CampagneTable() {
                               <Eye className="w-4 h-4" />
                             </button>
                           </Link>
-                          {isAdmin && (
+                          {canEdit && (
                             <>
                               <button title="Modifier" onClick={() => { setCampagneToEdit(campagne); setIsEditModalOpen(true) }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
                                 <Pencil className="w-4 h-4" />
                               </button>
-                              <button title="Supprimer" onClick={() => { setCampagneToDelete(campagne); setIsDeleteOpen(true) }} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
-                                <Trash2 className="w-4 h-4" />
-                              </button>
+                              {isAdmin && (
+                                <button title="Supprimer" onClick={() => { setCampagneToDelete(campagne); setIsDeleteOpen(true) }} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
                             </>
                           )}
                         </div>
@@ -252,7 +255,7 @@ export default function CampagneTable() {
       </div>
 
       <AddCampagneModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onAddCampagne={handleAddCampagne} />
-      {campagneToEdit && <EditCampagneModal isOpen={isEditModalOpen} campagne={campagneToEdit} onClose={() => setIsEditModalOpen(false)} onEditCampagne={handleEditCampagne} />}
+      {campagneToEdit && <EditCampagneModal isOpen={isEditModalOpen} campagne={campagneToEdit as any} onClose={() => setIsEditModalOpen(false)} onEditCampagne={handleEditCampagne} />}
       <DeleteCampagneModal isOpen={isDeleteOpen} campagne={campagneToDelete} onClose={() => { setIsDeleteOpen(false); setCampagneToDelete(null) }} onCampagneUpdated={() => { fetchCampagnes(); setIsDeleteOpen(false); setCampagneToDelete(null) }} />
     </div>
   )

@@ -50,7 +50,7 @@ export async function POST(req: Request) {
             data: {
               jti: payload.jti,
               user_id: userId,
-              expires_at: new Date(payload.exp * 1000), // Date d'expiration du JWT
+              expires_at: new Date((payload.exp ?? 0) * 1000), // Date d'expiration du JWT
             },
           });
           revokedTokens++;
@@ -75,7 +75,7 @@ export async function POST(req: Request) {
             data: {
               jti: payload.jti,
               user_id: payload.userId,
-              expires_at: new Date(payload.exp * 1000),
+              expires_at: new Date((payload.exp ?? 0) * 1000),
             },
           });
           revokedTokens++;
@@ -86,27 +86,24 @@ export async function POST(req: Request) {
           userId = payload.userId;
         }
 
-        // Révoquer aussi le refresh token dans la table refreshTokens
-        const tokenRecords = await prisma.refreshToken.findMany({
-          where: {
-            userId: payload.userId,
-            revoked: false,
-            expires_at: { gt: new Date() },
-          },
-        });
+        // Révoquer aussi le refresh token dans la table refreshTokens via son jti (lookup O(1))
+        if (payload.jti) {
+          const tokenRecord = await prisma.refreshToken.findUnique({
+            where: { jti: payload.jti },
+          });
 
-        for (const record of tokenRecords) {
-          const isMatch = await comparePassword(
-            refreshToken,
-            record.token_hash
-          );
-          if (isMatch) {
-            await prisma.refreshToken.update({
-              where: { id: record.id },
-              data: { revoked: true },
-            });
-            revokedTokens++;
-            break;
+          if (tokenRecord && !tokenRecord.revoked) {
+            const isMatch = await comparePassword(
+              refreshToken,
+              tokenRecord.token_hash
+            );
+            if (isMatch) {
+              await prisma.refreshToken.update({
+                where: { id: tokenRecord.id },
+                data: { revoked: true },
+              });
+              revokedTokens++;
+            }
           }
         }
       } catch (error) {

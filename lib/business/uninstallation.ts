@@ -18,13 +18,13 @@ export async function libererPrestataires(campagneId: string, client?: any): Pro
 
   const ids = affectations.map((a: { id_prestataire: string }) => a.id_prestataire);
 
-  // Marquer les affectations encore actives comme TERMINE
+  // Marquer les affectations encore actives comme INACTIF
   await db.prestataireCampagne.updateMany({
     where: {
       id_campagne: campagneId,
       status: { in: ["ACTIF", "INACTIF"] },
     },
-    data: { status: "TERMINE" },
+    data: { status: "INACTIF" },
   });
 
   const result = await db.prestataire.updateMany({
@@ -93,7 +93,7 @@ export async function confirmUninstallation(
       },
       data: {
         date_desinstallation: now,
-        status: "TERMINE" // On marque explicitement comme terminé
+        status: "INACTIF" // On marque comme inactif (désinstallé mais suivi conservé)
       }
     });
 

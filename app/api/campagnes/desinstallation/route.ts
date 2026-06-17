@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
 
         if (!validation.success) {
             return NextResponse.json(
-                { message: "Données invalides", errors: validation.error.errors },
+                { message: "Données invalides", errors: validation.error.issues },
                 { status: 400 }
             );
         }

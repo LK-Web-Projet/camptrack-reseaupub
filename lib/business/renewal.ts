@@ -34,6 +34,17 @@ export interface RenewCampaignResult {
  * 2. Affecter les prestataires (avec vérifications)
  * 3. Les paiements seront générés plus tard via le processus normal
  */
+function getDaysInMonth(date: Date): number {
+    return new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+}
+
+function calculateRenewalEndDate(dateDebut: Date): Date {
+    const nbJours = getDaysInMonth(dateDebut);
+    const dateFin = new Date(dateDebut);
+    dateFin.setDate(dateFin.getDate() + nbJours);
+    return dateFin;
+}
+
 export async function renewCampaign(
     params: RenewCampaignParams
 ): Promise<RenewCampaignResult> {
@@ -48,6 +59,7 @@ export async function renewCampaign(
                     id_prestataire: true,
                     status: true,
                     date_fin: true,
+                    date_desinstallation: true,
                     prestataire: {
                         include: {
                             service: true
@@ -65,14 +77,23 @@ export async function renewCampaign(
         throw new AppError("Campagne non trouvée", 404);
     }
 
-    if (campagneOriginale.status !== "TERMINEE") {
-        throw new AppError("Seules les campagnes terminées peuvent être renouvelées", 400);
+    if (campagneOriginale.status === "ANNULEE") {
+        throw new AppError("Impossible de renouveler une campagne annulée", 400);
     }
 
     // 2. DÉTERMINER LES PRESTATAIRES ÈLIGIBLES
-    // On récupère TOUS les prestataires qui ont participé à la campagne, quel que soit leur statut final
-    // (car la campagne est terminée, donc ils sont techniquement tous "finis")
-    let prestatairesToRenew = campagneOriginale.affectations.map(a => a.prestataire);
+    // On récupère uniquement les prestataires qui étaient encore actifs à la fin de la campagne.
+    // Un prestataire est considéré comme actif s'il n'a pas été désinstallé prématurément
+    // (pas de date_desinstallation ou date_desinstallation >= campagneOriginale.date_fin).
+    const affectationsActives = campagneOriginale.affectations.filter(a => {
+        if (!a.date_desinstallation) return true;
+        const dateDesinstallation = new Date(a.date_desinstallation);
+        const dateFinCampagne = new Date(campagneOriginale.date_fin);
+        return dateDesinstallation >= dateFinCampagne;
+    });
+
+
+    let prestatairesToRenew = affectationsActives.map(a => a.prestataire);
 
     // Filtrer selon la sélection du frontend
     if (prestataire_ids && prestataire_ids.length > 0) {
@@ -82,12 +103,19 @@ export async function renewCampaign(
     }
 
     if (prestatairesToRenew.length === 0) {
-        throw new AppError("Aucun prestataire sélectionné pour le renouvellement", 400);
+        throw new AppError("Aucun prestataire actif sélectionné pour le renouvellement", 400);
     }
 
     // 3. VÉRIFICATIONS PAR PRESTATAIRE
     const prestataireValides: string[] = [];
     const prestataireInvalides: Array<{ id: string; nom: string; raison: string }> = [];
+
+    // Récupérer les campagnes de renouvellement déjà créées à partir de cette campagne originale
+    const renouvellementsDeja = await prisma.campagne.findMany({
+        where: { id_campagne_parent: id_campagne },
+        select: { id_campagne: true }
+    });
+    const idsExclus = [id_campagne, ...renouvellementsDeja.map(r => r.id_campagne)];
 
     for (const p of prestatairesToRenew) {
         // Vérification 1 : Service compatible
@@ -108,7 +136,7 @@ export async function renewCampaign(
         const affectationActive = await prisma.prestataireCampagne.findFirst({
             where: {
                 id_prestataire: p.id_prestataire,
-                id_campagne: { not: id_campagne }, // Pas la campagne qu'on renouvelle (elle est finie)
+                id_campagne: { notIn: idsExclus }, // Exclure la campagne originale et ses autres renouvellements
                 status: {
                     in: ["ACTIF", "INACTIF"]
                 },
@@ -154,8 +182,8 @@ export async function renewCampaign(
             }
         });
 
-        // La date de fin du prestataire correspond à la date de fin de la campagne
-        const dateFinPrestataire = nouvelleCampagne.date_fin;
+        // La date de fin du prestataire est calculée à partir de la date de début + nombre de jours du mois
+        const dateFinPrestataire = calculateRenewalEndDate(nouvelleCampagne.date_debut);
 
         // 4.3 Créer les affectations
         if (prestataireValides.length > 0) {

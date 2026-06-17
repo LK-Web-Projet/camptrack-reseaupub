@@ -307,7 +307,7 @@ export default function DetailCampagne({ id }: { id: string }) {
             <DownloadPhotosButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
             <DownloadExcelButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
             <DownloadReportButton campagneId={id} campagneName={campagne.nom_campagne || "campagne"} apiClient={apiClient} />
-            {campagne.status === "TERMINEE" && canWrite && (
+            {["TERMINEE", "EN_COURS", "PLANIFIEE"].includes(campagne.status || "") && canWrite && (
               <button onClick={() => setIsRenewModalOpen(true)} className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-4 h-9 rounded-lg text-sm font-medium transition shadow-sm">
                 <RefreshCw className="w-4 h-4" />
                 Renouveler
@@ -349,7 +349,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                   <p className="text-xl font-bold text-gray-900 dark:text-white">{assigned}<span className="text-sm font-normal text-gray-400">/{total}</span></p>
                 </div>
               </div>
-              <div className="flex justify-between text-xs text-gray-500 mb-1"><span>Taux d'assignation</span><span className="font-semibold">{pct}%</span></div>
+              <div className="flex justify-between text-xs text-gray-500 mb-1"><span>{"Taux d'assignation"}</span><span className="font-semibold">{pct}%</span></div>
               <div className="h-2 bg-gray-200 dark:bg-gray-600 rounded-full overflow-hidden">
                 <div className={`h-full rounded-full ${pct >= 100 ? "bg-emerald-500" : "bg-[#d61353]"}`} style={{ width: `${Math.min(100, pct)}%` }} />
               </div>
@@ -440,7 +440,7 @@ export default function DetailCampagne({ id }: { id: string }) {
         ) : (
           <div className="flex flex-col items-center justify-center py-10 gap-2">
             <ImageIcon className="w-8 h-8 text-gray-200 dark:text-gray-600" />
-            <p className="text-sm text-gray-400">Aucune photo d'affichage</p>
+            <p className="text-sm text-gray-400">{"Aucune photo d'affichage"}</p>
           </div>
         )}
       </CollapsibleSection>
@@ -461,7 +461,7 @@ export default function DetailCampagne({ id }: { id: string }) {
         icon={<Users className="w-4 h-4 text-[#d61353]" />}
         iconBg="bg-[#d61353]/10"
         title="Prestataires assignés"
-        badge={campagne._count?.affectations ?? 0}
+        badge={campagne.affectations?.length ?? 0}
         action={
           <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
             <div className="relative">
@@ -503,10 +503,10 @@ export default function DetailCampagne({ id }: { id: string }) {
                   const peutDesassigner = heures <= 24 && !a.image_affiche && !hasPaiement && canWrite;
 
                   return (
-                    <tr key={idx} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
+                    <tr key={idx} className={`transition-colors ${a.status === "INACTIF" ? "opacity-50 bg-gray-50/80 dark:bg-gray-800/60" : "hover:bg-gray-50/70 dark:hover:bg-gray-700/20"}`}>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-full bg-[#d61353]/10 flex items-center justify-center text-[#d61353] text-xs font-bold shrink-0">
+                          <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${a.status === "INACTIF" ? "bg-gray-200 dark:bg-gray-700 text-gray-400" : "bg-[#d61353]/10 text-[#d61353]"}`}>
                             {(a.prestataire?.nom?.[0] ?? "").toUpperCase()}
                           </div>
                           <div>
@@ -515,6 +515,11 @@ export default function DetailCampagne({ id }: { id: string }) {
                             </p>
                             {a.prestataire?.service?.nom && (
                               <p className="text-xs text-gray-400">{a.prestataire.service.nom}</p>
+                            )}
+                            {a.status === "INACTIF" && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400 mt-0.5">
+                                Inactif
+                              </span>
                             )}
                           </div>
                         </div>
@@ -540,8 +545,14 @@ export default function DetailCampagne({ id }: { id: string }) {
                       </td>
                       <td className="px-4 py-3">
                         {a.status ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
-                            {a.status}
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                            a.status === "ACTIF"
+                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 ring-1 ring-emerald-200 dark:ring-emerald-800"
+                              : a.status === "INACTIF"
+                              ? "bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400 ring-1 ring-gray-200 dark:ring-gray-600"
+                              : "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300"
+                          }`}>
+                            {a.status === "ACTIF" ? "Actif" : a.status === "INACTIF" ? "Inactif" : a.status}
                           </span>
                         ) : <span className="text-xs text-gray-300">—</span>}
                       </td>
@@ -556,7 +567,8 @@ export default function DetailCampagne({ id }: { id: string }) {
 
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
-                          {canWrite && !a.image_affiche && (
+                          {/* Actions masquées pour les prestataires inactifs sauf voir profil */}
+                          {a.status !== "INACTIF" && canWrite && !a.image_affiche && (
                             <button
                               title="Ajouter photo"
                               onClick={() => { setSelectedPrestataireForPhoto({ id: a.prestataire.id_prestataire, photo_url: a.image_affiche || null }); setIsPhotoModalOpen(true); }}
@@ -565,7 +577,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                               <Camera className="w-3.5 h-3.5" />
                             </button>
                           )}
-                          {canWrite && !hasPaiement && (
+                          {a.status !== "INACTIF" && canWrite && !hasPaiement && (
                             <button
                               title="Vérification matériel"
                               onClick={() => { setSelectedPrestataireForMateriel({ id: a.prestataire.id_prestataire, nom: a.prestataire.nom || "", prenom: a.prestataire.prenom || "" }); setIsMaterielCaseModalOpen(true); }}
@@ -579,8 +591,8 @@ export default function DetailCampagne({ id }: { id: string }) {
                               <Eye className="w-3.5 h-3.5" />
                             </button>
                           </Link>
-                          {/* Bouton désinstallation — visible si campagne TERMINEE et pas encore désinstallé */}
-                          {campagne.status === "TERMINEE" && canWrite && !a.date_desinstallation && (
+                          {/* Bouton désinstallation — visible si campagne TERMINEE et pas encore désinstallé et ACTIF */}
+                          {campagne.status === "TERMINEE" && canWrite && !a.date_desinstallation && a.status !== "INACTIF" && (
                             <button
                               title="Désinstaller"
                               onClick={() => {

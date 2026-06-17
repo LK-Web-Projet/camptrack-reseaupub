@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
-import { put } from "@vercel/blob"
 import { v4 as uuidv4 } from "uuid"
 import path from "path"
 import { prisma } from "@/lib/prisma"
+import { uploadToCloudinary } from "@/lib/cloudinary"
 import { requireRoles } from "@/lib/middleware/authMiddleware"
 import { handleApiError, parsePagination, AppError } from "@/lib/utils/errorHandler"
 import { Prisma } from "@prisma/client"
@@ -102,9 +102,13 @@ export async function POST(request: NextRequest) {
     })
     if (metaError) throw new AppError(metaError, 400)
 
-    // Upload vers Vercel Blob
-    const uniqueName = `documentation/${uuidv4()}${ext}`
-    const blob = await put(uniqueName, file, { access: "public" })
+    // Upload vers Cloudinary
+    // Les fichiers non-image (PDF, DOCX, etc.) sont uploadés en "raw"
+    const isImage = file.type.startsWith("image/")
+    const resourceType = isImage ? "image" : "raw"
+    const publicId = uuidv4()
+    const buffer = Buffer.from(await file.arrayBuffer())
+    const url = await uploadToCloudinary(buffer, "documentation", publicId, resourceType)
 
     const document = await prisma.documentService.create({
       data: {
@@ -112,7 +116,7 @@ export async function POST(request: NextRequest) {
         description: meta.description || null,
         id_service: meta.id_service || null,
         nom_fichier: file.name,
-        url_fichier: blob.url,
+        url_fichier: url,
         type_fichier: typeFichier as "TXT" | "MD" | "PDF" | "DOCX" | "DOC",
         taille_octets: file.size,
         id_createur: user.id_user,

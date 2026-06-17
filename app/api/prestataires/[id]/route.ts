@@ -22,6 +22,9 @@ interface PrestataireUpdateInput {
   equipe_gps?: boolean | null;
   etat_vehicule?: number | null;
   score?: number | null;
+  // PAIEMENT MOMO
+  numero_momo?: string | null;
+  nom_compte_momo?: string | null;
 }
 
 // GET /api/prestataires/[id] - Détails d'un prestataire
@@ -55,6 +58,8 @@ export async function GET(
         equipe_gps: true,
         etat_vehicule: true,
         score: true,
+        numero_momo: true,
+        nom_compte_momo: true,
         created_at: true,
         updated_at: true,
         photos: true,
@@ -191,6 +196,9 @@ export async function PUT(
         ...(data.equipe_gps !== undefined && { equipe_gps: data.equipe_gps }),
         ...(data.etat_vehicule !== undefined && { etat_vehicule: data.etat_vehicule }),
         ...(data.score !== undefined && { score: data.score }),
+        // CHAMPS PAIEMENT MOMO
+        ...(data.numero_momo !== undefined && { numero_momo: data.numero_momo || null }),
+        ...(data.nom_compte_momo !== undefined && { nom_compte_momo: data.nom_compte_momo || null }),
         // Gestion des photos (suppression et ajout)
         ...((body.deletedPhotoIds || body.addedPhotos) && {
           photos: {
@@ -228,6 +236,8 @@ export async function PUT(
         equipe_gps: true,
         etat_vehicule: true,
         score: true,
+        numero_momo: true,
+        nom_compte_momo: true,
         created_at: true,
         updated_at: true,
         service: {

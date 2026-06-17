@@ -270,7 +270,7 @@ export default function ClientTable() {
       </div>
 
       <AddClientModal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} onAddClient={(client) => { handleAddClient(client); setIsAddOpen(false); }} />
-      {clientToEdit && <EditClientModal isOpen={isEditOpen} onClose={() => setIsEditOpen(false)} client={clientToEdit} onEditClient={(c) => { handleEditClient(c); setIsEditOpen(false); setClientToEdit(null); }} />}
+      {clientToEdit && <EditClientModal isOpen={isEditOpen} onClose={() => setIsEditOpen(false)} client={clientToEdit as any} onEditClient={(c) => { handleEditClient(c); setIsEditOpen(false); setClientToEdit(null); }} />}
       <DeleteClientModal isOpen={isDeleteOpen} onClose={() => { setIsDeleteOpen(false); setClientToDelete(null); }} onConfirm={() => { if (clientToDelete) confirmDeleteClient(clientToDelete); }} />
     </div>
   );

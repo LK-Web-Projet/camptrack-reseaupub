@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
 
     // Récupérer et valider les query params
     const { searchParams } = new URL(request.url);
-    const queryParams = {
+    const queryParams: Record<string, string | undefined> = {
       page: searchParams.get("page") || undefined,
       limit: searchParams.get("limit") || undefined,
       id_campagne: searchParams.get("id_campagne") || undefined,
@@ -86,53 +86,53 @@ export async function GET(request: NextRequest) {
       ? { ...baseWhere, OR: orConditions }
       : baseWhere;
 
-    // Compter le total
-    const total = await prisma.paiementPrestataire.count({ where });
-
-    // Récupérer les paiements paginés
-    const paiements = await prisma.paiementPrestataire.findMany({
-      where,
-      include: {
-        transactions: {
-          orderBy: { date_transaction: 'desc' }
-        },
-        affectation: {
-          select: {
-            id_campagne: true,
-            id_prestataire: true,
-            date_creation: true,
-            date_fin: true,
-            status: true,
-            campagne: {
-              select: {
-                id_campagne: true,
-                nom_campagne: true,
-                date_debut: true,
-                date_fin: true,
-                client: {
-                  select: {
-                    id_client: true,
-                    nom: true,
-                    type_client: true,
+    // Compter le total et récupérer les paiements paginés en parallèle
+    const [total, paiements] = await Promise.all([
+      prisma.paiementPrestataire.count({ where }),
+      prisma.paiementPrestataire.findMany({
+        where,
+        include: {
+          transactions: {
+            orderBy: { date_transaction: 'desc' }
+          },
+          affectation: {
+            select: {
+              id_campagne: true,
+              id_prestataire: true,
+              date_creation: true,
+              date_fin: true,
+              status: true,
+              campagne: {
+                select: {
+                  id_campagne: true,
+                  nom_campagne: true,
+                  date_debut: true,
+                  date_fin: true,
+                  client: {
+                    select: {
+                      id_client: true,
+                      nom: true,
+                      type_client: true,
+                    },
                   },
                 },
               },
-            },
-            prestataire: {
-              select: {
-                id_prestataire: true,
-                nom: true,
-                prenom: true,
-                contact: true,
+              prestataire: {
+                select: {
+                  id_prestataire: true,
+                  nom: true,
+                  prenom: true,
+                  contact: true,
+                },
               },
             },
           },
         },
-      },
-      orderBy: { created_at: "desc" },
-      skip,
-      take: limit,
-    });
+        orderBy: { created_at: "desc" },
+        skip,
+        take: limit,
+      })
+    ]);
 
     // Calculer les totaux agrégés sur TOUS les résultats (sans pagination)
     // Pour totalAPayer : somme de paiement_final
@@ -195,7 +195,7 @@ export async function POST(request: NextRequest) {
       throw new AppError(validation.error, 400);
     }
 
-    const { id_campagne, id_prestataire, paiement_base, date_paiement } =
+    const { id_campagne, id_prestataire, paiement_base, date_paiement, type, description } =
       validation.data as PaiementPrestataire;
 
     // 1. Vérifier que l'affectation existe
@@ -222,23 +222,6 @@ export async function POST(request: NextRequest) {
 
     if (!affectation) {
       throw new AppError("Affectation prestataire-campagne non trouvée", 404);
-    }
-
-    // 2. Vérifier qu'un paiement n'existe pas déjà
-    const paiementExistant = await prisma.paiementPrestataire.findUnique({
-      where: {
-        id_campagne_id_prestataire: {
-          id_campagne,
-          id_prestataire,
-        },
-      },
-    });
-
-    if (paiementExistant) {
-      throw new AppError(
-        "Un paiement existe déjà pour cette affectation",
-        409
-      );
     }
 
     // 3. Récupérer les pénalités appliquées pour CE prestataire sur CETTE campagne
@@ -268,6 +251,8 @@ export async function POST(request: NextRequest) {
         paiement_base,
         paiement_final,
         sanction_montant,
+        type: type || "INSTALLATION",
+        description: description || null,
         statut_paiement: hasFullPayment, // Deprecated compatibility
         statut: hasFullPayment ? "PAYE" : "EN_ATTENTE", // New status
         date_paiement: date_paiement || null,

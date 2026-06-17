@@ -36,6 +36,7 @@ interface Prestataire {
   type_panneau?: string | null; couleur?: string | null; marque?: string | null; modele?: string | null;
   plaque?: string | null; id_verification?: string | null; contrat_valide?: boolean | null;
   equipe_gps?: boolean | null; etat_vehicule?: number | null; score?: number | null;
+  numero_momo?: string | null; nom_compte_momo?: string | null;
   service?: Service; created_at?: string; updated_at?: string;
   affectations?: Affectation[]; dommages?: Dommage[]; incidents?: Incident[];
   photos?: PrestatairePhoto[]; fichiers?: PrestataireFichier[];
@@ -180,6 +181,10 @@ export default function DetailPrestataire({ id }: { id: string }) {
             <InfoRow icon={<Palette className="w-3.5 h-3.5" />} label="Couleur" value={prestataire.couleur} />
             <InfoRow icon={<ShieldCheck className="w-3.5 h-3.5" />} label="Type panneau" value={prestataire.type_panneau} />
             <InfoRow icon={<Hash className="w-3.5 h-3.5" />} label="ID Vérification" value={prestataire.id_verification} />
+            {/* 👇 AJOUTER CES DEUX LIGNES 👇 */}
+            <InfoRow icon={<Phone className="w-3.5 h-3.5" />} label="Numéro MoMo" value={prestataire.numero_momo} />
+            <InfoRow icon={<User className="w-3.5 h-3.5" />} label="Nom du compte MoMo" value={prestataire.nom_compte_momo} />
+
             <InfoRow icon={<Calendar className="w-3.5 h-3.5" />} label="Créé le" value={prestataire.created_at ? new Date(prestataire.created_at).toLocaleDateString("fr-FR") : null} />
           </div>
         </div>
@@ -251,6 +256,32 @@ export default function DetailPrestataire({ id }: { id: string }) {
             ))}
           </div>
           <DeletePhotoModal isOpen={deleteModalOpen} onClose={() => { setDeleteModalOpen(false); setPhotoToDelete(null); }} onConfirm={confirmDeletePhoto} />
+        </div>
+      )}
+
+      {/* === INFOS MOMO === */}
+      {(prestataire.numero_momo || prestataire.nom_compte_momo) && (
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <div className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center">
+              <Phone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            </div>
+            <h2 className="text-sm font-bold text-gray-800 dark:text-white">Informations de paiement MoMo</h2>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-700/30">
+              <p className="text-xs text-gray-400 uppercase tracking-wider">Numéro MoMo</p>
+              <p className="text-sm font-semibold text-gray-800 dark:text-white mt-1">
+                {prestataire.numero_momo || "—"}
+              </p>
+            </div>
+            <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-700/30">
+              <p className="text-xs text-gray-400 uppercase tracking-wider">Nom du compte</p>
+              <p className="text-sm font-semibold text-gray-800 dark:text-white mt-1">
+                {prestataire.nom_compte_momo || "—"}
+              </p>
+            </div>
+          </div>
         </div>
       )}
 

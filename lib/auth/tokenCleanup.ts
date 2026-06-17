@@ -20,7 +20,7 @@ export async function cleanupExpiredTokens() {
       }
     });
 
-    console.log(`Nettoyage tokens: ${deletedRevoked.count} revoked, ${deletedRefresh.count} refresh supprimés`);
+    // console.log(`Nettoyage tokens: ${deletedRevoked.count} revoked, ${deletedRefresh.count} refresh supprimés`);
     
     return {
       revoked: deletedRevoked.count,

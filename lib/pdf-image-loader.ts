@@ -120,7 +120,8 @@ export interface EvidenceAvecUrl {
  * Retourne les données du rapport avec les URLs remplacées par des data URIs base64.
  */
 export async function prechargerImagesTerrainRapport<
-  T extends { saisies: SaisieAvecUrls[] },
+  S extends { urls: string[]; url_photo_lieu?: string | null },
+  T extends { saisies: S[] },
 >(data: T): Promise<T> {
   // Collecter toutes les URLs
   const toutesLesUrls: string[] = []

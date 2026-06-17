@@ -65,34 +65,36 @@ export async function autoReleaseProviders(
         // Extraire les IDs uniques des prestataires
         const prestataireIds = [...new Set(expiredAssignments.map((a: { id_prestataire: string }) => a.id_prestataire))];
 
-        // Mettre à jour le statut des affectations concernées à 'TERMINE'
+        // Mettre à jour le statut des affectations concernées à 'INACTIF'
         await prisma.prestataireCampagne.updateMany({
             where: {
-                id_campagne: { in: expiredAssignments.map(a => a.id_campagne) },
-                id_prestataire: { in: prestataireIds },
+                id_campagne: { in: expiredAssignments.map((a: any) => a.id_campagne) },
+                id_prestataire: { in: prestataireIds as string[] },
                 status: { in: ['ACTIF', 'INACTIF'] },
                 date_fin: { lt: now }
             },
-            data: { status: 'TERMINE' }
+            data: { status: 'INACTIF' }
         });
 
-        // Pour chaque prestataire libéré, vérifier s'il a d'autres affectations actives avant de le rendre disponible
-        const releasedProviderIds: string[] = [];
-        for (const pid of prestataireIds) {
-            const activeAssignment = await prisma.prestataireCampagne.findFirst({
-                where: {
-                    id_prestataire: pid,
-                    status: { in: ['ACTIF', 'INACTIF'] }
-                }
-            });
-
-            if (!activeAssignment) {
-                await prisma.prestataire.update({
-                    where: { id_prestataire: pid },
-                    data: { disponible: true }
-                });
-                releasedProviderIds.push(pid);
+        // Trouver les prestataires qui ont ENCORE des affectations actives
+        // après la mise à jour (une seule requête pour tous)
+        const stillActiveAssignments = await prisma.prestataireCampagne.groupBy({
+            by: ['id_prestataire'],
+            where: {
+                id_prestataire: { in: prestataireIds as string[] },
+                status: { in: ['ACTIF', 'INACTIF'] }
             }
+        });
+
+        const stillActiveIds = new Set(stillActiveAssignments.map((a: { id_prestataire: string }) => a.id_prestataire));
+        const releasedProviderIds = (prestataireIds as string[]).filter(pid => !stillActiveIds.has(pid));
+
+        // Libérer tous les prestataires éligibles en une seule requête
+        if (releasedProviderIds.length > 0) {
+            await prisma.prestataire.updateMany({
+                where: { id_prestataire: { in: releasedProviderIds } },
+                data: { disponible: true }
+            });
         }
 
         // Log pour le monitoring

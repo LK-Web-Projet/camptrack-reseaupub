@@ -28,7 +28,7 @@ import { useAuth } from "@/app/context/AuthContext"
 import { DASHBOARD_BY_ROLE } from "@/lib/permissions"
 
 // Définition des rôles exacts tels qu'ils arrivent du backend (enum Prisma)
-type Role = "ADMIN" | "SUPERVISEUR_CAMPAGNE" | "CONTROLEUR" | "OPERATIONNEL" | "EQUIPE";
+type Role = "ADMIN" | "SUPERVISEUR_CAMPAGNE" | "CONTROLEUR" | "OPERATIONNEL" | "EQUIPE" | "COMPTABLE";
 
 type NavItem = {
   title: string;
@@ -43,7 +43,7 @@ const NAV_ITEMS: NavItem[] = [
     title: "Tableau de bord",
     icon: LayoutDashboard,
     url: "__DASHBOARD__", // remplacé dynamiquement selon le rôle
-    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE"],
+    roles: ["ADMIN", "CONTROLEUR", "OPERATIONNEL", "EQUIPE", "COMPTABLE"],
   },
   {
     title: "Utilisateurs",
@@ -55,13 +55,13 @@ const NAV_ITEMS: NavItem[] = [
     title: "Clients",
     icon: UserRound,
     url: "/dashboard/clients",
-    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR"],
+    roles: ["ADMIN", "CONTROLEUR"],
   },
   {
     title: "Campagnes",
     icon: Megaphone,
     url: "/dashboard/campagnes",
-    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE"],
+    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE", "COMPTABLE"],
   },
   {
     title: "Services",
@@ -79,7 +79,7 @@ const NAV_ITEMS: NavItem[] = [
     title: "Prestataires",
     icon: Users,
     url: "/prestataires",
-    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL"],
+    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "COMPTABLE"],
   },
   {
     title: "Désinstallations",
@@ -91,7 +91,7 @@ const NAV_ITEMS: NavItem[] = [
     title: "Paiements",
     icon: CreditCard,
     url: "/paiements",
-    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR"],
+    roles: ["ADMIN", "COMPTABLE"],
   },
   {
     title: "Appels",
@@ -129,7 +129,7 @@ export function AppSidebar({ isOpen }: { isOpen: boolean }) {
   const role = user.type_user as Role;
   const dashboardUrl = DASHBOARD_BY_ROLE[role] ?? "/dashboard/campagnes";
 
-  const visibleItems = NAV_ITEMS.filter((item) => item.roles.includes(role));
+  const visibleItems = NAV_ITEMS.filter((item) => role === "ADMIN" || item.roles.includes(role));
 
   return (
     <Sidebar
@@ -200,4 +200,5 @@ const ROLE_LABELS: Record<string, string> = {
   CONTROLEUR: "Contrôleur",
   OPERATIONNEL: "Opérationnel",
   EQUIPE: "Équipe",
+  COMPTABLE: "Comptable",
 };

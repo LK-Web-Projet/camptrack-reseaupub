@@ -447,7 +447,7 @@ export default function PhotoTerrainForm({ onSuccess }: { onSuccess?: () => void
             onChange={e => setDatePrise(e.target.value)}
             className={INPUT_CLASS}
           />
-          <p className="text-xs text-gray-400 mt-1">Par défaut : aujourd'hui. Modifiable si la photo a été prise à une autre date.</p>
+          <p className="text-xs text-gray-400 mt-1">Par défaut : aujourd&apos;hui. Modifiable si la photo a été prise à une autre date.</p>
         </div>
 
         {/* Bouton soumettre */}
