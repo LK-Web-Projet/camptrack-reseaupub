@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { put } from "@vercel/blob";
 import { v4 as uuidv4 } from "uuid";
-import path from "path";
+import { uploadToCloudinary } from "@/lib/cloudinary";
 import { requireAuth } from "@/lib/middleware/authMiddleware";
 
 export async function POST(request: NextRequest) {
@@ -34,20 +33,17 @@ export async function POST(request: NextRequest) {
 
         // Définir le sous-dossier selon le type
         const isImage = file.type.startsWith("image/");
-        const subDir = isImage ? "photos" : "files";
+        const folder = isImage ? "prestataires/photos" : "prestataires/files";
+        // Les documents non-image sont uploadés en tant que "raw" sur Cloudinary
+        const resourceType = isImage ? "image" : "raw";
 
-        // Générer un nom de fichier unique
-        const extension = path.extname(file.name) || ".jpg";
-        const filename = `prestataires/${subDir}/${uuidv4()}${extension}`;
-
-        // Upload vers Vercel Blob
-        const blob = await put(filename, file, {
-            access: "public",
-        });
+        const publicId = uuidv4();
+        const buffer = Buffer.from(await file.arrayBuffer());
+        const url = await uploadToCloudinary(buffer, folder, publicId, resourceType);
 
         return NextResponse.json({
             message: "Fichier uploadé avec succès",
-            url: blob.url
+            url
         }, { status: 201 });
 
     } catch (error) {

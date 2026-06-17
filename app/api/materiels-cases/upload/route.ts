@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { put } from "@vercel/blob";
 import { v4 as uuidv4 } from "uuid";
-import path from "path";
+import { uploadToCloudinary } from "@/lib/cloudinary";
 import { requireAuth } from "@/lib/middleware/authMiddleware";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 
@@ -23,18 +22,13 @@ export async function POST(request: NextRequest) {
             throw new AppError("Le fichier doit être une image", 400);
         }
 
-        // Générer un nom de fichier unique
-        const extension = path.extname(file.name) || ".jpg";
-        const filename = `materiels-cases/${uuidv4()}${extension}`;
-
-        // Upload vers Vercel Blob
-        const blob = await put(filename, file, {
-            access: "public",
-        });
+        const buffer = Buffer.from(await file.arrayBuffer());
+        const publicId = uuidv4();
+        const url = await uploadToCloudinary(buffer, 'materiels-cases', publicId, 'image');
 
         return NextResponse.json({
             message: "Image uploadée avec succès",
-            url: blob.url
+            url
         }, { status: 201 });
 
     } catch (error) {

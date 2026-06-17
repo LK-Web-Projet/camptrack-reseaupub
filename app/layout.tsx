@@ -7,7 +7,7 @@ import ToastProvider from "@/components/providers/ToastProvider";
 import { GlobalLinkLoader } from "@/components/ui/GlobalLinkLoader";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", preload: false });
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

@@ -1,0 +1,62 @@
+import { v2 as cloudinary } from 'cloudinary'
+
+// Configuration Cloudinary (une seule fois, chargée via env vars)
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+})
+
+/**
+ * Upload un fichier (Buffer) vers Cloudinary.
+ * @param buffer   - Contenu du fichier
+ * @param folder   - Dossier Cloudinary (ex: "photos-terrain", "incidents"…)
+ * @param publicId - Identifiant unique du fichier (sans extension)
+ * @param resourceType - 'image' | 'raw' | 'video' (default: 'image')
+ */
+export async function uploadToCloudinary(
+  buffer: Buffer,
+  folder: string,
+  publicId: string,
+  resourceType: 'image' | 'raw' | 'video' = 'image'
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const uploadStream = cloudinary.uploader.upload_stream(
+      {
+        folder,
+        public_id: publicId,
+        resource_type: resourceType,
+        overwrite: false,
+      },
+      (error, result) => {
+        if (error || !result) {
+          reject(error ?? new Error('Cloudinary: résultat vide'))
+        } else {
+          resolve(result.secure_url)
+        }
+      }
+    )
+    uploadStream.end(buffer)
+  })
+}
+
+/**
+ * Supprime un fichier de Cloudinary à partir de son URL sécurisée.
+ * Extrait automatiquement le public_id depuis l'URL.
+ * @param secureUrl - L'URL Cloudinary du fichier
+ * @param resourceType - 'image' | 'raw' | 'video' (default: 'image')
+ */
+export async function deleteFromCloudinary(
+  secureUrl: string,
+  resourceType: 'image' | 'raw' | 'video' = 'image'
+): Promise<void> {
+  // Extrait le public_id depuis l'URL Cloudinary
+  // Format : https://res.cloudinary.com/<cloud>/image/upload/v<ver>/<folder>/<name>.<ext>
+  const regex = /\/upload\/(?:v\d+\/)?(.+?)(?:\.[^.]+)?$/
+  const match = secureUrl.match(regex)
+  if (!match) throw new Error(`Impossible d'extraire le public_id depuis : ${secureUrl}`)
+  const publicId = match[1]
+  await cloudinary.uploader.destroy(publicId, { resource_type: resourceType })
+}
+
+export { cloudinary }
