@@ -1,5 +1,5 @@
 # ── Build ──────────────────────────────────────────────────────────────────────
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 WORKDIR /app
 
 RUN corepack enable
@@ -16,13 +16,13 @@ RUN pnpm run build
 # ── Prisma CLI (isolé) ───────────────────────────────────────────────────────
 # Installation propre du CLI Prisma seul, sans package.json du projet —
 # sa présence forcerait npm à valider les peer deps du projet entier (ERESOLVE).
-FROM node:20-alpine AS prisma-cli
+FROM node:22-alpine AS prisma-cli
 WORKDIR /prisma
 COPY --from=builder /tmp/prisma-version ./prisma-version
 RUN npm install --no-save prisma@$(cat prisma-version)
 
 # ── Runner ─────────────────────────────────────────────────────────────────────
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
