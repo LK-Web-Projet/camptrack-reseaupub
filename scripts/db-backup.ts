@@ -31,7 +31,7 @@ async function backupDatabase() {
 
     // Default pg_dump command base
     const pgDumpPath = process.platform === 'win32' 
-      ? `"C:\\Program Files\\PostgreSQL\\18\\bin\\pg_dump.exe"`
+      ? `"C:\\Program Files\\PostgreSQL\\18\\pgAdmin 4\\runtime\\pg_dump.exe"`
       : 'pg_dump';
 
     // If using Prisma Postgres, we must tunnel the connection for pg_dump to work reliably
