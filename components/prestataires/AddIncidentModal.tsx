@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
 import {
@@ -69,7 +69,7 @@ export default function AddIncidentModal({
     const streamRef = useRef<MediaStream | null>(null);
     const [isCameraActive, setIsCameraActive] = useState(false);
 
-    const fetchTypesIncident = async () => {
+    const fetchTypesIncident = useCallback(async () => {
         try {
             const res = await apiClient("/api/types-incidents");
             if (res.ok) {
@@ -82,7 +82,7 @@ export default function AddIncidentModal({
             console.error("Error fetching incident types:", error);
             toast.error("Erreur lors du chargement des types d'incident.");
         }
-    };
+    }, [apiClient]);
 
     useEffect(() => {
         if (isOpen) {
@@ -98,9 +98,9 @@ export default function AddIncidentModal({
         }
         return () => {
             stopCamera();
-            previewUrls.forEach(url => URL.revokeObjectURL(url)); // Clean up URLs
+            // previewUrls.forEach(url => URL.revokeObjectURL(url)); // Clean up URLs
         };
-    }, [isOpen]);
+    }, [isOpen, fetchTypesIncident]);
 
     // Callback for when a new type is successfully added
     const handleTypeAdded = (newType: TypeIncident) => {

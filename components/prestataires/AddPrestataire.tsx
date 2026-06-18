@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react"
 import { useFormik } from "formik"
 import * as Yup from "yup"
-import { X, UploadCloud, Camera, Image as ImageIcon } from "lucide-react"
+import { X, UploadCloud, Image as ImageIcon } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
 import { Button } from "@/components/ui/button"
