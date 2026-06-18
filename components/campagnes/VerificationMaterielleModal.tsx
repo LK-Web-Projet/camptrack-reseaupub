@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { Camera, Upload, X, Check, Image as ImageIcon, Plus } from "lucide-react";
+import { compressImage } from "@/lib/utils/image-compression";
 
 interface Props {
   campagneId: string;
@@ -29,6 +30,7 @@ export default function VerificationMaterielleModal({
 
   // Form State
   const [submitting, setSubmitting] = useState(false);
+  const [compressing, setCompressing] = useState(false);
   const [selectedPrestataire, setSelectedPrestataire] = useState(initialPrestataireId || "");
   const [nomMateriel, setNomMateriel] = useState("");
   const [etat, setEtat] = useState<"BON" | "MOYEN" | "MAUVAIS">("BON");
@@ -47,22 +49,7 @@ export default function VerificationMaterielleModal({
   const fileInputMoreRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    loadData();
-    loadPrestataires();
-    return () => { stopCamera(); };
-  }, [campagneId, apiClient]);
-
-  // Attacher le stream au video dès que la caméra devient active
-  // Le <video> est toujours dans le DOM, donc videoRef est disponible
-  useEffect(() => {
-    if (isCameraActive && streamRef.current && videoRef.current) {
-      videoRef.current.srcObject = streamRef.current;
-      videoRef.current.play().catch(() => { });
-    }
-  }, [isCameraActive]);
-
-  async function loadData() {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
       const res = await apiClient(`/api/campagnes/${campagneId}/materiels-cases`);
@@ -76,9 +63,9 @@ export default function VerificationMaterielleModal({
     } finally {
       setLoading(false);
     }
-  }
+  }, [apiClient, campagneId]);
 
-  async function loadPrestataires() {
+  const loadPrestataires = useCallback(async () => {
     try {
       const res = await apiClient(`/api/campagnes/${campagneId}/prestataires`);
       const json = await res.json();
@@ -86,7 +73,22 @@ export default function VerificationMaterielleModal({
     } catch (err) {
       console.error("Erreur chargement prestataires :", err);
     }
-  }
+  }, [apiClient, campagneId]);
+
+  useEffect(() => {
+    loadData();
+    loadPrestataires();
+    return () => { stopCamera(); };
+  }, [loadData, loadPrestataires]);
+
+  // Attacher le stream au video dès que la caméra devient active
+  // Le <video> est toujours dans le DOM, donc videoRef est disponible
+  useEffect(() => {
+    if (isCameraActive && streamRef.current && videoRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play().catch(() => { });
+    }
+  }, [isCameraActive]);
 
   // ─── Camera Logic ───────────────────────────────────────────────────────────
 
@@ -125,11 +127,11 @@ export default function VerificationMaterielleModal({
       const ctx = canvas.getContext('2d');
       if (ctx) {
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob((blob) => {
+        canvas.toBlob(async (blob) => {
           if (blob) {
             const timestamp = Date.now();
             const file = new File([blob], `capture-${timestamp}.jpg`, { type: "image/jpeg" });
-            addFile(file);
+            await addFile(file);
             // La caméra reste active → l'utilisateur peut continuer à capturer
           }
         }, 'image/jpeg', 0.85);
@@ -139,15 +141,29 @@ export default function VerificationMaterielleModal({
 
   // ─── File Handling ───────────────────────────────────────────────────────────
 
-  const addFile = (file: File) => {
-    setSelectedFiles(prev => [...prev, file]);
-    const url = URL.createObjectURL(file);
-    setPreviewUrls(prev => [...prev, url]);
+  const addFile = async (file: File) => {
+    setCompressing(true);
+    try {
+      const finalFile = file.type.startsWith('image/') ? await compressImage(file) : file;
+      setSelectedFiles(prev => [...prev, finalFile]);
+      const url = URL.createObjectURL(finalFile);
+      setPreviewUrls(prev => [...prev, url]);
+    } catch (err) {
+      console.error("Erreur compression:", err);
+      setSelectedFiles(prev => [...prev, file]);
+      const url = URL.createObjectURL(file);
+      setPreviewUrls(prev => [...prev, url]);
+    } finally {
+      setCompressing(false);
+    }
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      Array.from(e.target.files).forEach(file => addFile(file));
+      const files = Array.from(e.target.files);
+      for (const file of files) {
+        await addFile(file);
+      }
       // Reset l'input pour pouvoir resélectionner les mêmes fichiers
       e.target.value = "";
     }
