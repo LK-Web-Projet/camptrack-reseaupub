@@ -29,7 +29,7 @@ interface Service { id_service?: string; nom?: string; description?: string | nu
 interface Gestionnaire { id_user?: string; nom?: string; prenom?: string; email?: string; }
 interface Affectation {
   prestataire: { id_prestataire: string; nom?: string; prenom?: string; contact?: string; service?: { nom?: string } | null; };
-  paiement?: Array<{ id_paiement?: string; paiement_base?: number; sanction_montant?: number; paiement_final?: number; date_paiement?: string | null; statut_paiement?: boolean; transactions?: Array<{ montant: number }>; }> | null;
+  paiement?: Array<{ id_paiement?: string; paiement_base?: number; sanction_montant?: number; paiement_final?: number; date_paiement?: string | null; statut_paiement?: boolean; transactions?: Array<{ montant: number; date_transaction?: string; created_at?: string }>; }> | null;
   date_creation?: string;
   date_fin?: string;
   status?: string;
@@ -257,7 +257,19 @@ export default function DetailCampagne({ id }: { id: string }) {
   );
 
   const statusCfg = STATUS_CONFIG[campagne.status ?? ""] ?? { label: campagne.status ?? "-", className: "bg-gray-100 text-gray-600 ring-1 ring-gray-200" };
-  const assigned = campagne._count?.affectations ?? 0;
+  // Count assigned prestataires:
+  // - If affectations are loaded, use them (prefer precise status counts).
+  // - When campaign is EN_COURS, count only affectations with status 'ACTIF'.
+  // - Otherwise (e.g., TERMINEE), count all affectations.
+  const assigned = (() => {
+    if (Array.isArray(campagne.affectations)) {
+      if (campagne.status === "EN_COURS") {
+        return campagne.affectations.filter(a => a.status === "ACTIF").length;
+      }
+      return campagne.affectations.length;
+    }
+    return campagne._count?.affectations ?? 0;
+  })();
   const total = campagne.nbr_prestataire ?? 0;
   const pct = total > 0 ? Math.round((assigned / total) * 100) : 0;
 
@@ -485,7 +497,7 @@ export default function DetailCampagne({ id }: { id: string }) {
             <table className="min-w-full">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
-                  {["Prestataire", "Photo", "Assigné le", "Fin", "Statut", "À payer", "Pénalité", "Payé", "Reste", "Actions"].map(h => (
+                  {["Prestataire", "Photo", "Assigné le", "Fin", "Statut", "À payer", "Pénalité", "Payé", "Date paiement", "Reste", "Actions"].map(h => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
@@ -498,6 +510,22 @@ export default function DetailCampagne({ id }: { id: string }) {
                   const totalPaye = a.paiement?.[0]?.transactions?.reduce((s, t) => s + t.montant, 0) ?? 0;
                   const reste = Math.max(0, paiementFinal - totalPaye);
                   const hasPaiement = (a.paiement?.length ?? 0) > 0;
+
+                  // Déterminer la date de paiement pour l'affectation : privilégier date_paiement sinon dernière transaction
+                  let paiementDate: string | null = null;
+                  if (hasPaiement) {
+                    // Chercher un paiement avec date_paiement
+                    const pWithDate = a.paiement?.find(p => p.date_paiement && p.date_paiement !== null);
+                    if (pWithDate) {
+                      paiementDate = pWithDate.date_paiement || null;
+                    } else {
+                      // Prendre la dernière transaction disponible (si fournie par l'API)
+                      const txs = a.paiement?.flatMap(p => (p.transactions || [])) || [];
+                      // transactions may have date_transaction if API returns it
+                      const txWithDate = txs.filter((t: any) => t.date_transaction || t.created_at).sort((x: any, y: any) => new Date(x.date_transaction || x.created_at).getTime() - new Date(y.date_transaction || y.created_at).getTime());
+                      if (txWithDate.length > 0) paiementDate = (txWithDate[txWithDate.length - 1].date_transaction ?? txWithDate[txWithDate.length - 1].created_at) ?? null;
+                    }
+                  }
 
                   const heures = a.date_creation ? (Date.now() - new Date(a.date_creation).getTime()) / (1000 * 60 * 60) : Infinity;
                   const peutDesassigner = heures <= 24 && !a.image_affiche && !hasPaiement && canWrite;
@@ -559,6 +587,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                       <td className="px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-100 whitespace-nowrap">{hasPaiement ? fmt(paiementFinal) : "—"}</td>
                       <td className="px-4 py-3 text-sm text-red-500 whitespace-nowrap">{hasPaiement ? `-${fmt(penalite)}` : "—"}</td>
                       <td className="px-4 py-3 text-sm font-medium text-blue-600 dark:text-blue-400 whitespace-nowrap">{hasPaiement ? fmt(totalPaye) : "—"}</td>
+                      <td className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">{paiementDate ? new Date(paiementDate).toLocaleDateString("fr-FR") : "—"}</td>
                       <td className="px-4 py-3 text-sm font-bold whitespace-nowrap">
                         {hasPaiement ? (
                           <span className={reste > 0 ? "text-[#d61353]" : "text-emerald-600"}>{fmt(reste)}</span>
@@ -592,22 +621,41 @@ export default function DetailCampagne({ id }: { id: string }) {
                             </button>
                           </Link>
                           {/* Bouton désinstallation — visible si campagne TERMINEE et pas encore désinstallé et ACTIF */}
-                          {campagne.status === "TERMINEE" && canWrite && !a.date_desinstallation && a.status !== "INACTIF" && (
-                            <button
-                              title="Désinstaller"
-                              onClick={() => {
-                                setSelectedPrestataireForDesinstall({
-                                  id: a.prestataire.id_prestataire,
-                                  nom: a.prestataire.nom || "",
-                                  prenom: a.prestataire.prenom || "",
-                                });
-                                setIsDesinstallModalOpen(true);
-                              }}
-                              className="p-1.5 rounded-lg bg-orange-50 dark:bg-orange-900/20 text-orange-600 dark:text-orange-400 hover:bg-orange-100 dark:hover:bg-orange-900/40 transition"
-                            >
-                              <PackageOpen className="w-3.5 h-3.5" />
-                            </button>
-                          )}
+                          {/* Small cross-button to trigger désinstallation (explicit) - visible to writers when assignment is active */}
+                                                    {a.status !== "INACTIF" && canWrite && !a.date_desinstallation && (
+                                                      <button
+                                                        title="Désinstaller"
+                                                        onClick={() => {
+                                                          setSelectedPrestataireForDesinstall({
+                                                            id: a.prestataire.id_prestataire,
+                                                            nom: a.prestataire.nom || "",
+                                                            prenom: a.prestataire.prenom || "",
+                                                          });
+                                                          setIsDesinstallModalOpen(true);
+                                                        }}
+                                                        className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition"
+                                                      >
+                                                        <X className="w-3.5 h-3.5" />
+                                                      </button>
+                                                    )}
+
+                                                    {/* If campaign is finished we keep the package open CTA as well for clarity (keeps previous behaviour) */}
+                                                    {campagne.status === "TERMINEE" && canWrite && !a.date_desinstallation && a.status !== "INACTIF" && (
+                                                      <button
+                                                        title="Désinstaller (via fin de campagne)"
+                                                        onClick={() => {
+                                                          setSelectedPrestataireForDesinstall({
+                                                            id: a.prestataire.id_prestataire,
+                                                            nom: a.prestataire.nom || "",
+                                                            prenom: a.prestataire.prenom || "",
+                                                          });
+                                                          setIsDesinstallModalOpen(true);
+                                                        }}
+                                                        className="p-1.5 rounded-lg bg-orange-50 dark:bg-orange-900/20 text-orange-600 dark:text-orange-400 hover:bg-orange-100 dark:hover:bg-orange-900/40 transition"
+                                                      >
+                                                        <PackageOpen className="w-3.5 h-3.5" />
+                                                      </button>
+                                                    )}
                           {/* Badge si déjà désinstallé */}
                           {a.date_desinstallation && (
                             <span title={`Désinstallé le ${new Date(a.date_desinstallation).toLocaleDateString("fr-FR")}`}

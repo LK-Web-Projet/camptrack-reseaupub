@@ -32,14 +32,31 @@ export function useNotifications(): UseNotificationsReturn {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
+    // helper: fetch with credentials and retry once after refresh on 401
+    async function apiFetch(input: RequestInfo, init?: RequestInit) {
+        const opts: RequestInit = { ...(init || {}), credentials: 'include' };
+        let res = await fetch(input, opts);
+        if (res.status === 401) {
+            // try refresh token once
+            try {
+                const refreshRes = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' });
+                if (refreshRes.ok) {
+                    // retry original request
+                    res = await fetch(input, opts);
+                }
+            } catch (e) {
+                console.warn('Refresh token request failed', e);
+            }
+        }
+        return res;
+    }
+
     const fetchNotifications = useCallback(async () => {
         try {
             setLoading(true);
-            const response = await fetch('/api/notifications?limit=20');
+            const response = await apiFetch('/api/notifications?limit=20');
 
             if (!response.ok) {
-                // Si erreur 500 ou 401, on suppose que c'est un problème de session/auth
-                // On ne lance pas d'erreur critique pour ne pas spammer la console
                 if (response.status === 500 || response.status === 401) {
                     console.warn('Impossible de récupérer les notifications (Session possiblement expirée ou erreur serveur)');
                     setNotifications([]);
@@ -54,7 +71,6 @@ export function useNotifications(): UseNotificationsReturn {
             setError(null);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'An error occurred');
-            // On utilise warn au lieu de error pour ne pas spammer la console
             console.warn('Error fetching notifications:', err);
         } finally {
             setLoading(false);
@@ -69,7 +85,7 @@ export function useNotifications(): UseNotificationsReturn {
             );
             setUnreadCount(prev => Math.max(0, prev - 1));
 
-            const response = await fetch(`/api/notifications/${id}/read`, {
+            const response = await apiFetch(`/api/notifications/${id}/read`, {
                 method: 'PUT'
             });
 
@@ -78,7 +94,6 @@ export function useNotifications(): UseNotificationsReturn {
             }
         } catch (err) {
             console.error('Error marking notification as read:', err);
-            // Revert on error (could be improved)
             fetchNotifications();
         }
     };
@@ -89,7 +104,7 @@ export function useNotifications(): UseNotificationsReturn {
             setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
             setUnreadCount(0);
 
-            const response = await fetch('/api/notifications/read-all', {
+            const response = await apiFetch('/api/notifications/read-all', {
                 method: 'PUT'
             });
 

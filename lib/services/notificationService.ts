@@ -23,10 +23,43 @@ export interface GetNotificationsOptions {
 }
 
 export class NotificationService {
+    // Timestamp du dernier run (en mémoire). Permet un throttling simple pour éviter
+    // d'exécuter la génération trop fréquemment sur chaque requête.
+    private lastGeneratedAt: Date | null = null;
+
+    // Retourne true si on doit lancer la génération (delta en minutes)
+    shouldGenerate(thresholdMinutes: number = 5): boolean {
+        if (!this.lastGeneratedAt) return true;
+        const diff = (Date.now() - this.lastGeneratedAt.getTime()) / (1000 * 60);
+        return diff >= thresholdMinutes;
+    }
+
+    /**
+     * Finalise automatiquement les affectations dont la date_fin est aujourd'hui
+     * en passant leur statut à TERMINE. Retourne le nombre d'affectations mises à jour.
+     */
+    async finalizeAssignmentsDueToday(): Promise<number> {
+        const today = new Date();
+        const result = await prisma.prestataireCampagne.updateMany({
+            where: {
+                date_fin: {
+                    gte: startOfDay(today),
+                    lte: endOfDay(today)
+                },
+                status: 'ACTIF'
+            },
+            data: { status: 'TERMINE' }
+        });
+
+        return result.count;
+    }
+
     /**
      * Génère toutes les notifications selon les règles actives
      */
     async generateNotifications(): Promise<GenerationResult> {
+        // Marquer le début du run immédiatement pour éviter les runs concurrents
+        this.lastGeneratedAt = new Date();
         const result: GenerationResult = {
             success: true,
             campaignNotifications: 0,
@@ -42,6 +75,17 @@ export class NotificationService {
             });
 
             // console.log(`📋 ${rules.length} règles actives trouvées`);
+
+            // 1) Finalize assignments that end today: mark as TERMINE
+            try {
+                const finalized = await this.finalizeAssignmentsDueToday();
+                // console.log(`🔁 ${finalized} affectations finalisées automatiquement (date_fin == aujourd\'hui)`);
+            } catch (err) {
+                const msg = `Erreur lors de la finalisation des affectations: ${err instanceof Error ? err.message : 'Unknown'}`;
+                console.error(msg);
+                result.errors.push(msg);
+                result.success = false;
+            }
 
             // Traiter chaque règle
             for (const rule of rules) {
@@ -61,6 +105,30 @@ export class NotificationService {
                     result.errors.push(errorMsg);
                     result.success = false;
                 }
+            }
+
+            // 2) If no ASSIGNMENT_2DAYS_BEFORE rule exists, create 2-day-before notifications by default
+            try {
+                const has2DayRule = rules.some(r => r.type === 'ASSIGNMENT_2DAYS_BEFORE' && r.is_active);
+                if (!has2DayRule) {
+                    const autoCount = await this.generateAssignmentNotifications({
+                        id_rule: 'auto-assign-2d',
+                        type: 'ASSIGNMENT_2DAYS_BEFORE',
+                        days_before: 2,
+                        priority: 'MEDIUM' as any,
+                        title_template: 'Affectation se terminant bientôt',
+                        message_template: 'L\'affectation de {{prestataire_nom}} pour la campagne {{campagne_nom}} se termine le {{date_fin}} (dans {{jours}} jours).',
+                        is_active: true,
+                        created_at: new Date(),
+                        updated_at: new Date()
+                    } as any);
+                    result.assignmentNotifications += autoCount;
+                }
+            } catch (err) {
+                const msg = `Erreur génération auto 2-days notifications: ${err instanceof Error ? err.message : 'Unknown'}`;
+                console.error(msg);
+                result.errors.push(msg);
+                result.success = false;
             }
 
             result.total = result.campaignNotifications + result.assignmentNotifications;
@@ -148,7 +216,7 @@ export class NotificationService {
     /**
      * Génère les notifications pour les affectations qui expirent
      */
-    async generateAssignmentNotifications(rule: NotificationRule): Promise<number> {
+    async generateAssignmentNotifications(rule: NotificationRule | any): Promise<number> {
         const targetDate = addDays(new Date(), rule.days_before);
         let count = 0;
 
@@ -192,15 +260,15 @@ export class NotificationService {
                 await prisma.notification.create({
                     data: {
                         type: rule.type,
-                        priority: rule.priority,
+                        priority: (rule.priority as NotificationPriority) ?? 'MEDIUM',
                         user_id: assignment.campagne.id_superviseur || assignment.campagne.id_gestionnaire,
                         entity_type: 'AFFECTATION',
                         entity_id: entityId,
-                        title: renderTemplate(rule.title_template, {
+                        title: renderTemplate(rule.title_template || 'Affectation se terminant', {
                             prestataire_nom: `${assignment.prestataire.prenom} ${assignment.prestataire.nom}`,
                             jours: rule.days_before
                         }),
-                        message: renderTemplate(rule.message_template, {
+                        message: renderTemplate(rule.message_template || 'L\'affectation de {{prestataire_nom}} se termine dans {{jours}} jours', {
                             prestataire_nom: `${assignment.prestataire.prenom} ${assignment.prestataire.nom}`,
                             campagne_nom: assignment.campagne.nom_campagne,
                             date_fin: assignment.date_fin ? formatDate(assignment.date_fin) : 'N/A',

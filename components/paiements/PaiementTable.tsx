@@ -72,15 +72,32 @@ export default function PaiementTable() {
     const page = parseInt(searchParam?.get("page") || "1");
     const searchFromUrl = searchParam?.get("search") || "";
     const statutFromUrl = searchParam?.get("statut") || "all";
-    const campagneFromUrl = searchParam?.get("campagne") || "";
+    // Accept both legacy `campagne` (name) and new `id_campagne` (id) from URL for backward compatibility
+    const campagneFromUrl = searchParam?.get("id_campagne") || searchParam?.get("campagne") || "";
     const dateDebutFromUrl = searchParam?.get("date_debut") || "";
     const dateFinFromUrl = searchParam?.get("date_fin") || "";
     const [totalPages, setTotalPages] = useState(1);
 
     const [searchInput, setSearchInput] = useState(searchFromUrl);
     const [campagneInput, setCampagneInput] = useState(campagneFromUrl);
+    const [campagnes, setCampagnes] = useState<{ id_campagne: string; nom_campagne: string }[]>([]);
+
+    // Charger la liste des campagnes pour le select
+    useEffect(() => {
+        apiClient(`/api/campagnes?limit=500`).then(r => r.ok ? r.json() : null)
+            .then(d => {
+                if (d) {
+                    const list = d.campagnes || [];
+                    list.sort((a: any, b: any) => a.nom_campagne.localeCompare(b.nom_campagne, 'fr', { sensitivity: 'base' }));
+                    setCampagnes(list);
+                }
+            })
+            .catch(() => { });
+    }, [apiClient]);
 
     useEffect(() => {
+        // Only push when the local input differs from URL value to avoid resetting page unintentionally
+        if (searchInput === searchFromUrl) return;
         const timer = setTimeout(() => {
             const params = new URLSearchParams(searchParam?.toString());
             if (searchInput) { params.set("search", searchInput); } else { params.delete("search"); }
@@ -88,17 +105,19 @@ export default function PaiementTable() {
             router.push(`${pathname}?${params.toString()}`);
         }, 400);
         return () => clearTimeout(timer);
-    }, [searchInput, pathname, router, searchParam]);
+    }, [searchInput, pathname, router, searchParam, searchFromUrl]);
 
     useEffect(() => {
+        if (campagneInput === campagneFromUrl) return;
         const timer = setTimeout(() => {
             const params = new URLSearchParams(searchParam?.toString());
-            if (campagneInput) { params.set("campagne", campagneInput); } else { params.delete("campagne"); }
+            // Use id_campagne when selecting from the dropdown. Remove legacy 'campagne' param to avoid confusion.
+            if (campagneInput) { params.set("id_campagne", campagneInput); params.delete("campagne"); } else { params.delete("id_campagne"); params.delete("campagne"); }
             params.set("page", "1");
             router.push(`${pathname}?${params.toString()}`);
         }, 400);
         return () => clearTimeout(timer);
-    }, [campagneInput, pathname, router, searchParam]);
+    }, [campagneInput, pathname, router, searchParam, campagneFromUrl]);
 
     const setFilterStatut = (value: string) => {
         const params = new URLSearchParams(searchParam?.toString());
@@ -119,6 +138,7 @@ export default function PaiementTable() {
         params.set("page", "1");
         setSearchInput("");
         setCampagneInput("");
+        // ensure campaign params are removed
         router.push(`${pathname}?${params.toString()}`);
     };
 
@@ -132,7 +152,7 @@ export default function PaiementTable() {
             const params = new URLSearchParams({ limit: "7", page: String(page) });
             if (statutFromUrl !== "all") params.append("statut", statutFromUrl);
             if (searchFromUrl) params.append("search", searchFromUrl);
-            if (campagneFromUrl) params.append("campagne", campagneFromUrl);
+            if (campagneFromUrl) params.append("id_campagne", campagneFromUrl);
             if (dateDebutFromUrl) params.append("date_debut", dateDebutFromUrl);
             if (dateFinFromUrl) params.append("date_fin", dateFinFromUrl);
 
@@ -160,7 +180,7 @@ export default function PaiementTable() {
             const params = new URLSearchParams();
             if (statutFromUrl !== "all") params.append("statut", statutFromUrl);
             if (searchFromUrl) params.append("search", searchFromUrl);
-            if (campagneFromUrl) params.append("campagne", campagneFromUrl);
+            if (campagneFromUrl) params.append("id_campagne", campagneFromUrl);
             if (dateDebutFromUrl) params.append("date_debut", dateDebutFromUrl);
             if (dateFinFromUrl) params.append("date_fin", dateFinFromUrl);
 
@@ -273,9 +293,17 @@ export default function PaiementTable() {
                             <option value="ANNULE">Annulés</option>
                         </select>
                     </div>
-                    <div className="relative flex-1 min-w-[180px]">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                        <Input placeholder="Filtrer par campagne..." value={campagneInput} onChange={(e) => setCampagneInput(e.target.value)} className="pl-9 h-9 bg-white dark:bg-gray-700 border-gray-200 dark:border-gray-600 text-sm" />
+                    <div className="min-w-[220px]">
+                        <select
+                            value={campagneInput}
+                            onChange={(e) => setCampagneInput(e.target.value)}
+                            className="h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:border-[#d61353] focus:outline-none focus:ring-2 focus:ring-[#d61353]/20 w-full"
+                        >
+                            <option value="">Toutes les campagnes</option>
+                            {campagnes.map(c => (
+                                <option key={c.id_campagne} value={c.id_campagne}>{c.nom_campagne}</option>
+                            ))}
+                        </select>
                     </div>
                     <div className="relative flex-1 min-w-[180px]">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />

@@ -43,6 +43,7 @@ export default function ServiceTable() {
 
   // Debounce : mettre à jour l'URL 400ms après la dernière frappe
   useEffect(() => {
+    if (searchInput === searchFromUrl) return;
     const timer = setTimeout(() => {
       const params = new URLSearchParams(searchParam?.toString());
       if (searchInput) {
@@ -54,7 +55,7 @@ export default function ServiceTable() {
       router.push(`${pathname}?${params.toString()}`);
     }, 400);
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, searchFromUrl, searchParam, pathname, router]);
 
   const fetchServices = async () => {
     setLoading(true);

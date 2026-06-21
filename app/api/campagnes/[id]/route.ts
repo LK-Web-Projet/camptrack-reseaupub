@@ -113,9 +113,14 @@ export async function GET(
                 created_at: true,
                 transactions: {
                   select: {
-                    montant: true
-                  }
-                }
+                    montant: true,
+                    date_transaction: true,
+                                    created_at: true,
+                                    moyen_paiement: true,
+                                    reference: true,
+                                    note: true,
+                                  }
+                                }
               }
             },
             date_creation: true,

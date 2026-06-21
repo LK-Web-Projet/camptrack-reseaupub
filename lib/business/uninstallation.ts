@@ -118,6 +118,13 @@ export async function confirmUninstallation(
       });
     }
 
+
+    // 3.4 Rendre le prestataire disponible immédiatement
+    await tx.prestataire.update({
+      where: { id_prestataire: id_prestataire },
+      data: { disponible: true }
+    });
+
     return { updatedAffectation, paiement };
   });
 

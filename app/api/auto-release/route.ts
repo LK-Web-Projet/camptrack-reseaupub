@@ -34,32 +34,31 @@ export async function POST(request: NextRequest) {
     const runRelease = autoReleaseCache.shouldExecute();
 
     if (runTermination || runRelease) {
-      if (runTermination) {
-        const res = await autoTerminateCampaigns(prisma);
-        terminationResult = {
-          success: res.success,
-          campaignsTerminated: res.campaignsTerminated,
-          providersReleased: res.providersReleased,
-          affectationsClosed: res.affectationsClosed,
-          terminatedCampaignIds: res.terminatedCampaignIds
-        };
-        if (res.success) {
-          autoTerminationCache.markExecuted();
-        }
-      }
+      // Lancer le travail en arrière-plan pour ne pas bloquer la requête
+      (async () => {
+        try {
+          if (runTermination) {
+            const res = await autoTerminateCampaigns(prisma);
+            if (res.success) {
+              autoTerminationCache.markExecuted();
+            }
+            console.log('[AUTO-RELEASE background] autoTerminateCampaigns result:', res);
+          }
 
-      if (runRelease) {
-        const res = await autoReleaseProviders(prisma);
-        releaseResult = {
-          success: res.success,
-          providersReleased: res.providersReleased,
-          affectationsClosed: res.affectationsClosed,
-          releasedProviderIds: res.releasedProviderIds
-        };
-        if (res.success) {
-          autoReleaseCache.markExecuted();
+          if (runRelease) {
+            const res = await autoReleaseProviders(prisma);
+            if (res.success) {
+              autoReleaseCache.markExecuted();
+            }
+            console.log('[AUTO-RELEASE background] autoReleaseProviders result:', res);
+          }
+        } catch (err) {
+          console.error('[AUTO-RELEASE background] Erreur:', err);
         }
-      }
+      })();
+
+      // Réponse immédiate — travail lancé en arrière-plan
+      return NextResponse.json({ success: true, cacheUsed: false, message: 'Auto-release started in background' });
     } else {
       cacheUsed = true;
     }

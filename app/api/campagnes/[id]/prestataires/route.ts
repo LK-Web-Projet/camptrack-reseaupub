@@ -4,6 +4,34 @@ import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 
+// Helper utilitaire pour calculer la date de fin d'une affectation en fonction de la période de la campagne
+export function computeAssignmentEndDate(campagneDateDebut?: Date | string | null, campagneDateFin?: Date | string | null, nowDate?: Date): string | null {
+    // Si les dates de campagne sont manquantes, retourner la date de fin fournie (ou null)
+    if (!campagneDateDebut || !campagneDateFin) {
+        return campagneDateFin ? new Date(campagneDateFin).toISOString() : null;
+    }
+
+    const now = nowDate ? new Date(nowDate) : new Date();
+    try {
+        const msPerDay = 24 * 60 * 60 * 1000;
+        const start = new Date(campagneDateDebut);
+        const end = new Date(campagneDateFin);
+        // Normaliser à minuit pour éviter problèmes d'heures
+        start.setHours(0, 0, 0, 0);
+        end.setHours(0, 0, 0, 0);
+        const diffDays = Math.round((end.getTime() - start.getTime()) / msPerDay) + 1; // inclusif
+        if (!isNaN(diffDays) && diffDays > 0) {
+            const calculatedEnd = new Date(now);
+            calculatedEnd.setDate(calculatedEnd.getDate() + diffDays);
+            return calculatedEnd.toISOString();
+        }
+    } catch (e) {
+        // En cas d'erreur, retomber sur la date de fin de campagne
+    }
+
+    return campagneDateFin ? new Date(campagneDateFin).toISOString() : null;
+}
+
 // GET /api/campagnes/[id]/prestataires - Lister les prestataires d'une campagne
 export async function GET(
     request: NextRequest,
@@ -214,7 +242,7 @@ export async function POST(
             // Vérifier la capacité de la campagne
             const campagneWithDates = await tx.campagne.findUnique({
                 where: { id_campagne: campagneId },
-                select: { date_fin: true, nbr_prestataire: true }
+                select: { date_debut: true, date_fin: true, nbr_prestataire: true }
             });
 
             if (!campagneWithDates) {
@@ -234,13 +262,16 @@ export async function POST(
                 }
             }
 
-            const dateFinPrestataire = campagneWithDates.date_fin;
+            const dateCreationIso = new Date().toISOString();
+            // Calculer la date de fin en se basant sur la durée de la campagne (inclusif)
+            let dateFinPrestataire = computeAssignmentEndDate((campagneWithDates as any).date_debut, (campagneWithDates as any).date_fin, new Date()) ?? campagneWithDates.date_fin;
 
             const created = await tx.prestataireCampagne.createMany({
                 data: prestatairesToAssign.map(pid => ({
                     id_campagne: campagneId,
                     id_prestataire: pid,
                     status: "ACTIF",
+                    date_creation: dateCreationIso,
                     date_fin: dateFinPrestataire
                 }))
             });

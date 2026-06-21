@@ -63,6 +63,9 @@ export default function CampagneTable() {
 
   // Debounce : mettre à jour l'URL 400ms après la dernière frappe
   useEffect(() => {
+    // Ne push l'URL que si la valeur a réellement changé par rapport à l'URL courante
+    if (searchInput === searchFromUrl) return;
+
     const timer = setTimeout(() => {
       const params = new URLSearchParams(searchParam?.toString());
       if (searchInput) {
@@ -74,7 +77,7 @@ export default function CampagneTable() {
       router.push(`${pathname}?${params.toString()}`);
     }, 400);
     return () => clearTimeout(timer);
-  }, [searchInput, pathname, router, searchParam]);
+  }, [searchInput, pathname, router, searchParam, searchFromUrl]);
 
   const fetchCampagnes = useCallback(async () => {
     setLoading(true)

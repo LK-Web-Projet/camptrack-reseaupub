@@ -36,6 +36,23 @@ export async function GET(request: NextRequest) {
         const limit = parseInt(searchParams.get('limit') || '20', 10);
         const offset = parseInt(searchParams.get('offset') || '0', 10);
 
+        // Optionnel : lancer la génération des notifications si nécessaire (rate-limited)
+        try {
+            if (notificationService.shouldGenerate(5)) {
+                // Lancer la génération en tâche de fond sans bloquer la requête
+                // On capture les erreurs pour ne pas laisser d'erreur non gérée
+                (async () => {
+                    try {
+                        await notificationService.generateNotifications();
+                    } catch (err) {
+                        console.error('Erreur génération notifications (tâche de fond):', err);
+                    }
+                })();
+            }
+        } catch (e) {
+            console.error('Erreur lors du déclenchement de la génération (non bloquante):', e);
+        }
+
         // Récupérer les notifications
         const notifications = await notificationService.getUserNotifications(userId, {
             unreadOnly,
