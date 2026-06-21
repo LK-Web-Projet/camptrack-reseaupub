@@ -119,6 +119,8 @@ export default function TableUser() {
 
   // Debounce recherche → URL
   useEffect(() => {
+    // Avoid resetting page when the URL already matches the local input
+    if (searchInput === searchFromUrl) return
     const timer = setTimeout(() => {
       const params = new URLSearchParams(searchParam?.toString())
       if (searchInput) { params.set("search", searchInput) } else { params.delete("search") }
@@ -126,7 +128,7 @@ export default function TableUser() {
       router.push(`${pathname}?${params.toString()}`)
     }, 400)
     return () => clearTimeout(timer)
-  }, [searchInput])
+  }, [searchInput, searchFromUrl, searchParam, pathname, router])
 
   // Chargement des utilisateurs
   useEffect(() => {

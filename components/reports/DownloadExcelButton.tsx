@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import * as XLSX from "xlsx";
@@ -21,7 +21,7 @@ interface Affectation {
     paiement_final?: number;
     date_paiement?: string | null;
     statut_paiement?: boolean;
-    transactions?: Array<{ montant: number }>;
+    transactions?: Array<{ montant: number; date_transaction?: string; created_at?: string }>;
   }> | null;
   date_creation?: string;
   date_fin?: string;
@@ -56,7 +56,9 @@ export default function DownloadExcelButton({
         "Montant dû",
         "Pénalités",
         "Montant payé",
-        "Solde restant"
+        "Date Paiement Enregistrée",
+        "Date Dernier Paiement",
+        "Solde restant",
       ];
 
       const dataRows = affectations.map((a) => {
@@ -70,17 +72,34 @@ export default function DownloadExcelButton({
         let penalite = 0;
         let totalPaye = 0;
 
+        let datePaiementEnregree: string | null = null; // explicit date_paiement from payment records
+        let dateDernierTransaction: string | null = null; // latest transaction date across all payments
+
         if (a.paiement && a.paiement.length > 0) {
           a.paiement.forEach(p => {
             paiementBase += p.paiement_base ?? 0;
             paiementFinal += p.paiement_final ?? 0;
             penalite += p.sanction_montant ?? 0;
             if (p.transactions) {
-              totalPaye += p.transactions.reduce((sum, t) => sum + t.montant, 0);
-            }
-          });
-        }
-        const reste = Math.max(0, paiementFinal - totalPaye);
+              totalPaye += p.transactions.reduce((sum, t) => sum + (t.montant ?? 0), 0);
+
+              // find latest transaction date among these transactions
+              p.transactions.forEach(t => {
+                              const txDate = t.date_transaction || t.created_at;
+                              if (txDate) {
+                                if (!dateDernierTransaction || new Date(txDate) > new Date(dateDernierTransaction)) {
+                                  dateDernierTransaction = txDate;
+                                }
+                              }
+                            });
+                          }
+                          // prefer the first found explicit date_paiement (assumed recorded payment date)
+                          if (!datePaiementEnregree && p.date_paiement) datePaiementEnregree = p.date_paiement;
+                        });
+                      }
+
+        // Solde restant
+        const reste = Math.max(0, (paiementFinal || 0) - totalPaye);
 
         return [
           nomComplet,
@@ -89,7 +108,9 @@ export default function DownloadExcelButton({
           paiementBase,
           penalite,
           totalPaye,
-          reste
+          datePaiementEnregree ? new Date(datePaiementEnregree).toLocaleDateString("fr-FR") : "—",
+          dateDernierTransaction ? new Date(dateDernierTransaction).toLocaleDateString("fr-FR") : "—",
+          reste,
         ];
       });
 
@@ -98,14 +119,14 @@ export default function DownloadExcelButton({
         titleRow,
         [], // Ligne vide pour aérer
         headers,
-        ...dataRows
+        ...dataRows,
       ];
 
       const ws = XLSX.utils.aoa_to_sheet(wsData);
 
-      // 3. Mise en forme des cellules et fusions
+      // 3. Mise en forme des cellules et fusions (merge title across all columns)
       ws["!merges"] = [
-        { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } }
+        { s: { r: 0, c: 0 }, e: { r: 0, c: headers.length - 1 } },
       ];
 
       // Largeurs des colonnes (wch = width in characters)
@@ -116,19 +137,23 @@ export default function DownloadExcelButton({
         { wch: 15 }, // Montant dû
         { wch: 12 }, // Pénalités
         { wch: 15 }, // Montant payé
-        { wch: 15 }  // Solde restant
+        { wch: 22 }, // Date Paiement Enregistrée
+        { wch: 22 }, // Date Dernier Paiement
+        { wch: 15 }, // Solde restant
       ];
 
       // Formater les cellules numériques (Devise XOF ou Standard)
-      const range = XLSX.utils.decode_range(ws["!ref"] || "A1:G1");
+      const range = XLSX.utils.decode_range(ws["!ref"] || "A1:I1");
       for (let R = 3; R <= range.e.r; ++R) {
-        for (let C = 3; C <= 6; ++C) {
+        // Montants numériques : colonnes D(3), E(4), F(5), I(8)
+        const numericCols = [3, 4, 5, 8]; // paiementBase, penalite, totalPaye, reste
+        numericCols.forEach((C) => {
           const cellRef = XLSX.utils.encode_cell({ r: R, c: C });
           if (ws[cellRef]) {
-            ws[cellRef].t = "n"; // Numérique
-            ws[cellRef].z = '#,##0" F CFA"'; // Format monétaire local
+            ws[cellRef].t = "n";
+            ws[cellRef].z = '#,##0" F CFA"';
           }
-        }
+        });
       }
 
       // 4. Création du classeur (Workbook) et téléchargement

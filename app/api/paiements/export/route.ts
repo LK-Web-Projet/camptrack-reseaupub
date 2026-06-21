@@ -148,6 +148,7 @@ export async function GET(request: NextRequest) {
         "Reste à Payer (XOF)": resteAPayer,
         "Statut Paiement": statutLabel[p.statut] ?? p.statut,
         "Date Création Paiement": fmtDate(p.created_at),
+        "Date Paiement Enregistrée": fmtDate(p.date_paiement || (p.transactions.length > 0 ? p.transactions[p.transactions.length - 1].date_transaction : undefined)),
         "Date Dernier Paiement":
           p.transactions.length > 0
             ? fmtDate(p.transactions[p.transactions.length - 1].date_transaction)
@@ -187,6 +188,7 @@ export async function GET(request: NextRequest) {
       { wch: 18 }, // Reste à Payer
       { wch: 16 }, // Statut
       { wch: 22 }, // Date Création
+      { wch: 22 }, // Date Paiement Enregistrée
       { wch: 22 }, // Date Dernier Paiement
       { wch: 16 }, // Nb Transactions
       { wch: 60 }, // Détail Transactions

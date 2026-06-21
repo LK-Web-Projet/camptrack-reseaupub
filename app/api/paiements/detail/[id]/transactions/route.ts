@@ -72,8 +72,7 @@ export async function POST(
             data: {
                 statut,
                 statut_paiement: statut === "PAYE", // Backward compatibility
-                // On pourrait aussi mettre à jour date_paiement si c'est le premier paiement ?
-                // date_paiement: statut === "PAYE" ? new Date() : paiement.date_paiement
+                ...(statut === "PAYE" && !paiement.date_paiement ? { date_paiement: new Date() } : {})
             },
             include: {
                 transactions: {

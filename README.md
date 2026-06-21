@@ -199,12 +199,17 @@ Supprimer un prestataire
 Liste les prestataires affectés à une campagne
 
 #### `POST /api/campagnes/:id/prestataires`
-Affecter un prestataire à une campagne :
+Affecter un ou plusieurs prestataires à une campagne :
 ```json
 {
-  "id_prestataire": "string"
+  "id_prestataire": "string"           // ou
+  "id_prestataires": ["id1", "id2"]
 }
 ```
+Comportement important :
+- date_creation de l'affectation = date d'assignation (now).
+- date_fin de l'affectation = date d'assignation + durée de la campagne (jours inclusifs). Ex. campagne 15/06 → 15/07 = 31 jours → assignation le 20/06 aura date_fin = 20/06 + 31 jours.
+- Si les dates de campagne sont absentes/invalides, la date_fin conserve la valeur existante (comportement antérieur).
 
 ### Lieux (Gestion des lieux d'intervention)
 

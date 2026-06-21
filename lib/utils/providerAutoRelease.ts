@@ -78,11 +78,12 @@ export async function autoReleaseProviders(
 
         // Trouver les prestataires qui ont ENCORE des affectations actives
         // après la mise à jour (une seule requête pour tous)
+        // After closing expired assignments (set to INACTIF), check if providers still have any ACTIF assignments.
         const stillActiveAssignments = await prisma.prestataireCampagne.groupBy({
             by: ['id_prestataire'],
             where: {
                 id_prestataire: { in: prestataireIds as string[] },
-                status: { in: ['ACTIF', 'INACTIF'] }
+                status: 'ACTIF'
             }
         });
 

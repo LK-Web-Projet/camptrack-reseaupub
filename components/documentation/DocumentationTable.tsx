@@ -66,6 +66,7 @@ export default function DocumentationTable() {
   const [searchInput, setSearchInput] = useState(searchFromUrl)
 
   useEffect(() => {
+    if (searchInput === searchFromUrl) return
     const timer = setTimeout(() => {
       const params = new URLSearchParams(searchParams?.toString())
       if (searchInput) { params.set("search", searchInput) } else { params.delete("search") }
@@ -73,7 +74,7 @@ export default function DocumentationTable() {
       router.push(`${pathname}?${params.toString()}`)
     }, 400)
     return () => clearTimeout(timer)
-  }, [searchInput, searchParams, pathname, router])
+  }, [searchInput, searchFromUrl, searchParams, pathname, router])
 
   useEffect(() => {
     apiClient("/api/services?page=1&limit=100").then(r => r.ok ? r.json() : null)

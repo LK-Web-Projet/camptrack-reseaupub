@@ -90,6 +90,7 @@ export default function DysfonctionnementTable() {
   const [searchInput, setSearchInput] = useState(searchFromUrl)
 
   useEffect(() => {
+    if (searchInput === searchFromUrl) return
     const timer = setTimeout(() => {
       const params = new URLSearchParams(searchParams?.toString())
       if (searchInput) {
@@ -101,7 +102,7 @@ export default function DysfonctionnementTable() {
       router.push(`${pathname}?${params.toString()}`)
     }, 400)
     return () => clearTimeout(timer)
-  }, [searchInput])
+  }, [searchInput, searchFromUrl, searchParams, pathname, router])
 
   useEffect(() => {
     const fetchServices = async () => {
