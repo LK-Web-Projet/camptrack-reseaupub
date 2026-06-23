@@ -216,6 +216,28 @@ export default function PaiementTable() {
         return Math.max(0, paiement.paiement_final - totalPaye);
     };
 
+    // State for tracking cancellation in progress
+    const [deletingId, setDeletingId] = useState<string | null>(null);
+
+    const handleCancelPayment = async (id: string) => {
+        if (!confirm("Confirmez-vous l\'annulation de ce paiement ? Cette action ne peut pas être annulée.")) return;
+        try {
+            setDeletingId(id);
+            const res = await apiClient(`/api/paiements/detail/${id}`, { method: "DELETE" });
+            if (!res.ok) {
+                const body = await res.json().catch(() => ({}));
+                throw new Error(body?.error || `Erreur ${res.status} lors de l\'annulation`);
+            }
+            toast.success("Paiement annulé avec succès");
+            await fetchPaiements();
+        } catch (err) {
+            const message = err instanceof Error ? err.message : "Erreur lors de l\'annulation";
+            toast.error(message);
+        } finally {
+            setDeletingId(null);
+        }
+    };
+
     const getStatusStyle = (statut: string) => {
         switch (statut) {
             case "PAYE": return "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 ring-1 ring-emerald-200 dark:ring-emerald-800";
@@ -436,6 +458,18 @@ export default function PaiementTable() {
                                                     {reste > 0 && paiement.statut !== "ANNULE" && (
                                                         <button title="Ajouter un paiement" onClick={() => handleOpenTransaction(paiement.id_paiement)} className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
                                                             <DollarSign className="w-4 h-4" />
+                                                        </button>
+                                                    )}
+
+                                                    {/* Button to cancel pending payments only */}
+                                                    {paiement.statut === "EN_ATTENTE" && (
+                                                        <button
+                                                            title="Annuler paiement"
+                                                            onClick={() => handleCancelPayment(paiement.id_paiement)}
+                                                            disabled={deletingId === paiement.id_paiement}
+                                                            className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                                                        >
+                                                            <Ban className="w-4 h-4" />
                                                         </button>
                                                     )}
                                                 </div>
