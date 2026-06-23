@@ -17,6 +17,7 @@ import {
     Ban,
     X,
     PlusCircle,
+    CircleCheckBig,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import Link from "next/link";
@@ -412,7 +413,7 @@ export default function PaiementTable() {
                                         { label: "Date", align: "text-right" },
                                         { label: "Reste", align: "text-right" },
                                         { label: "Statut", align: "text-center" },
-                                        { label: "Vérification Matériel", align: "text-center" },
+                                        { label: "Action", align: "text-center" },
                                     ].map(({ label, align }) => (
                                         <th key={label} className={`px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider ${align}`}>{label}</th>
                                     ))}
@@ -466,8 +467,11 @@ export default function PaiementTable() {
                                             </td>
                                             <td className="px-4 py-3.5">
                                                 <div className="flex items-center justify-center gap-1.5">
-                                                    <button title="Voir vérifications matérielles" onClick={() => openMaterielsForPrestataire(paiement.affectation.prestataire.id_prestataire)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
+                                                    <button title="Voir détails" onClick={() => handleViewDetails(paiement.id_paiement)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
                                                         <Eye className="w-4 h-4" />
+                                                    </button>
+                                                    <button title="Voir vérifications matérielles" onClick={() => openMaterielsForPrestataire(paiement.affectation.prestataire.id_prestataire)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
+                                                        <CircleCheckBig   className="w-4 h-4" />
                                                     </button>
                                                     {reste > 0 && paiement.statut !== "ANNULE" && (
                                                         <button title="Ajouter un paiement" onClick={() => handleOpenTransaction(paiement.id_paiement)} className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">

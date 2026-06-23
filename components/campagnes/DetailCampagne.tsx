@@ -1,10 +1,10 @@
 "use client";
 
 import {
-  ArrowLeft, Megaphone, Calendar, User, Target, Info, Building, MapPin,
+  ArrowLeft, Calendar, User, Target, Info, Building, MapPin,
   ClipboardList, Users, Paperclip, PlusCircle, Search, RefreshCw,
   Link as LinkIcon, Camera, X, ChevronDown, Upload, FileText,
-  CheckCircle, AlertCircle, Eye, Trash2, ImageIcon, PackageOpen,
+  CheckCircle, Eye, Trash2, ImageIcon, PackageOpen,CircleCheckBig,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useCallback } from "react";
@@ -623,7 +623,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                             </button>
                           )}
                           <button title="Voir vérifications matérielles" onClick={() => { setSelectedPrestataireIdForMateriels(a.prestataire.id_prestataire); setIsPrestataireMaterielsModalOpen(true); }} className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
-                            <Eye className="w-3.5 h-3.5" />
+                            <CircleCheckBig className="w-3.5 h-3.5" />
                           </button>
                           {/* Bouton désinstallation — visible si campagne TERMINEE et pas encore désinstallé et ACTIF */}
                           {/* Small cross-button to trigger désinstallation (explicit) - visible to writers when assignment is active */}
