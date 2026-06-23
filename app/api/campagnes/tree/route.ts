@@ -71,12 +71,37 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Trier récursivement les enfants par date_debut (asc) pour chronologie
-    function sortRec(nodes: Node[]) {
-      nodes.sort((a, b) => new Date(a.date_debut).getTime() - new Date(b.date_debut).getTime());
-      nodes.forEach(n => { if (n.children?.length) sortRec(n.children); });
+    // Calculer la date effective pour chaque nœud : la plus récente entre sa propre date_creation
+    // et la date_creation de l'ensemble de ses descendants (renouvellements)
+    function computeEffectiveDate(node: Node): Date | null {
+      const ownDate = node.date_creation ? new Date(node.date_creation) : null;
+      let maxDate: Date | null = ownDate;
+      if (node.children && node.children.length) {
+        for (const c of node.children) {
+          const childMax = computeEffectiveDate(c);
+          if (childMax && (!maxDate || childMax.getTime() > maxDate.getTime())) {
+            maxDate = childMax;
+          }
+        }
+      }
+      node.__effectiveDate = maxDate ? maxDate.toISOString() : null;
+      return maxDate;
     }
-    sortRec(roots);
+
+    // Appliquer aux racines
+    roots.forEach(r => computeEffectiveDate(r));
+
+    // Trier racines et enfants par date effective (du plus récent au plus ancien)
+    function sortByEffective(nodes: Node[]) {
+      nodes.sort((a, b) => {
+        const da = a.__effectiveDate ? new Date(a.__effectiveDate).getTime() : 0;
+        const db = b.__effectiveDate ? new Date(b.__effectiveDate).getTime() : 0;
+        return db - da; // desc
+      });
+      nodes.forEach(n => { if (n.children?.length) sortByEffective(n.children); });
+    }
+
+    sortByEffective(roots);
 
     // Pagination des racines
     const page = Math.max(1, parseInt(searchParams.get('page') || '1') || 1);
