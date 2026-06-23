@@ -511,6 +511,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                 {filteredAssignments.map((a, idx) => {
                   if (!a) return null;
                   const paiementFinal = a.paiement?.[0]?.paiement_final ?? 0;
+                  const paiementBase = a.paiement?.[0]?.paiement_base ?? 0;
                   const penalite = a.paiement?.[0]?.sanction_montant ?? 0;
                   const totalPaye = a.paiement?.[0]?.transactions?.reduce((s, t) => s + t.montant, 0) ?? 0;
                   const reste = Math.max(0, paiementFinal - totalPaye);
@@ -591,7 +592,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                           </span>
                         ) : <span className="text-xs text-gray-300">—</span>}
                       </td>
-                      <td className="px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-100 whitespace-nowrap">{hasPaiement ? fmt(paiementFinal) : "—"}</td>
+                      <td className="px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-100 whitespace-nowrap">{hasPaiement ? fmt(paiementBase) : "—"}</td>
                       <td className="px-4 py-3 text-sm text-red-500 whitespace-nowrap">{hasPaiement ? `-${fmt(penalite)}` : "—"}</td>
                       <td className="px-4 py-3 text-sm font-medium text-blue-600 dark:text-blue-400 whitespace-nowrap">{hasPaiement ? fmt(totalPaye) : "—"}</td>
                       <td className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">{paiementDate ? new Date(paiementDate).toLocaleDateString("fr-FR") : "—"}</td>
