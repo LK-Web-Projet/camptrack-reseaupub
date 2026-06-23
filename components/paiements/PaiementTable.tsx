@@ -17,8 +17,11 @@ import {
     Ban,
     X,
     PlusCircle,
+    CircleCheckBig,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import Link from "next/link";
+import PrestataireMaterielsModal from "./PrestataireMaterielsModal";
 import { Paginate } from "@/components/Paginate";
 import PaiementDetailModal from "./PaiementDetailModal";
 import TransactionModal from "./TransactionModal";
@@ -46,6 +49,7 @@ interface Paiement {
             client: { nom: string };
         };
         prestataire: {
+            id_prestataire: string;
             nom: string;
             prenom: string;
             contact: string;
@@ -211,6 +215,15 @@ export default function PaiementTable() {
 
     const handleViewDetails = (id: string) => { setSelectedPaiementId(id); setIsDetailModalOpen(true); };
     const handleOpenTransaction = (id: string) => { setSelectedPaiementId(id); setIsTransactionModalOpen(true); };
+
+    // Material verifications modal
+    const [isMaterielsModalOpen, setIsMaterielsModalOpen] = useState(false);
+    const [selectedPrestataireIdForMateriels, setSelectedPrestataireIdForMateriels] = useState<string | null>(null);
+
+    const openMaterielsForPrestataire = (id: string) => {
+        setSelectedPrestataireIdForMateriels(id);
+        setIsMaterielsModalOpen(true);
+    };
     const getResteAPayer = (paiement: Paiement) => {
         const totalPaye = paiement.transactions.reduce((acc, t) => acc + t.montant, 0);
         return Math.max(0, paiement.paiement_final - totalPaye);
@@ -400,7 +413,7 @@ export default function PaiementTable() {
                                         { label: "Date", align: "text-right" },
                                         { label: "Reste", align: "text-right" },
                                         { label: "Statut", align: "text-center" },
-                                        { label: "Actions", align: "text-center" },
+                                        { label: "Action", align: "text-center" },
                                     ].map(({ label, align }) => (
                                         <th key={label} className={`px-4 py-3 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider ${align}`}>{label}</th>
                                     ))}
@@ -417,7 +430,9 @@ export default function PaiementTable() {
                                                         <span className="text-xs font-bold text-[#d61353]">{paiement.affectation.prestataire.nom[0]}{paiement.affectation.prestataire.prenom[0]}</span>
                                                     </div>
                                                     <div>
-                                                        <p className="text-sm font-medium text-gray-900 dark:text-white">{paiement.affectation.prestataire.nom} {paiement.affectation.prestataire.prenom}</p>
+                                                        <Link href={`/prestataires/${paiement.affectation.prestataire.id_prestataire}`} className="text-sm font-medium text-gray-900 dark:text-white hover:underline">
+                                                            {paiement.affectation.prestataire.nom} {paiement.affectation.prestataire.prenom}
+                                                        </Link>
                                                         <p className="text-xs text-gray-400">{paiement.affectation.prestataire.contact}</p>
                                                     </div>
                                                 </div>
@@ -454,6 +469,9 @@ export default function PaiementTable() {
                                                 <div className="flex items-center justify-center gap-1.5">
                                                     <button title="Voir détails" onClick={() => handleViewDetails(paiement.id_paiement)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
                                                         <Eye className="w-4 h-4" />
+                                                    </button>
+                                                    <button title="Voir vérifications matérielles" onClick={() => openMaterielsForPrestataire(paiement.affectation.prestataire.id_prestataire)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
+                                                        <CircleCheckBig   className="w-4 h-4" />
                                                     </button>
                                                     {reste > 0 && paiement.statut !== "ANNULE" && (
                                                         <button title="Ajouter un paiement" onClick={() => handleOpenTransaction(paiement.id_paiement)} className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
@@ -505,6 +523,15 @@ export default function PaiementTable() {
                     isOpen={isAddTiersModalOpen}
                     onClose={() => setIsAddTiersModalOpen(false)}
                     onSuccess={() => { fetchPaiements(); }}
+                />
+            )}
+
+            {/* Materiels modal for prestataire */}
+            {isMaterielsModalOpen && selectedPrestataireIdForMateriels && (
+                <PrestataireMaterielsModal
+                    isOpen={isMaterielsModalOpen}
+                    prestataireId={selectedPrestataireIdForMateriels}
+                    onClose={() => { setIsMaterielsModalOpen(false); setSelectedPrestataireIdForMateriels(null); }}
                 />
             )}
         </div>

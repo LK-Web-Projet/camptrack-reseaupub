@@ -1,9 +1,9 @@
-import CampagneTable from "@/components/campagnes/CampagneTable";
+import CampagneTreeTable from "@/components/campagnes/CampagneTreeTable";
 export default function UsersPage() {
   
   return (
     <div>
-        <CampagneTable/>
+        <CampagneTreeTable/>
     </div>
   );
 }

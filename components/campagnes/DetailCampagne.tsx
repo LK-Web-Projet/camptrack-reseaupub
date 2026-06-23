@@ -1,10 +1,10 @@
 "use client";
 
 import {
-  ArrowLeft, Megaphone, Calendar, User, Target, Info, Building, MapPin,
+  ArrowLeft, Calendar, User, Target, Info, Building, MapPin,
   ClipboardList, Users, Paperclip, PlusCircle, Search, RefreshCw,
   Link as LinkIcon, Camera, X, ChevronDown, Upload, FileText,
-  CheckCircle, AlertCircle, Eye, Trash2, ImageIcon, PackageOpen,
+  CheckCircle, Eye, Trash2, ImageIcon, PackageOpen,CircleCheckBig,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useCallback } from "react";
@@ -21,6 +21,7 @@ import DownloadExcelButton from "@/components/reports/DownloadExcelButton";
 import RenewCampaignModal from "@/components/campagnes/RenewCampaignModal";
 import CampagnePhotosTerrain from "@/components/campagnes/CampagnePhotosTerrain";
 import EndAssignmentModal from "@/components/campagnes/EndAssignmentModal";
+import PrestataireMaterielsModal from "@/components/paiements/PrestataireMaterielsModal";
 import { ROLES } from "@/lib/permissions";
 
 interface Client { id_client?: string; nom?: string; prenom?: string; entreprise?: string | null; contact?: string | null; mail?: string | null; }
@@ -156,6 +157,10 @@ export default function DetailCampagne({ id }: { id: string }) {
 
   const [isMaterielCaseModalOpen, setIsMaterielCaseModalOpen] = useState(false);
   const [selectedPrestataireForMateriel, setSelectedPrestataireForMateriel] = useState<{ id: string; nom: string; prenom: string } | null>(null);
+
+  // Modal to VIEW prestataire materiels (photos, comments, etc.)
+  const [isPrestataireMaterielsModalOpen, setIsPrestataireMaterielsModalOpen] = useState(false);
+  const [selectedPrestataireIdForMateriels, setSelectedPrestataireIdForMateriels] = useState<string | null>(null);
 
   const [isDesinstallModalOpen, setIsDesinstallModalOpen] = useState(false);
   const [selectedPrestataireForDesinstall, setSelectedPrestataireForDesinstall] = useState<{ id: string; nom: string; prenom: string } | null>(null);
@@ -506,6 +511,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                 {filteredAssignments.map((a, idx) => {
                   if (!a) return null;
                   const paiementFinal = a.paiement?.[0]?.paiement_final ?? 0;
+                  const paiementBase = a.paiement?.[0]?.paiement_base ?? 0;
                   const penalite = a.paiement?.[0]?.sanction_montant ?? 0;
                   const totalPaye = a.paiement?.[0]?.transactions?.reduce((s, t) => s + t.montant, 0) ?? 0;
                   const reste = Math.max(0, paiementFinal - totalPaye);
@@ -539,7 +545,9 @@ export default function DetailCampagne({ id }: { id: string }) {
                           </div>
                           <div>
                             <p className="text-sm font-medium text-gray-900 dark:text-white whitespace-nowrap">
-                              {a.prestataire?.nom} {a.prestataire?.prenom}
+                              <Link href={`/prestataires/${a.prestataire?.id_prestataire}`} className="hover:underline">
+                                {a.prestataire?.nom} {a.prestataire?.prenom}
+                              </Link>
                             </p>
                             {a.prestataire?.service?.nom && (
                               <p className="text-xs text-gray-400">{a.prestataire.service.nom}</p>
@@ -584,7 +592,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                           </span>
                         ) : <span className="text-xs text-gray-300">—</span>}
                       </td>
-                      <td className="px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-100 whitespace-nowrap">{hasPaiement ? fmt(paiementFinal) : "—"}</td>
+                      <td className="px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-100 whitespace-nowrap">{hasPaiement ? fmt(paiementBase) : "—"}</td>
                       <td className="px-4 py-3 text-sm text-red-500 whitespace-nowrap">{hasPaiement ? `-${fmt(penalite)}` : "—"}</td>
                       <td className="px-4 py-3 text-sm font-medium text-blue-600 dark:text-blue-400 whitespace-nowrap">{hasPaiement ? fmt(totalPaye) : "—"}</td>
                       <td className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">{paiementDate ? new Date(paiementDate).toLocaleDateString("fr-FR") : "—"}</td>
@@ -615,11 +623,9 @@ export default function DetailCampagne({ id }: { id: string }) {
                               <ClipboardList className="w-3.5 h-3.5" />
                             </button>
                           )}
-                          <Link href={`/prestataires/${a.prestataire.id_prestataire}`}>
-                            <button title="Voir profil" className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-                          </Link>
+                          <button title="Voir vérifications matérielles" onClick={() => { setSelectedPrestataireIdForMateriels(a.prestataire.id_prestataire); setIsPrestataireMaterielsModalOpen(true); }} className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
+                            <CircleCheckBig className="w-3.5 h-3.5" />
+                          </button>
                           {/* Bouton désinstallation — visible si campagne TERMINEE et pas encore désinstallé et ACTIF */}
                           {/* Small cross-button to trigger désinstallation (explicit) - visible to writers when assignment is active */}
                                                     {a.status !== "INACTIF" && canWrite && !a.date_desinstallation && (
@@ -837,6 +843,15 @@ export default function DetailCampagne({ id }: { id: string }) {
           prestataireId={selectedPrestataireForMateriel.id}
           affectations={[{ campagne: { id_campagne: campagne?.id_campagne || "", nom_campagne: campagne?.nom_campagne || "" } }]}
           onIncidentAdded={() => { fetchCampagne(); toast.success("Vérification enregistrée"); }}
+        />
+      )}
+
+      {/* Prestataire materiels viewer modal */}
+      {isPrestataireMaterielsModalOpen && selectedPrestataireIdForMateriels && (
+        <PrestataireMaterielsModal
+          isOpen={isPrestataireMaterielsModalOpen}
+          prestataireId={selectedPrestataireIdForMateriels}
+          onClose={() => { setIsPrestataireMaterielsModalOpen(false); setSelectedPrestataireIdForMateriels(null); }}
         />
       )}
 
