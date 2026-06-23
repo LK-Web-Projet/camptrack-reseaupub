@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles, requireAdmin } from "@/lib/middleware/authMiddleware";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { ROLES } from "@/lib/permissions";
 
@@ -53,4 +53,30 @@ export async function GET(
     } catch (error) {
         return handleApiError(error);
     }
+}
+
+// DELETE /api/paiements/[id] - Annuler (supprimer) un paiement EN_ATTENTE
+export async function DELETE(
+        request: NextRequest,
+        { params }: { params: Promise<{ id: string }> }
+) {
+        try {
+            const authCheck = await requireAdmin(request);
+            if (!authCheck.ok) return authCheck.response;
+
+            const { id } = await params;
+
+            const paiement = await prisma.paiementPrestataire.findUnique({ where: { id_paiement: id } });
+            if (!paiement) throw new AppError("Paiement non trouvé", 404);
+
+            if (paiement.statut !== "EN_ATTENTE") {
+                throw new AppError("Impossible d'annuler un paiement déjà traité", 400);
+            }
+
+            await prisma.paiementPrestataire.delete({ where: { id_paiement: id } });
+
+            return NextResponse.json({ message: "Paiement annulé et supprimé" });
+        } catch (error) {
+            return handleApiError(error);
+        }
 }
