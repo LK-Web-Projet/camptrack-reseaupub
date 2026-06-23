@@ -21,6 +21,7 @@ import DownloadExcelButton from "@/components/reports/DownloadExcelButton";
 import RenewCampaignModal from "@/components/campagnes/RenewCampaignModal";
 import CampagnePhotosTerrain from "@/components/campagnes/CampagnePhotosTerrain";
 import EndAssignmentModal from "@/components/campagnes/EndAssignmentModal";
+import PrestataireMaterielsModal from "@/components/paiements/PrestataireMaterielsModal";
 import { ROLES } from "@/lib/permissions";
 
 interface Client { id_client?: string; nom?: string; prenom?: string; entreprise?: string | null; contact?: string | null; mail?: string | null; }
@@ -156,6 +157,10 @@ export default function DetailCampagne({ id }: { id: string }) {
 
   const [isMaterielCaseModalOpen, setIsMaterielCaseModalOpen] = useState(false);
   const [selectedPrestataireForMateriel, setSelectedPrestataireForMateriel] = useState<{ id: string; nom: string; prenom: string } | null>(null);
+
+  // Modal to VIEW prestataire materiels (photos, comments, etc.)
+  const [isPrestataireMaterielsModalOpen, setIsPrestataireMaterielsModalOpen] = useState(false);
+  const [selectedPrestataireIdForMateriels, setSelectedPrestataireIdForMateriels] = useState<string | null>(null);
 
   const [isDesinstallModalOpen, setIsDesinstallModalOpen] = useState(false);
   const [selectedPrestataireForDesinstall, setSelectedPrestataireForDesinstall] = useState<{ id: string; nom: string; prenom: string } | null>(null);
@@ -539,7 +544,9 @@ export default function DetailCampagne({ id }: { id: string }) {
                           </div>
                           <div>
                             <p className="text-sm font-medium text-gray-900 dark:text-white whitespace-nowrap">
-                              {a.prestataire?.nom} {a.prestataire?.prenom}
+                              <Link href={`/prestataires/${a.prestataire?.id_prestataire}`} className="hover:underline">
+                                {a.prestataire?.nom} {a.prestataire?.prenom}
+                              </Link>
                             </p>
                             {a.prestataire?.service?.nom && (
                               <p className="text-xs text-gray-400">{a.prestataire.service.nom}</p>
@@ -615,11 +622,9 @@ export default function DetailCampagne({ id }: { id: string }) {
                               <ClipboardList className="w-3.5 h-3.5" />
                             </button>
                           )}
-                          <Link href={`/prestataires/${a.prestataire.id_prestataire}`}>
-                            <button title="Voir profil" className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-                          </Link>
+                          <button title="Voir vérifications matérielles" onClick={() => { setSelectedPrestataireIdForMateriels(a.prestataire.id_prestataire); setIsPrestataireMaterielsModalOpen(true); }} className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
                           {/* Bouton désinstallation — visible si campagne TERMINEE et pas encore désinstallé et ACTIF */}
                           {/* Small cross-button to trigger désinstallation (explicit) - visible to writers when assignment is active */}
                                                     {a.status !== "INACTIF" && canWrite && !a.date_desinstallation && (
@@ -837,6 +842,15 @@ export default function DetailCampagne({ id }: { id: string }) {
           prestataireId={selectedPrestataireForMateriel.id}
           affectations={[{ campagne: { id_campagne: campagne?.id_campagne || "", nom_campagne: campagne?.nom_campagne || "" } }]}
           onIncidentAdded={() => { fetchCampagne(); toast.success("Vérification enregistrée"); }}
+        />
+      )}
+
+      {/* Prestataire materiels viewer modal */}
+      {isPrestataireMaterielsModalOpen && selectedPrestataireIdForMateriels && (
+        <PrestataireMaterielsModal
+          isOpen={isPrestataireMaterielsModalOpen}
+          prestataireId={selectedPrestataireIdForMateriels}
+          onClose={() => { setIsPrestataireMaterielsModalOpen(false); setSelectedPrestataireIdForMateriels(null); }}
         />
       )}
 
