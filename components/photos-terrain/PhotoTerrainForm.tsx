@@ -31,13 +31,49 @@ function isAfficheIndoor(serviceNom?: string | null) {
   return (serviceNom ?? "").toLowerCase().includes("indoor")
 }
 
+// Compression client-side des images pour réduire la taille transférée (utile sur mobile)
+async function compressImage(file: File, maxDim = 1600, quality = 0.7): Promise<File> {
+  // If already small, keep original
+  try {
+    if (!file.type.startsWith('image/')) return file;
+    const img = document.createElement('img')
+    const url = URL.createObjectURL(file)
+    img.src = url
+    await new Promise<void>((res, rej) => {
+      img.onload = () => res();
+      img.onerror = () => rej();
+    })
+    let { width, height } = img
+    URL.revokeObjectURL(url)
+
+    // Determine new size
+    const max = Math.max(width, height)
+    if (max <= maxDim) return file
+    const scale = maxDim / max
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(width * scale)
+    canvas.height = Math.round(height * scale)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+
+    const blob: Blob | null = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
+    if (!blob) return file
+    const compressed = new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' })
+    return compressed
+  } catch (e) {
+    // If anything fails, fallback to original
+    return file
+  }
+}
+
 // ── Zone photo réutilisable ──────────────────────────────────────────────────
 interface PhotoZoneProps {
   label: string
   required?: boolean
   multiple?: boolean
   previews: PhotoPreview[]
-  onAdd: (files: File[]) => void
+  onAdd: (files: File[]) => void | Promise<void>
   onRemove: (index: number) => void
   onClear: () => void
   hint?: string
@@ -266,17 +302,24 @@ export default function PhotoTerrainForm({ onSuccess }: { onSuccess?: () => void
   }
 
   // ─── Gestion photos ───────────────────────────────────────────────────────
-  const addAffiches = (files: File[]) => {
-    setPreviewsAffiches(prev => [...prev, ...files.map(f => ({ file: f, preview: URL.createObjectURL(f) }))])
+  const addAffiches = async (files: File[]) => {
+    // Compress files sequentially to avoid high memory usage on mobile
+    const processed: PhotoPreview[] = []
+    for (const f of files) {
+      const compressed = await compressImage(f, 1600, 0.7)
+      processed.push({ file: compressed, preview: URL.createObjectURL(compressed) })
+    }
+    setPreviewsAffiches(prev => [...prev, ...processed])
   }
   const removeAffiche = (i: number) => {
     setPreviewsAffiches(prev => { URL.revokeObjectURL(prev[i].preview); return prev.filter((_, j) => j !== i) })
   }
   const clearAffiches = () => { previewsAffiches.forEach(p => URL.revokeObjectURL(p.preview)); setPreviewsAffiches([]) }
 
-  const addPhotoLieu = (files: File[]) => {
+  const addPhotoLieu = async (files: File[]) => {
     if (previewLieu.length) URL.revokeObjectURL(previewLieu[0].preview)
-    setPreviewLieu([{ file: files[0], preview: URL.createObjectURL(files[0]) }])
+    const compressed = await compressImage(files[0], 1600, 0.7)
+    setPreviewLieu([{ file: compressed, preview: URL.createObjectURL(compressed) }])
   }
   const removePhotoLieu = () => { previewLieu.forEach(p => URL.revokeObjectURL(p.preview)); setPreviewLieu([]) }
 

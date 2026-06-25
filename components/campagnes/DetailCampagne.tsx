@@ -224,12 +224,46 @@ export default function DetailCampagne({ id }: { id: string }) {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id_prestataires: selectedPrestataires }),
       });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || `Erreur ${res.status}`);
-      toast.success(body.message || "Prestataire affecté avec succès");
+      
+      // Log la réponse brute
+      console.log(`[Assignment] Response status: ${res.status}, ok: ${res.ok}`);
+      
+      // Toujours parser la réponse JSON
+      let body: any;
+      const responseText = await res.text();
+      console.log(`[Assignment] Response text: ${responseText}`);
+      
+      try {
+        body = responseText ? JSON.parse(responseText) : {};
+      } catch (parseErr) {
+        console.error("[Assignment] JSON parse error:", parseErr);
+        body = {};
+      }
+      
+      // Si la réponse n'est pas OK, extraire le message d'erreur
+      if (!res.ok) {
+        const errorMessage = body?.error || body?.message || `Erreur ${res.status}`;
+        console.log(`[Assignment] Error message: ${errorMessage}`);
+        throw new Error(errorMessage);
+      }
+      
+      // Succès
+      const successMsg = body?.message || `${selectedPrestataires.length} prestataire(s) affecté(s) avec succès`;
+      console.log(`[Assignment] Success: ${successMsg}`);
+      toast.success(successMsg, { autoClose: 7000 });
+      
+      // Attendre un peu avant de refetch pour que la DB soit à jour
+      await new Promise(r => setTimeout(r, 500));
       await fetchCampagne();
-      setSelectedPrestataires([]); setIsAssignDialogOpen(false); setSearchQuery("");
-    } catch (err) { toast.error(err instanceof Error ? err.message : "Erreur lors de l'affectation"); }
+      
+      setSelectedPrestataires([]); 
+      setIsAssignDialogOpen(false); 
+      setSearchQuery("");
+    } catch (err) { 
+      const errorMsg = err instanceof Error ? err.message : "Erreur lors de l'affectation";
+      console.error("[Assignment] Catch error:", errorMsg);
+      toast.error(errorMsg, { autoClose: 7000 });
+    }
     finally { setIsAssigning(false); }
   };
 

@@ -7,6 +7,8 @@ import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
 import AddCampagneModal from "@/components/campagnes/AddCampagne";
+import EditCampagneModal from "@/components/campagnes/EditCampagne";
+import DeleteCampagneModal from "@/components/campagnes/DeleteCampagne";
 import { Input } from "@/components/ui/input";
 import { Paginate } from "@/components/Paginate";
 
@@ -17,8 +19,11 @@ interface CampagneNode {
   date_fin?: string;
   status?: string;
   type_campagne?: string;
-  client?: { entreprise?: string };
-  service?: { nom?: string };
+  client?: { nom?: string; prenom?: string; entreprise?: string; id_client?: string };
+  service?: { nom?: string; id_service?: string };
+  lieu?: { nom?: string; ville?: string; id_lieu?: string };
+  gestionnaire?: { nom?: string; prenom?: string; email?: string; id_user?: string; type_user?: string };
+  quantite_service?: number;
   _count?: { affectations?: number };
   nbr_prestataire?: number;
   children?: CampagneNode[];
@@ -40,6 +45,10 @@ export default function CampagneTreeTable() {
   const [loading, setLoading] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [campagneToEdit, setCampagneToEdit] = useState<CampagneNode | null>(null);
+  const [campagneToDelete, setCampagneToDelete] = useState<CampagneNode | null>(null);
 
   const searchParam = useSearchParams();
   const page = parseInt(searchParam?.get("page") || "1");
@@ -98,6 +107,7 @@ export default function CampagneTreeTable() {
   }, [apiClient]);
 
   const handleAddCampagne = () => { setIsModalOpen(false); fetchTree(); };
+  const handleEditCampagne = () => { setIsEditModalOpen(false); setCampagneToEdit(null); fetchTree(); };
 
   const toggle = (id: string) => setExpanded(prev => ({ ...prev, [id]: !prev[id] }));
 
@@ -193,11 +203,11 @@ export default function CampagneTreeTable() {
               </Link>
               {canEdit && (
                 <>
-                  <button title="Modifier" className="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition">
+                  <button title="Modifier" onClick={() => { setCampagneToEdit(node); setIsEditModalOpen(true) }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
                     <Pencil className="w-4 h-4" />
                   </button>
                   {isAdmin && (
-                    <button title="Supprimer" className="p-1.5 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 transition">
+                    <button title="Supprimer" onClick={() => { setCampagneToDelete(node); setIsDeleteOpen(true) }} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
                       <Trash2 className="w-4 h-4" />
                     </button>
                   )}
@@ -254,10 +264,22 @@ export default function CampagneTreeTable() {
           <td className="px-4 py-3.5">
             <div className="flex items-center gap-1.5">
               <Link href={`/dashboard/campagnes/${desc.id_campagne}`}>
-                <button title="Voir" className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition">
+                <button title="Voir" className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
                   <Eye className="w-4 h-4" />
                 </button>
               </Link>
+              {canEdit && (
+                <>
+                  <button title="Modifier" onClick={() => { setCampagneToEdit(desc); setIsEditModalOpen(true) }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  {isAdmin && (
+                    <button title="Supprimer" onClick={() => { setCampagneToDelete(desc); setIsDeleteOpen(true) }} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </>
+              )}
             </div>
           </td>
         </tr>
@@ -336,6 +358,8 @@ export default function CampagneTreeTable() {
       </div>
 
       <AddCampagneModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onAddCampagne={handleAddCampagne} />
+      {campagneToEdit && <EditCampagneModal isOpen={isEditModalOpen} campagne={campagneToEdit as any} onClose={() => { setIsEditModalOpen(false); setCampagneToEdit(null); }} onEditCampagne={handleEditCampagne} />}
+      <DeleteCampagneModal isOpen={isDeleteOpen} campagne={campagneToDelete} onClose={() => { setIsDeleteOpen(false); setCampagneToDelete(null) }} onCampagneUpdated={() => { fetchTree(); setIsDeleteOpen(false); setCampagneToDelete(null) }} />
     </div>
   );
 }
