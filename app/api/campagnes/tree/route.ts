@@ -55,6 +55,48 @@ export async function GET(request: NextRequest) {
       map.set(r.id_campagne, { ...r, children: [] });
     });
 
+    // Récupérer le nombre d'affectations ACTIF par campagne (par défaut) et le nombre total
+    // (utilisé pour les campagnes terminées)
+    try {
+      const ids = rows.map(r => r.id_campagne);
+      if (ids.length > 0) {
+        const [countsActive, countsTotal] = await Promise.all([
+          prisma.prestataireCampagne.groupBy({
+            by: ['id_campagne'],
+            where: { id_campagne: { in: ids }, status: 'ACTIF' },
+            _count: { _all: true }
+          }),
+          prisma.prestataireCampagne.groupBy({
+            by: ['id_campagne'],
+            where: { id_campagne: { in: ids } },
+            _count: { _all: true }
+          })
+        ]);
+
+        const activeMap: Record<string, number> = {};
+        countsActive.forEach(c => { if (c.id_campagne) activeMap[c.id_campagne] = c._count._all; });
+        const totalMap: Record<string, number> = {};
+        countsTotal.forEach(c => { if (c.id_campagne) totalMap[c.id_campagne] = c._count._all; });
+
+        // Injecter les counts dans les nœuds : si campagne terminée -> total, sinon -> actif
+        for (const [id, node] of map.entries()) {
+          node._count = node._count || {};
+          try {
+            if ((node.status || '').toUpperCase() === 'TERMINEE') {
+              node._count.affectations = totalMap[id] ?? 0;
+            } else {
+              node._count.affectations = activeMap[id] ?? 0;
+            }
+          } catch (err) {
+            node._count.affectations = activeMap[id] ?? 0;
+          }
+        }
+      }
+    } catch (e) {
+      // En cas d'erreur, on laisse les counts tels quels (fallback)
+      console.error('Error computing affectations counts:', e);
+    }
+
     // Attacher les enfants à leur parent
     const roots: Node[] = [];
     for (const node of map.values()) {
