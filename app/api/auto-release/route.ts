@@ -7,6 +7,11 @@ import { autoReleaseProviders, autoReleaseCache } from "@/lib/utils/providerAuto
 import { handleApiError } from "@/lib/utils/errorHandler";
 
 export async function POST(request: NextRequest) {
+  // Temporary safety switch: disable auto-release/auto-termination via env var while debugging production issues
+  if (process.env.DISABLE_AUTO_RELEASE === 'true' || process.env.DISABLE_AUTO_TERMINATION === 'true') {
+    console.warn('[AUTO-RELEASE] Auto-release / auto-termination disabled by DISABLE_AUTO_RELEASE / DISABLE_AUTO_TERMINATION');
+    return NextResponse.json({ success: false, message: 'Auto-release/auto-termination temporarily disabled on this environment' }, { status: 503 });
+  }
   try {
     // 1. Authentification standard (tous les utilisateurs connectés ont le droit)
     const authCheck = await requireRoles(request, TOUS);
