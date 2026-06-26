@@ -13,6 +13,11 @@ import { handleApiError } from "@/lib/utils/errorHandler";
  * Sécurité : Protégé par une clé secrète dans les headers
  */
 export async function GET(request: NextRequest) {
+    // Temporary safety switch: disable auto-termination via env var while debugging production issues
+    if (process.env.DISABLE_AUTO_RELEASE === 'true' || process.env.DISABLE_AUTO_TERMINATION === 'true') {
+        console.warn('[CRON] Auto-termination disabled by DISABLE_AUTO_RELEASE / DISABLE_AUTO_TERMINATION');
+        return NextResponse.json({ success: false, message: 'Auto-termination is temporarily disabled on this environment' }, { status: 503 });
+    }
     try {
         // Vérification de la clé secrète pour sécuriser l'endpoint
         const authHeader = request.headers.get('authorization');
