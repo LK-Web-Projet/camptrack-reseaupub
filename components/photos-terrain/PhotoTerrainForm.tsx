@@ -32,37 +32,55 @@ function isAfficheIndoor(serviceNom?: string | null) {
 }
 
 // Compression client-side des images pour réduire la taille transférée (utile sur mobile)
-async function compressImage(file: File, maxDim = 1600, quality = 0.7): Promise<File> {
-  // If already small, keep original
+// Sur mobile: qualité réduite + dimensions réduites pour éviter les timeouts
+async function compressImage(file: File, maxDim = 1200, quality = 0.6): Promise<File> {
   try {
     if (!file.type.startsWith('image/')) return file;
+    
+    // Si déjà petit (< 500KB), garder l'original
+    if (file.size < 500 * 1024) return file;
+    
     const img = document.createElement('img')
     const url = URL.createObjectURL(file)
     img.src = url
+    
     await new Promise<void>((res, rej) => {
       img.onload = () => res();
       img.onerror = () => rej();
+      setTimeout(() => rej(new Error('Image load timeout')), 5000);
     })
+    
     let { width, height } = img
     URL.revokeObjectURL(url)
 
-    // Determine new size
+    // Determine new size - réduit davantage sur mobile
     const max = Math.max(width, height)
-    if (max <= maxDim) return file
-    const scale = maxDim / max
+    const isMobile = window.innerWidth < 768;
+    const actualMaxDim = isMobile ? Math.min(maxDim, 800) : maxDim;
+    const actualQuality = isMobile ? Math.min(quality, 0.55) : quality;
+    
+    if (max <= actualMaxDim) return file
+    
+    const scale = actualMaxDim / max
     const canvas = document.createElement('canvas')
     canvas.width = Math.round(width * scale)
     canvas.height = Math.round(height * scale)
+    
     const ctx = canvas.getContext('2d')
     if (!ctx) return file
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
 
-    const blob: Blob | null = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
+    const blob: Blob | null = await new Promise(resolve => 
+      canvas.toBlob(resolve, 'image/jpeg', actualQuality)
+    )
     if (!blob) return file
+    
     const compressed = new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' })
+    console.log(`Compressed ${file.name}: ${(file.size/1024/1024).toFixed(2)}MB → ${(compressed.size/1024/1024).toFixed(2)}MB`)
+    
     return compressed
   } catch (e) {
-    // If anything fails, fallback to original
+    console.warn('Compression failed, using original:', e)
     return file
   }
 }
@@ -337,13 +355,28 @@ export default function PhotoTerrainForm({ onSuccess }: { onSuccess?: () => void
 
     setUploading(true)
     try {
+      // Log des tailles avant upload
+      const totalSize = previewsAffiches.reduce((sum, p) => sum + p.file.size, 0) +
+                       (previewLieu.length > 0 ? previewLieu[0].file.size : 0)
+      console.log(`Uploading ${previewsAffiches.length + (previewLieu.length ? 1 : 0)} files, total size: ${(totalSize/1024/1024).toFixed(2)}MB`)
+
       const formData = new FormData()
       previewsAffiches.forEach(p => formData.append("files", p.file))
       if (isIndoor && previewLieu.length) formData.append("photo_lieu", previewLieu[0].file)
 
+      console.log("Sending upload request...")
       const uploadRes = await apiClient("/api/photos-terrain/upload", { method: "POST", body: formData })
-      if (!uploadRes.ok) { toast.error((await uploadRes.json()).message || "Erreur upload"); return }
+      
+      if (!uploadRes.ok) {
+        const errorData = await uploadRes.json()
+        const errorMsg = errorData.message || `Erreur upload (${uploadRes.status})`
+        console.error("Upload failed:", uploadRes.status, errorData)
+        toast.error(errorMsg)
+        return
+      }
+      
       const uploadData = await uploadRes.json()
+      console.log("Upload successful, saving metadata...")
 
       const typologieFinal = typologie === "Autre" ? typologieAutre.trim() : typologie
 
@@ -365,16 +398,25 @@ export default function PhotoTerrainForm({ onSuccess }: { onSuccess?: () => void
           }),
         }),
       })
-      if (!saveRes.ok) { toast.error((await saveRes.json()).message || "Erreur enregistrement"); return }
+      
+      if (!saveRes.ok) {
+        const errorData = await saveRes.json()
+        const errorMsg = errorData.message || `Erreur enregistrement (${saveRes.status})`
+        console.error("Save failed:", saveRes.status, errorData)
+        toast.error(errorMsg)
+        return
+      }
 
-      toast.success(`${previewsAffiches.length} photo(s) enregistrée(s) avec succès`)
+      toast.success(`${previewsAffiches.length} photo(s) enregistrée(s) avec succès`, { autoClose: 5000 })
       clearAffiches(); removePhotoLieu()
       setIdCampagne(""); setLieuNom(""); setLieuVille(""); setObjet("")
       setDatePrise(format(new Date(), "yyyy-MM-dd"))
       setTypologie(""); setTypologieAutre(""); setNombrePanneaux(""); setPublicCible("")
       onSuccess?.()
-    } catch {
-      toast.error("Erreur réseau. Veuillez réessayer.")
+    } catch (err) {
+      console.error("Submission error:", err)
+      const errorMsg = err instanceof Error ? err.message : "Erreur réseau. Veuillez réessayer."
+      toast.error(errorMsg, { autoClose: 7000 })
     } finally {
       setUploading(false)
     }

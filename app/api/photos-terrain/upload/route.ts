@@ -41,13 +41,17 @@ export async function POST(request: NextRequest) {
       url_photo_lieu = result.url!
     }
 
-    // Upload photos des affiches/panneaux
-    const urls: string[] = []
-    for (const file of files) {
-      const result = await uploadFile(file)
-      if (result.error) return NextResponse.json({ message: result.error }, { status: 400 })
-      urls.push(result.url!)
+    // Upload photos des affiches/panneaux (en parallèle pour éviter timeout)
+    const uploadPromises = files.map(file => uploadFile(file))
+    const results = await Promise.all(uploadPromises)
+    
+    // Vérifier les erreurs
+    const errorResult = results.find(r => r.error)
+    if (errorResult?.error) {
+      return NextResponse.json({ message: errorResult.error }, { status: 400 })
     }
+    
+    const urls = results.map(r => r.url!).filter(Boolean)
 
     return NextResponse.json({ urls, url_photo_lieu }, { status: 201 })
   } catch (error) {
