@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useCallback, useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, Eye, Pencil, Trash2, Plus, Megaphone } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, Pencil, Trash2, Plus, Megaphone, Search } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/app/context/AuthContext";
@@ -43,6 +43,7 @@ export default function CampagneTreeTable() {
 
   const [roots, setRoots] = useState<CampagneNode[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -67,6 +68,7 @@ export default function CampagneTreeTable() {
 
   const fetchTree = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const params = new URLSearchParams({ page: String(page), limit: '7' });
       if (searchFromUrl) params.set('search', searchFromUrl);
@@ -75,15 +77,16 @@ export default function CampagneTreeTable() {
 
       const res = await apiClient(`/api/campagnes/tree?${params.toString()}`);
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
+        const body = await res.json().catch(() => ({})) as Record<string, string>;
         throw new Error(body.error || `Erreur ${res.status}`);
       }
       const data = await res.json();
       setRoots(data.roots || []);
       setTotalPages(data.pagination?.totalPages || 1);
     } catch (err: unknown) {
-      console.error(err);
-      const message = err instanceof Error ? err.message : "Erreur chargement";
+      console.error("Erreur fetch campagnes tree:", err);
+      const message = err instanceof Error ? err.message : "Erreur lors du chargement des campagnes";
+      setError(message);
       toast.error(message);
     } finally {
       setLoading(false);
@@ -176,19 +179,19 @@ export default function CampagneTreeTable() {
           <td className="px-4 py-3.5">
             <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${statusCfg.className}`}>{statusCfg.label}</span>
           </td>
-          <td className="px-4 py-3.5 text-xs text-gray-500 whitespace-nowrap">
+          <td className="px-4 py-3.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
             <div>{node.date_debut ? new Date(node.date_debut).toLocaleDateString("fr-FR") : "-"}</div>
-            <div className="text-gray-400">{node.date_fin ? new Date(node.date_fin).toLocaleDateString("fr-FR") : "-"}</div>
+            <div className="text-gray-400 dark:text-gray-500">{node.date_fin ? new Date(node.date_fin).toLocaleDateString("fr-FR") : "-"}</div>
           </td>
           <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{node.service?.nom ?? "-"}</td>
           <td className="px-4 py-3.5">
             {node.nbr_prestataire ? (
               <div className="w-32 space-y-1">
-                <div className="flex justify-between text-xs text-gray-500">
+                <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400">
                   <span>{node._count?.affectations || 0}/{node.nbr_prestataire}</span>
                   <span className="font-semibold">{pct}%</span>
                 </div>
-                <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                <div className="h-1.5 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
                   <div className={`h-full rounded-full transition-all duration-500 ${pct >= 100 ? "bg-emerald-500" : "bg-[#d61353]"}`} style={{ width: `${Math.min(100, pct)}%` }} />
                 </div>
               </div>
@@ -243,19 +246,19 @@ export default function CampagneTreeTable() {
           <td className="px-4 py-3.5">
             <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${descStatusCfg.className}`}>{descStatusCfg.label}</span>
           </td>
-          <td className="px-4 py-3.5 text-xs text-gray-500 whitespace-nowrap">
+          <td className="px-4 py-3.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
             <div>{desc.date_debut ? new Date(desc.date_debut).toLocaleDateString("fr-FR") : "-"}</div>
-            <div className="text-gray-400">{desc.date_fin ? new Date(desc.date_fin).toLocaleDateString("fr-FR") : "-"}</div>
+            <div className="text-gray-400 dark:text-gray-500">{desc.date_fin ? new Date(desc.date_fin).toLocaleDateString("fr-FR") : "-"}</div>
           </td>
           <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{desc.service?.nom ?? "-"}</td>
           <td className="px-4 py-3.5">
             {desc.nbr_prestataire ? (
               <div className="w-32 space-y-1">
-                <div className="flex justify-between text-xs text-gray-500">
+                <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400">
                   <span>{desc._count?.affectations || 0}/{desc.nbr_prestataire}</span>
                   <span className="font-semibold">{pctDesc}%</span>
                 </div>
-                <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                <div className="h-1.5 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
                   <div className={`h-full rounded-full transition-all duration-500 ${pctDesc >= 100 ? "bg-emerald-500" : "bg-[#d61353]"}`} style={{ width: `${Math.min(100, pctDesc)}%` }} />
                 </div>
               </div>
@@ -306,7 +309,10 @@ export default function CampagneTreeTable() {
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full justify-end">
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <Input placeholder="Rechercher une campagne..." value={searchInput} onChange={(e:any) => setSearchInput(e.target.value)} className="pl-3 h-9 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-sm" />
+            <div className="relative flex-1 sm:flex-none">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <Input placeholder="Rechercher une campagne..." value={searchInput} onChange={(e:any) => setSearchInput(e.target.value)} className="pl-9 h-9 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-sm" />
+            </div>
             <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); onChangeStatus(e.target.value); }} className="h-9 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-sm px-2 rounded">
               <option value="">Tous statuts</option>
               <option value="PLANIFIEE">Planifiée</option>
@@ -337,14 +343,31 @@ export default function CampagneTreeTable() {
 
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
         {loading ? (
-          <div className="flex items-center justify-center py-16">Chargement...</div>
+          <div className="flex flex-col items-center justify-center py-16 gap-3">
+            <div className="w-8 h-8 border-4 border-[#d61353]/20 border-t-[#d61353] rounded-full animate-spin" />
+            <p className="text-sm text-gray-400 dark:text-gray-500">Chargement des campagnes...</p>
+          </div>
+        ) : error ? (
+          <div className="flex flex-col items-center justify-center py-16 gap-3">
+            <div className="w-12 h-12 rounded-xl bg-red-50 dark:bg-red-900/20 flex items-center justify-center">
+              <Megaphone className="w-6 h-6 text-red-400" />
+            </div>
+            <p className="text-sm text-red-500">{error}</p>
+          </div>
+        ) : roots.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 gap-3">
+            <div className="w-14 h-14 rounded-2xl bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
+              <Megaphone className="w-7 h-7 text-gray-300 dark:text-gray-500" />
+            </div>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Aucune campagne trouvée</p>
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                   {['Campagne','Type','Statut','Période','Service','Assignations','Actions'].map(h=> (
-                    <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">{h}</th>
+                    <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
               </thead>

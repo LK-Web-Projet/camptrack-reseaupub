@@ -531,6 +531,52 @@ export default function DetailCampagne({ id }: { id: string }) {
       >
 
         {filteredAssignments.length > 0 ? (
+          <>
+            {/* Summary Cards */}
+            {(() => {
+              const totals = filteredAssignments.reduce((acc, a) => {
+                if (!a) return acc;
+                const paiementFinal = a.paiement?.[0]?.paiement_final ?? 0;
+                const penalite = a.paiement?.[0]?.sanction_montant ?? 0;
+                const totalPaye = a.paiement?.[0]?.transactions?.reduce((s: number, t: any) => s + t.montant, 0) ?? 0;
+                const hasPaiement = (a.paiement?.length ?? 0) > 0;
+                
+                if (hasPaiement) {
+                  acc.totalAPayer += paiementFinal;
+                  acc.totalPenalite += penalite;
+                  acc.totalPaye += totalPaye;
+                }
+                return acc;
+              }, { totalAPayer: 0, totalPenalite: 0, totalPaye: 0 });
+
+              const totalReste = totals.totalAPayer - totals.totalPaye;
+
+              return (
+                <div className="px-4 sm:px-6 mb-6">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div className="bg-gradient-to-br from-blue-50 to-blue-50/50 dark:from-blue-900/20 dark:to-blue-900/10 rounded-lg p-3 border border-blue-100 dark:border-blue-800/50">
+                      <p className="text-xs font-medium text-blue-600 dark:text-blue-400 uppercase tracking-wider mb-0.5">Total à payer</p>
+                      <p className="text-base sm:text-lg font-bold text-blue-700 dark:text-blue-300">{new Intl.NumberFormat("fr-FR", { style: "currency", currency: "XOF", minimumFractionDigits: 0 }).format(totals.totalAPayer)}</p>
+                    </div>
+                    
+                    <div className="bg-gradient-to-br from-red-50 to-red-50/50 dark:from-red-900/20 dark:to-red-900/10 rounded-lg p-3 border border-red-100 dark:border-red-800/50">
+                      <p className="text-xs font-medium text-red-600 dark:text-red-400 uppercase tracking-wider mb-0.5">Pénalité totale</p>
+                      <p className="text-base sm:text-lg font-bold text-red-700 dark:text-red-300">{new Intl.NumberFormat("fr-FR", { style: "currency", currency: "XOF", minimumFractionDigits: 0 }).format(totals.totalPenalite)}</p>
+                    </div>
+                    
+                    <div className="bg-gradient-to-br from-emerald-50 to-emerald-50/50 dark:from-emerald-900/20 dark:to-emerald-900/10 rounded-lg p-3 border border-emerald-100 dark:border-emerald-800/50">
+                      <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400 uppercase tracking-wider mb-0.5">Total payé</p>
+                      <p className="text-base sm:text-lg font-bold text-emerald-700 dark:text-emerald-300">{new Intl.NumberFormat("fr-FR", { style: "currency", currency: "XOF", minimumFractionDigits: 0 }).format(totals.totalPaye)}</p>
+                    </div>
+                    
+                    <div className={`bg-gradient-to-br ${totalReste > 0 ? "from-amber-50 to-amber-50/50 dark:from-amber-900/20 dark:to-amber-900/10" : "from-green-50 to-green-50/50 dark:from-green-900/20 dark:to-green-900/10"} rounded-lg p-3 border ${totalReste > 0 ? "border-amber-100 dark:border-amber-800/50" : "border-green-100 dark:border-green-800/50"}`}>
+                      <p className={`text-xs font-medium ${totalReste > 0 ? "text-amber-600 dark:text-amber-400" : "text-green-600 dark:text-green-400"} uppercase tracking-wider mb-0.5`}>Reste</p>
+                      <p className={`text-base sm:text-lg font-bold ${totalReste > 0 ? "text-amber-700 dark:text-amber-300" : "text-green-700 dark:text-green-300"}`}>{new Intl.NumberFormat("fr-FR", { style: "currency", currency: "XOF", minimumFractionDigits: 0 }).format(totalReste)}</p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
           <div className="overflow-x-auto">
             <table className="min-w-full">
@@ -720,11 +766,12 @@ export default function DetailCampagne({ id }: { id: string }) {
               </tbody>
             </table>
           </div>
+         </>
         ) : (
-          <div className="flex flex-col items-center justify-center py-10 gap-2">
-            <Users className="w-8 h-8 text-gray-200 dark:text-gray-600" />
-            <p className="text-sm text-gray-400">Aucun prestataire assigné</p>
-          </div>
+         <div className="flex flex-col items-center justify-center py-10 gap-2">
+           <Users className="w-8 h-8 text-gray-200 dark:text-gray-600" />
+           <p className="text-sm text-gray-400">Aucun prestataire assigné</p>
+         </div>
         )}
       </CollapsibleSection>
 
