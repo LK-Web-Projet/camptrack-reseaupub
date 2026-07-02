@@ -9,7 +9,8 @@ import {
 import Link from "next/link";
 import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/app/context/AuthContext";
-import { toast } from "react-toastify";
+import { toast, ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import AddMaterielCaseModal from "@/components/prestataires/AddMaterielCaseModal";
 import UpdateCampaignPhotoModal from "@/components/campagnes/UpdateCampaignPhotoModal";
@@ -185,7 +186,7 @@ export default function DetailCampagne({ id }: { id: string }) {
   const fetchPrestataires = useCallback(async () => {
     if (!campagne?.service?.id_service) return;
     try {
-      const res = await apiClient(`/api/prestataires?disponible=true&limit=-1&serviceId=${campagne.service.id_service}`);
+      const res = await apiClient(`/api/prestataires?limit=-1&serviceId=${campagne.service.id_service}`);
       if (!res.ok) throw new Error(`Erreur ${res.status}`);
       const data = await res.json();
       const enriched = data.prestataires.map((p: PrestataireListItem & { affectations?: any[] }) => {
@@ -251,6 +252,12 @@ export default function DetailCampagne({ id }: { id: string }) {
       const successMsg = body?.message || `${selectedPrestataires.length} prestataire(s) affecté(s) avec succès`;
       console.log(`[Assignment] Success: ${successMsg}`);
       toast.success(successMsg, { autoClose: 7000 });
+      
+      if (body?.warnings && body.warnings.length > 0) {
+        body.warnings.forEach((warn: string) => {
+          toast.warning(warn, { autoClose: 10000 });
+        });
+      }
       
       // Attendre un peu avant de refetch pour que la DB soit à jour
       await new Promise(r => setTimeout(r, 500));
@@ -330,7 +337,9 @@ export default function DetailCampagne({ id }: { id: string }) {
   }) || [];
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6 space-y-5">
+    <>
+      <ToastContainer position="top-right" autoClose={7000} />
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6 space-y-5">
 
       {/* Header */}
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
@@ -988,5 +997,6 @@ export default function DetailCampagne({ id }: { id: string }) {
         />
       )}
     </div>
+   </>
   );
 }

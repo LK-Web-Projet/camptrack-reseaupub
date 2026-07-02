@@ -190,12 +190,6 @@ export async function POST(
                 continue;
             }
 
-            // Disponibilité
-            if (!p.disponible) {
-                errors.push(`Prestataire ${p.nom} ${p.prenom}: Non disponible`);
-                continue;
-            }
-
             prestatairesToAssign.push(p.id_prestataire);
         }
 
@@ -208,7 +202,7 @@ export async function POST(
         // 4-7. Transaction atomique : vérifications + insertion
         // Les checks de doublon et de capacité sont réalisés DANS la transaction
         // pour éviter toute race condition entre deux requêtes simultanées.
-        const result = await prisma.$transaction(async (tx) => {
+        const { created, warnings } = await prisma.$transaction(async (tx) => {
             // Vérifier les affectations existantes (déjà dans CETTE campagne)
             const existingInCampaign = await tx.prestataireCampagne.findMany({
                 where: {
@@ -221,22 +215,38 @@ export async function POST(
                 throw new AppError("Certains prestataires sont déjà affectés à cette campagne", 409);
             }
 
-            // Vérifier les affectations actives ailleurs
-            const activeAssignments = await tx.prestataireCampagne.findMany({
+            // Récupérer toutes les affectations des prestataires concernés dans d'autres campagnes
+            const otherAssignments = await tx.prestataireCampagne.findMany({
                 where: {
                     id_prestataire: { in: prestatairesToAssign },
-                    id_campagne: { not: campagneId },
-                    status: { in: ['ACTIF', 'INACTIF'] },
-                    campagne: {
-                        status: { notIn: ['TERMINEE', 'ANNULEE'] }
-                    }
+                    id_campagne: { not: campagneId }
                 },
                 include: { prestataire: true, campagne: true }
             });
 
+            // 1. Si le prestataire a un statut ACTIF dans la relation, on lève une erreur (mission active)
+            const activeAssignments = otherAssignments.filter(a => a.status === 'ACTIF');
             if (activeAssignments.length > 0) {
-                const details = activeAssignments.map(a => `${a.prestataire.nom} (${a.campagne.nom_campagne})`).join(', ');
-                throw new AppError(`Certains prestataires sont déjà en mission active : ${details}`, 409);
+                const details = activeAssignments.map(a => `${a.prestataire.nom} ${a.prestataire.prenom} (${a.campagne.nom_campagne})`).join(', ');
+                throw new AppError(`Certains prestataires sont déjà sur une mission active : ${details}`, 409);
+            }
+
+            // 2. Dans le cas contraire (relation inactive/terminée/annulée ou non disponible), on met un avertissement et on assigne
+            const warnings: string[] = [];
+
+            // Avertissement pour les prestataires non disponibles dans la table prestataire
+            prestataires.forEach(p => {
+                if (!p.disponible) {
+                    warnings.push(`Le prestataire ${p.nom} ${p.prenom} est marqué comme non disponible mais assigner a une campagne cours.`);
+                }
+            });
+
+            const inactiveAssignments = otherAssignments.filter(a => a.status !== 'ACTIF');
+            if (inactiveAssignments.length > 0) {
+                inactiveAssignments.forEach(a => {
+                    const statusStr = a.status ? a.status.toLowerCase() : 'indéfini';
+                    warnings.push(`Le prestataire ${a.prestataire.nom} ${a.prestataire.prenom} a déjà une mission ${statusStr} dans la campagne "${a.campagne.nom_campagne}".`);
+                });
             }
 
             // Vérifier la capacité de la campagne
@@ -281,12 +291,13 @@ export async function POST(
                 data: { disponible: false }
             });
 
-            return created;
+            return { created, warnings };
         });
 
         return NextResponse.json({
-            message: `${result.count} prestataire(s) affecté(s) avec succès`,
-            count: result.count
+            message: `${created.count} prestataire(s) affecté(s) avec succès`,
+            count: created.count,
+            warnings: warnings.length > 0 ? warnings : undefined
         }, { status: 201 });
 
     } catch (error) {
