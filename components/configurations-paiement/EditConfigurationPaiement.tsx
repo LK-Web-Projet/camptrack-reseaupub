@@ -25,10 +25,12 @@ export default function EditConfigurationPaiement({ isOpen, onClose, configurati
     initialValues: {
       montant_base: configuration ? String(configuration.montant_base) : "",
       montant_penalite: configuration ? String(configuration.montant_penalite) : "0",
+      montant_desinstallation: configuration ? String(configuration.montant_desinstallation) : "0",
     },
     validationSchema: Yup.object({
       montant_base: Yup.number().min(0, "Doit être positif").required("Montant de base obligatoire"),
       montant_penalite: Yup.number().min(0, "Doit être positif"),
+      montant_desinstallation: Yup.number().min(0, "Doit être positif"),
     }),
     onSubmit: async (values, { setSubmitting }) => {
       if (!configuration) return;
@@ -39,6 +41,7 @@ export default function EditConfigurationPaiement({ isOpen, onClose, configurati
           body: JSON.stringify({
             montant_base: Number(values.montant_base),
             montant_penalite: Number(values.montant_penalite || 0),
+            montant_desinstallation: Number(values.montant_desinstallation || 0),
           }),
         });
         if (!res.ok) {
@@ -89,6 +92,11 @@ export default function EditConfigurationPaiement({ isOpen, onClose, configurati
               <label className={labelCls}>Montant de pénalité (FCFA)</label>
               <input type="number" min={0} name="montant_penalite" value={formik.values.montant_penalite} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
               {formik.touched.montant_penalite && formik.errors.montant_penalite && <p className="text-red-500 text-xs mt-1">{formik.errors.montant_penalite}</p>}
+            </div>
+            <div>
+              <label className={labelCls}>Montant de désinstallation (FCFA)</label>
+              <input type="number" min={0} name="montant_desinstallation" value={formik.values.montant_desinstallation} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+              {formik.touched.montant_desinstallation && formik.errors.montant_desinstallation && <p className="text-red-500 text-xs mt-1">{formik.errors.montant_desinstallation}</p>}
             </div>
           </div>
           <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50">

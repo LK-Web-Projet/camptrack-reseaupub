@@ -6,6 +6,7 @@ export interface ConfigurationPaiement {
   type_client: 'EXTERNE' | 'INTERNE'
   montant_base: number
   montant_penalite?: number
+  montant_desinstallation?: number
 }
 
 export const configurationPaiementCreateSchema = Joi.object({
@@ -24,6 +25,10 @@ export const configurationPaiementCreateSchema = Joi.object({
   montant_penalite: Joi.number().min(0).optional().default(0).messages({
     'number.base': 'Le montant de pénalité doit être un nombre',
     'number.min': 'Le montant de pénalité ne peut pas être négatif'
+  }),
+  montant_desinstallation: Joi.number().min(0).optional().default(0).messages({
+    'number.base': 'Le montant de désinstallation doit être un nombre',
+    'number.min': 'Le montant de désinstallation ne peut pas être négatif'
   })
 })
 
@@ -39,6 +44,10 @@ export const configurationPaiementUpdateSchema = Joi.object({
   montant_penalite: Joi.number().min(0).optional().messages({
     'number.base': 'Le montant de pénalité doit être un nombre',
     'number.min': 'Le montant de pénalité ne peut pas être négatif'
+  }),
+  montant_desinstallation: Joi.number().min(0).optional().messages({
+    'number.base': 'Le montant de désinstallation doit être un nombre',
+    'number.min': 'Le montant de désinstallation ne peut pas être négatif'
   })
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification'

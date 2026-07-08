@@ -9,7 +9,8 @@
       "Bash(rm -f /tmp/other_branch_schema.prisma /tmp/introspected.prisma)",
       "Bash(npx tsc *)",
       "Bash(echo \"EXIT_CODE=$?\")",
-      "Bash(npx vitest *)"
+      "Bash(npx vitest *)",
+      "Bash(echo \"TSC_EXIT=$?\")"
     ],
     "additionalDirectories": [
       "\\tmp"

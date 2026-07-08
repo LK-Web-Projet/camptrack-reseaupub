@@ -6,6 +6,35 @@ pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
 
+## 2026-07-08 — Montant de désinstallation configurable + nettoyage schema.prisma cross-branche
+
+**Pourquoi :** la confirmation de désinstallation (`confirmUninstallation`) générait un paiement
+forfaitaire de 2000 FCFA codé en dur, peu importe le service ou le type de client — la même
+généralisation que pour le paiement de base/pénalité était nécessaire.
+
+**Ce qui a changé :**
+- Nouveau champ `ConfigurationPaiement.montant_desinstallation` (défaut 0), ajouté à la base via SQL
+  ciblé (`prisma/migrations/add_montant_desinstallation.sql`, `prisma db execute`) plutôt qu'un
+  `db push` complet, pour ne pas resynchroniser tout le schéma.
+- `lib/business/uninstallation.ts` (`confirmUninstallation`) : le montant vient désormais de
+  `getConfigurationPaiement(id_service, type_client).montant_desinstallation` ; **bloque avec une
+  erreur explicite** si aucune configuration n'existe, avant toute mutation (mode STANDARD
+  uniquement — REASSIGNATION ne génère pas de paiement).
+- Formulaires et table admin (`components/configurations-paiement/`) mis à jour avec le nouveau champ.
+
+**Nettoyage schema.prisma / historique de migrations :** en marge de cette feature, un `prisma db pull`
+avait mélangé dans `schema.prisma` le contenu de la branche `feature/gestion-rapport-campagne` (non
+mergée). Le fichier a été restauré à son état propre (uniquement les modèles de cette branche +
+`ConfigurationPaiement`) et les tables/enums correspondants ont été supprimés de la base partagée
+(`prisma/migrations/drop_rapport_campagne_structure.sql`, vides — aucune perte de données réelle).
+À cette occasion, un autre point a été découvert : l'historique de migrations trackées
+(`prisma/migrations/2026*`) s'arrête au 2026-01-28 alors que ~8 tables et plusieurs enums ont été
+ajoutés depuis via `db push` sans jamais être capturés en migration. **Un `prisma migrate deploy` sur
+une base fraîche (ex. VPS) ne recréerait donc que l'état de janvier 2026, pas le schéma actuel** —
+tant que cette migration de rattrapage n'est pas reconstruite (proprement, via l'outil de diff Prisma
+avec une shadow database, pas à la main), il faut utiliser `prisma db push` pour déployer sur une base
+neuve, pas `migrate deploy`.
+
 ## 2026-07-08 — Configuration des paiements prestataires par service + type de client
 
 **Pourquoi :** le montant de base d'un paiement (5000/3000 FCFA) et le montant de pénalité en cas de

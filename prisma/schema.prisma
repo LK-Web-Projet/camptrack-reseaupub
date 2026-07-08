@@ -104,14 +104,15 @@ model Service {
 }
 
 model ConfigurationPaiement {
-  id_configuration String     @id @default(cuid())
-  id_service       String
-  type_client      ClientType
-  montant_base     Float
-  montant_penalite Float      @default(0)
-  created_at       DateTime   @default(now())
-  updated_at       DateTime   @updatedAt
-  service          Service    @relation(fields: [id_service], references: [id_service])
+  id_configuration        String     @id @default(cuid())
+  id_service              String
+  type_client             ClientType
+  montant_base            Float
+  montant_penalite        Float      @default(0)
+  montant_desinstallation Float      @default(0)
+  created_at              DateTime   @default(now())
+  updated_at              DateTime   @updatedAt
+  service                 Service    @relation(fields: [id_service], references: [id_service])
 
   @@unique([id_service, type_client])
   @@map("configurations_paiement")

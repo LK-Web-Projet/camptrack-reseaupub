@@ -376,24 +376,32 @@ Documentation OpenAPI complète de l'API
 ## Gestion des paiements prestataires
 
 Le paiement d'un prestataire sur une campagne (`PaiementPrestataire`) est composé de :
-- **paiement_base** : montant de référence pour la campagne/l'affectation.
+- **paiement_base** : montant de référence pour la campagne/l'affectation (installation) ou pour la
+  désinstallation (`type: DESINSTALLATION`).
 - **sanction_montant** : somme des pénalités appliquées (matériel en mauvais état, cf. `MaterielsCase`).
 - **paiement_final** = `paiement_base - sanction_montant` (jamais négatif).
 
 ### Configuration des paiements (`ConfigurationPaiement`)
 
-Le montant de base et le montant de pénalité **ne sont plus codés en dur** dans les routes. Ils sont
-définis par service (`Service`) et par type de client (`ClientType` : EXTERNE / INTERNE), dans la table
-`ConfigurationPaiement` (contrainte d'unicité sur `id_service` + `type_client`).
+Le montant de base d'installation, le montant de pénalité et le montant de désinstallation **ne sont
+plus codés en dur** dans les routes. Ils sont définis par service (`Service`) et par type de client
+(`ClientType` : EXTERNE / INTERNE), dans la table `ConfigurationPaiement` (contrainte d'unicité sur
+`id_service` + `type_client`) :
+- `montant_base` : paiement d'installation.
+- `montant_penalite` : montant déduit par matériel en mauvais état.
+- `montant_desinstallation` : paiement forfaitaire généré à la confirmation de désinstallation
+  (`type: DESINSTALLATION`).
 
 - Le calcul passe systématiquement par `getConfigurationPaiement(id_service, type_client)`
   (`lib/services/paiementConfig.ts`).
 - **Si aucune configuration n'existe** pour le service et le type de client d'une campagne, la
-  génération automatique du paiement (lors de l'enregistrement d'un état de matériel) est
-  **bloquée avec une erreur explicite** — aucun paiement à 0 ou incohérent n'est créé.
+  génération automatique du paiement (lors de l'enregistrement d'un état de matériel, ou de la
+  confirmation de désinstallation) est **bloquée avec une erreur explicite** — aucun paiement à 0 ou
+  incohérent n'est créé.
 - Ce calcul s'applique aux routes `POST/PUT /api/materiels-cases` (génération/mise à jour
-  automatique du paiement + pénalité) et à `GET /api/paiements/calculer/:id_campagne/:id_prestataire`
-  (prévisualisation).
+  automatique du paiement + pénalité), à `GET /api/paiements/calculer/:id_campagne/:id_prestataire`
+  (prévisualisation), et à `confirmUninstallation` (`lib/business/uninstallation.ts`, utilisée par
+  `POST /api/campagnes/desinstallation`) pour le paiement de désinstallation.
 - Les paiements "tiers" (`type: AUTRE`, créés via la modale *Créer un paiement tiers*) ne passent
   **pas** par cette configuration : leur montant est saisi manuellement par l'utilisateur
   (`POST /api/paiements`).
@@ -408,7 +416,8 @@ Créer une configuration :
   "id_service": "string",
   "type_client": "EXTERNE|INTERNE",
   "montant_base": 5000,
-  "montant_penalite": 2000
+  "montant_penalite": 2000,
+  "montant_desinstallation": 2000
 }
 ```
 

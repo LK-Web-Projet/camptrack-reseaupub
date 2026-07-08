@@ -92,7 +92,7 @@ export default function ConfigurationPaiementTable() {
             <table className="min-w-full">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
-                  {["Service", "Type de client", "Montant de base", "Montant de pénalité", "Actions"].map(h => (
+                  {["Service", "Type de client", "Montant de base", "Montant de pénalité", "Montant de désinstallation", "Actions"].map(h => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{h}</th>
                   ))}
                 </tr>
@@ -118,6 +118,9 @@ export default function ConfigurationPaiementTable() {
                     </td>
                     <td className="px-4 py-3.5 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">
                       {c.montant_penalite.toLocaleString("fr-FR")} FCFA
+                    </td>
+                    <td className="px-4 py-3.5 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                      {c.montant_desinstallation.toLocaleString("fr-FR")} FCFA
                     </td>
                     <td className="px-4 py-3.5">
                       {isAdmin && (

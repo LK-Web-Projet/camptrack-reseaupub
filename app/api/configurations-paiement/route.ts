@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
       throw new AppError(validation.error, 400);
     }
 
-    const { id_service, type_client, montant_base, montant_penalite } =
+    const { id_service, type_client, montant_base, montant_penalite, montant_desinstallation } =
       validation.data as ConfigurationPaiement;
 
     const service = await prisma.service.findUnique({ where: { id_service } });
@@ -70,6 +70,7 @@ export async function POST(request: NextRequest) {
         type_client,
         montant_base,
         montant_penalite: montant_penalite ?? 0,
+        montant_desinstallation: montant_desinstallation ?? 0,
       },
       include: {
         service: { select: { id_service: true, nom: true } },

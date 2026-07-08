@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/utils/errorHandler";
+import { getConfigurationPaiement } from "@/lib/services/paiementConfig";
 
 /**
  * Libère tous les prestataires d'une campagne (disponible = true).
@@ -39,7 +40,8 @@ export async function libererPrestataires(campagneId: string, client?: any): Pro
  * Confirme la désinstallation des panneaux pour un prestataire sur une campagne.
  * - Vérifie que la campagne est terminée ou passée.
  * - Met à jour la date de désinstallation.
- * - Crée un paiement de 2000 FCFA pour le déplacement (SAUF si mode = REASSIGNATION).
+ * - Crée un paiement pour le déplacement, montant défini par ConfigurationPaiement
+ *   (service + type de client) — SAUF si mode = REASSIGNATION.
  */
 export async function confirmUninstallation(
   id_campagne: string,
@@ -55,13 +57,24 @@ export async function confirmUninstallation(
       }
     },
     include: {
-      campagne: true
+      campagne: {
+        include: {
+          client: { select: { type_client: true } }
+        }
+      }
     }
   });
 
   if (!affectation) {
     throw new AppError("Affectation non trouvée", 404);
   }
+
+  // Résoudre la configuration de paiement AVANT toute mutation, pour bloquer
+  // franchement si elle n'existe pas (mode STANDARD uniquement, puisque
+  // REASSIGNATION ne génère pas de paiement).
+  const configPaiement = mode === "STANDARD"
+    ? await getConfigurationPaiement(affectation.campagne.id_service, affectation.campagne.client.type_client)
+    : null;
 
   // 2. Vérifier si la campagne est prête pour désinstallation
   const now = new Date();
@@ -102,15 +115,16 @@ export async function confirmUninstallation(
 
     let paiement = null;
 
-    // 3.3 Création paiement forfaitaire de 2000 FCFA UNIQUEMENT SI STANDARD
-    if (mode === "STANDARD") {
+    // 3.3 Création paiement forfaitaire (montant configuré) UNIQUEMENT SI STANDARD
+    if (mode === "STANDARD" && configPaiement) {
+      const montant = configPaiement.montant_desinstallation;
       paiement = await tx.paiementPrestataire.create({
         data: {
           id_campagne,
           id_prestataire,
           type: "DESINSTALLATION",
-          paiement_base: 2000,
-          paiement_final: 2000,
+          paiement_base: montant,
+          paiement_final: montant,
           statut_paiement: false,
           statut: "EN_ATTENTE",
           sanction_montant: 0
