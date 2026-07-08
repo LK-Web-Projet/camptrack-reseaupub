@@ -81,6 +81,7 @@ export default function AddPaiementTiersModal({
                 const data = await res.json();
                 const affectations = data.campagne?.affectations || [];
                 const list = affectations
+                    .filter((aff: any) => !aff.paiement || aff.paiement.length === 0)
                     .map((aff: any) => aff.prestataire)
                     .filter((p: any) => p !== null && p !== undefined);
                 setPrestataires(list);
@@ -176,7 +177,7 @@ export default function AddPaiementTiersModal({
                                     : "Sélectionner un prestataire..."
                             }
                             searchPlaceholder="Rechercher un prestataire..."
-                            emptyMessage="Aucun prestataire affecté à cette campagne"
+                            emptyMessage="Aucun prestataire éligible (tous ont déjà un paiement généré)"
                             options={prestataires.map((p) => ({
                                 value: p.id_prestataire,
                                 label: `${p.nom} ${p.prenom}`,
