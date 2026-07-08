@@ -572,6 +572,7 @@ enum TypePaiement {
   INSTALLATION
   DESINSTALLATION
   AUTRE
+  RENOUVELLEMENT
 }
 
 enum NotificationPriority {

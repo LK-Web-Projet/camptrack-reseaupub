@@ -269,6 +269,24 @@ export default function PaiementTable() {
         }
     };
 
+    const getTypeStyle = (type?: string) => {
+        switch (type) {
+            case "DESINSTALLATION": return "bg-orange-50 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400 ring-1 ring-orange-200 dark:ring-orange-800";
+            case "RENOUVELLEMENT": return "bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400 ring-1 ring-indigo-200 dark:ring-indigo-800";
+            case "AUTRE": return "bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400 ring-1 ring-purple-200 dark:ring-purple-800";
+            default: return "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 ring-1 ring-blue-200 dark:ring-blue-800";
+        }
+    };
+
+    const getTypeLabel = (type?: string) => {
+        switch (type) {
+            case "DESINSTALLATION": return "Désinstallation";
+            case "RENOUVELLEMENT": return "Renouvellement";
+            case "AUTRE": return "Tiers";
+            default: return "Installation";
+        }
+    };
+
     return (
         <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6 space-y-5">
 
@@ -407,6 +425,7 @@ export default function PaiementTable() {
                                     {[
                                         { label: "Prestataire", align: "text-left" },
                                         { label: "Campagne", align: "text-left" },
+                                        { label: "Type", align: "text-center" },
                                         { label: "Base", align: "text-right" },
                                         { label: "Pénalités", align: "text-right" },
                                         { label: "Net", align: "text-right" },
@@ -438,16 +457,16 @@ export default function PaiementTable() {
                                                 </div>
                                             </td>
                                             <td className="px-4 py-3.5">
-                                                <div className="flex items-center gap-1.5">
-                                                    <p className="text-sm font-medium text-gray-800 dark:text-gray-200">{paiement.affectation.campagne.nom_campagne}</p>
-                                                    {paiement.type === "AUTRE" && (
-                                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400 ring-1 ring-purple-200 dark:ring-purple-800 shrink-0">TIERS</span>
-                                                    )}
-                                                </div>
+                                                <p className="text-sm font-medium text-gray-800 dark:text-gray-200">{paiement.affectation.campagne.nom_campagne}</p>
                                                 <p className="text-xs text-gray-400">{paiement.affectation.campagne.client.nom}</p>
                                                 {paiement.description && (
                                                     <p className="text-xs text-gray-400 italic truncate max-w-[200px]" title={paiement.description}>{paiement.description}</p>
                                                 )}
+                                            </td>
+                                            <td className="px-4 py-3.5 text-center">
+                                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${getTypeStyle(paiement.type)}`}>
+                                                    {getTypeLabel(paiement.type)}
+                                                </span>
                                             </td>
                                             <td className="px-4 py-3.5 text-sm text-right text-gray-700 dark:text-gray-300 font-medium">{formatMoney(paiement.paiement_base)}</td>
                                             <td className="px-4 py-3.5 text-sm text-right text-red-500 dark:text-red-400 font-medium">

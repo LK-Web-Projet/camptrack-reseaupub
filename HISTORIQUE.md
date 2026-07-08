@@ -6,6 +6,25 @@ pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
 
+## 2026-07-08 — Type de paiement RENOUVELLEMENT + affichage du type
+
+**Pourquoi :** aucun moyen de distinguer visuellement, dans la liste des paiements, un paiement
+d'installation classique d'un paiement généré pour une campagne de renouvellement (campagne avec
+`id_campagne_parent`) — les deux étaient marqués `INSTALLATION`.
+
+**Ce qui a changé :**
+- Nouvelle valeur d'enum `TypePaiement.RENOUVELLEMENT`, ajoutée en base via SQL ciblé
+  (`prisma/migrations/add_renouvellement_type_paiement.sql`, `ALTER TYPE ... ADD VALUE`).
+- `app/api/materiels-cases/route.ts` (POST) et `[id]/route.ts` (PUT) : le type du paiement généré
+  automatiquement est désormais `RENOUVELLEMENT` si `campagne.id_campagne_parent` existe, sinon
+  `INSTALLATION`.
+- `components/paiements/PaiementTable.tsx` : nouvelle colonne "Type" (badge coloré par type :
+  installation/désinstallation/renouvellement/tiers), remplace le badge "TIERS" ponctuel qui n'existait
+  que pour le type `AUTRE`.
+- `components/paiements/AddPaiementTiersModal.tsx` : nouveau select "Type de paiement" — permet de
+  créer manuellement un paiement de n'importe quel type (INSTALLATION/DESINSTALLATION/RENOUVELLEMENT/
+  AUTRE), pas seulement "tiers" (AUTRE) comme avant.
+
 ## 2026-07-08 — Montant de désinstallation configurable + nettoyage schema.prisma cross-branche
 
 **Pourquoi :** la confirmation de désinstallation (`confirmUninstallation`) générait un paiement

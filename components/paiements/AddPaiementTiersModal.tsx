@@ -34,6 +34,7 @@ export default function AddPaiementTiersModal({
     const [selectedCampaignId, setSelectedCampaignId] = useState("");
     const [prestataires, setPrestataires] = useState<Prestataire[]>([]);
     const [selectedPrestataireId, setSelectedPrestataireId] = useState("");
+    const [type, setType] = useState("AUTRE");
     const [montantBase, setMontantBase] = useState("");
     const [description, setDescription] = useState("");
     const [loading, setLoading] = useState(false);
@@ -62,6 +63,7 @@ export default function AddPaiementTiersModal({
         setSelectedCampaignId("");
         setPrestataires([]);
         setSelectedPrestataireId("");
+        setType("AUTRE");
         setMontantBase("");
         setDescription("");
     }, [isOpen, apiClient]);
@@ -115,7 +117,7 @@ export default function AddPaiementTiersModal({
                     id_campagne: selectedCampaignId,
                     id_prestataire: selectedPrestataireId,
                     paiement_base: parseFloat(montantBase),
-                    type: "AUTRE",
+                    type,
                     description: description,
                 }),
             });
@@ -183,6 +185,21 @@ export default function AddPaiementTiersModal({
                                 label: `${p.nom} ${p.prenom}`,
                             }))}
                         />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300">Type de paiement</label>
+                        <select
+                            value={type}
+                            onChange={(e) => setType(e.target.value)}
+                            required
+                            className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-sm focus:ring-[#d61353]"
+                        >
+                            <option value="AUTRE">Tiers</option>
+                            <option value="INSTALLATION">Installation</option>
+                            <option value="DESINSTALLATION">Désinstallation</option>
+                            <option value="RENOUVELLEMENT">Renouvellement</option>
+                        </select>
                     </div>
 
                     <div>

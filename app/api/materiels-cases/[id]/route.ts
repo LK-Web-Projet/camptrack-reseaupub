@@ -114,6 +114,7 @@ export async function PUT(
     const finalIdCampagne = validation.data.id_campagne ?? existingRecord.id_campagne;
     const finalIdPrestataire = validation.data.id_prestataire ?? existingRecord.id_prestataire;
     let configPaiement: { montant_base: number } | null = null;
+    let isRenouvellement = false;
 
     if (finalIdCampagne && finalIdPrestataire) {
       const existingPaiementCheck = await prisma.paiementPrestataire.findFirst({
@@ -123,13 +124,14 @@ export async function PUT(
       if (!existingPaiementCheck) {
         const campagneForConfig = await prisma.campagne.findUnique({
           where: { id_campagne: finalIdCampagne },
-          select: { id_service: true, client: { select: { type_client: true } } }
+          select: { id_service: true, id_campagne_parent: true, client: { select: { type_client: true } } }
         });
         if (campagneForConfig) {
           configPaiement = await getConfigurationPaiement(
             campagneForConfig.id_service,
             campagneForConfig.client.type_client
           );
+          isRenouvellement = !!campagneForConfig.id_campagne_parent;
         }
       }
     }
@@ -199,7 +201,8 @@ export async function PUT(
               paiement_base: paiementBase,
               paiement_final: paiementFinal,
               sanction_montant: totalPenalites,
-              statut_paiement: false
+              statut_paiement: false,
+              type: isRenouvellement ? "RENOUVELLEMENT" : "INSTALLATION"
             }
           });
         }

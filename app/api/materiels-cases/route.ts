@@ -317,7 +317,8 @@ export async function POST(request: NextRequest) {
                 paiement_base: paiementBase,
                 paiement_final: paiementFinal,
                 sanction_montant: totalPenalites,
-                statut_paiement: false
+                statut_paiement: false,
+                type: campagne?.id_campagne_parent ? "RENOUVELLEMENT" : "INSTALLATION"
               }
             });
           }
