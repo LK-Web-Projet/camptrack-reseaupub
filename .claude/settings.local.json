@@ -2,7 +2,17 @@
   "permissions": {
     "allow": [
       "Bash(git -C /c/Users/HP/Desktop/Dev/camptrack-reseaupub log --oneline --all)",
-      "Bash(git -C /c/Users/HP/Desktop/Dev/camptrack-reseaupub ls-files)"
+      "Bash(git -C /c/Users/HP/Desktop/Dev/camptrack-reseaupub ls-files)",
+      "Bash(npx prisma *)",
+      "Bash(cd \"c:\\\\Users\\\\HP\\\\Desktop\\\\Dev\\\\camptrack-reseaupub\" && npx prisma db pull --print 2>&1 > /tmp/introspected.prisma; grep -n \"metadata\\\\|urls \\\\|donnees\\\\|Json\" /tmp/introspected.prisma | head -20)",
+      "Read(//tmp/**)",
+      "Bash(rm -f /tmp/other_branch_schema.prisma /tmp/introspected.prisma)",
+      "Bash(npx tsc *)",
+      "Bash(echo \"EXIT_CODE=$?\")",
+      "Bash(npx vitest *)"
+    ],
+    "additionalDirectories": [
+      "\\tmp"
     ]
   }
 }

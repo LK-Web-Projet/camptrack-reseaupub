@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { getConfigurationPaiement } from "@/lib/services/paiementConfig";
 
 // GET /api/paiements/calculer/[id_campagne]/[id_prestataire] - Calculer le paiement automatiquement
 export async function GET(
@@ -28,6 +29,7 @@ export async function GET(
           select: {
             id_campagne: true,
             nom_campagne: true,
+            id_service: true,
             client: {
               select: {
                 id_client: true,
@@ -51,9 +53,12 @@ export async function GET(
       throw new AppError("Affectation prestataire-campagne non trouvée", 404);
     }
 
-    // 2. Déterminer le paiement de base selon le type de client
-    const paiement_base =
-      affectation.campagne.client.type_client === "EXTERNE" ? 5000 : 3000;
+    // 2. Déterminer le paiement de base selon la configuration du service + type de client
+    const configPaiement = await getConfigurationPaiement(
+      affectation.campagne.id_service,
+      affectation.campagne.client.type_client
+    );
+    const paiement_base = configPaiement.montant_base;
 
     // 3. Récupérer les pénalités appliquées pour cette campagne
     const penalites = await prisma.materielsCase.aggregate({
@@ -82,10 +87,7 @@ export async function GET(
         paiement_final,
         details: {
           type_client: affectation.campagne.client.type_client,
-          paiement_base_description:
-            affectation.campagne.client.type_client === "EXTERNE"
-              ? "Client EXTERNE = 5000 F CFA"
-              : "Client INTERNE = 3000 F CFA",
+          paiement_base_description: `Client ${affectation.campagne.client.type_client} = ${paiement_base} F CFA`,
           penalites_appliquees: sanction_montant,
           montant_net_a_payer: paiement_final,
         },

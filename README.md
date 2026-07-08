@@ -10,9 +10,11 @@
 - [Configuration](#configuration)
 - [Gestion des Campagnes](#gestion-des-campagnes)
 - [API Reference](#api-reference)
+- [Gestion des paiements prestataires](#gestion-des-paiements-prestataires)
 - [Sécurité](#sécurité--gestion-des-accès)
 - [Technique](#technique)
 - [Documentation](#documentation)
+- [Historique des modifications](#historique-des-modifications)
 
 ## Description
 
@@ -370,6 +372,51 @@ Supprimer un utilisateur
 
 #### `GET /api/docs`
 Documentation OpenAPI complète de l'API
+
+## Gestion des paiements prestataires
+
+Le paiement d'un prestataire sur une campagne (`PaiementPrestataire`) est composé de :
+- **paiement_base** : montant de référence pour la campagne/l'affectation.
+- **sanction_montant** : somme des pénalités appliquées (matériel en mauvais état, cf. `MaterielsCase`).
+- **paiement_final** = `paiement_base - sanction_montant` (jamais négatif).
+
+### Configuration des paiements (`ConfigurationPaiement`)
+
+Le montant de base et le montant de pénalité **ne sont plus codés en dur** dans les routes. Ils sont
+définis par service (`Service`) et par type de client (`ClientType` : EXTERNE / INTERNE), dans la table
+`ConfigurationPaiement` (contrainte d'unicité sur `id_service` + `type_client`).
+
+- Le calcul passe systématiquement par `getConfigurationPaiement(id_service, type_client)`
+  (`lib/services/paiementConfig.ts`).
+- **Si aucune configuration n'existe** pour le service et le type de client d'une campagne, la
+  génération automatique du paiement (lors de l'enregistrement d'un état de matériel) est
+  **bloquée avec une erreur explicite** — aucun paiement à 0 ou incohérent n'est créé.
+- Ce calcul s'applique aux routes `POST/PUT /api/materiels-cases` (génération/mise à jour
+  automatique du paiement + pénalité) et à `GET /api/paiements/calculer/:id_campagne/:id_prestataire`
+  (prévisualisation).
+- Les paiements "tiers" (`type: AUTRE`, créés via la modale *Créer un paiement tiers*) ne passent
+  **pas** par cette configuration : leur montant est saisi manuellement par l'utilisateur
+  (`POST /api/paiements`).
+
+#### `GET /api/configurations-paiement`
+Liste toutes les configurations (avec le service associé). Accès : ADMIN.
+
+#### `POST /api/configurations-paiement`
+Créer une configuration :
+```json
+{
+  "id_service": "string",
+  "type_client": "EXTERNE|INTERNE",
+  "montant_base": 5000,
+  "montant_penalite": 2000
+}
+```
+
+#### `GET / PUT / DELETE /api/configurations-paiement/:id`
+Consulter, modifier (montant_base / montant_penalite) ou supprimer une configuration. Accès : ADMIN.
+
+Interface d'administration : `/dashboard/configurations-paiement` (lien "Config. paiements" dans la
+sidebar, visible uniquement par le rôle ADMIN).
 
 ## Sécurité & Gestion des accès
 
@@ -802,3 +849,8 @@ git push origin main
 
 ### API OpenAPI
 Spec disponible sur `GET /api/docs`
+
+## Historique des modifications
+
+Voir [HISTORIQUE.md](./HISTORIQUE.md) pour le journal détaillé des modifications apportées au projet
+(corrections, nouvelles fonctionnalités, incidents et leur résolution).
