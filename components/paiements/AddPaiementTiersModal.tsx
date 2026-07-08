@@ -5,6 +5,7 @@ import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
 import { X, Save, PlusCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 interface AddPaiementTiersModalProps {
     isOpen: boolean;
@@ -150,46 +151,37 @@ export default function AddPaiementTiersModal({
                 <form onSubmit={handleSubmit} className="p-6 space-y-4">
                     <div>
                         <label className="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300">Campagne</label>
-                        <select
+                        <SearchableSelect
                             value={selectedCampaignId}
-                            onChange={(e) => setSelectedCampaignId(e.target.value)}
+                            onChange={setSelectedCampaignId}
                             disabled={loadingCampagnes}
-                            required
-                            className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-sm focus:ring-[#d61353]"
-                        >
-                            <option value="">{loadingCampagnes ? "Chargement..." : "Sélectionner une campagne..."}</option>
-                            {campagnes.map((c) => (
-                                <option key={c.id_campagne} value={c.id_campagne}>
-                                    {c.nom_campagne}
-                                </option>
-                            ))}
-                        </select>
+                            loading={loadingCampagnes}
+                            placeholder="Sélectionner une campagne..."
+                            searchPlaceholder="Rechercher une campagne..."
+                            emptyMessage="Aucune campagne trouvée"
+                            options={campagnes.map((c) => ({ value: c.id_campagne, label: c.nom_campagne }))}
+                        />
                     </div>
 
                     <div>
                         <label className="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300">Prestataire</label>
-                        <select
+                        <SearchableSelect
                             value={selectedPrestataireId}
-                            onChange={(e) => setSelectedPrestataireId(e.target.value)}
+                            onChange={setSelectedPrestataireId}
                             disabled={loadingPrestataires || !selectedCampaignId}
-                            required
-                            className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-sm focus:ring-[#d61353]"
-                        >
-                            <option value="">
-                                {!selectedCampaignId
+                            loading={loadingPrestataires}
+                            placeholder={
+                                !selectedCampaignId
                                     ? "Sélectionnez d'abord une campagne..."
-                                    : loadingPrestataires
-                                    ? "Chargement..."
-                                    : prestataires.length === 0
-                                    ? "Aucun prestataire affecté à cette campagne"
-                                    : "Sélectionner un prestataire..."}
-                            </option>
-                            {prestataires.map((p) => (
-                                <option key={p.id_prestataire} value={p.id_prestataire}>
-                                    {p.nom} {p.prenom}
-                                </option>
-                            ))}
-                        </select>
+                                    : "Sélectionner un prestataire..."
+                            }
+                            searchPlaceholder="Rechercher un prestataire..."
+                            emptyMessage="Aucun prestataire affecté à cette campagne"
+                            options={prestataires.map((p) => ({
+                                value: p.id_prestataire,
+                                label: `${p.nom} ${p.prenom}`,
+                            }))}
+                        />
                     </div>
 
                     <div>
