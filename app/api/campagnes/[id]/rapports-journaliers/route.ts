@@ -1,0 +1,141 @@
+import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { ROLES } from "@/lib/permissions";
+import { validateStrict } from "@/lib/validation/schemas";
+import {
+  rapportJournalierCreateSchema,
+  rapportJournalierFilterSchema,
+  validateDonnees,
+} from "@/lib/validation/rapportJournalierSchemas";
+import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+
+function isoJour(dateISO: string): string {
+  return new Date(dateISO).toISOString().slice(0, 10);
+}
+
+function combinerDateHeure(dateISO: string, heure: string | null | undefined): Date | null {
+  if (!heure) return null;
+  return new Date(`${isoJour(dateISO)}T${heure}:00.000Z`);
+}
+
+// GET /api/campagnes/[id]/rapports-journaliers - Lister les rapports journaliers d'une campagne
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const authCheck = await requireRoles(request, ROLES.rapports_journaliers.lecture);
+    if (!authCheck.ok) return authCheck.response;
+
+    const { id } = await params;
+
+    const { searchParams } = new URL(request.url);
+    const v = validateStrict(rapportJournalierFilterSchema, {
+      page: searchParams.get("page") ?? undefined,
+      limit: searchParams.get("limit") ?? undefined,
+    });
+    if (!v.success) return NextResponse.json({ message: v.error }, { status: 400 });
+    const { page, limit } = v.data as { page: number; limit: number };
+
+    const where = { id_campagne: id };
+    const skip = (page - 1) * limit;
+    const [rapports, total] = await Promise.all([
+      prisma.rapportJournalier.findMany({
+        where,
+        include: {
+          arrets: { orderBy: { ordre: "asc" } },
+          auteur: { select: { id_user: true, nom: true, prenom: true } },
+        },
+        orderBy: { date_rapport: "desc" },
+        skip,
+        take: limit,
+      }),
+      prisma.rapportJournalier.count({ where }),
+    ]);
+
+    return NextResponse.json({ rapports, total, page, totalPages: Math.ceil(total / limit) });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+// POST /api/campagnes/[id]/rapports-journaliers - Créer le rapport d'un jour de déploiement
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const authCheck = await requireRoles(request, ROLES.rapports_journaliers.ecriture);
+    if (!authCheck.ok) return authCheck.response;
+
+    const { id } = await params;
+
+    const campagne = await prisma.campagne.findUnique({
+      where: { id_campagne: id },
+      include: { service: { include: { champs_rapport: { where: { actif: true } } } } },
+    });
+    if (!campagne) throw new AppError("Campagne non trouvée", 404);
+    if (campagne.service.mode_rapport !== "DEPLOIEMENT_JOURNALIER") {
+      throw new AppError(
+        "Ce service n'est pas configuré en mode déploiement journalier",
+        409
+      );
+    }
+
+    const body = await request.json();
+    const v = validateStrict(rapportJournalierCreateSchema, body);
+    if (!v.success) return NextResponse.json({ message: v.error }, { status: 400 });
+
+    interface PostData {
+      date_rapport: string;
+      heure_debut?: string | null;
+      heure_fin?: string | null;
+      commentaire?: string | null;
+      donnees?: Record<string, unknown> | null;
+      arrets: Array<{ ordre?: number; lieu_nom: string; itineraire?: string | null; urls: string[] }>;
+    }
+    const { date_rapport, heure_debut, heure_fin, commentaire, donnees, arrets } = v.data as PostData;
+
+    const heureDebut = combinerDateHeure(date_rapport, heure_debut);
+    const heureFin = combinerDateHeure(date_rapport, heure_fin);
+    if (heureDebut && heureFin && heureFin <= heureDebut) {
+      throw new AppError(
+        "L'heure de fin doit être après l'heure de début (scindez en 2 rapports si le déploiement traverse minuit)",
+        400
+      );
+    }
+
+    const donneesValidation = validateDonnees(campagne.service.champs_rapport, donnees);
+    if (!donneesValidation.success) throw new AppError(donneesValidation.error, 400);
+
+    const rapport = await prisma.rapportJournalier.create({
+      data: {
+        id_campagne: id,
+        id_auteur: authCheck.user.id_user,
+        date_rapport: new Date(`${isoJour(date_rapport)}T00:00:00.000Z`),
+        heure_debut: heureDebut,
+        heure_fin: heureFin,
+        commentaire: commentaire || null,
+        donnees: donneesValidation.data as Prisma.InputJsonValue,
+        arrets: {
+          create: arrets.map((a, index) => ({
+            ordre: a.ordre ?? index,
+            lieu_nom: a.lieu_nom,
+            itineraire: a.itineraire || null,
+            urls: a.urls,
+          })),
+        },
+      },
+      include: {
+        arrets: { orderBy: { ordre: "asc" } },
+        auteur: { select: { id_user: true, nom: true, prenom: true } },
+      },
+    });
+
+    return NextResponse.json({ message: "Rapport journalier créé avec succès", rapport }, { status: 201 });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}

@@ -103,3 +103,19 @@ export function validateData<T = any>(schema: Joi.ObjectSchema, data: unknown): 
 
   return { success: true, data: value as T }
 }
+
+// Variante stricte (rejette les clés inconnues au lieu de les retirer silencieusement) —
+// utilisée pour les routes terrain (photos-terrain, rapports-journaliers) où une clé
+// inattendue signale plus souvent un bug client qu'un champ à ignorer.
+export function validateStrict<T = any>(schema: Joi.ObjectSchema, data: unknown): { success: true; data: T } | { success: false; error: string } {
+  const { error, value } = schema.validate(data, {
+    abortEarly: false,
+    allowUnknown: false
+  })
+
+  if (error) {
+    return { success: false, error: error.details.map(d => d.message).join(', ') }
+  }
+
+  return { success: true, data: value as T }
+}

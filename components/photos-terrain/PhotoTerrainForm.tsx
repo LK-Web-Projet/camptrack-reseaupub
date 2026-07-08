@@ -1,10 +1,11 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect } from "react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
-import { Camera, Upload, X, ImageIcon, CalendarDays, MapPin } from "lucide-react"
+import { CalendarDays, MapPin } from "lucide-react"
 import { format } from "date-fns"
+import PhotoZone, { type PhotoPreview, compressImage } from "@/components/shared/PhotoZone"
 
 interface Service { id_service: string; nom: string }
 interface Campagne {
@@ -14,7 +15,6 @@ interface Campagne {
   service?: Service | null
 }
 interface Lieu { id_lieu: string; nom: string; ville: string }
-interface PhotoPreview { file: File; preview: string }
 
 const INPUT_CLASS =
   "w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#d61353]/30"
@@ -29,235 +29,6 @@ const TYPOLOGIES = [
 
 function isAfficheIndoor(serviceNom?: string | null) {
   return (serviceNom ?? "").toLowerCase().includes("indoor")
-}
-
-// Compression client-side des images pour réduire la taille transférée (utile sur mobile)
-// Sur mobile: qualité réduite + dimensions réduites pour éviter les timeouts
-async function compressImage(file: File, maxDim = 1200, quality = 0.6): Promise<File> {
-  try {
-    if (!file.type.startsWith('image/')) return file;
-    
-    // Si déjà petit (< 500KB), garder l'original
-    if (file.size < 500 * 1024) return file;
-    
-    const img = document.createElement('img')
-    const url = URL.createObjectURL(file)
-    img.src = url
-    
-    await new Promise<void>((res, rej) => {
-      img.onload = () => res();
-      img.onerror = () => rej();
-      setTimeout(() => rej(new Error('Image load timeout')), 5000);
-    })
-    
-    let { width, height } = img
-    URL.revokeObjectURL(url)
-
-    // Determine new size - réduit davantage sur mobile
-    const max = Math.max(width, height)
-    const isMobile = window.innerWidth < 768;
-    const actualMaxDim = isMobile ? Math.min(maxDim, 800) : maxDim;
-    const actualQuality = isMobile ? Math.min(quality, 0.55) : quality;
-    
-    if (max <= actualMaxDim) return file
-    
-    const scale = actualMaxDim / max
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(width * scale)
-    canvas.height = Math.round(height * scale)
-    
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return file
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-
-    const blob: Blob | null = await new Promise(resolve => 
-      canvas.toBlob(resolve, 'image/jpeg', actualQuality)
-    )
-    if (!blob) return file
-    
-    const compressed = new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' })
-    console.log(`Compressed ${file.name}: ${(file.size/1024/1024).toFixed(2)}MB → ${(compressed.size/1024/1024).toFixed(2)}MB`)
-    
-    return compressed
-  } catch (e) {
-    console.warn('Compression failed, using original:', e)
-    return file
-  }
-}
-
-// ── Zone photo réutilisable ──────────────────────────────────────────────────
-interface PhotoZoneProps {
-  label: string
-  required?: boolean
-  multiple?: boolean
-  previews: PhotoPreview[]
-  onAdd: (files: File[]) => void | Promise<void>
-  onRemove: (index: number) => void
-  onClear: () => void
-  hint?: string
-}
-
-function PhotoZone({ label, required, multiple = true, previews, onAdd, onRemove, onClear, hint }: PhotoZoneProps) {
-  const videoRef      = useRef<HTMLVideoElement>(null)
-  const canvasRef     = useRef<HTMLCanvasElement>(null)
-  const streamRef     = useRef<MediaStream | null>(null)
-  const fileInputRef  = useRef<HTMLInputElement>(null)
-  const cameraFallRef = useRef<HTMLInputElement>(null)
-  const [isCameraActive, setIsCameraActive] = useState(false)
-
-  useEffect(() => {
-    if (isCameraActive && streamRef.current && videoRef.current) {
-      videoRef.current.srcObject = streamRef.current
-      videoRef.current.play().catch(() => {})
-    }
-  }, [isCameraActive])
-
-  useEffect(() => () => {
-    streamRef.current?.getTracks().forEach(t => t.stop())
-  }, [])
-
-  const startCamera = async () => {
-    if (!navigator.mediaDevices?.getUserMedia) { cameraFallRef.current?.click(); return }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
-      streamRef.current = stream
-      setIsCameraActive(true)
-    } catch { cameraFallRef.current?.click() }
-  }
-
-  const stopCamera = () => {
-    streamRef.current?.getTracks().forEach(t => t.stop())
-    streamRef.current = null
-    setIsCameraActive(false)
-  }
-
-  const capturePhoto = () => {
-    if (!videoRef.current || !canvasRef.current) return
-    const video  = videoRef.current
-    const canvas = canvasRef.current
-    canvas.width  = video.videoWidth
-    canvas.height = video.videoHeight
-    canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height)
-    canvas.toBlob(blob => {
-      if (!blob) return
-      const file = new File([blob], `capture-${Date.now()}.jpg`, { type: "image/jpeg" })
-      onAdd([file])
-      if (!multiple) stopCamera()
-    }, "image/jpeg", 0.85)
-  }
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? [])
-    if (files.length) onAdd(multiple ? files : [files[0]])
-    e.target.value = ""
-  }
-
-  const handleClearAll = () => { stopCamera(); onClear() }
-
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <label className={LABEL_CLASS}>
-          {label} {required && <span className="text-[#d61353]">*</span>}
-          {previews.length > 0 && (
-            <span className="ml-2 text-xs bg-[#d61353]/10 text-[#d61353] px-2 py-0.5 rounded-full font-semibold normal-case tracking-normal">
-              {previews.length} photo{previews.length > 1 ? "s" : ""}
-            </span>
-          )}
-        </label>
-        {previews.length > 0 && !isCameraActive && (
-          <button type="button" onClick={handleClearAll}
-            className="text-xs text-red-500 hover:text-red-700 font-medium transition">
-            Effacer
-          </button>
-        )}
-      </div>
-      {hint && <p className="text-xs text-gray-400 -mt-1">{hint}</p>}
-
-      <div className="border-2 border-dashed border-gray-200 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700/30 overflow-hidden flex flex-col relative min-h-[220px]">
-
-        {/* État initial */}
-        {!previews.length && !isCameraActive && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
-            <ImageIcon className="w-10 h-10 text-gray-300 dark:text-gray-500 mb-3" />
-            <p className="text-sm text-gray-400 dark:text-gray-500 mb-4">{label}</p>
-            <div className="flex gap-3 flex-wrap justify-center">
-              <button type="button" onClick={startCamera}
-                className="flex items-center gap-2 px-4 py-2.5 bg-[#d61353] text-white rounded-lg hover:bg-[#b01044] text-sm font-medium transition shadow-sm">
-                <Camera size={15} /> Caméra
-              </button>
-              <button type="button" onClick={() => fileInputRef.current?.click()}
-                className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-600 text-sm font-medium transition shadow-sm">
-                <Upload size={15} /> Galerie
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Vue caméra */}
-        <div className={`relative bg-black flex flex-col ${isCameraActive ? "flex-1" : "hidden"}`}>
-          <video ref={videoRef} autoPlay playsInline muted
-            className="w-full h-full object-cover flex-1" style={{ minHeight: "180px" }} />
-          <canvas ref={canvasRef} className="hidden" />
-          {previews.length > 0 && (
-            <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-sm text-white text-xs px-2.5 py-1 rounded-full">
-              {previews.length} photo{previews.length > 1 ? "s" : ""}
-            </div>
-          )}
-          <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/70 to-transparent flex justify-center items-center gap-6">
-            <button type="button" onClick={stopCamera}
-              className="p-2.5 bg-white/20 backdrop-blur-md rounded-full text-white hover:bg-white/30 transition">
-              <X size={18} />
-            </button>
-            <button type="button" onClick={capturePhoto}
-              className="w-14 h-14 bg-white rounded-full shadow-xl hover:scale-105 transition flex items-center justify-center border-4 border-gray-200">
-              <div className="w-9 h-9 bg-white rounded-full border-2 border-gray-300" />
-            </button>
-            <div className="w-10 h-10" />
-          </div>
-        </div>
-
-        {/* Grille aperçus */}
-        {previews.length > 0 && !isCameraActive && (
-          <div className="flex-1 p-3 overflow-y-auto">
-            <div className={`grid gap-2 ${multiple ? "grid-cols-3" : "grid-cols-1"}`}>
-              {previews.map((p, i) => (
-                <div key={i} className="relative aspect-square rounded-lg overflow-hidden border border-gray-100 dark:border-gray-600 bg-gray-100 dark:bg-gray-700 group">
-                  <img src={p.preview} alt="" className="w-full h-full object-cover" />
-                  <button type="button" onClick={() => onRemove(i)}
-                    className="absolute top-1 right-1 p-1 bg-red-500 text-white rounded-full shadow-md opacity-0 group-hover:opacity-100 sm:opacity-100 transition-opacity">
-                    <X size={12} />
-                  </button>
-                  {multiple && (
-                    <span className="absolute bottom-1 left-1 bg-black/50 text-white text-[10px] px-1.5 py-0.5 rounded">
-                      #{i + 1}
-                    </span>
-                  )}
-                </div>
-              ))}
-              {/* Ajouter d'autres (multi seulement) */}
-              {multiple && (
-                <button type="button" onClick={() => fileInputRef.current?.click()}
-                  className="flex flex-col items-center justify-center border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg aspect-square hover:bg-gray-50 dark:hover:bg-gray-600 hover:border-[#d61353]/50 transition group">
-                  <Upload size={16} className="text-gray-400 group-hover:text-[#d61353] mb-1 transition" />
-                  <span className="text-[10px] text-gray-400 group-hover:text-[#d61353]">Galerie</span>
-                </button>
-              )}
-            </div>
-            {multiple && (
-              <button type="button" onClick={startCamera}
-                className="mt-3 w-full flex items-center justify-center gap-2 py-2 bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-500 text-sm font-medium transition">
-                <Camera size={14} /> Prendre une autre photo
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-
-      <input ref={fileInputRef} type="file" accept="image/*" multiple={multiple} className="sr-only" onChange={handleFileChange} />
-      <input ref={cameraFallRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={handleFileChange} />
-    </div>
-  )
 }
 
 // ── Formulaire principal ─────────────────────────────────────────────────────

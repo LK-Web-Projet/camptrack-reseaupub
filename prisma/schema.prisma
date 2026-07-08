@@ -103,28 +103,50 @@ enum AffectationStatus {
   ANNULE
 }
 
+enum ModeRapportService {
+  INSTALLATION_SIMPLE
+  DEPLOIEMENT_JOURNALIER
+  VISITE_PONCTUELLE
+}
+
+enum TypeChampRapport {
+  NOMBRE
+  TEXTE
+  HEURE
+  BOOLEEN
+  LISTE_CHOIX
+}
+
+enum ModeAgregation {
+  SOMME
+  MOYENNE
+  MAX
+  DERNIERE_VALEUR
+  LISTE
+}
 
 model User {
-  id_user               String         @id @default(cuid())
-  nom                   String
-  prenom                String
-  nom_utilisateur       String?        @unique
-  type_user             UserType
-  email                 String         @unique
-  password              String
-  contact               String?
-  is_active             Boolean        @default(true)
-  created_at            DateTime       @default(now())
-  updated_at            DateTime       @updatedAt
-  campagnes                    Campagne[]
-  campagnes_supervisees        Campagne[]          @relation("CampagneSuperviseur")
-  notifications                Notification[]
-  refreshTokens                RefreshToken[]
-  revokedTokens                RevokedToken[]
-  dysfonctionnements_crees     Dysfonctionnement[] @relation("DysfonctCreateur")
-  dysfonctionnements_modifies  Dysfonctionnement[] @relation("DysfonctModificateur")
-  documents                    DocumentService[]
-  photos_terrain               PhotoTerrain[]
+  id_user                     String              @id @default(cuid())
+  nom                         String
+  prenom                      String
+  nom_utilisateur             String?             @unique
+  type_user                   UserType
+  email                       String              @unique
+  password                    String
+  contact                     String?
+  is_active                   Boolean             @default(true)
+  created_at                  DateTime            @default(now())
+  updated_at                  DateTime            @updatedAt
+  campagnes                   Campagne[]
+  campagnes_supervisees       Campagne[]          @relation("CampagneSuperviseur")
+  notifications               Notification[]
+  refreshTokens               RefreshToken[]
+  revokedTokens               RevokedToken[]
+  dysfonctionnements_crees    Dysfonctionnement[] @relation("DysfonctCreateur")
+  dysfonctionnements_modifies Dysfonctionnement[] @relation("DysfonctModificateur")
+  documents                   DocumentService[]
+  photos_terrain              PhotoTerrain[]
+  rapports_journaliers        RapportJournalier[]
 
   @@map("users")
 }
@@ -190,16 +212,39 @@ model Lieu {
 }
 
 model Service {
-  id_service         String              @id @default(cuid())
+  id_service         String                @id @default(cuid())
   nom                String
   description        String?
-  created_at         DateTime            @default(now())
+  mode_rapport       ModeRapportService    @default(INSTALLATION_SIMPLE)
+  created_at         DateTime              @default(now())
   campagnes          Campagne[]
   prestataires       Prestataire[]
   dysfonctionnements Dysfonctionnement[]
   documents          DocumentService[]
+  champs_rapport     ServiceChampRapport[]
 
   @@map("services")
+}
+
+model ServiceChampRapport {
+  id_champ_rapport String           @id @default(cuid())
+  id_service       String
+  cle              String // immuable après création — clé stable dans le JSON `donnees`
+  label            String
+  type_champ       TypeChampRapport // immuable après création
+  unite            String?
+  obligatoire      Boolean          @default(false)
+  ordre            Int              @default(0)
+  options          Json? // String[] — requis si type_champ = LISTE_CHOIX
+  agregation       ModeAgregation? // null = exclu des totaux du rapport final
+  actif            Boolean          @default(true) // désactivation douce — jamais de DELETE physique
+  created_at       DateTime         @default(now())
+  updated_at       DateTime         @updatedAt
+
+  service Service @relation(fields: [id_service], references: [id_service], onDelete: Cascade)
+
+  @@unique([id_service, cle])
+  @@map("champs_rapport")
 }
 
 model Prestataire {
@@ -259,35 +304,36 @@ model PrestataireFichier {
 }
 
 model Campagne {
-  id_campagne      String                @id @default(cuid())
-  id_client        String
-  id_lieu          String
-  id_gestionnaire  String
-  id_service       String
-  nom_campagne     String
-  description      String?
-  objectif         String?
-  quantite_service Int?
-  nbr_prestataire  Int?
-  type_campagne    TypeCampagne?
-  date_debut       DateTime
-  date_fin         DateTime
-  date_creation    DateTime              @default(now())
-  status           CampagneStatus        @default(PLANIFIEE)
-  updated_at       DateTime              @updatedAt
-  id_superviseur   String?
-  id_campagne_parent String?
-  client           Client                @relation(fields: [id_client], references: [id_client])
-  gestionnaire     User                  @relation(fields: [id_gestionnaire], references: [id_user])
-  lieu             Lieu                  @relation(fields: [id_lieu], references: [id_lieu])
-  service          Service               @relation(fields: [id_service], references: [id_service])
-  superviseur      User?                 @relation("CampagneSuperviseur", fields: [id_superviseur], references: [id_user])
-  campagne_parent  Campagne?             @relation("CampagneRenouvellement", fields: [id_campagne_parent], references: [id_campagne], onDelete: SetNull)
-  renouvellements  Campagne[]            @relation("CampagneRenouvellement")
-  fichiers         FichierCampagne[]
-  dommages         MaterielsCase[]
-  affectations     PrestataireCampagne[]
-  photos_terrain   PhotoTerrain[]
+  id_campagne          String                @id @default(cuid())
+  id_client            String
+  id_lieu              String
+  id_gestionnaire      String
+  id_service           String
+  nom_campagne         String
+  description          String?
+  objectif             String?
+  quantite_service     Int?
+  nbr_prestataire      Int?
+  type_campagne        TypeCampagne?
+  date_debut           DateTime
+  date_fin             DateTime
+  date_creation        DateTime              @default(now())
+  status               CampagneStatus        @default(PLANIFIEE)
+  updated_at           DateTime              @updatedAt
+  id_superviseur       String?
+  id_campagne_parent   String?
+  client               Client                @relation(fields: [id_client], references: [id_client])
+  gestionnaire         User                  @relation(fields: [id_gestionnaire], references: [id_user])
+  lieu                 Lieu                  @relation(fields: [id_lieu], references: [id_lieu])
+  service              Service               @relation(fields: [id_service], references: [id_service])
+  superviseur          User?                 @relation("CampagneSuperviseur", fields: [id_superviseur], references: [id_user])
+  campagne_parent      Campagne?             @relation("CampagneRenouvellement", fields: [id_campagne_parent], references: [id_campagne], onDelete: SetNull)
+  renouvellements      Campagne[]            @relation("CampagneRenouvellement")
+  fichiers             FichierCampagne[]
+  dommages             MaterielsCase[]
+  affectations         PrestataireCampagne[]
+  photos_terrain       PhotoTerrain[]
+  rapports_journaliers RapportJournalier[]
 
   @@index([status])
   @@index([date_fin])
@@ -327,10 +373,10 @@ model PaiementPrestataire {
   type             TypePaiement        @default(INSTALLATION)
   description      String?
   affectation      PrestataireCampagne @relation(fields: [id_campagne, id_prestataire], references: [id_campagne, id_prestataire])
-  
+
   // Nouveaux champs pour paiement multiple
-  statut           StatutPaiement      @default(EN_ATTENTE)
-  transactions     Transaction[]
+  statut       StatutPaiement @default(EN_ATTENTE)
+  transactions Transaction[]
 
   @@index([id_campagne, id_prestataire])
   @@index([statut])
@@ -338,20 +384,20 @@ model PaiementPrestataire {
 }
 
 model Transaction {
-  id_transaction   String              @id @default(cuid())
+  id_transaction   String   @id @default(cuid())
   id_paiement      String
   montant          Float
-  date_transaction DateTime            @default(now())
+  date_transaction DateTime @default(now())
   moyen_paiement   String?
   reference        String?
   note             String?
-  created_at       DateTime            @default(now())
+  created_at       DateTime @default(now())
   created_by       String?
-  
-  paiement         PaiementPrestataire @relation(fields: [id_paiement], references: [id_paiement], onDelete: Cascade)
 
-  @@map("transactions")
+  paiement PaiementPrestataire @relation(fields: [id_paiement], references: [id_paiement], onDelete: Cascade)
+
   @@index([id_paiement])
+  @@map("transactions")
 }
 
 model MaterielsCase {
@@ -497,8 +543,8 @@ model DocumentService {
   created_at    DateTime       @default(now())
   updated_at    DateTime       @updatedAt
 
-  service       Service?       @relation(fields: [id_service], references: [id_service])
-  createur      User           @relation(fields: [id_createur], references: [id_user])
+  service  Service? @relation(fields: [id_service], references: [id_service])
+  createur User     @relation(fields: [id_createur], references: [id_user])
 
   @@index([id_service])
   @@index([type_fichier])
@@ -512,23 +558,60 @@ model PhotoTerrain {
   lieu_nom        String
   lieu_ville      String?
   objet           String?
-  urls            Json     // String[] — photos des affiches/panneaux installés
-  url_photo_lieu  String?  // Photo du lieu (restaurant, salle...) — AFFICHE_INDOOR
-  typologie       String?  // Type de lieu (Restaurant, Salle de gym...) — AFFICHE_INDOOR
-  nombre_panneaux Int?     // Nombre d'affiches installées — AFFICHE_INDOOR
-  public_cible    String?  // Description du public visé — AFFICHE_INDOOR
+  urls            Json // String[] — photos des affiches/panneaux installés
+  url_photo_lieu  String? // Photo du lieu (restaurant, salle...) — AFFICHE_INDOOR
+  typologie       String? // Type de lieu (Restaurant, Salle de gym...) — AFFICHE_INDOOR
+  nombre_panneaux Int? // Nombre d'affiches installées — AFFICHE_INDOOR
+  public_cible    String? // Description du public visé — AFFICHE_INDOOR
   date_prise      DateTime @default(now()) // Date de la prise de vue (modifiable par l'utilisateur)
   created_at      DateTime @default(now())
   updated_at      DateTime @updatedAt
 
-  campagne    Campagne @relation(fields: [id_campagne], references: [id_campagne])
-  auteur      User     @relation(fields: [id_auteur], references: [id_user])
+  campagne Campagne @relation(fields: [id_campagne], references: [id_campagne])
+  auteur   User     @relation(fields: [id_auteur], references: [id_user])
 
   @@index([id_campagne])
   @@index([id_auteur])
   @@index([date_prise])
   @@index([created_at])
   @@map("photos_terrain")
+}
+
+model RapportJournalier {
+  id_rapport_journalier String    @id @default(cuid())
+  id_campagne           String
+  id_auteur             String
+  date_rapport          DateTime // normalisée à minuit à l'écriture
+  heure_debut           DateTime?
+  heure_fin             DateTime?
+  donnees               Json? // { [cle]: valeur } — champs dynamiques définis par ServiceChampRapport
+  commentaire           String?
+  created_at            DateTime  @default(now())
+  updated_at            DateTime  @updatedAt
+
+  campagne Campagne                 @relation(fields: [id_campagne], references: [id_campagne])
+  auteur   User                     @relation(fields: [id_auteur], references: [id_user])
+  arrets   RapportJournalierArret[]
+
+  @@index([id_campagne, date_rapport])
+  @@index([id_auteur])
+  @@map("rapports_journaliers")
+}
+
+model RapportJournalierArret {
+  id_arret              String   @id @default(cuid())
+  id_rapport_journalier String
+  ordre                 Int      @default(0)
+  lieu_nom              String
+  itineraire            String?
+  urls                  Json // String[] — photos de cet arrêt
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
+
+  rapport RapportJournalier @relation(fields: [id_rapport_journalier], references: [id_rapport_journalier], onDelete: Cascade)
+
+  @@index([id_rapport_journalier, ordre])
+  @@map("rapport_journalier_arrets")
 }
 
 model Dysfonctionnement {
@@ -546,9 +629,9 @@ model Dysfonctionnement {
   created_at           DateTime                  @default(now())
   updated_at           DateTime                  @updatedAt
 
-  service              Service?                  @relation(fields: [id_service], references: [id_service])
-  createur             User                      @relation("DysfonctCreateur", fields: [id_createur], references: [id_user])
-  modificateur         User?                     @relation("DysfonctModificateur", fields: [id_modificateur], references: [id_user])
+  service      Service? @relation(fields: [id_service], references: [id_service])
+  createur     User     @relation("DysfonctCreateur", fields: [id_createur], references: [id_user])
+  modificateur User?    @relation("DysfonctModificateur", fields: [id_modificateur], references: [id_user])
 
   @@index([statut])
   @@index([priorite])

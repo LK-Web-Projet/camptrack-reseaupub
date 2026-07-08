@@ -110,6 +110,17 @@ export const ROLES = {
     modification: [UserRole.ADMIN, UserRole.EQUIPE],   // modifier / supprimer
     rapports:     [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.EQUIPE],
   },
+
+  // Rapports journaliers (déploiement multi-jours) : même logique que photos_terrain.
+  // La lecture de la CONFIG des champs (ServiceChampRapport) utilise aussi ce groupe
+  // (et non `services.lecture`, trop restrictif) pour que l'équipe terrain puisse
+  // charger la liste des champs à remplir dans le formulaire de saisie.
+  rapports_journaliers: {
+    lecture:      [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.EQUIPE],
+    ecriture:     [UserRole.ADMIN, UserRole.EQUIPE],                   // création (saisie journalière)
+    modification: [UserRole.ADMIN, UserRole.EQUIPE],   // modifier / supprimer
+    rapports:     [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.EQUIPE],
+  },
 } as const;
 
 /**

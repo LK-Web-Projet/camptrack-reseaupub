@@ -20,13 +20,14 @@ import DownloadPhotosButton from "@/components/reports/DownloadPhotosButton";
 import DownloadExcelButton from "@/components/reports/DownloadExcelButton";
 import RenewCampaignModal from "@/components/campagnes/RenewCampaignModal";
 import CampagnePhotosTerrain from "@/components/campagnes/CampagnePhotosTerrain";
+import CampagneRapportsJournaliers from "@/components/campagnes/CampagneRapportsJournaliers";
 import EndAssignmentModal from "@/components/campagnes/EndAssignmentModal";
 import PrestataireMaterielsModal from "@/components/paiements/PrestataireMaterielsModal";
 import { ROLES } from "@/lib/permissions";
 
 interface Client { id_client?: string; nom?: string; prenom?: string; entreprise?: string | null; contact?: string | null; mail?: string | null; }
 interface Lieu { id_lieu?: string; nom?: string; ville?: string; }
-interface Service { id_service?: string; nom?: string; description?: string | null; }
+interface Service { id_service?: string; nom?: string; description?: string | null; mode_rapport?: string | null; }
 interface Gestionnaire { id_user?: string; nom?: string; prenom?: string; email?: string; }
 interface Affectation {
   prestataire: { id_prestataire: string; nom?: string; prenom?: string; contact?: string; service?: { nom?: string } | null; };
@@ -52,7 +53,7 @@ interface Campagne {
   date_creation?: string | null; updated_at?: string | null;
   client?: Client | null; lieu?: Lieu | null; service?: Service | null; gestionnaire?: Gestionnaire | null;
   affectations?: Affectation[] | null; fichiers?: Fichier[] | null;
-  _count?: { affectations?: number; fichiers?: number; dommages?: number };
+  _count?: { affectations?: number; fichiers?: number; dommages?: number; rapports_journaliers?: number };
   id_campagne_parent?: string | null;
   campagne_parent?: { id_campagne: string; nom_campagne: string } | null;
 }
@@ -316,6 +317,10 @@ export default function DetailCampagne({ id }: { id: string }) {
   const normPlaque = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
   const canSeePhotosTerrain = ROLES.photos_terrain.lecture.includes(user?.type_user as typeof ROLES.photos_terrain.lecture[number]);
+  const canSeeRapportsJournaliers = ROLES.rapports_journaliers.lecture.includes(user?.type_user as typeof ROLES.rapports_journaliers.lecture[number]);
+  const modeRapportService = campagne.service?.mode_rapport;
+  const showRapportsJournaliers = canSeeRapportsJournaliers && !!campagne.service?.id_service &&
+    ((!!modeRapportService && modeRapportService !== "INSTALLATION_SIMPLE") || (campagne._count?.rapports_journaliers ?? 0) > 0);
 
   const filteredPrestataires = prestataires.filter(p => {
     const q = normalize(searchQuery); const qp = normPlaque(searchQuery);
@@ -504,6 +509,22 @@ export default function DetailCampagne({ id }: { id: string }) {
           title="Photos terrain"
         >
           <CampagnePhotosTerrain campagneId={id} />
+        </CollapsibleSection>
+      )}
+
+      {/* Rapports journaliers — services à déploiement multi-jours (ex: vélos publicitaires) */}
+      {showRapportsJournaliers && (
+        <CollapsibleSection
+          icon={<ClipboardList className="w-4 h-4 text-[#d61353]" />}
+          iconBg="bg-[#d61353]/10"
+          title="Rapports journaliers"
+          badge={campagne._count?.rapports_journaliers ?? 0}
+        >
+          <CampagneRapportsJournaliers
+            campagneId={id}
+            idService={campagne.service!.id_service!}
+            nomCampagne={campagne.nom_campagne ?? "Campagne"}
+          />
         </CollapsibleSection>
       )}
 

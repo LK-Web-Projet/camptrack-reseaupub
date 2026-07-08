@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Pencil, Trash2, Plus, Briefcase, Search } from "lucide-react";
+import { Pencil, Trash2, Plus, Briefcase, Search, Settings2 } from "lucide-react";
+import Link from "next/link";
 import AddService from "@/components/services/AddService";
 import EditService from "@/components/services/EditService";
 import DeleteService from "@/components/services/DeleteService";
@@ -167,6 +168,9 @@ export default function ServiceTable() {
                     <td className="px-4 py-3.5">
                       {isAdmin && (
                         <div className="flex items-center gap-1.5">
+                          <Link href={`/dashboard/services/${s.id_service}`} title="Configurer les rapports" className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-600 transition">
+                            <Settings2 className="w-4 h-4" />
+                          </Link>
                           <button title="Modifier" onClick={() => { setServiceToEdit(s); setIsEditModalOpen(true); }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
                             <Pencil className="w-4 h-4" />
                           </button>

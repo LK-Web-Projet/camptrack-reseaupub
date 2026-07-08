@@ -2,7 +2,11 @@
   "permissions": {
     "allow": [
       "Bash(git -C /c/Users/HP/Desktop/Dev/camptrack-reseaupub log --oneline --all)",
-      "Bash(git -C /c/Users/HP/Desktop/Dev/camptrack-reseaupub ls-files)"
+      "Bash(git -C /c/Users/HP/Desktop/Dev/camptrack-reseaupub ls-files)",
+      "PowerShell(npx prisma validate)",
+      "PowerShell(npx prisma db push)",
+      "Skill(run)",
+      "Skill(run:*)"
     ]
   }
 }

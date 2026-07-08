@@ -54,7 +54,8 @@ export async function GET(
           select: {
             id_service: true,
             nom: true,
-            description: true
+            description: true,
+            mode_rapport: true
           }
         },
         gestionnaire: {
@@ -145,7 +146,8 @@ export async function GET(
           select: {
             affectations: true,
             fichiers: true,
-            dommages: true
+            dommages: true,
+            rapports_journaliers: true
           }
         }
       }
@@ -284,22 +286,24 @@ export async function DELETE(
       throw new AppError("Campagne non trouvée", 404);
     }
 
-    // Vérifier si la campagne a des affectations ou fichiers
+    // Vérifier si la campagne a des affectations, fichiers ou rapports journaliers
+    // (rapports_journaliers n'a pas de cascade de suppression définie dans le schéma)
     const relatedData = await prisma.campagne.findUnique({
       where: { id_campagne: campagneId },
       include: {
         _count: {
           select: {
             affectations: true,
-            fichiers: true
+            fichiers: true,
+            rapports_journaliers: true
           }
         }
       }
     });
 
-    if (relatedData && (relatedData._count.affectations > 0 || relatedData._count.fichiers > 0)) {
+    if (relatedData && (relatedData._count.affectations > 0 || relatedData._count.fichiers > 0 || relatedData._count.rapports_journaliers > 0)) {
       throw new AppError(
-        "Impossible de supprimer cette campagne car elle a des prestataires affectés ou des fichiers associés",
+        "Impossible de supprimer cette campagne car elle a des prestataires affectés, des fichiers ou des rapports journaliers associés",
         400
       );
     }

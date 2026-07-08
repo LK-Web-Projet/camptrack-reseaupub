@@ -23,7 +23,23 @@ export async function GET(
         id_service: true,
         nom: true,
         description: true,
+        mode_rapport: true,
         created_at: true,
+        champs_rapport: {
+          orderBy: { ordre: 'asc' },
+          select: {
+            id_champ_rapport: true,
+            cle: true,
+            label: true,
+            type_champ: true,
+            unite: true,
+            obligatoire: true,
+            ordre: true,
+            options: true,
+            agregation: true,
+            actif: true
+          }
+        },
         prestataires: {
           select: {
             id_prestataire: true,
@@ -123,6 +139,7 @@ export async function PUT(
         id_service: true,
         nom: true,
         description: true,
+        mode_rapport: true,
         created_at: true
       }
     });

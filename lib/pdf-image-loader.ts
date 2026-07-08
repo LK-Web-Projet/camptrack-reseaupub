@@ -166,6 +166,34 @@ export async function prechargerImagesCampagneRapport<
   }
 }
 
+/**
+ * Pré-charge toutes les photos d'arrêts d'un rapport global (rapports journaliers) via le proxy.
+ */
+export async function prechargerImagesRapportFinal<
+  A extends { urls: string[] },
+  R extends { arrets: A[] },
+  T extends { rapports: R[] },
+>(data: T): Promise<T> {
+  const toutesLesUrls: string[] = []
+  for (const rapport of data.rapports) {
+    for (const arret of rapport.arrets) {
+      toutesLesUrls.push(...(Array.isArray(arret.urls) ? arret.urls : []))
+    }
+  }
+  const résultats = await chargerUrlsEnBase64(toutesLesUrls)
+
+  return {
+    ...data,
+    rapports: data.rapports.map((rapport) => ({
+      ...rapport,
+      arrets: rapport.arrets.map((arret) => ({
+        ...arret,
+        urls: (Array.isArray(arret.urls) ? arret.urls : []).map((url: string) => résultats.get(url) ?? url),
+      })),
+    })),
+  }
+}
+
 // ── Pré-chargement des images de l'historique prestataire ──────────────────
 
 export interface PrestataireHistoriqueData {

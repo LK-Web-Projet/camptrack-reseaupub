@@ -39,6 +39,7 @@ export async function GET(request: NextRequest) {
           id_service: true,
           nom: true,
           description: true,
+          mode_rapport: true,
           created_at: true,
           _count: {
             select: {

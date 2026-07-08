@@ -13,7 +13,8 @@ export const serviceUpdateSchema = Joi.object({
   nom: Joi.string().min(2).trim().optional().messages({
     'string.min': 'Le nom doit contenir au moins 2 caractères'
   }),
-  description: Joi.string().trim().optional().allow('')
+  description: Joi.string().trim().optional().allow(''),
+  mode_rapport: Joi.string().valid('INSTALLATION_SIMPLE', 'DEPLOIEMENT_JOURNALIER', 'VISITE_PONCTUELLE').optional()
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification'
 })
