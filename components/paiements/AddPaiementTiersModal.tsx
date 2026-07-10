@@ -24,6 +24,11 @@ interface Prestataire {
     prenom: string;
 }
 
+interface Affectation {
+    prestataire: Prestataire | null;
+    paiement?: Array<{ type: string }> | null;
+}
+
 export default function AddPaiementTiersModal({
     isOpen,
     onClose,
@@ -32,7 +37,8 @@ export default function AddPaiementTiersModal({
     const { apiClient } = useAuth();
     const [campagnes, setCampagnes] = useState<Campagne[]>([]);
     const [selectedCampaignId, setSelectedCampaignId] = useState("");
-    const [prestataires, setPrestataires] = useState<Prestataire[]>([]);
+    const [affectations, setAffectations] = useState<Affectation[]>([]);
+    const [isRenouvellementCampagne, setIsRenouvellementCampagne] = useState(false);
     const [selectedPrestataireId, setSelectedPrestataireId] = useState("");
     const [type, setType] = useState("AUTRE");
     const [montantBase, setMontantBase] = useState("");
@@ -61,7 +67,8 @@ export default function AddPaiementTiersModal({
 
         fetchCampagnes();
         setSelectedCampaignId("");
-        setPrestataires([]);
+        setAffectations([]);
+        setIsRenouvellementCampagne(false);
         setSelectedPrestataireId("");
         setType("AUTRE");
         setMontantBase("");
@@ -70,7 +77,8 @@ export default function AddPaiementTiersModal({
 
     useEffect(() => {
         if (!selectedCampaignId) {
-            setPrestataires([]);
+            setAffectations([]);
+            setIsRenouvellementCampagne(false);
             setSelectedPrestataireId("");
             return;
         }
@@ -81,12 +89,10 @@ export default function AddPaiementTiersModal({
                 const res = await apiClient(`/api/campagnes/${selectedCampaignId}`);
                 if (!res.ok) throw new Error("Erreur de chargement des prestataires de la campagne");
                 const data = await res.json();
-                const affectations = data.campagne?.affectations || [];
-                const list = affectations
-                    .filter((aff: any) => !aff.paiement || aff.paiement.length === 0)
-                    .map((aff: any) => aff.prestataire)
-                    .filter((p: any) => p !== null && p !== undefined);
-                setPrestataires(list);
+                const list: Affectation[] = (data.campagne?.affectations || [])
+                    .filter((aff: Affectation) => aff.prestataire !== null && aff.prestataire !== undefined);
+                setAffectations(list);
+                setIsRenouvellementCampagne(!!data.campagne?.id_campagne_parent);
                 setSelectedPrestataireId("");
             } catch (err) {
                 console.error(err);
@@ -98,6 +104,42 @@ export default function AddPaiementTiersModal({
 
         fetchPrestataires();
     }, [selectedCampaignId, apiClient]);
+
+    const prestataires = affectations
+        .map((aff) => aff.prestataire)
+        .filter((p): p is Prestataire => p !== null && p !== undefined);
+
+    // Principe : "Tiers" est toujours disponible (répétable à volonté). Les autres types ne
+    // peuvent survenir qu'une seule fois par affectation, et selon des types de campagne différents :
+    // - campagne sans parent (originale) : Installation (une fois) + Désinstallation (une fois)
+    // - campagne avec parent (renouvellement) : Renouvellement (une fois) uniquement — pas
+    //   d'installation ni de désinstallation possible sur une campagne de renouvellement.
+    const selectedAffectation = affectations.find(
+        (aff) => aff.prestataire?.id_prestataire === selectedPrestataireId
+    );
+    const hasInstallation = selectedAffectation?.paiement?.some((p) => p.type === "INSTALLATION");
+    const hasDesinstallation = selectedAffectation?.paiement?.some((p) => p.type === "DESINSTALLATION");
+    const hasRenouvellement = selectedAffectation?.paiement?.some((p) => p.type === "RENOUVELLEMENT");
+
+    const typeOptions = [
+        { value: "AUTRE", label: "Tiers" },
+        ...(!isRenouvellementCampagne && !hasInstallation
+            ? [{ value: "INSTALLATION", label: "Installation" }]
+            : []),
+        ...(!isRenouvellementCampagne && !hasDesinstallation
+            ? [{ value: "DESINSTALLATION", label: "Désinstallation" }]
+            : []),
+        ...(isRenouvellementCampagne && !hasRenouvellement
+            ? [{ value: "RENOUVELLEMENT", label: "Renouvellement" }]
+            : []),
+    ];
+
+    useEffect(() => {
+        if (!typeOptions.some((opt) => opt.value === type)) {
+            setType("AUTRE");
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isRenouvellementCampagne, hasInstallation, hasDesinstallation, hasRenouvellement]);
 
     if (!isOpen) return null;
 
@@ -179,7 +221,7 @@ export default function AddPaiementTiersModal({
                                     : "Sélectionner un prestataire..."
                             }
                             searchPlaceholder="Rechercher un prestataire..."
-                            emptyMessage="Aucun prestataire éligible (tous ont déjà un paiement généré)"
+                            emptyMessage="Aucun prestataire affecté à cette campagne"
                             options={prestataires.map((p) => ({
                                 value: p.id_prestataire,
                                 label: `${p.nom} ${p.prenom}`,
@@ -195,10 +237,9 @@ export default function AddPaiementTiersModal({
                             required
                             className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-sm focus:ring-[#d61353]"
                         >
-                            <option value="AUTRE">Tiers</option>
-                            <option value="INSTALLATION">Installation</option>
-                            <option value="DESINSTALLATION">Désinstallation</option>
-                            <option value="RENOUVELLEMENT">Renouvellement</option>
+                            {typeOptions.map((opt) => (
+                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
                         </select>
                     </div>
 
