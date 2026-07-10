@@ -83,6 +83,7 @@ export async function GET(
         campagne: affectation.campagne,
         prestataire: affectation.prestataire,
         paiement_base,
+        montant_desinstallation: configPaiement.montant_desinstallation,
         sanction_montant,
         paiement_final,
         details: {
