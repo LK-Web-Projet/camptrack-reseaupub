@@ -26,20 +26,20 @@ export async function buildRapportFinal(id_campagne: string) {
     );
   }
 
-  const rapports = await prisma.rapportJournalier.findMany({
+  const rapports = await prisma.rapports_journaliers.findMany({
     where: { id_campagne },
     include: {
-      arrets: { orderBy: { ordre: "asc" } },
-      auteur: { select: { nom: true, prenom: true } },
+      rapport_journalier_arrets: { orderBy: { ordre: "asc" } },
+      users: { select: { nom: true, prenom: true } },
     },
     orderBy: [{ date_rapport: "asc" }, { created_at: "asc" }],
   });
 
   const joursDistincts = new Set(rapports.map((r) => isoJour(r.date_rapport)));
   const dureeTotaleHeures = rapports.reduce((sum, r) => sum + dureeHeures(r.heure_debut, r.heure_fin), 0);
-  const totalArrets = rapports.reduce((sum, r) => sum + r.arrets.length, 0);
+  const totalArrets = rapports.reduce((sum, r) => sum + r.rapport_journalier_arrets.length, 0);
   const totalPhotos = rapports.reduce(
-    (sum, r) => sum + r.arrets.reduce((s, a) => s + (Array.isArray(a.urls) ? (a.urls as unknown[]).length : 0), 0),
+    (sum, r) => sum + r.rapport_journalier_arrets.reduce((s, a) => s + (Array.isArray(a.urls) ? (a.urls as unknown[]).length : 0), 0),
     0
   );
   const commentaires = rapports
@@ -47,7 +47,7 @@ export async function buildRapportFinal(id_campagne: string) {
     .map((r) => ({
       date: isoJour(r.date_rapport),
       commentaire: r.commentaire as string,
-      auteur: `${r.auteur.prenom} ${r.auteur.nom}`,
+      auteur: `${r.users.prenom} ${r.users.nom}`,
     }));
 
   const champs = campagne.service.champs_rapport.map((champ) => ({
@@ -84,8 +84,8 @@ export async function buildRapportFinal(id_campagne: string) {
       duree_heures: Math.round(dureeHeures(r.heure_debut, r.heure_fin) * 100) / 100,
       donnees: r.donnees,
       commentaire: r.commentaire,
-      auteur: `${r.auteur.prenom} ${r.auteur.nom}`,
-      arrets: r.arrets.map((a) => ({
+      auteur: `${r.users.prenom} ${r.users.nom}`,
+      arrets: r.rapport_journalier_arrets.map((a) => ({
         lieu_nom: a.lieu_nom,
         itineraire: a.itineraire,
         urls: Array.isArray(a.urls) ? (a.urls as string[]) : [],

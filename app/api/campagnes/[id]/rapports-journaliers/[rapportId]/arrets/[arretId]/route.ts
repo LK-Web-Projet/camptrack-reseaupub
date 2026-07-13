@@ -12,15 +12,15 @@ async function loadArretAutorise(
   arretId: string,
   user: { id_user: string; type_user: string }
 ) {
-  const arret = await prisma.rapportJournalierArret.findUnique({
+  const arret = await prisma.rapport_journalier_arrets.findUnique({
     where: { id_arret: arretId },
-    include: { rapport: true },
+    include: { rapports_journaliers: true },
   });
-  if (!arret || arret.id_rapport_journalier !== rapportId || arret.rapport.id_campagne !== id_campagne) {
+  if (!arret || arret.id_rapport_journalier !== rapportId || arret.rapports_journaliers.id_campagne !== id_campagne) {
     throw new AppError("Arrêt non trouvé", 404);
   }
   const isAdmin = user.type_user === "ADMIN";
-  if (!isAdmin && arret.rapport.id_auteur !== user.id_user) {
+  if (!isAdmin && arret.rapports_journaliers.id_auteur !== user.id_user) {
     throw new AppError("Non autorisé", 403);
   }
   return arret;
@@ -50,7 +50,7 @@ export async function PATCH(
     }
     const { ordre, lieu_nom, itineraire, urls } = v.data as PatchData;
 
-    const updated = await prisma.rapportJournalierArret.update({
+    const updated = await prisma.rapport_journalier_arrets.update({
       where: { id_arret: arretId },
       data: {
         ...(ordre !== undefined ? { ordre } : {}),
@@ -78,7 +78,7 @@ export async function DELETE(
     const { id, rapportId, arretId } = await params;
     await loadArretAutorise(id, rapportId, arretId, authCheck.user);
 
-    await prisma.rapportJournalierArret.delete({ where: { id_arret: arretId } });
+    await prisma.rapport_journalier_arrets.delete({ where: { id_arret: arretId } });
     return NextResponse.json({ message: "Arrêt supprimé avec succès" });
   } catch (error) {
     return handleApiError(error);

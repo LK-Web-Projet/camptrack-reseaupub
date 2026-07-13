@@ -18,9 +18,9 @@ export async function POST(
     if (!authCheck.ok) return authCheck.response;
 
     const { id, rapportId } = await params;
-    const rapport = await prisma.rapportJournalier.findUnique({
+    const rapport = await prisma.rapports_journaliers.findUnique({
       where: { id_rapport_journalier: rapportId },
-      include: { _count: { select: { arrets: true } } },
+      include: { _count: { select: { rapport_journalier_arrets: true } } },
     });
     if (!rapport || rapport.id_campagne !== id) throw new AppError("Rapport non trouvé", 404);
 
@@ -41,10 +41,10 @@ export async function POST(
     }
     const { ordre, lieu_nom, itineraire, urls } = v.data as PostData;
 
-    const arret = await prisma.rapportJournalierArret.create({
+    const arret = await prisma.rapport_journalier_arrets.create({
       data: {
         id_rapport_journalier: rapportId,
-        ordre: ordre ?? rapport._count.arrets,
+        ordre: ordre ?? rapport._count.rapport_journalier_arrets,
         lieu_nom,
         itineraire: itineraire || null,
         urls,

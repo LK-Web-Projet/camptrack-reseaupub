@@ -20,14 +20,14 @@ export async function PATCH(
 
     const { id, champId } = await params;
 
-    const champ = await prisma.serviceChampRapport.findUnique({ where: { id_champ_rapport: champId } });
+    const champ = await prisma.champs_rapport.findUnique({ where: { id_champ_rapport: champId } });
     if (!champ || champ.id_service !== id) throw new AppError("Champ non trouvé", 404);
 
     const body = await request.json();
     const validation = validateData(serviceChampRapportUpdateSchema, body);
     if (!validation.success) throw new AppError(validation.error, 400);
 
-    const updated = await prisma.serviceChampRapport.update({
+    const updated = await prisma.champs_rapport.update({
       where: { id_champ_rapport: champId },
       data: validation.data,
     });

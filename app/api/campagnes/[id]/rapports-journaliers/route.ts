@@ -41,19 +41,27 @@ export async function GET(
 
     const where = { id_campagne: id };
     const skip = (page - 1) * limit;
-    const [rapports, total] = await Promise.all([
-      prisma.rapportJournalier.findMany({
+    const [rapportsBruts, total] = await Promise.all([
+      prisma.rapports_journaliers.findMany({
         where,
         include: {
-          arrets: { orderBy: { ordre: "asc" } },
-          auteur: { select: { id_user: true, nom: true, prenom: true } },
+          rapport_journalier_arrets: { orderBy: { ordre: "asc" } },
+          users: { select: { id_user: true, nom: true, prenom: true } },
         },
         orderBy: { date_rapport: "desc" },
         skip,
         take: limit,
       }),
-      prisma.rapportJournalier.count({ where }),
+      prisma.rapports_journaliers.count({ where }),
     ]);
+
+    // Le frontend attend `arrets`/`auteur` (contrat API existant) alors que les relations
+    // Prisma s'appellent `rapport_journalier_arrets`/`users` — on renomme à la sortie.
+    const rapports = rapportsBruts.map(({ rapport_journalier_arrets, users, ...rest }) => ({
+      ...rest,
+      arrets: rapport_journalier_arrets,
+      auteur: users,
+    }));
 
     return NextResponse.json({ rapports, total, page, totalPages: Math.ceil(total / limit) });
   } catch (error) {
@@ -110,7 +118,7 @@ export async function POST(
     const donneesValidation = validateDonnees(campagne.service.champs_rapport, donnees);
     if (!donneesValidation.success) throw new AppError(donneesValidation.error, 400);
 
-    const rapport = await prisma.rapportJournalier.create({
+    const rapportBrut = await prisma.rapports_journaliers.create({
       data: {
         id_campagne: id,
         id_auteur: authCheck.user.id_user,
@@ -119,7 +127,7 @@ export async function POST(
         heure_fin: heureFin,
         commentaire: commentaire || null,
         donnees: donneesValidation.data as Prisma.InputJsonValue,
-        arrets: {
+        rapport_journalier_arrets: {
           create: arrets.map((a, index) => ({
             ordre: a.ordre ?? index,
             lieu_nom: a.lieu_nom,
@@ -129,10 +137,13 @@ export async function POST(
         },
       },
       include: {
-        arrets: { orderBy: { ordre: "asc" } },
-        auteur: { select: { id_user: true, nom: true, prenom: true } },
+        rapport_journalier_arrets: { orderBy: { ordre: "asc" } },
+        users: { select: { id_user: true, nom: true, prenom: true } },
       },
     });
+
+    const { rapport_journalier_arrets, users, ...rest } = rapportBrut;
+    const rapport = { ...rest, arrets: rapport_journalier_arrets, auteur: users };
 
     return NextResponse.json({ message: "Rapport journalier créé avec succès", rapport }, { status: 201 });
   } catch (error) {

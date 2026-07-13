@@ -6,7 +6,10 @@
       "PowerShell(npx prisma validate)",
       "PowerShell(npx prisma db push)",
       "Skill(run)",
-      "Skill(run:*)"
+      "Skill(run:*)",
+      "Bash(npx prisma *)",
+      "Bash(xargs -I{} sh -c 'echo {}; wc -l {}')",
+      "Bash(npx tsc *)"
     ]
   }
 }

@@ -22,7 +22,7 @@ export async function GET(
     const service = await prisma.service.findUnique({ where: { id_service: id } });
     if (!service) throw new AppError("Service non trouvé", 404);
 
-    const champs = await prisma.serviceChampRapport.findMany({
+    const champs = await prisma.champs_rapport.findMany({
       where: { id_service: id },
       orderBy: { ordre: "asc" },
     });
@@ -52,7 +52,7 @@ export async function POST(
     const validation = validateData(serviceChampRapportCreateSchema, body);
     if (!validation.success) throw new AppError(validation.error, 400);
 
-    const champ = await prisma.serviceChampRapport.create({
+    const champ = await prisma.champs_rapport.create({
       data: { ...validation.data, id_service: id },
     });
 

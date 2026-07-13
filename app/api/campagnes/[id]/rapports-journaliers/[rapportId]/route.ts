@@ -17,9 +17,18 @@ function combinerDateHeure(dateISO: string, heure: string | null | undefined): D
 }
 
 const INCLUDE_DEFAULT = {
-  arrets: { orderBy: { ordre: "asc" as const } },
-  auteur: { select: { id_user: true, nom: true, prenom: true } },
+  rapport_journalier_arrets: { orderBy: { ordre: "asc" as const } },
+  users: { select: { id_user: true, nom: true, prenom: true } },
 };
+
+// Le frontend attend `arrets`/`auteur` (contrat API existant) alors que les relations Prisma
+// s'appellent `rapport_journalier_arrets`/`users` — on renomme à la sortie.
+function serializeRapport<T extends { rapport_journalier_arrets: unknown; users: unknown }>(
+  rapport: T
+) {
+  const { rapport_journalier_arrets, users, ...rest } = rapport;
+  return { ...rest, arrets: rapport_journalier_arrets, auteur: users };
+}
 
 // GET /api/campagnes/[id]/rapports-journaliers/[rapportId] - Détail d'un rapport journalier
 export async function GET(
@@ -31,13 +40,13 @@ export async function GET(
     if (!authCheck.ok) return authCheck.response;
 
     const { id, rapportId } = await params;
-    const rapport = await prisma.rapportJournalier.findUnique({
+    const rapport = await prisma.rapports_journaliers.findUnique({
       where: { id_rapport_journalier: rapportId },
       include: INCLUDE_DEFAULT,
     });
     if (!rapport || rapport.id_campagne !== id) throw new AppError("Rapport non trouvé", 404);
 
-    return NextResponse.json({ rapport });
+    return NextResponse.json({ rapport: serializeRapport(rapport) });
   } catch (error) {
     return handleApiError(error);
   }
@@ -54,10 +63,10 @@ export async function PATCH(
     if (!authCheck.ok) return authCheck.response;
 
     const { id, rapportId } = await params;
-    const existing = await prisma.rapportJournalier.findUnique({
+    const existing = await prisma.rapports_journaliers.findUnique({
       where: { id_rapport_journalier: rapportId },
       include: {
-        campagne: { include: { service: { include: { champs_rapport: { where: { actif: true } } } } } },
+        campagnes: { include: { service: { include: { champs_rapport: { where: { actif: true } } } } } },
       },
     });
     if (!existing || existing.id_campagne !== id) throw new AppError("Rapport non trouvé", 404);
@@ -92,12 +101,12 @@ export async function PATCH(
 
     let donneesFinal: Record<string, unknown> | undefined;
     if (donnees !== undefined) {
-      const donneesValidation = validateDonnees(existing.campagne.service.champs_rapport, donnees);
+      const donneesValidation = validateDonnees(existing.campagnes.service.champs_rapport, donnees);
       if (!donneesValidation.success) throw new AppError(donneesValidation.error, 400);
       donneesFinal = donneesValidation.data;
     }
 
-    const updated = await prisma.rapportJournalier.update({
+    const updated = await prisma.rapports_journaliers.update({
       where: { id_rapport_journalier: rapportId },
       data: {
         ...(date_rapport !== undefined ? { date_rapport: new Date(`${isoJour(date_rapport)}T00:00:00.000Z`) } : {}),
@@ -109,7 +118,7 @@ export async function PATCH(
       include: INCLUDE_DEFAULT,
     });
 
-    return NextResponse.json({ message: "Rapport modifié avec succès", rapport: updated });
+    return NextResponse.json({ message: "Rapport modifié avec succès", rapport: serializeRapport(updated) });
   } catch (error) {
     return handleApiError(error);
   }
@@ -125,7 +134,7 @@ export async function DELETE(
     if (!authCheck.ok) return authCheck.response;
 
     const { id, rapportId } = await params;
-    const rapport = await prisma.rapportJournalier.findUnique({ where: { id_rapport_journalier: rapportId } });
+    const rapport = await prisma.rapports_journaliers.findUnique({ where: { id_rapport_journalier: rapportId } });
     if (!rapport || rapport.id_campagne !== id) throw new AppError("Rapport non trouvé", 404);
 
     const isAdmin = authCheck.user.type_user === "ADMIN";
@@ -133,7 +142,7 @@ export async function DELETE(
       throw new AppError("Non autorisé", 403);
     }
 
-    await prisma.rapportJournalier.delete({ where: { id_rapport_journalier: rapportId } });
+    await prisma.rapports_journaliers.delete({ where: { id_rapport_journalier: rapportId } });
     return NextResponse.json({ message: "Rapport supprimé avec succès" });
   } catch (error) {
     return handleApiError(error);
