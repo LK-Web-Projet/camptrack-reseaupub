@@ -67,7 +67,7 @@ CampTrack est une API développée avec Next.js (App Router) permettant de gére
 ## Installation
 
 1. **Prérequis**
-   - Node.js >= 18
+   - Node.js >= 20 (l'image Docker de production utilise Node 22)
    - pnpm
    - PostgreSQL >= 15
 
@@ -90,11 +90,13 @@ CampTrack est une API développée avec Next.js (App Router) permettant de gére
 
    ```env
    DATABASE_URL="postgresql://user:pass@localhost:5432/camptrack"
+   DIRECT_URL="postgresql://user:pass@localhost:5432/camptrack"
    JWT_ACCESS_SECRET=<votre-secret-jwt-access>
    JWT_REFRESH_SECRET=<votre-secret-jwt-refresh>
    NODE_ENV=development
    CRON_SECRET=<votre-secret-cron>
    ```
+   `DIRECT_URL` est utilisé par Prisma pour les migrations (utile notamment avec Prisma Accelerate, où `DATABASE_URL` passe par un proxy).
 
    
 
@@ -251,14 +253,15 @@ Réponse :
 ```json
 {
   "user": {
-    "id": "string",
+    "id_user": "string",
     "email": "string",
-    "role": "ADMIN|SUPERVISEUR|EQUIPE"
+    "type_user": "ADMIN|SUPERVISEUR_CAMPAGNE|CONTROLEUR|OPERATIONNEL|EQUIPE|COMPTABLE"
   },
   "accessToken": "string",
   "refreshToken": "string"
 }
 ```
+Le `accessToken` et le `refreshToken` sont aussi posés en cookies `HttpOnly` (`accessToken` 15 min, `refreshToken` 7 jours).
 
 #### `POST /api/auth/refresh`
 ```json
@@ -343,14 +346,15 @@ Paramètres de requête:
 ### Utilisateurs (ADMIN only)
 
 #### `POST /api/users`
-Créer un utilisateur :
+Créer un utilisateur (ADMIN only) :
 ```json
 {
   "email": "string",
   "password": "string",
-  "role": "ADMIN|SUPERVISEUR|EQUIPE",
   "nom": "string",
-  "prenom": "string"
+  "prenom": "string",
+  "type_user": "ADMIN|SUPERVISEUR_CAMPAGNE|CONTROLEUR|OPERATIONNEL|EQUIPE|COMPTABLE",
+  "contact": "string (optionnel)"
 }
 ```
 
@@ -376,30 +380,35 @@ Documentation OpenAPI complète de l'API
 ### Authentification JWT
 
 - **Access Token**
-  - Durée de validité : 1 heure
-  - Stocké côté client
-  - Contient : userId, role
+  - Durée de validité : 15 minutes
+  - Renvoyé dans le body + cookie HttpOnly
+  - Contient : userId, email, role
   - Algorithme : HS256
 
 - **Refresh Token**
   - Durée de validité : 7 jours
   - Stocké hashé en base
   - Rotation à chaque utilisation
-  - Cookie HttpOnly en prod
+  - Cookie HttpOnly (flag `secure` activé en production)
 
 ### Protection des données
 
 - Validation des entrées (Joi)
 - Hashage bcrypt (mots de passe)
-- Rate limiting sur l'auth
-- Middleware CORS configuré
-- Headers sécurité (Helmet)
+- Rate limiting sur l'auth : **à ajouter** (non implémenté actuellement)
+- Middleware CORS : **à ajouter**
+- Headers sécurité (Helmet) : **à ajouter**
 
 ### Gestion des rôles
 
-- ADMIN : Accès total
-- SUPERVISEUR : Gestion campagnes
-- EQUIPE : Actions limitées
+- **ADMIN** : accès total (lecture/écriture sur toutes les ressources)
+- **SUPERVISEUR_CAMPAGNE** : gestion des campagnes et prestataires, modification de ses propres campagnes
+- **CONTROLEUR** : lecture étendue (campagnes, prestataires, lieux, appels, dysfonctionnements) + validation des dysfonctionnements
+- **OPERATIONNEL** : lecture opérationnelle (campagnes, prestataires, appels, dysfonctionnements)
+- **EQUIPE** : accès terrain limité (campagnes, lieux, appels, dysfonctionnements)
+- **COMPTABLE** : gestion des paiements, lecture des campagnes/prestataires
+
+Détail complet des permissions par ressource : `lib/permissions.ts`.
 
 ## Architecture du Projet
 
@@ -443,10 +452,12 @@ pnpm install
 Fichier .env :
 
 DATABASE_URL="postgresql://user:pass@localhost:5432/camptrack"
-JWT_SECRET="super-secret-jwt-key-123456789-change-in-prod"
+DIRECT_URL="postgresql://user:pass@localhost:5432/camptrack"
+JWT_ACCESS_SECRET="<généré-avec-crypto-randomBytes>"
+JWT_REFRESH_SECRET="<généré-avec-crypto-randomBytes>"
 
 
-📄 Copie le fichier .env.example en .env et remplis les valeurs.
+📄 Copie le fichier .env.exemple en .env et remplis les valeurs.
 
 3️⃣ Appliquer les migrations Prisma
 # Première initialisation
@@ -472,11 +483,24 @@ API Backend : http://localhost:3000/api/
 Interface Frontend : http://localhost:3000
 
 🧰 Scripts Utiles
-Script	Commande	Description
-dev	pnpm dev	Lance le serveur Next.js
-prisma:studio	npx prisma studio	Interface visuelle de la base de données
-prisma:generate	npx prisma generate	Régénère les types Prisma
-prisma:migrate	npx prisma migrate dev	Crée ou applique les migrations
+
+| Script | Commande | Description |
+|---|---|---|
+| dev | `pnpm dev` | Lance le serveur Next.js |
+| build | `pnpm build` | Build de production |
+| start | `pnpm start` | Démarre le serveur en prod |
+| lint | `pnpm lint` | Vérifie le code (ESLint) |
+| test | `pnpm test` | Lance les tests (Vitest) |
+| db:seed | `pnpm db:seed` | Crée/rejoue le seed (admin, règles de notif...) |
+| prisma:import | `pnpm prisma:import` | Import des prestataires depuis Excel |
+| db:backup | `pnpm db:backup` | Sauvegarde de la base |
+
+Pas de scripts `package.json` dédiés pour Prisma Studio/generate/migrate — passer par la CLI directement :
+```bash
+pnpm exec prisma studio
+pnpm exec prisma generate
+pnpm exec prisma migrate dev --name <description>
+```
 💻 Développement Backend (Octavio)
 🔀 Branche
 git checkout init/backend
@@ -503,7 +527,7 @@ git commit -m "feat(api): ajout /users + rôle ADMIN"
 
 🔑 JWT :
 
-Access Token → durée 1h
+Access Token → durée 15 min
 
 Refresh Token → durée 7 jours
 
@@ -515,7 +539,7 @@ Refresh Token → durée 7 jours
 
 🔐 HTTPS obligatoire en production
 
-⏱️ Rate limiting à ajouter (ex: express-rate-limit)
+⏱️ Rate limiting à ajouter (ex: middleware Next.js dédié ou solution edge type Upstash Ratelimit — `express-rate-limit` ne s'applique pas ici, pas de serveur Express)
 
 📚 Documentation Référente
 Thème	Ressource
@@ -534,7 +558,7 @@ UI	shadcn/ui Documentation
 ### Préparer l'environnement
 
 1. **Prérequis**
-   - Node.js 18+
+   - Node.js >= 20 (l'image Docker de production utilise Node 22)
    - pnpm
    - PostgreSQL 15
    - Git
@@ -549,13 +573,13 @@ UI	shadcn/ui Documentation
    pnpm install
 
    # Configurer environnement
-   cp .env.example .env
+   cp .env.exemple .env
    # Remplir les variables
 
    # Setup base de données
-   pnpm prisma:generate
-   pnpm prisma:migrate
-   pnpm prisma:seed
+   pnpm exec prisma generate
+   pnpm exec prisma migrate dev
+   pnpm db:seed
    ```
 
 ### Développement
@@ -576,11 +600,11 @@ UI	shadcn/ui Documentation
 
 3. **Tester les changements**
    ```bash
-   # Tests unitaires
+   # Tests unitaires (Vitest)
    pnpm test
-   
-   # E2E
-   pnpm test:e2e
+
+   # Watch mode
+   pnpm test:watch
    ```
 
 4. **Commit & Push**
@@ -601,13 +625,15 @@ UI	shadcn/ui Documentation
 
 2. **Créer utilisateur (Admin)**
    ```bash
-   curl -X POST http://localhost:3000/api/auth/register \
+   curl -X POST http://localhost:3000/api/users \
      -H "Content-Type: application/json" \
      -H "Authorization: Bearer <token>" \
      -d '{
        "email": "user@test.com",
        "password": "test123",
-       "role": "EQUIPE"
+       "nom": "Nom",
+       "prenom": "Prenom",
+       "type_user": "EQUIPE"
      }'
    ```
 
@@ -629,9 +655,9 @@ UI	shadcn/ui Documentation
 
 1. **Code**
    - TypeScript strict mode
-   - ESLint & Prettier
-   - Tests unitaires (Jest)
-   - Tests E2E (Cypress)
+   - ESLint
+   - Tests unitaires (Vitest + Testing Library)
+   - Tests E2E : non implémentés actuellement
 
 2. **Git**
    - Une feature par branche
@@ -648,15 +674,20 @@ UI	shadcn/ui Documentation
 
 ## 🔑 Sécrets & .env
 
-Créez ou mettez à jour votre fichier `.env.local` avec ces variables (exemples) :
+Créez ou mettez à jour votre fichier `.env` avec ces variables (exemples) — voir `.env.exemple` pour la liste complète :
 
 ```text
 DATABASE_URL="postgresql://user:password@localhost:5432/camptrack"
+DIRECT_URL="postgresql://user:password@localhost:5432/camptrack"
 JWT_ACCESS_SECRET=<généré-avec-crypto-randombytes>
 JWT_REFRESH_SECRET=<généré-avec-crypto-randombytes>
+CRON_SECRET=<généré-avec-crypto-randombytes>
+BLOB_READ_WRITE_TOKEN=<token-vercel-blob>
 SEED_ADMIN_EMAIL=user@admin.com
 SEED_ADMIN_PASSWORD=ChangeMe123!
 ```
+
+⚠️ Seul `.env` est ignoré par git (voir `.gitignore`) — `.env.local` ne l'est pas dans ce projet, à éviter pour ne pas risquer de committer des secrets.
 
 Générer des secrets robustes (PowerShell) :
 
@@ -672,7 +703,7 @@ Ne jamais stocker les secrets de production dans le repo.
 
 ```powershell
 pnpm install
-# copier .env.example -> .env.local et remplir
+# copier .env.exemple -> .env et remplir
 ```
 
 2) Appliquer les migrations / générer client Prisma (si nécessaire) :
@@ -713,7 +744,7 @@ Réponse attendue :
 6) Créer un nouvel utilisateur (ADMIN only) :
 
 ```powershell
-curl -X POST http://localhost:3000/api/auth/register \
+curl -X POST http://localhost:3000/api/users \
 	-H "Content-Type: application/json" \
 	-H "Authorization: Bearer <ACCESS_TOKEN>" \
 	-d '{"email":"newuser@local","password":"Password123!","nom":"Nom","prenom":"Prenom","type_user":"EQUIPE"}'
@@ -737,7 +768,7 @@ curl -X POST http://localhost:3000/api/auth/logout -H "Content-Type: application
 
 - Stocker les refresh tokens en base hashed (déjà implémenté) — permet la révocation.
 - En production, envoyer le refresh token dans un cookie HttpOnly Secure et ne pas le renvoyer dans le body.
-- Garder l'access token court (ex: 1 heure) et le refresh token plus long (7 jours) — rotation implémentée.
+- Garder l'access token court (actuellement 15 min) et le refresh token plus long (7 jours) — rotation implémentée.
 - Restreindre l'endpoint `register` au rôle ADMIN (déjà fait via `requireAdmin`).
 - Ajouter tests E2E pour login/refresh/logout.
 
@@ -757,18 +788,18 @@ curl -X POST http://localhost:3000/api/auth/logout -H "Content-Type: application
 pnpm dev           # Lance le serveur
 pnpm build         # Build de production
 pnpm start         # Démarre en prod
+pnpm lint          # ESLint
 
-# Base de données
-pnpm prisma:studio      # Interface DB
-pnpm prisma:generate    # Génère types
-pnpm prisma:migrate     # Migrations
-pnpm prisma:seed        # Crée admin
-pnpm prisma:import      # MIGRATION: Import prestataires (Excel)
+# Base de données (Prisma CLI, pas de wrapper pnpm dédié)
+pnpm exec prisma studio       # Interface DB
+pnpm exec prisma generate     # Génère les types
+pnpm exec prisma migrate dev  # Migrations
+pnpm db:seed                  # Crée/rejoue le seed
+pnpm prisma:import            # Import prestataires (Excel)
 
 # Tests
-pnpm test              # Tests unitaires
+pnpm test              # Tests unitaires (Vitest)
 pnpm test:watch        # Tests en watch
-pnpm test:e2e         # Tests E2E
 ```
 
 ### Workflow Git
