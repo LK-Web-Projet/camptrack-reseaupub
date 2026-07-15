@@ -1,8 +1,8 @@
 allowBuilds:
-  '@prisma/client': set this to true or false
-  esbuild: set this to true or false
-  prisma: set this to true or false
-  sharp: set this to true or false
+  '@prisma/client': true
+  esbuild: true
+  prisma: true
+  sharp: true
 ignoredBuiltDependencies:
   - '@prisma/client'
   - '@prisma/engines'
