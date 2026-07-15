@@ -6,6 +6,34 @@ pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
 
+## 2026-07-14 — Rattrapage de l'historique des migrations Prisma
+
+**Pourquoi :** l'historique de migrations trackées s'arrêtait au 28 janvier alors que ~8 tables/enums
+avaient été ajoutés depuis via `prisma db push` ou des scripts SQL posés directement dans
+`prisma/migrations/` (non reconnus par Prisma, qui n'y voyait que 4 migrations). Un `prisma migrate
+deploy` sur une base neuve (nouveau VPS, restauration, staging) n'aurait donc recréé que l'état de
+janvier — risque documenté dans l'entrée du 2026-07-08 ci-dessous, non résolu jusqu'ici.
+
+**Ce qui a changé :**
+- Vérification préalable (`prisma migrate diff --from-url <DIRECT_URL> --to-schema-datamodel
+  schema.prisma`) : diff vide, la base Supabase partagée et `schema.prisma` étaient déjà parfaitement
+  synchronisés — seul l'historique de migrations était incomplet, pas la structure réelle.
+- Les 4 anciennes migrations datées + les 4 scripts SQL en vrac ont été déplacés (pas supprimés) vers
+  `prisma/migrations_archive/`, conservés pour référence mais ignorés par Prisma (qui ne scanne que
+  `prisma/migrations/`).
+- Nouvelle migration unique `prisma/migrations/20260714131149_baseline_current_schema/migration.sql`,
+  générée directement depuis `schema.prisma` (`migrate diff --from-empty`, 29 tables + 19 enums) —
+  représente l'état complet actuel du schéma. Marquée comme déjà appliquée sur la base partagée via
+  `prisma migrate resolve --applied` (écriture uniquement dans la table interne `_prisma_migrations`,
+  aucune donnée ni structure touchée).
+- Vérifié après coup : `prisma migrate status` confirme un historique propre à 1 migration "up to
+  date" ; `prisma migrate diff` reste vide (aucune dérive introduite) ; `tsc --noEmit` et `vitest run`
+  restent au vert.
+- **Non traité à cette occasion** (limitation pré-existante) : l'absence de *shadow database*
+  utilisable avec le pooler Supabase rend `prisma migrate dev` toujours impraticable pour créer de
+  nouvelles migrations — `db push` reste la méthode de travail au quotidien tant que ce point n'est
+  pas adressé séparément.
+
 ## 2026-07-08 — Type de paiement RENOUVELLEMENT + affichage du type
 
 **Pourquoi :** aucun moyen de distinguer visuellement, dans la liste des paiements, un paiement
