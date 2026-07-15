@@ -10,6 +10,7 @@ import {
   type MaterielsQueryParams
 } from "@/lib/validation/materielsCaseSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { getConfigurationPaiement } from "@/lib/services/paiementConfig";
 
 // GET /api/materiels-cases - Lister tous les états de matériel
 export async function GET(request: NextRequest) {
@@ -133,11 +134,21 @@ export async function POST(request: NextRequest) {
       preuve_media
     } = validation.data as MaterielsCase;
 
-    // Vérifier que la campagne existe si fournie
+    // Vérifier que la campagne existe si fournie, et récupérer les infos nécessaires
+    // au calcul du paiement (service + type de client + campagne parente)
+    let campagne: {
+      id_campagne_parent: string | null;
+      id_service: string;
+      client: { type_client: "EXTERNE" | "INTERNE" };
+    } | null = null;
+    let configPaiement: { montant_base: number; montant_penalite: number } | null = null;
+
     if (id_campagne) {
-      const campagne = await prisma.campagne.findUnique({
+      campagne = await prisma.campagne.findUnique({
         where: { id_campagne },
-        include: {
+        select: {
+          id_campagne_parent: true,
+          id_service: true,
           client: {
             select: {
               type_client: true
@@ -148,6 +159,9 @@ export async function POST(request: NextRequest) {
       if (!campagne) {
         throw new AppError("Campagne non trouvée", 404);
       }
+
+      // Bloque tôt si aucune configuration de paiement n'existe pour ce service + type de client
+      configPaiement = await getConfigurationPaiement(campagne.id_service, campagne.client.type_client);
     }
 
     // Vérifier que le prestataire existe si fourni
@@ -178,30 +192,16 @@ export async function POST(request: NextRequest) {
     // ========================================================================
     // CALCUL AUTOMATIQUE DE LA PÉNALITÉ
     // ========================================================================
-    // Si l'état est MAUVAIS, appliquer automatiquement une pénalité
-    // Le montant dépend du type de client (EXTERNE: 2000 FCFA, INTERNE: 1000 FCFA)
+    // Si l'état est MAUVAIS, appliquer automatiquement une pénalité.
+    // Le montant vient de la configuration de paiement (service + type de client).
     // Pour BON ou MOYEN, aucune pénalité n'est appliquée
     // ========================================================================
     let penaliteCalculee = 0;
     let penaliteAppliquer = false;
 
-    if (etat === 'MAUVAIS' && id_campagne) {
-      const campagne = await prisma.campagne.findUnique({
-        where: { id_campagne },
-        include: {
-          client: {
-            select: {
-              type_client: true
-            }
-          }
-        }
-      });
-
-      if (campagne && campagne.client) {
-        // Définir la pénalité selon le type de client
-        penaliteCalculee = campagne.client.type_client === 'EXTERNE' ? 2000 : 1000;
-        penaliteAppliquer = true; // Appliquer automatiquement pour état MAUVAIS
-      }
+    if (etat === 'MAUVAIS' && configPaiement) {
+      penaliteCalculee = configPaiement.montant_penalite;
+      penaliteAppliquer = true; // Appliquer automatiquement pour état MAUVAIS
     }
 
     // Créer l'enregistrement
@@ -258,15 +258,6 @@ export async function POST(request: NextRequest) {
           // Si pas d'affectation, on log mais on ne bloque pas (très improbable ici)
           console.warn(`Affectation non trouvée pour paiement: cmp=${id_campagne}, prest=${id_prestataire}`);
         } else {
-          // 2. Récupérer le type de client pour déterminer le paiement de base, et id_campagne_parent
-          const campagne = await prisma.campagne.findUnique({
-            where: { id_campagne },
-            select: { 
-              id_campagne_parent: true,
-              client: { select: { type_client: true } } 
-            }
-          });
-
           // Si la campagne a un parent (renouvellement), mettre à jour date_creation à la date actuelle
           if (campagne?.id_campagne_parent) {
             await prisma.prestataireCampagne.update({
@@ -282,8 +273,7 @@ export async function POST(request: NextRequest) {
             });
           }
 
-          const typeClient = campagne?.client?.type_client ?? 'EXTERNE';
-          const paiementBase = typeClient === 'EXTERNE' ? 5000 : 3000;
+          const paiementBase = configPaiement!.montant_base;
 
           // 3. Calculer la somme totale des pénalités appliquées
           const penalitesAgg = await prisma.materielsCase.aggregate({
@@ -327,7 +317,8 @@ export async function POST(request: NextRequest) {
                 paiement_base: paiementBase,
                 paiement_final: paiementFinal,
                 sanction_montant: totalPenalites,
-                statut_paiement: false
+                statut_paiement: false,
+                type: campagne?.id_campagne_parent ? "RENOUVELLEMENT" : "INSTALLATION"
               }
             });
           }

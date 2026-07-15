@@ -103,6 +103,12 @@ export const ROLES = {
     acces: [UserRole.ADMIN],
   },
 
+  // Configuration des paiements (montants de base et pénalités par service + type de client)
+  configurations_paiement: {
+    lecture: [UserRole.ADMIN],
+    ecriture: [UserRole.ADMIN],
+  },
+
   // Photos terrain : saisie réservée à l'équipe terrain/ADMIN, consultation pour ADMIN/SUPERVISEUR/CONTROLEUR/EQUIPE
   photos_terrain: {
     lecture:      [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.EQUIPE],

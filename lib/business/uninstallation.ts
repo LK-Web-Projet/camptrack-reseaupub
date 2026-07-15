@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/utils/errorHandler";
+import { getConfigurationPaiement } from "@/lib/services/paiementConfig";
 
 /**
  * Libère tous les prestataires d'une campagne (disponible = true).
@@ -36,10 +37,35 @@ export async function libererPrestataires(campagneId: string, client?: any): Pro
 }
 
 /**
+ * Récupère récursivement les id de toutes les campagnes filles (renouvellements, et
+ * renouvellements de renouvellements, etc.) d'une campagne mère.
+ */
+async function getDescendantCampagneIds(id_campagne: string, tx: any): Promise<string[]> {
+  const ids: string[] = [];
+  let currentLevel = [id_campagne];
+
+  while (currentLevel.length > 0) {
+    const enfants = await tx.campagne.findMany({
+      where: { id_campagne_parent: { in: currentLevel } },
+      select: { id_campagne: true }
+    });
+    const childIds = enfants.map((c: { id_campagne: string }) => c.id_campagne);
+    ids.push(...childIds);
+    currentLevel = childIds;
+  }
+
+  return ids;
+}
+
+/**
  * Confirme la désinstallation des panneaux pour un prestataire sur une campagne.
  * - Vérifie que la campagne est terminée ou passée.
  * - Met à jour la date de désinstallation.
- * - Crée un paiement de 2000 FCFA pour le déplacement (SAUF si mode = REASSIGNATION).
+ * - Crée un paiement pour le déplacement, montant défini par ConfigurationPaiement
+ *   (service + type de client) — SAUF si mode = REASSIGNATION.
+ * - Propage le statut INACTIF à l'affectation du même prestataire sur toutes les
+ *   campagnes filles (renouvellements) de cette campagne, puisque la désinstallation
+ *   ne se fait que depuis la campagne mère.
  */
 export async function confirmUninstallation(
   id_campagne: string,
@@ -55,13 +81,24 @@ export async function confirmUninstallation(
       }
     },
     include: {
-      campagne: true
+      campagne: {
+        include: {
+          client: { select: { type_client: true } }
+        }
+      }
     }
   });
 
   if (!affectation) {
     throw new AppError("Affectation non trouvée", 404);
   }
+
+  // Résoudre la configuration de paiement AVANT toute mutation, pour bloquer
+  // franchement si elle n'existe pas (mode STANDARD uniquement, puisque
+  // REASSIGNATION ne génère pas de paiement).
+  const configPaiement = mode === "STANDARD"
+    ? await getConfigurationPaiement(affectation.campagne.id_service, affectation.campagne.client.type_client)
+    : null;
 
   // 2. Vérifier si la campagne est prête pour désinstallation
   const now = new Date();
@@ -100,17 +137,38 @@ export async function confirmUninstallation(
     // Note: disponible = true est maintenant géré à la clôture de la campagne.
     // confirmUninstallation gère uniquement la date de désinstallation et le paiement.
 
+    // 3.2 Propager le statut INACTIF à l'affectation du même prestataire sur toutes les
+    // campagnes filles (renouvellements) de cette campagne mère.
+    // Pas de filtre sur le status actuel : une affectation fille peut déjà être passée à
+    // TERMINE automatiquement (finalizeAssignmentsDueToday, quand sa date_fin est atteinte)
+    // avant même que la désinstallation manuelle de la mère ait lieu — il faut quand même
+    // lui appliquer la date et le statut de désinstallation.
+    const descendantIds = await getDescendantCampagneIds(id_campagne, tx);
+    if (descendantIds.length > 0) {
+      await tx.prestataireCampagne.updateMany({
+        where: {
+          id_campagne: { in: descendantIds },
+          id_prestataire
+        },
+        data: {
+          date_desinstallation: now,
+          status: "INACTIF"
+        }
+      });
+    }
+
     let paiement = null;
 
-    // 3.3 Création paiement forfaitaire de 2000 FCFA UNIQUEMENT SI STANDARD
-    if (mode === "STANDARD") {
+    // 3.3 Création paiement forfaitaire (montant configuré) UNIQUEMENT SI STANDARD
+    if (mode === "STANDARD" && configPaiement) {
+      const montant = configPaiement.montant_desinstallation;
       paiement = await tx.paiementPrestataire.create({
         data: {
           id_campagne,
           id_prestataire,
           type: "DESINSTALLATION",
-          paiement_base: 2000,
-          paiement_final: 2000,
+          paiement_base: montant,
+          paiement_final: montant,
           statut_paiement: false,
           statut: "EN_ATTENTE",
           sanction_montant: 0
@@ -148,6 +206,10 @@ export async function getCampaignsForUninstallation() {
         { status: "TERMINEE" },
         { date_fin: { lt: now } }
       ],
+      // La désinstallation ne se fait que sur les campagnes mères : une campagne de
+      // renouvellement (avec parent) n'est jamais désinstallée pour elle-même, son
+      // statut est propagé automatiquement lors de la désinstallation de la mère.
+      id_campagne_parent: null,
       // On ne filtre pas strictement ici sur les affectations pour pouvoir débuguer ce qui remonte
       // Mais idéalement on veut celles qui ont au moins une affectation
       affectations: {

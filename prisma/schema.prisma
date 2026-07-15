@@ -30,6 +30,27 @@ model User {
   rapports_journaliers        rapports_journaliers[]
   refreshTokens               RefreshToken[]
   revokedTokens               RevokedToken[]
+  id_user                     String                 @id @default(cuid())
+  nom                         String
+  prenom                      String
+  nom_utilisateur             String?                @unique
+  type_user                   UserType
+  email                       String                 @unique
+  password                    String
+  contact                     String?
+  is_active                   Boolean                @default(true)
+  created_at                  DateTime               @default(now())
+  updated_at                  DateTime               @updatedAt
+  campagnes                   Campagne[]
+  campagnes_supervisees       Campagne[]             @relation("CampagneSuperviseur")
+  documents                   DocumentService[]
+  dysfonctionnements_crees    Dysfonctionnement[]    @relation("DysfonctCreateur")
+  dysfonctionnements_modifies Dysfonctionnement[]    @relation("DysfonctModificateur")
+  notifications               Notification[]
+  photos_terrain              PhotoTerrain[]
+  rapports_journaliers        rapports_journaliers[]
+  refreshTokens               RefreshToken[]
+  revokedTokens               RevokedToken[]
 
   @@map("users")
 }
@@ -41,6 +62,7 @@ model RefreshToken {
   expires_at DateTime
   revoked    Boolean  @default(false)
   created_at DateTime @default(now())
+  jti        String?  @unique
   jti        String?  @unique
   user       User     @relation(fields: [userId], references: [id_user])
 
@@ -99,8 +121,34 @@ model Service {
   documents               DocumentService[]
   dysfonctionnements      Dysfonctionnement[]
   prestataires            Prestataire[]
+  id_service              String                  @id @default(cuid())
+  nom                     String
+  description             String?
+  created_at              DateTime                @default(now())
+  mode_rapport            ModeRapportService      @default(INSTALLATION_SIMPLE)
+  campagnes               Campagne[]
+  champs_rapport          champs_rapport[]
+  configurations_paiement ConfigurationPaiement[]
+  documents               DocumentService[]
+  dysfonctionnements      Dysfonctionnement[]
+  prestataires            Prestataire[]
 
   @@map("services")
+}
+
+model ConfigurationPaiement {
+  id_configuration        String     @id @default(cuid())
+  id_service              String
+  type_client             ClientType
+  montant_base            Float
+  montant_penalite        Float      @default(0)
+  montant_desinstallation Float      @default(0)
+  created_at              DateTime   @default(now())
+  updated_at              DateTime   @updatedAt
+  service                 Service    @relation(fields: [id_service], references: [id_service])
+
+  @@unique([id_service, type_client])
+  @@map("configurations_paiement")
 }
 
 model ConfigurationPaiement {
@@ -138,7 +186,9 @@ model Prestataire {
   etat_vehicule   Int?
   score           Float?
   nom_compte_momo String?
+  nom_compte_momo String?
   numero_momo     String?
+  appels          Appel[]
   appels          Appel[]
   incidents       Incident[]
   dommages        MaterielsCase[]
@@ -205,6 +255,36 @@ model Campagne {
   photos_terrain       PhotoTerrain[]
   affectations         PrestataireCampagne[]
   rapports_journaliers rapports_journaliers[]
+  id_campagne          String                 @id @default(cuid())
+  id_client            String
+  id_lieu              String
+  id_gestionnaire      String
+  id_service           String
+  nom_campagne         String
+  description          String?
+  objectif             String?
+  quantite_service     Int?
+  nbr_prestataire      Int?
+  type_campagne        TypeCampagne?
+  date_debut           DateTime
+  date_fin             DateTime
+  date_creation        DateTime               @default(now())
+  status               CampagneStatus         @default(PLANIFIEE)
+  updated_at           DateTime               @updatedAt
+  id_superviseur       String?
+  id_campagne_parent   String?
+  campagne_parent      Campagne?              @relation("CampagneRenouvellement", fields: [id_campagne_parent], references: [id_campagne])
+  renouvellements      Campagne[]             @relation("CampagneRenouvellement")
+  client               Client                 @relation(fields: [id_client], references: [id_client])
+  gestionnaire         User                   @relation(fields: [id_gestionnaire], references: [id_user])
+  lieu                 Lieu                   @relation(fields: [id_lieu], references: [id_lieu])
+  service              Service                @relation(fields: [id_service], references: [id_service])
+  superviseur          User?                  @relation("CampagneSuperviseur", fields: [id_superviseur], references: [id_user])
+  fichiers             FichierCampagne[]
+  dommages             MaterielsCase[]
+  photos_terrain       PhotoTerrain[]
+  affectations         PrestataireCampagne[]
+  rapports_journaliers rapports_journaliers[]
 
   @@index([status])
   @@index([date_fin])
@@ -219,6 +299,7 @@ model PrestataireCampagne {
   date_fin             DateTime?
   image_affiche        String?
   date_desinstallation DateTime?
+  status               AffectationStatus?
   status               AffectationStatus?
   paiement             PaiementPrestataire[]
   campagne             Campagne              @relation(fields: [id_campagne], references: [id_campagne])
@@ -239,9 +320,11 @@ model PaiementPrestataire {
   paiement_final   Float
   date_paiement    DateTime?
   statut_paiement  Boolean             @default(false)
+  statut_paiement  Boolean             @default(false)
   sanction_montant Float               @default(0)
   created_at       DateTime            @default(now())
   type             TypePaiement        @default(INSTALLATION)
+  statut           StatutPaiement      @default(EN_ATTENTE)
   statut           StatutPaiement      @default(EN_ATTENTE)
   description      String?
   affectation      PrestataireCampagne @relation(fields: [id_campagne, id_prestataire], references: [id_campagne, id_prestataire])
@@ -265,6 +348,7 @@ model Transaction {
   paiement         PaiementPrestataire @relation(fields: [id_paiement], references: [id_paiement], onDelete: Cascade)
 
   @@index([id_paiement])
+  @@map("transactions")
   @@map("transactions")
 }
 
@@ -411,6 +495,7 @@ model DocumentService {
   created_at    DateTime       @default(now())
   updated_at    DateTime       @updatedAt
   createur      User           @relation(fields: [id_createur], references: [id_user])
+  createur      User           @relation(fields: [id_createur], references: [id_user])
   service       Service?       @relation(fields: [id_service], references: [id_service])
 
   @@index([id_service])
@@ -426,7 +511,16 @@ model PhotoTerrain {
   objet           String?
   created_at      DateTime @default(now())
   id_saisie       String   @id @default(cuid())
+  id_saisie       String   @id @default(cuid())
   updated_at      DateTime @updatedAt
+  urls            Json
+  date_prise      DateTime @default(now())
+  nombre_panneaux Int?
+  public_cible    String?
+  typologie       String?
+  url_photo_lieu  String?
+  auteur          User     @relation(fields: [id_auteur], references: [id_user])
+  campagne        Campagne @relation(fields: [id_campagne], references: [id_campagne])
   urls            Json
   date_prise      DateTime @default(now())
   nombre_panneaux Int?
@@ -459,6 +553,7 @@ model Dysfonctionnement {
   updated_at           DateTime                  @updatedAt
   createur             User                      @relation("DysfonctCreateur", fields: [id_createur], references: [id_user])
   modificateur         User?                     @relation("DysfonctModificateur", fields: [id_modificateur], references: [id_user])
+  service              Service?                  @relation(fields: [id_service], references: [id_service])
   service              Service?                  @relation(fields: [id_service], references: [id_service])
 
   @@index([statut])

@@ -111,6 +111,7 @@ export async function GET(
                 sanction_montant: true,
                 date_paiement: true,
                 statut_paiement: true,
+                type: true,
                 created_at: true,
                 transactions: {
                   select: {

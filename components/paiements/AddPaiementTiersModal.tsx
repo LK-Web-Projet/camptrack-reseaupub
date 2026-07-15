@@ -5,6 +5,7 @@ import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
 import { X, Save, PlusCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 interface AddPaiementTiersModalProps {
     isOpen: boolean;
@@ -23,6 +24,11 @@ interface Prestataire {
     prenom: string;
 }
 
+interface Affectation {
+    prestataire: Prestataire | null;
+    paiement?: Array<{ type: string }> | null;
+}
+
 export default function AddPaiementTiersModal({
     isOpen,
     onClose,
@@ -31,8 +37,10 @@ export default function AddPaiementTiersModal({
     const { apiClient } = useAuth();
     const [campagnes, setCampagnes] = useState<Campagne[]>([]);
     const [selectedCampaignId, setSelectedCampaignId] = useState("");
-    const [prestataires, setPrestataires] = useState<Prestataire[]>([]);
+    const [affectations, setAffectations] = useState<Affectation[]>([]);
+    const [isRenouvellementCampagne, setIsRenouvellementCampagne] = useState(false);
     const [selectedPrestataireId, setSelectedPrestataireId] = useState("");
+    const [type, setType] = useState("AUTRE");
     const [montantBase, setMontantBase] = useState("");
     const [description, setDescription] = useState("");
     const [loading, setLoading] = useState(false);
@@ -59,15 +67,18 @@ export default function AddPaiementTiersModal({
 
         fetchCampagnes();
         setSelectedCampaignId("");
-        setPrestataires([]);
+        setAffectations([]);
+        setIsRenouvellementCampagne(false);
         setSelectedPrestataireId("");
+        setType("AUTRE");
         setMontantBase("");
         setDescription("");
     }, [isOpen, apiClient]);
 
     useEffect(() => {
         if (!selectedCampaignId) {
-            setPrestataires([]);
+            setAffectations([]);
+            setIsRenouvellementCampagne(false);
             setSelectedPrestataireId("");
             return;
         }
@@ -78,11 +89,10 @@ export default function AddPaiementTiersModal({
                 const res = await apiClient(`/api/campagnes/${selectedCampaignId}`);
                 if (!res.ok) throw new Error("Erreur de chargement des prestataires de la campagne");
                 const data = await res.json();
-                const affectations = data.campagne?.affectations || [];
-                const list = affectations
-                    .map((aff: any) => aff.prestataire)
-                    .filter((p: any) => p !== null && p !== undefined);
-                setPrestataires(list);
+                const list: Affectation[] = (data.campagne?.affectations || [])
+                    .filter((aff: Affectation) => aff.prestataire !== null && aff.prestataire !== undefined);
+                setAffectations(list);
+                setIsRenouvellementCampagne(!!data.campagne?.id_campagne_parent);
                 setSelectedPrestataireId("");
             } catch (err) {
                 console.error(err);
@@ -94,6 +104,42 @@ export default function AddPaiementTiersModal({
 
         fetchPrestataires();
     }, [selectedCampaignId, apiClient]);
+
+    const prestataires = affectations
+        .map((aff) => aff.prestataire)
+        .filter((p): p is Prestataire => p !== null && p !== undefined);
+
+    // Principe : "Tiers" est toujours disponible (répétable à volonté). Les autres types ne
+    // peuvent survenir qu'une seule fois par affectation, et selon des types de campagne différents :
+    // - campagne sans parent (originale) : Installation (une fois) + Désinstallation (une fois)
+    // - campagne avec parent (renouvellement) : Renouvellement (une fois) uniquement — pas
+    //   d'installation ni de désinstallation possible sur une campagne de renouvellement.
+    const selectedAffectation = affectations.find(
+        (aff) => aff.prestataire?.id_prestataire === selectedPrestataireId
+    );
+    const hasInstallation = selectedAffectation?.paiement?.some((p) => p.type === "INSTALLATION");
+    const hasDesinstallation = selectedAffectation?.paiement?.some((p) => p.type === "DESINSTALLATION");
+    const hasRenouvellement = selectedAffectation?.paiement?.some((p) => p.type === "RENOUVELLEMENT");
+
+    const typeOptions = [
+        { value: "AUTRE", label: "Tiers" },
+        ...(!isRenouvellementCampagne && !hasInstallation
+            ? [{ value: "INSTALLATION", label: "Installation" }]
+            : []),
+        ...(!isRenouvellementCampagne && !hasDesinstallation
+            ? [{ value: "DESINSTALLATION", label: "Désinstallation" }]
+            : []),
+        ...(isRenouvellementCampagne && !hasRenouvellement
+            ? [{ value: "RENOUVELLEMENT", label: "Renouvellement" }]
+            : []),
+    ];
+
+    useEffect(() => {
+        if (!typeOptions.some((opt) => opt.value === type)) {
+            setType("AUTRE");
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isRenouvellementCampagne, hasInstallation, hasDesinstallation, hasRenouvellement]);
 
     if (!isOpen) return null;
 
@@ -113,7 +159,7 @@ export default function AddPaiementTiersModal({
                     id_campagne: selectedCampaignId,
                     id_prestataire: selectedPrestataireId,
                     paiement_base: parseFloat(montantBase),
-                    type: "AUTRE",
+                    type,
                     description: description,
                 }),
             });
@@ -150,44 +196,49 @@ export default function AddPaiementTiersModal({
                 <form onSubmit={handleSubmit} className="p-6 space-y-4">
                     <div>
                         <label className="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300">Campagne</label>
-                        <select
+                        <SearchableSelect
                             value={selectedCampaignId}
-                            onChange={(e) => setSelectedCampaignId(e.target.value)}
+                            onChange={setSelectedCampaignId}
                             disabled={loadingCampagnes}
-                            required
-                            className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-sm focus:ring-[#d61353]"
-                        >
-                            <option value="">{loadingCampagnes ? "Chargement..." : "Sélectionner une campagne..."}</option>
-                            {campagnes.map((c) => (
-                                <option key={c.id_campagne} value={c.id_campagne}>
-                                    {c.nom_campagne}
-                                </option>
-                            ))}
-                        </select>
+                            loading={loadingCampagnes}
+                            placeholder="Sélectionner une campagne..."
+                            searchPlaceholder="Rechercher une campagne..."
+                            emptyMessage="Aucune campagne trouvée"
+                            options={campagnes.map((c) => ({ value: c.id_campagne, label: c.nom_campagne }))}
+                        />
                     </div>
 
                     <div>
                         <label className="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300">Prestataire</label>
-                        <select
+                        <SearchableSelect
                             value={selectedPrestataireId}
-                            onChange={(e) => setSelectedPrestataireId(e.target.value)}
+                            onChange={setSelectedPrestataireId}
                             disabled={loadingPrestataires || !selectedCampaignId}
+                            loading={loadingPrestataires}
+                            placeholder={
+                                !selectedCampaignId
+                                    ? "Sélectionnez d'abord une campagne..."
+                                    : "Sélectionner un prestataire..."
+                            }
+                            searchPlaceholder="Rechercher un prestataire..."
+                            emptyMessage="Aucun prestataire affecté à cette campagne"
+                            options={prestataires.map((p) => ({
+                                value: p.id_prestataire,
+                                label: `${p.nom} ${p.prenom}`,
+                            }))}
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300">Type de paiement</label>
+                        <select
+                            value={type}
+                            onChange={(e) => setType(e.target.value)}
                             required
                             className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-sm focus:ring-[#d61353]"
                         >
-                            <option value="">
-                                {!selectedCampaignId
-                                    ? "Sélectionnez d'abord une campagne..."
-                                    : loadingPrestataires
-                                    ? "Chargement..."
-                                    : prestataires.length === 0
-                                    ? "Aucun prestataire affecté à cette campagne"
-                                    : "Sélectionner un prestataire..."}
-                            </option>
-                            {prestataires.map((p) => (
-                                <option key={p.id_prestataire} value={p.id_prestataire}>
-                                    {p.nom} {p.prenom}
-                                </option>
+                            {typeOptions.map((opt) => (
+                                <option key={opt.value} value={opt.value}>{opt.label}</option>
                             ))}
                         </select>
                     </div>

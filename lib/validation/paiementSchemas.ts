@@ -10,7 +10,7 @@ export interface PaiementPrestataire {
   sanction_montant: number
   statut_paiement?: boolean
   date_paiement?: string | null
-  type?: 'INSTALLATION' | 'DESINSTALLATION' | 'AUTRE'
+  type?: 'INSTALLATION' | 'DESINSTALLATION' | 'AUTRE' | 'RENOUVELLEMENT'
   description?: string | null
 }
 
@@ -39,7 +39,7 @@ export const paiementCreateSchema = Joi.object({
   date_paiement: Joi.date().optional().allow(null).messages({
     'date.base': 'La date de paiement doit être une date valide'
   }),
-  type: Joi.string().valid('INSTALLATION', 'DESINSTALLATION', 'AUTRE').optional().default('INSTALLATION'),
+  type: Joi.string().valid('INSTALLATION', 'DESINSTALLATION', 'AUTRE', 'RENOUVELLEMENT').optional().default('INSTALLATION'),
   description: Joi.string().optional().allow('', null)
 })
 

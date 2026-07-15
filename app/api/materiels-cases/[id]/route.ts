@@ -4,6 +4,7 @@ import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { materielsCaseUpdateSchema, validateData } from "@/lib/validation/materielsCaseSchemas";
+import { getConfigurationPaiement } from "@/lib/services/paiementConfig";
 
 // GET /api/materiels-cases/[id] - Récupérer un état de matériel spécifique
 export async function GET(
@@ -107,6 +108,34 @@ export async function PUT(
       }
     }
 
+    // Si un nouveau paiement devra être créé après la mise à jour (aucun paiement existant
+    // pour cette affectation), on valide la configuration de paiement AVANT de modifier
+    // l'enregistrement, pour bloquer franchement sans laisser d'état incohérent.
+    const finalIdCampagne = validation.data.id_campagne ?? existingRecord.id_campagne;
+    const finalIdPrestataire = validation.data.id_prestataire ?? existingRecord.id_prestataire;
+    let configPaiement: { montant_base: number } | null = null;
+    let isRenouvellement = false;
+
+    if (finalIdCampagne && finalIdPrestataire) {
+      const existingPaiementCheck = await prisma.paiementPrestataire.findFirst({
+        where: { id_campagne: finalIdCampagne, id_prestataire: finalIdPrestataire }
+      });
+
+      if (!existingPaiementCheck) {
+        const campagneForConfig = await prisma.campagne.findUnique({
+          where: { id_campagne: finalIdCampagne },
+          select: { id_service: true, id_campagne_parent: true, client: { select: { type_client: true } } }
+        });
+        if (campagneForConfig) {
+          configPaiement = await getConfigurationPaiement(
+            campagneForConfig.id_service,
+            campagneForConfig.client.type_client
+          );
+          isRenouvellement = !!campagneForConfig.id_campagne_parent;
+        }
+      }
+    }
+
     // Mettre à jour l'enregistrement
     const updatedRecord = await prisma.materielsCase.update({
       where: { id_materiels_case: id },
@@ -160,12 +189,9 @@ export async function PUT(
             data: { sanction_montant: totalPenalites, paiement_final: nouveauFinal }
           });
         } else {
-          const campagne = await prisma.campagne.findUnique({
-            where: { id_campagne },
-            select: { client: { select: { type_client: true } } }
-          });
-          const typeClient = campagne?.client?.type_client ?? 'EXTERNE';
-          const paiementBase = typeClient === 'EXTERNE' ? 5000 : 3000;
+          // configPaiement a été résolu plus haut (avant la mise à jour) puisqu'aucun
+          // paiement n'existait encore pour cette affectation.
+          const paiementBase = configPaiement?.montant_base ?? 0;
           const paiementFinal = Math.max(0, paiementBase - totalPenalites);
 
           await prisma.paiementPrestataire.create({
@@ -175,7 +201,8 @@ export async function PUT(
               paiement_base: paiementBase,
               paiement_final: paiementFinal,
               sanction_montant: totalPenalites,
-              statut_paiement: false
+              statut_paiement: false,
+              type: isRenouvellement ? "RENOUVELLEMENT" : "INSTALLATION"
             }
           });
         }

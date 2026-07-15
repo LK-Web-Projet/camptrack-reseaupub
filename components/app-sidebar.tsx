@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   BookOpen,
   Camera,
+  Wallet,
 } from "lucide-react"
 
 import {
@@ -92,6 +93,12 @@ const NAV_ITEMS: NavItem[] = [
     icon: CreditCard,
     url: "/paiements",
     roles: ["ADMIN", "COMPTABLE"],
+  },
+  {
+    title: "Config. paiements",
+    icon: Wallet,
+    url: "/dashboard/configurations-paiement",
+    roles: ["ADMIN"],
   },
   {
     title: "Appels",
