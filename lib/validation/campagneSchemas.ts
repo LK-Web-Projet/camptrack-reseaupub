@@ -35,7 +35,8 @@ export const campagneCreateSchema = Joi.object({
     'date.greater': 'La date de fin doit être strictement après la date de début',
     'any.required': 'Date de fin requise'
   }),
-  id_superviseur: Joi.string().optional().allow(null)
+  id_superviseur: Joi.string().optional().allow(null),
+  id_proforma: Joi.string().optional().allow(null, '')
 })
 
 export const campagneUpdateSchema = Joi.object({
@@ -56,7 +57,8 @@ export const campagneUpdateSchema = Joi.object({
   date_debut: Joi.date().iso().optional(),
   date_fin: Joi.date().iso().optional(),
   status: Joi.string().valid('PLANIFIEE', 'EN_COURS', 'TERMINEE', 'ANNULEE').optional(),
-  id_superviseur: Joi.string().optional().allow(null)
+  id_superviseur: Joi.string().optional().allow(null),
+  id_proforma: Joi.string().optional().allow(null, '')
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification'
 })

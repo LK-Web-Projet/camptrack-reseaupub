@@ -12,6 +12,7 @@ import AddClientModal, { Client } from "../clients/AddClient"
 interface Lieu { id_lieu: string; nom: string; ville?: string }
 interface Service { id_service: string; nom: string; description?: string }
 interface User { id_user: string; nom: string; prenom: string }
+interface Proforma { id: string; numero?: string; totalTTC?: number; devise?: string; client?: { nom?: string } }
 
 interface AddCampagneModalProps {
   isOpen: boolean; onClose: () => void; onAddCampagne: () => void
@@ -27,6 +28,9 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
   const [lieux, setLieux] = useState<Lieu[]>([])
   const [services, setServices] = useState<Service[]>([])
   const [superviseurs, setSuperviseurs] = useState<User[]>([])
+  const [proformas, setProformas] = useState<Proforma[]>([])
+  const [proformasError, setProformasError] = useState(false)
+  const [proformaSearch, setProformaSearch] = useState("")
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [isAddClientOpen, setIsAddClientOpen] = useState(false)
@@ -34,21 +38,34 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
   const fetchOptions = useCallback(async () => {
     setLoading(true)
     try {
-      const [cR, lR, sR, suR] = await Promise.all([
+      const [cR, lR, sR, suR, pR] = await Promise.all([
         apiClient("/api/clients?limit=500"),
         apiClient("/api/lieux?limit=500"),
         apiClient("/api/services?limit=500"),
         apiClient("/api/users?type=SUPERVISEUR_CAMPAGNE"),
+        apiClient("/api/proformas"),
       ])
       if (cR.ok) setClients((await cR.json()).clients || [])
       if (lR.ok) setLieux((await lR.json()).lieux || [])
       if (sR.ok) setServices((await sR.json()).services || [])
       if (suR.ok) setSuperviseurs((await suR.json()).users || [])
+      if (pR.ok) {
+        const pData = await pR.json()
+        const list = Array.isArray(pData) ? pData : (pData.proformas || pData.data || [])
+        setProformas(list)
+        setProformasError(false)
+      } else setProformasError(true)
     } catch { toast.error("Erreur lors du chargement des options.") }
     finally { setLoading(false) }
   }, [apiClient])
 
-  useEffect(() => { if (isOpen) fetchOptions() }, [isOpen, fetchOptions])
+  useEffect(() => { if (isOpen) { fetchOptions(); setProformaSearch("") } }, [isOpen, fetchOptions])
+
+  const filteredProformas = proformas.filter(p => {
+    const q = proformaSearch.trim().toLowerCase()
+    if (!q) return true
+    return (p.numero ?? "").toLowerCase().includes(q) || (p.client?.nom ?? "").toLowerCase().includes(q)
+  })
 
   const handleClientAdded = (newClient: Client) => {
     fetchOptions()
@@ -60,7 +77,7 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
     initialValues: {
       nom_campagne: "", type_campagne: "", status: "PLANIFIEE", description: "", objectif: "",
       date_debut: "", date_fin: "", id_client: "", id_lieu: "", id_service: "", id_superviseur: "",
-      quantite_service: "", nbr_prestataire: "",
+      id_proforma: "", quantite_service: "", nbr_prestataire: "",
     },
     validationSchema: Yup.object({
       nom_campagne: Yup.string().required("Champ obligatoire"),
@@ -192,6 +209,30 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
                     <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
                     <SelectContent>{superviseurs.map(u => <SelectItem key={u.id_user} value={u.id_user}>{u.nom} {u.prenom}</SelectItem>)}</SelectContent>
                   </Select>
+                </div>
+
+                <div>
+                  <label className={labelCls}>Proforma liée (optionnel)</label>
+                  <Select value={formik.values.id_proforma} onValueChange={v => formik.setFieldValue("id_proforma", v)}>
+                    <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder={proformasError ? "Indisponible" : "Sélectionner"} /></SelectTrigger>
+                    <SelectContent>
+                      <div className="sticky top-0 z-10 bg-white dark:bg-gray-800 p-1.5" onKeyDown={e => e.stopPropagation()}>
+                        <input
+                          type="text"
+                          placeholder="Rechercher (numéro, client)..."
+                          value={proformaSearch}
+                          onChange={e => setProformaSearch(e.target.value)}
+                          onClick={e => e.stopPropagation()}
+                          className="w-full px-2 h-8 text-sm border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#d61353]"
+                        />
+                      </div>
+                      {filteredProformas.length === 0 && (
+                        <div className="px-2 py-2 text-xs text-gray-400">Aucun résultat</div>
+                      )}
+                      {filteredProformas.map(p => <SelectItem key={p.id} value={p.id}>{p.numero || p.id}{p.client?.nom ? ` — ${p.client.nom}` : ""}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  {proformasError && <p className={errCls}>Impossible de charger les proformas (app proforma indisponible).</p>}
                 </div>
 
                 <div>

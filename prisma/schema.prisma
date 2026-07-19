@@ -193,6 +193,7 @@ model Campagne {
   updated_at           DateTime               @updatedAt
   id_superviseur       String?
   id_campagne_parent   String?
+  id_proforma          String?
   campagne_parent      Campagne?              @relation("CampagneRenouvellement", fields: [id_campagne_parent], references: [id_campagne])
   renouvellements      Campagne[]             @relation("CampagneRenouvellement")
   client               Client                 @relation(fields: [id_client], references: [id_client])

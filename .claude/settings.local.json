@@ -10,7 +10,11 @@
       "Bash(npx tsc *)",
       "Bash(echo \"EXIT_CODE=$?\")",
       "Bash(npx vitest *)",
-      "Bash(echo \"TSC_EXIT=$?\")"
+      "Bash(echo \"TSC_EXIT=$?\")",
+      "Bash(docker version *)",
+      "PowerShell(docker version --format '{{.Server.Version}}')",
+      "Bash(node -e \"console.log\\(require\\('crypto'\\).randomBytes\\(32\\).toString\\('hex'\\)\\)\")",
+      "Bash(node -e \"const k=require\\('crypto'\\).randomBytes\\(32\\).toString\\('hex'\\); console.log\\(k\\); console.log\\(k.length\\)\")"
     ],
     "additionalDirectories": [
       "\\tmp"

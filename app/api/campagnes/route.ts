@@ -5,6 +5,7 @@ import { campagneCreateSchema, validateData } from "@/lib/validation/campagneSch
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { UserType } from "@prisma/client";
 import { ROLES } from "@/lib/permissions";
+import { getProforma } from "@/lib/integrations/proformaClient";
 
 // GET /api/campagnes - Lister toutes les campagnes
 export async function GET(request: NextRequest) {
@@ -60,6 +61,7 @@ export async function GET(request: NextRequest) {
           date_fin: true,
           status: true,
           date_creation: true,
+          id_proforma: true,
           client: {
             select: {
               id_client: true,
@@ -149,7 +151,8 @@ export async function POST(request: NextRequest) {
       type_campagne,
       date_debut,
       date_fin,
-      id_superviseur
+      id_superviseur,
+      id_proforma
     } = validation.data;
 
     // Vérifier que le client existe
@@ -191,6 +194,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Vérifier que la proforma existe si fournie
+    if (id_proforma) {
+      await getProforma(id_proforma);
+    }
+
     // Créer la campagne
     const campagne = await prisma.campagne.create({
       data: {
@@ -199,6 +207,7 @@ export async function POST(request: NextRequest) {
         id_service,
         id_gestionnaire: authCheck.user.id_user,
         id_superviseur: id_superviseur || null,
+        id_proforma: id_proforma || null,
         nom_campagne,
         description: description || null,
         objectif: objectif || null,
@@ -220,6 +229,7 @@ export async function POST(request: NextRequest) {
         date_fin: true,
         status: true,
         date_creation: true,
+        id_proforma: true,
         client: {
           select: {
             nom: true,

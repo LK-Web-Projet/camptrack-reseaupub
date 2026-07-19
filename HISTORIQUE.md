@@ -6,6 +6,71 @@ pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
 
+## 2026-07-15 — Intégration app Proforma : lier une campagne à une proforma existante
+
+**Pourquoi :** une app externe ("app proforma") expose désormais une API serveur-à-serveur
+(`Authorization: Bearer <clé>`) pour ses factures proforma. Besoin de pouvoir, côté campagnes,
+rechercher et lier une proforma existante à une campagne (création et modification).
+
+**Ce qui a changé :**
+- Nouveau champ `Campagne.id_proforma` (String, nullable) — simple référence externe, pas de relation
+  Prisma possible (la proforma vit dans la base de l'autre app). Ajouté en base via SQL ciblé
+  (`prisma/migrations/add_id_proforma_to_campagne.sql`, `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`,
+  `prisma db execute`) plutôt qu'un `db push`/`migrate dev` complet — même précaution que pour les
+  ajouts précédents sur cette base partagée.
+- Nouveau client serveur `lib/integrations/proformaClient.ts` : `PROFORMA_API_URL`/`PROFORMA_API_KEY`
+  (jamais exposées au navigateur). L'API de l'autre app ne filtre que sur **un seul statut à la fois**
+  (paramètre `statut`, retombe sur `Valider` si absent/invalide) — `listProformasDisponibles()`
+  interroge donc en parallèle les 3 statuts utilisables (`Valider`, `Payer`, `Solde`) et fusionne les
+  résultats ; `Brouillon`, `Envoyer`, `Archiver`, `Annuler` sont exclus.
+- Nouvelles routes proxy `app/api/proformas/route.ts` (liste) et `[id]/route.ts` (détail) — protégées par
+  l'auth JWT interne habituelle de camptrack (`requireRoles`, pas Clerk — camptrack a son propre système
+  d'auth JWT), pour que le navigateur n'ait jamais besoin de la clé d'intégration.
+- `app/api/campagnes/route.ts` (POST) et `[id]/route.ts` (PUT) : vérifient que la proforma référencée
+  existe réellement (appel à l'app proforma) avant de créer/modifier la campagne.
+- `components/campagnes/AddCampagne.tsx` / `EditCampagne.tsx` : select "Proforma liée (optionnel)" avec
+  champ de recherche intégré (filtre numéro + nom client, `stopPropagation` sur le clavier pour ne pas
+  perdre la saisie dans le popover Radix Select) ; affiche uniquement `numéro — client`, sans montant.
+- `components/campagnes/DetailCampagne.tsx` : affiche le **numéro** de la proforma liée (fetch de
+  `/api/proformas/[id]` une fois la campagne chargée, repli sur l'id brut si l'app proforma est
+  injoignable) plutôt que l'id technique.
+- **Sens inverse (proforma → campagnes) :** l'app proforma a aussi besoin de savoir quelles campagnes
+  référencent une proforma donnée (une proforma peut être liée à plusieurs campagnes ; une campagne n'a
+  qu'une seule proforma — déjà garanti par le simple champ `id_proforma`, pas de relation many-to-many à
+  gérer). Nouveau `lib/integrationAuth.ts` (`verifyIntegrationKey`, même pattern timing-safe que
+  `CRON_SECRET` dans `campagnes/cron/route.ts`) + nouvelle route `GET
+  /api/integration/campagnes?id_proforma=xxx` (clé dédiée `CAMPTRACK_INTEGRATION_API_KEY`, différente de
+  `PROFORMA_API_KEY` pour pouvoir révoquer chaque sens indépendamment). Retourne les campagnes liées
+  (id, nom, statut, dates) — l'appel côté app proforma reste à coder dans son propre repo.
+
+## 2026-07-15 — Incident déploiement Docker : migration `baseline_current_schema` en échec (P3009)
+
+**Pourquoi :** un coéquipier (branche `feature/gestion-rapport-campagne`) a introduit un historique de
+migrations Prisma tracké (jusque-là le projet fonctionnait uniquement par `db push`), avec une migration
+"baseline" de 712 lignes (`CREATE SCHEMA`/`CREATE TYPE`/`CREATE TABLE` pour tout le schéma). Déployée
+telle quelle via `prisma migrate deploy` sur le conteneur Docker de prod (`rp-camptrack`), elle a essayé
+de recréer des objets qui existaient déjà (base gérée jusque-là par `db push`) → `type "UserType" already
+exists` (Postgres `42710`) dès la première instruction → migration marquée `failed` en base
+(`_prisma_migrations`) → Prisma bloque tout nouveau déploiement (`P3009`), conteneur en boucle de restart.
+
+**Diagnostic et résolution :**
+- Lecture de `_prisma_migrations` via `psql` : `applied_steps_count = 0` pour la migration en échec —
+  confirmé qu'aucune instruction n'avait réellement été exécutée, donc aucun risque à la résoudre.
+- Résolution standard Prisma pour ce cas : `prisma migrate resolve --applied
+  20260714131149_baseline_current_schema` (lancé via un conteneur jetable `docker run --entrypoint sh`
+  sur le même réseau Docker, plutôt que d'`exec` dans le conteneur en crash-loop).
+- **Leçon retenue :** une migration "baseline" censée représenter un schéma déjà existant ne doit jamais
+  être laissée s'exécuter pour de vrai contre une base qui a déjà ce schéma — elle doit être marquée
+  `--applied` avant le premier déploiement, jamais après coup en pleine panne.
+
+**Near-miss lié :** en local, `pnpm prisma migrate dev` a été lancé avec un `.env` pointant sur la base de
+**prod Supabase/Vercel** (pas de base de dev configurée) — la commande a proposé un `migrate reset`
+(suppression complète du schéma) suite à un désaccord détecté entre `_prisma_migrations` et le dossier
+local. Aucune donnée perdue (la commande n'a pas été confirmée), mais ça confirme la règle déjà notée le
+2026-07-08 : ne jamais utiliser `migrate dev` (ni `db push`) sur ce projet sans une base de dev dédiée —
+`migrate dev` est aussi dangereux que `db push` pour la même raison (resynchronisation complète), en pire
+puisqu'il peut proposer un reset pur et simple.
+
 ## 2026-07-08 — Type de paiement RENOUVELLEMENT + affichage du type
 
 **Pourquoi :** aucun moyen de distinguer visuellement, dans la liste des paiements, un paiement
