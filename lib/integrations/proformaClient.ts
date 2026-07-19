@@ -12,7 +12,7 @@ function baseUrl() {
   if (!url) {
     throw new AppError("PROFORMA_API_URL n'est pas configurée", 500);
   }
-  return url;
+  return url.replace(/\/+$/, ""); // tolère une URL de prod copiée avec un "/" final
 }
 
 // L'API proforma ne filtre que sur un seul statut à la fois (défaut "Valider" si absent/invalide) —
