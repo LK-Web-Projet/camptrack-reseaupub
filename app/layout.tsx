@@ -1,3 +1,4 @@
+// layout principale de mon app
 import "./globals.css";
 import { Inter } from "next/font/google";
 import { Suspense } from "react";
