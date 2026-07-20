@@ -22,6 +22,7 @@ export async function GET(request: NextRequest) {
       select: {
         id_campagne: true,
         nom_campagne: true,
+        numero_campagne: true,
         status: true,
         date_debut: true,
         date_fin: true,
@@ -33,6 +34,7 @@ export async function GET(request: NextRequest) {
       campagnes.map((c) => ({
         id: c.id_campagne,
         nom: c.nom_campagne,
+        numero: c.numero_campagne,
         statut: c.status,
         dateDebut: c.date_debut,
         dateFin: c.date_fin,

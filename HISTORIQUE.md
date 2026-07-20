@@ -34,6 +34,9 @@ lisible — généré automatiquement, jamais modifiable.
   attribué en live (gère le cas où de nouvelles campagnes auraient été créées via l'app entre le
   déploiement du code et l'exécution du backfill, pour éviter toute collision sur la contrainte `@unique`).
   Exécuté le 2026-07-20 sans erreur.
+- `app/api/integration/campagnes/route.ts` (endpoint reverse pour l'app proforma) : `numero_campagne`
+  ajouté au `select` et exposé en `numero` dans la réponse, pour que l'app proforma affiche le numéro de
+  campagne en plus du nom.
 
 ## 2026-07-15 — Intégration app Proforma : lier une campagne à une proforma existante
 
