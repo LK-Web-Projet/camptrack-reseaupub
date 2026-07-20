@@ -15,6 +15,7 @@ import { Paginate } from "@/components/Paginate";
 interface CampagneNode {
   id_campagne: string;
   nom_campagne: string;
+  numero_campagne?: string | null;
   date_debut?: string;
   date_fin?: string;
   status?: string;
@@ -171,6 +172,7 @@ export default function CampagneTreeTable() {
                 <div className="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-2">
                   <Link href={`/dashboard/campagnes/${node.id_campagne}`} className="hover:underline">{node.nom_campagne}</Link>
                 </div>
+                {node.numero_campagne && <p className="text-xs font-mono text-gray-400">{node.numero_campagne}</p>}
                 {node.client?.entreprise && <p className="text-xs text-gray-400">{node.client.entreprise}</p>}
               </div>
             </div>
@@ -238,6 +240,7 @@ export default function CampagneTreeTable() {
                 <div className="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-2">
                   <Link href={`/dashboard/campagnes/${desc.id_campagne}`} className="hover:underline">{desc.nom_campagne}</Link>
                 </div>
+                {desc.numero_campagne && <p className="text-xs font-mono text-gray-400">{desc.numero_campagne}</p>}
                 {desc.client?.entreprise && <p className="text-xs text-gray-400">{desc.client.entreprise}</p>}
               </div>
             </div>

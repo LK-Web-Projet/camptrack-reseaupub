@@ -16,6 +16,7 @@ import { toast } from "react-toastify"
 interface Campagne {
   id_campagne: string
   nom_campagne: string
+  numero_campagne?: string | null
   type_campagne?: string
   status?: string
   date_debut?: string
@@ -191,6 +192,9 @@ export default function CampagneTable() {
                     <tr key={campagne.id_campagne} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
                       <td className="px-4 py-3.5">
                         <span className="text-sm font-medium text-gray-900 dark:text-white">{campagne.nom_campagne}</span>
+                        {campagne.numero_campagne && (
+                          <p className="text-xs font-mono text-gray-400 dark:text-gray-500 mt-0.5">{campagne.numero_campagne}</p>
+                        )}
                         {campagne.client?.entreprise && (
                           <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{campagne.client.entreprise}</p>
                         )}

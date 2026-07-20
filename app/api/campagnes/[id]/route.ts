@@ -35,6 +35,7 @@ export async function GET(
         date_creation: true,
         updated_at: true,
         id_proforma: true,
+        numero_campagne: true,
         client: {
           select: {
             id_client: true,
@@ -238,6 +239,7 @@ export async function PUT(
         date_creation: true,
         updated_at: true,
         id_proforma: true,
+        numero_campagne: true,
         client: {
           select: {
             nom: true,

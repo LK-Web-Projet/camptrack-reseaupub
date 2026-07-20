@@ -109,9 +109,9 @@ model ConfigurationPaiement {
   type_client             ClientType
   montant_base            Float
   montant_penalite        Float      @default(0)
-  montant_desinstallation Float      @default(0)
   created_at              DateTime   @default(now())
   updated_at              DateTime   @updatedAt
+  montant_desinstallation Float      @default(0)
   service                 Service    @relation(fields: [id_service], references: [id_service])
 
   @@unique([id_service, type_client])
@@ -194,6 +194,7 @@ model Campagne {
   id_superviseur       String?
   id_campagne_parent   String?
   id_proforma          String?
+  numero_campagne      String?                @unique
   campagne_parent      Campagne?              @relation("CampagneRenouvellement", fields: [id_campagne_parent], references: [id_campagne])
   renouvellements      Campagne[]             @relation("CampagneRenouvellement")
   client               Client                 @relation(fields: [id_client], references: [id_client])
@@ -492,10 +493,10 @@ model rapport_journalier_arrets {
   id_rapport_journalier String
   ordre                 Int                  @default(0)
   lieu_nom              String
-  itineraire            String?
   urls                  Json
   created_at            DateTime             @default(now())
   updated_at            DateTime
+  itineraire            String?
   rapports_journaliers  rapports_journaliers @relation(fields: [id_rapport_journalier], references: [id_rapport_journalier], onDelete: Cascade)
 
   @@index([id_rapport_journalier, ordre])

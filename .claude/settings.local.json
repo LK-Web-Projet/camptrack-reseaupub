@@ -14,7 +14,8 @@
       "Bash(docker version *)",
       "PowerShell(docker version --format '{{.Server.Version}}')",
       "Bash(node -e \"console.log\\(require\\('crypto'\\).randomBytes\\(32\\).toString\\('hex'\\)\\)\")",
-      "Bash(node -e \"const k=require\\('crypto'\\).randomBytes\\(32\\).toString\\('hex'\\); console.log\\(k\\); console.log\\(k.length\\)\")"
+      "Bash(node -e \"const k=require\\('crypto'\\).randomBytes\\(32\\).toString\\('hex'\\); console.log\\(k\\); console.log\\(k.length\\)\")",
+      "Bash(npx tsx *)"
     ],
     "additionalDirectories": [
       "\\tmp"

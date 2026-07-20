@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/utils/errorHandler";
 import { Campagne } from "@prisma/client";
+import { genererNumeroRenouvellement } from "@/lib/business/numeroCampagne";
 
 /**
  * Paramètres pour le renouvellement d'une campagne
@@ -163,6 +164,10 @@ export async function renewCampaign(
     // 4. TRANSACTION : CRÉATION CAMPAGNE + AFFECTATIONS
     const result = await prisma.$transaction(async (tx) => {
         // 4.1 Créer la nouvelle campagne
+        const numero_campagne = campagneOriginale.numero_campagne
+            ? await genererNumeroRenouvellement(tx, campagneOriginale.numero_campagne)
+            : null;
+
         const nouvelleCampagne = await tx.campagne.create({
             data: {
                 id_client: campagneOriginale.id_client,
@@ -170,6 +175,7 @@ export async function renewCampaign(
                 id_service: campagneOriginale.id_service,
                 id_gestionnaire: campagneOriginale.id_gestionnaire,
                 id_superviseur: campagneOriginale.id_superviseur,
+                numero_campagne,
                 nom_campagne: `${campagneOriginale.nom_campagne} (Renouvellement)`,
                 description: campagneOriginale.description,
                 objectif: campagneOriginale.objectif,

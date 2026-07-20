@@ -57,6 +57,7 @@ interface Campagne {
   id_campagne_parent?: string | null;
   campagne_parent?: { id_campagne: string; nom_campagne: string } | null;
   id_proforma?: string | null;
+  numero_campagne?: string | null;
 }
 
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
@@ -371,6 +372,9 @@ export default function DetailCampagne({ id }: { id: string }) {
                   {statusCfg.label}
                 </span>
               </div>
+              {campagne.numero_campagne && (
+                <p className="text-xs font-mono text-gray-400 dark:text-gray-500 mt-0.5">{campagne.numero_campagne}</p>
+              )}
               {campagne.id_campagne_parent && campagne.campagne_parent && (
                 <Link href={`/dashboard/campagnes/${campagne.id_campagne_parent}`} className="text-xs text-gray-400 hover:text-[#d61353] flex items-center gap-1 mt-0.5 transition-colors">
                   <LinkIcon className="w-3 h-3" />

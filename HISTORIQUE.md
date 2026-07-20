@@ -6,6 +6,35 @@ pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
 
+## 2026-07-20 — Numéro de campagne auto-généré (style proforma)
+
+**Pourquoi :** comme pour les proformas de l'autre app (`RP-PRO-{année}/{séquence}`), besoin de savoir en
+un coup d'œil combien de campagnes ont été créées sur une période, via un numéro de référence unique et
+lisible — généré automatiquement, jamais modifiable.
+
+**Ce qui a changé :**
+- Nouveau champ `Campagne.numero_campagne` (String, nullable, `@unique`), ajouté en base via SQL ciblé
+  (`prisma/migrations/add_numero_campagne_to_campagne.sql`, colonne + index unique, `prisma db execute`).
+- Format : campagne mère (`id_campagne_parent` null) → `RP-CAMP-{année 4 chiffres}-{séquence 4 chiffres}`,
+  remise à `0001` chaque 1er janvier (ex. `RP-CAMP-2026-0001`). Renouvellement → numéro de la racine +
+  `-R{n}` où `n` est la position chronologique du renouvellement pour cette racine (ex.
+  `RP-CAMP-2026-0001-R1`, puis `-R2`), peu importe la profondeur de la chaîne de renouvellements.
+- Nouveau `lib/business/numeroCampagne.ts` (`genererNumeroMere`, `genererNumeroRenouvellement`) — accepte
+  un client Prisma générique pour fonctionner à l'intérieur d'une transaction.
+- `app/api/campagnes/route.ts` (POST) : création désormais enveloppée dans un `prisma.$transaction` (elle
+  ne l'était pas avant) pour limiter le risque de course sur la séquence annuelle.
+- `lib/business/renewal.ts` (`renewCampaign`) : génère le numéro de renouvellement dans la transaction déjà
+  existante, à partir du `numero_campagne` de la campagne d'origine ; si celle-ci n'en a pas (campagne pas
+  encore backfillée), le renouvellement reste sans numéro plutôt que de planter.
+- `numero_campagne` ajouté aux `select` de lecture (`GET`/`PUT` détail, liste, `tree`) et affiché dans
+  `CampagneTable.tsx`, `DetailCampagne.tsx`, `CampagneTreeTable.tsx`.
+- **Backfill rétroactif** : `scripts/backfill-numero-campagne.ts` (`pnpm backfill:numero-campagne`, dry-run
+  par défaut, `--apply` pour écrire). Attribue les numéros aux 26 campagnes existantes (19 mères, 7
+  renouvellements) en respectant l'ordre chronologique par racine, sans jamais toucher un numéro déjà
+  attribué en live (gère le cas où de nouvelles campagnes auraient été créées via l'app entre le
+  déploiement du code et l'exécution du backfill, pour éviter toute collision sur la contrainte `@unique`).
+  Exécuté le 2026-07-20 sans erreur.
+
 ## 2026-07-15 — Intégration app Proforma : lier une campagne à une proforma existante
 
 **Pourquoi :** une app externe ("app proforma") expose désormais une API serveur-à-serveur
