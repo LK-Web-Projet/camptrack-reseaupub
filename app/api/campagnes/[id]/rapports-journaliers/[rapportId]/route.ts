@@ -85,9 +85,10 @@ export async function PATCH(
       heure_debut?: string | null;
       heure_fin?: string | null;
       commentaire?: string | null;
+      itineraire?: string | null;
       donnees?: Record<string, unknown> | null;
     }
-    const { date_rapport, heure_debut, heure_fin, commentaire, donnees } = v.data as PatchData;
+    const { date_rapport, heure_debut, heure_fin, commentaire, itineraire, donnees } = v.data as PatchData;
 
     const baseDateISO = date_rapport ?? existing.date_rapport.toISOString();
     const heureDebut = heure_debut !== undefined ? combinerDateHeure(baseDateISO, heure_debut) : undefined;
@@ -113,6 +114,7 @@ export async function PATCH(
         ...(heureDebut !== undefined ? { heure_debut: heureDebut } : {}),
         ...(heureFin !== undefined ? { heure_fin: heureFin } : {}),
         ...(commentaire !== undefined ? { commentaire: commentaire || null } : {}),
+        ...(itineraire !== undefined ? { itineraire: itineraire || null } : {}),
         ...(donneesFinal !== undefined ? { donnees: donneesFinal as Prisma.InputJsonValue } : {}),
       },
       include: INCLUDE_DEFAULT,

@@ -10,6 +10,7 @@ import {
 } from "@react-pdf/renderer";
 import { IMG_LOGO_MIXTE } from "@/lib/pdf-assets";
 import { getServiceCoverImage, getServiceLabels } from "@/lib/pdf-service-map";
+import { deriveReportPalette } from "@/lib/pdf-color";
 
 // ============================================================
 // DESIGN SYSTEM — Refonte moderne et élégante
@@ -551,13 +552,24 @@ const Footer = () => (
 // ============================================================
 // 1. PAGE DE COUVERTURE (image et texte dynamiques selon le service)
 // ============================================================
-const CoverSlide = ({ campagneNom, serviceNom }: { campagneNom: string; serviceNom: string }) => {
-    const coverImg = getServiceCoverImage(serviceNom);
+const CoverSlide = ({
+    campagneNom,
+    serviceNom,
+    coverImageOverride,
+    accentColor,
+}: {
+    campagneNom: string;
+    serviceNom: string;
+    coverImageOverride?: string;
+    accentColor?: string;
+}) => {
+    const coverImg = coverImageOverride || getServiceCoverImage(serviceNom);
     const labels   = getServiceLabels(serviceNom);
+    const palette  = accentColor ? deriveReportPalette(accentColor) : null;
     return (
         <Page size="A4" orientation="landscape" style={S.page}>
-            <View style={S.coverPage}>
-                <View style={S.coverBackground} />
+            <View style={palette ? [S.coverPage, { backgroundColor: palette.ink }] : S.coverPage}>
+                <View style={palette ? [S.coverBackground, { backgroundColor: palette.accent }] : S.coverBackground} />
                 <Image src={coverImg} style={S.coverTricycleImage} />
                 <View style={S.coverContent}>
                     <View>
@@ -599,7 +611,8 @@ const CoverSlide = ({ campagneNom, serviceNom }: { campagneNom: string; serviceN
 // ============================================================
 // 2. STATISTIQUES (transformées en tableau)
 // ============================================================
-const StatsSlide = ({ data }: { data: ReportData }) => {
+const StatsSlide = ({ data, accentColor }: { data: ReportData; accentColor?: string }) => {
+    const palette = accentColor ? deriveReportPalette(accentColor) : null;
     const tauxCouverture = ((data.kpis.totalPrestataires / (data.kpis.nbPrestatairesCible || 1)) * 100).toFixed(0);
     const labels = getServiceLabels(data.serviceNom);
 
@@ -609,7 +622,7 @@ const StatsSlide = ({ data }: { data: ReportData }) => {
             <View style={S.body}>
                 <View style={S.statsTable}>
                     {/* En-tête du tableau */}
-                    <View style={S.statsTableHeader}>
+                    <View style={palette ? [S.statsTableHeader, { backgroundColor: palette.ink }] : S.statsTableHeader}>
                         <Text style={S.statsTableHeaderText}>SYNTHÈSE DE LA CAMPAGNE</Text>
                     </View>
 
@@ -621,7 +634,7 @@ const StatsSlide = ({ data }: { data: ReportData }) => {
                         </View>
                         <View style={S.statsTableCell}>
                             <Text style={S.statsTableLabel}>{labels.prestataires} déployés</Text>
-                            <Text style={[S.statsTableValue, S.statsTableValueAccent]}>{data.kpis.totalPrestataires}</Text>
+                            <Text style={accentColor ? [S.statsTableValue, S.statsTableValueAccent, { color: accentColor }] : [S.statsTableValue, S.statsTableValueAccent]}>{data.kpis.totalPrestataires}</Text>
                         </View>
                         <View style={[S.statsTableCell, S.statsTableCellLast]}>
                             <Text style={S.statsTableLabel}>Taux de couverture</Text>
@@ -657,11 +670,14 @@ const StatsSlide = ({ data }: { data: ReportData }) => {
 const RecapPlaquesSlide = ({
     prestataires,
     serviceNom,
+    accentColor,
 }: {
     prestataires: ReportData["prestataires"];
     serviceNom: string;
+    accentColor?: string;
 }) => {
     const labels = getServiceLabels(serviceNom);
+    const palette = accentColor ? deriveReportPalette(accentColor) : null;
     // Séparer les prestataires avec et sans plaque
     const avecPlaque = prestataires.filter(p => p.plaque && p.plaque.trim() !== "");
     const sansPlaque = prestataires.filter(p => !p.plaque || p.plaque.trim() === "");
@@ -693,7 +709,7 @@ const RecapPlaquesSlide = ({
                         <Header title="NUMÉROS MATRICULES" />
                         <View style={S.body}>
                             <View style={S.tableWrapper}>
-                                <View style={S.tableHeader}>
+                                <View style={palette ? [S.tableHeader, { backgroundColor: palette.ink }] : S.tableHeader}>
                                     <Text style={S.tableHeaderText}>Liste des plaques d&apos;immatriculation</Text>
                                 </View>
                                 {rows.map((row, rIdx) => (
@@ -735,7 +751,7 @@ const RecapPlaquesSlide = ({
                                 ))}
                             </View>
                             {pageIdx === pages.length - 1 && (
-                                <View style={S.tableNote}>
+                                <View style={accentColor ? [S.tableNote, { borderLeftColor: accentColor }] : S.tableNote}>
                                     <Text>
                                         <Text style={{ fontFamily: F.bold }}>RÉSUMÉ : </Text>
                                         {prestataires.length} {labels.prestataires.toLowerCase()} déployés au total.
@@ -760,9 +776,9 @@ const RecapPlaquesSlide = ({
 // ============================================================
 // 4. INTERCALAIRE PHOTOS (élégant)
 // ============================================================
-const AlbumDividerSlide = () => (
+const AlbumDividerSlide = ({ accentColor }: { accentColor?: string }) => (
     <Page size="A4" orientation="landscape" style={S.page}>
-        <View style={S.dividerPage}>
+        <View style={accentColor ? [S.dividerPage, { backgroundColor: deriveReportPalette(accentColor).ink }] : S.dividerPage}>
             <Text style={S.dividerTitle}>PREUVES{'\n'}VISUELLES</Text>
             <Text style={S.dividerSub}>
                 Documentation photographique du déploiement terrain
@@ -776,11 +792,14 @@ const AlbumDividerSlide = () => (
 // ============================================================
 const VisualEvidenceSlide = ({
     visualEvidence,
+    accentColor,
 }: {
     visualEvidence: ReportData["visualEvidence"];
+    accentColor?: string;
 }) => {
     if (visualEvidence.length === 0) return null;
 
+    const palette = accentColor ? deriveReportPalette(accentColor) : null;
     const total = visualEvidence.length;
     return (
         <>
@@ -788,11 +807,11 @@ const VisualEvidenceSlide = ({
                 <Page key={pageIdx} size="A4" orientation="landscape" style={S.page}>
                     <Header title="PREUVES PHOTOS" />
                     <View style={S.photosPage}>
-                        <View style={S.photosBackground} />
-                        <View style={S.photosGradient1} />
-                        <View style={S.photosGradient2} />
-                        <View style={S.photoBadge}>
-                            <Text style={S.photoBadgeAccent}>
+                        <View style={palette ? [S.photosBackground, { backgroundColor: palette.accent }] : S.photosBackground} />
+                        <View style={palette ? [S.photosGradient1, { backgroundColor: palette.accent }] : S.photosGradient1} />
+                        <View style={palette ? [S.photosGradient2, { backgroundColor: palette.accent }] : S.photosGradient2} />
+                        <View style={palette ? [S.photoBadge, { backgroundColor: palette.ink }] : S.photoBadge}>
+                            <Text style={palette ? [S.photoBadgeAccent, { color: palette.accent }] : S.photoBadgeAccent}>
                                 {String(pageIdx + 1).padStart(2, "0")}
                             </Text>
                             <Text style={S.photoBadgeText}>
@@ -819,10 +838,12 @@ const VisualEvidenceSlide = ({
 // ============================================================
 // 6. CONCLUSION (redesign élégant)
 // ============================================================
-const ConclusionSlide = () => (
+const ConclusionSlide = ({ accentColor }: { accentColor?: string }) => {
+    const palette = accentColor ? deriveReportPalette(accentColor) : null;
+    return (
     <Page size="A4" orientation="landscape" style={S.page}>
         <View style={S.conclusionPage}>
-            <View style={S.conclusionLeft}>
+            <View style={palette ? [S.conclusionLeft, { backgroundColor: palette.ink }] : S.conclusionLeft}>
                 <Text style={S.conclusionTitle}>
                     MERCI POUR{'\n'}VOTRE CONFIANCE
                 </Text>
@@ -833,7 +854,7 @@ const ConclusionSlide = () => (
                 </Text>
                 <Image src={IMG_LOGO_MIXTE} style={{ width: 100, height: 30, objectFit: "contain" }} />
             </View>
-            <View style={S.conclusionRight}>
+            <View style={palette ? [S.conclusionRight, { backgroundColor: palette.accent }] : S.conclusionRight}>
                 <View style={S.contactBlock}>
                     <View style={S.contactItem}>
                         <Text style={S.contactLabel}>TÉLÉPHONE</Text>
@@ -851,12 +872,21 @@ const ConclusionSlide = () => (
             </View>
         </View>
     </Page>
-);
+    );
+};
 
 // ============================================================
 // COMPOSANT PRINCIPAL
 // ============================================================
-export default function CampaignReport({ data }: { data: ReportData }) {
+export interface CampaignReportProps {
+    data: ReportData;
+    /** Image de couverture téléversée pour cette génération uniquement (non persistée). */
+    coverImageOverride?: string;
+    /** Couleur d'accent choisie pour cette génération uniquement (non persistée). */
+    accentColor?: string;
+}
+
+export default function CampaignReport({ data, coverImageOverride, accentColor }: CampaignReportProps) {
     const ranked = data.visualEvidence.map((ve) => {
         const prest = data.prestataires.find(
             (p) => `${p.prenom} ${p.nom}`.trim() === ve.prestataire
@@ -870,12 +900,17 @@ export default function CampaignReport({ data }: { data: ReportData }) {
 
     return (
         <Document title={`RAPPORT_CAMPAGNE_${data.campagne.nom ?? ""}`} author="RESEAUPUB">
-            <CoverSlide campagneNom={data.campagne.nom ?? ""} serviceNom={data.serviceNom ?? ""} />
-            <StatsSlide data={data} />
-            <RecapPlaquesSlide prestataires={data.prestataires} serviceNom={data.serviceNom ?? ""} />
-            <AlbumDividerSlide />
-            <VisualEvidenceSlide visualEvidence={enhancedVisualEvidence} />
-            <ConclusionSlide />
+            <CoverSlide
+                campagneNom={data.campagne.nom ?? ""}
+                serviceNom={data.serviceNom ?? ""}
+                coverImageOverride={coverImageOverride}
+                accentColor={accentColor}
+            />
+            <StatsSlide data={data} accentColor={accentColor} />
+            <RecapPlaquesSlide prestataires={data.prestataires} serviceNom={data.serviceNom ?? ""} accentColor={accentColor} />
+            <AlbumDividerSlide accentColor={accentColor} />
+            <VisualEvidenceSlide visualEvidence={enhancedVisualEvidence} accentColor={accentColor} />
+            <ConclusionSlide accentColor={accentColor} />
         </Document>
     );
 }

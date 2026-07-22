@@ -42,8 +42,18 @@ export const photoTerrainFilterSchema = Joi.object({
 })
 
 export const photoTerrainRapportSchema = Joi.object({
-  type:           Joi.string().valid('journalier', 'hebdomadaire', 'mensuel').required(),
-  date_reference: Joi.string().isoDate().required(),
-  id_campagne:    Joi.string().optional(),
-  lieu_nom:       Joi.string().optional(),
+  type: Joi.string().valid('journalier', 'hebdomadaire', 'mensuel', 'campagne').required(),
+  // Le type "campagne" prend tout l'historique de la campagne — pas de date de référence à fournir,
+  // mais id_campagne devient obligatoire (le rapport n'a de sens que pour une campagne précise).
+  date_reference: Joi.string().isoDate().when('type', {
+    is: 'campagne',
+    then: Joi.optional(),
+    otherwise: Joi.required(),
+  }),
+  id_campagne: Joi.string().when('type', {
+    is: 'campagne',
+    then: Joi.required().messages({ 'any.required': 'La campagne est requise pour un rapport global' }),
+    otherwise: Joi.optional(),
+  }),
+  lieu_nom: Joi.string().optional(),
 })

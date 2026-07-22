@@ -85,9 +85,9 @@ export async function POST(
       include: { service: { include: { champs_rapport: { where: { actif: true } } } } },
     });
     if (!campagne) throw new AppError("Campagne non trouvée", 404);
-    if (campagne.service.mode_rapport !== "DEPLOIEMENT_JOURNALIER") {
+    if (!["DEPLOIEMENT_JOURNALIER", "VISITE_PONCTUELLE"].includes(campagne.service.mode_rapport)) {
       throw new AppError(
-        "Ce service n'est pas configuré en mode déploiement journalier",
+        "Ce service n'est pas configuré en mode rapport journalier ou visite ponctuelle",
         409
       );
     }
@@ -101,10 +101,11 @@ export async function POST(
       heure_debut?: string | null;
       heure_fin?: string | null;
       commentaire?: string | null;
+      itineraire?: string | null;
       donnees?: Record<string, unknown> | null;
-      arrets: Array<{ ordre?: number; lieu_nom: string; itineraire?: string | null; urls: string[] }>;
+      arrets: Array<{ ordre?: number; lieu_nom: string; urls: string[] }>;
     }
-    const { date_rapport, heure_debut, heure_fin, commentaire, donnees, arrets } = v.data as PostData;
+    const { date_rapport, heure_debut, heure_fin, commentaire, itineraire, donnees, arrets } = v.data as PostData;
 
     const heureDebut = combinerDateHeure(date_rapport, heure_debut);
     const heureFin = combinerDateHeure(date_rapport, heure_fin);
@@ -126,12 +127,12 @@ export async function POST(
         heure_debut: heureDebut,
         heure_fin: heureFin,
         commentaire: commentaire || null,
+        itineraire: itineraire || null,
         donnees: donneesValidation.data as Prisma.InputJsonValue,
         rapport_journalier_arrets: {
           create: arrets.map((a, index) => ({
             ordre: a.ordre ?? index,
             lieu_nom: a.lieu_nom,
-            itineraire: a.itineraire || null,
             urls: a.urls,
           })),
         },

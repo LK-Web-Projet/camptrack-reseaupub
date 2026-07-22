@@ -24,7 +24,7 @@ interface Saisie {
 }
 
 const TYPE_LABELS: Record<string, string> = {
-  journalier: "Journalier", hebdomadaire: "Hebdomadaire", mensuel: "Mensuel",
+  journalier: "Journalier", hebdomadaire: "Hebdomadaire", mensuel: "Mensuel", campagne: "Global (toute la campagne)",
 }
 
 export default function CampagnePhotosTerrain({ campagneId }: { campagneId: string }) {
@@ -81,7 +81,8 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
   async function genererPDF() {
     setGenerating(true)
     try {
-      const params = new URLSearchParams({ type: rapportType, date_reference: rapportDate, id_campagne: campagneId })
+      const params = new URLSearchParams({ type: rapportType, id_campagne: campagneId })
+      if (rapportType !== "campagne") params.set("date_reference", rapportDate)
       params.set("t", Date.now().toString())
       const res = await apiClient(`/api/photos-terrain/rapport?${params}`)
       if (!res.ok) { toast.error((await res.json()).message || "Erreur"); return }
@@ -100,7 +101,8 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
       const { pdf }                 = await import("@react-pdf/renderer")
       const { default: RapportPDF } = await import("@/components/photos-terrain/PhotoTerrainRapportPDF")
       const blob = await pdf(<RapportPDF data={dataAvecImages} />).toBlob()
-      const titre = `Rapport_PhotosTerrain_${TYPE_LABELS[rapportType]}_${format(new Date(rapportDate), "dd-MM-yyyy")}`
+      const slug = rapportType === "campagne" ? "Global" : TYPE_LABELS[rapportType]
+      const titre = `Rapport_PhotosTerrain_${slug}_${format(new Date(data.periode.debut), "dd-MM-yyyy")}`
       saveAs(blob, `${titre}.pdf`)
       toast.success("Rapport généré avec succès")
     } catch (e) {
@@ -147,13 +149,16 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
                 <option value="journalier">Journalier</option>
                 <option value="hebdomadaire">Hebdomadaire</option>
                 <option value="mensuel">Mensuel</option>
+                <option value="campagne">Global (toute la campagne)</option>
               </select>
             </div>
-            <div>
-              <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">Date de référence</label>
-              <input type="date" value={rapportDate} onChange={e => setRapportDate(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30" />
-            </div>
+            {rapportType !== "campagne" && (
+              <div>
+                <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">Date de référence</label>
+                <input type="date" value={rapportDate} onChange={e => setRapportDate(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30" />
+              </div>
+            )}
           </div>
           <button onClick={genererPDF} disabled={generating}
             className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-60 text-white px-4 h-8 rounded-lg text-xs font-semibold transition shadow-sm">

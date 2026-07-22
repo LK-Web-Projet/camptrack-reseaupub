@@ -8,7 +8,6 @@ export const arretCreateSchema = Joi.object({
   lieu_nom: Joi.string().trim().min(1).required().messages({
     'any.required': 'Le nom du lieu est requis',
   }),
-  itineraire: Joi.string().trim().optional().allow('', null),
   urls: Joi.array().items(Joi.string()).min(1).required().messages({
     'any.required': 'Au moins une photo est requise',
     'array.min': 'Au moins une photo est requise',
@@ -18,7 +17,6 @@ export const arretCreateSchema = Joi.object({
 export const arretUpdateSchema = Joi.object({
   ordre: Joi.number().integer().min(0).optional(),
   lieu_nom: Joi.string().trim().min(1).optional(),
-  itineraire: Joi.string().trim().optional().allow('', null),
   urls: Joi.array().items(Joi.string()).min(1).optional(),
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification',
@@ -38,6 +36,7 @@ export const rapportJournalierCreateSchema = Joi.object({
     'string.pattern.base': "L'heure de fin doit être au format HH:mm",
   }),
   commentaire: Joi.string().trim().optional().allow('', null),
+  itineraire: Joi.string().trim().optional().allow('', null),
   donnees: Joi.object().optional().allow(null),
   arrets: Joi.array().items(arretCreateSchema).optional().default([]),
 })
@@ -51,6 +50,7 @@ export const rapportJournalierUpdateSchema = Joi.object({
     'string.pattern.base': "L'heure de fin doit être au format HH:mm",
   }),
   commentaire: Joi.string().trim().optional().allow('', null),
+  itineraire: Joi.string().trim().optional().allow('', null),
   donnees: Joi.object().optional().allow(null),
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification',

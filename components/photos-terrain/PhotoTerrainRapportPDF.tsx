@@ -25,6 +25,7 @@ const TYPE_FR: Record<string, string> = {
   journalier:   "JOURNALIER",
   hebdomadaire: "HEBDOMADAIRE",
   mensuel:      "MENSUEL",
+  campagne:     "GLOBAL CAMPAGNE",
 }
 
 const S = StyleSheet.create({
@@ -196,6 +197,8 @@ const Cover = ({ data }: { data: RapportTerrainData }) => {
             <Text style={S.coverDesc}>
               {isJour
                 ? `Photos enregistrées le ${debut}`
+                : data.type === "campagne"
+                ? `Historique complet de la campagne, du ${debut} au ${fin}`
                 : `Photos enregistrées du ${debut} au ${fin}`}
             </Text>
           </View>

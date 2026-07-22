@@ -13,7 +13,7 @@ import { prechargerImagesTerrainRapport } from "@/lib/pdf-image-loader"
 interface Campagne { id_campagne: string; nom_campagne: string; id_campagne_parent?: string | null; service?: { nom: string } }
 
 const TYPE_LABELS: Record<string, string> = {
-  journalier: "Journalier", hebdomadaire: "Hebdomadaire", mensuel: "Mensuel",
+  journalier: "Journalier", hebdomadaire: "Hebdomadaire", mensuel: "Mensuel", campagne: "Global",
 }
 
 export default function PhotoTerrainRapport() {
@@ -33,10 +33,18 @@ export default function PhotoTerrainRapport() {
   }, [apiClient])
 
   async function genererRapport() {
-    if (!dateRef) { toast.error("Veuillez sélectionner une date de référence"); return }
+    if (type === "campagne" && !filterCampagne) {
+      toast.error("Sélectionnez une campagne pour un rapport global")
+      return
+    }
+    if (type !== "campagne" && !dateRef) {
+      toast.error("Veuillez sélectionner une date de référence")
+      return
+    }
     setLoading(true); setRapport(null)
     try {
-      const params = new URLSearchParams({ type, date_reference: dateRef })
+      const params = new URLSearchParams({ type })
+      if (type !== "campagne") params.set("date_reference", dateRef)
       if (filterCampagne) params.set("id_campagne", filterCampagne)
       params.set("t", Date.now().toString())
 
@@ -102,28 +110,38 @@ export default function PhotoTerrainRapport() {
               <option value="journalier">Journalier</option>
               <option value="hebdomadaire">Hebdomadaire</option>
               <option value="mensuel">Mensuel</option>
+              <option value="campagne">Global (toute une campagne)</option>
             </select>
           </div>
+          {type === "campagne" ? (
+            <div>
+              <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">&nbsp;</label>
+              <p className="text-xs text-gray-400 mt-2.5">Toutes les photos de la campagne choisie ci-contre, sans filtre de date.</p>
+            </div>
+          ) : (
+            <div>
+              <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Date de référence</label>
+              <input type="date" value={dateRef} onChange={e => setDateRef(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30" />
+              <p className="text-xs text-gray-400 mt-1">
+                {type === "journalier"   && "Photos du jour sélectionné"}
+                {type === "hebdomadaire" && "Photos de la semaine contenant cette date"}
+                {type === "mensuel"      && "Photos du mois de cette date"}
+              </p>
+            </div>
+          )}
           <div>
-            <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Date de référence</label>
-            <input type="date" value={dateRef} onChange={e => setDateRef(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30" />
-            <p className="text-xs text-gray-400 mt-1">
-              {type === "journalier"   && "Photos du jour sélectionné"}
-              {type === "hebdomadaire" && "Photos de la semaine contenant cette date"}
-              {type === "mensuel"      && "Photos du mois de cette date"}
-            </p>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Campagne (optionnel)</label>
+            <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">
+              Campagne {type === "campagne" ? <span className="text-[#d61353]">*</span> : "(optionnel)"}
+            </label>
             <select value={filterCampagne} onChange={e => setFilterCampagne(e.target.value)}
               className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30">
-              <option value="">Toutes les campagnes</option>
+              <option value="">{type === "campagne" ? "Sélectionner une campagne…" : "Toutes les campagnes"}</option>
               {campagnes.map(c => <option key={c.id_campagne} value={c.id_campagne}>{c.nom_campagne}</option>)}
             </select>
           </div>
         </div>
-        <button onClick={genererRapport} disabled={loading || exporting}
+        <button onClick={genererRapport} disabled={loading || exporting || (type === "campagne" && !filterCampagne)}
           className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-60 text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm">
           {loading
             ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Génération…</>

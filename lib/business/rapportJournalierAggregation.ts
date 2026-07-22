@@ -19,7 +19,7 @@ export async function buildRapportFinal(id_campagne: string) {
   });
 
   if (!campagne) throw new AppError("Campagne non trouvée", 404);
-  if (campagne.service.mode_rapport !== "DEPLOIEMENT_JOURNALIER") {
+  if (!["DEPLOIEMENT_JOURNALIER", "VISITE_PONCTUELLE"].includes(campagne.service.mode_rapport)) {
     throw new AppError(
       "Cette campagne n'utilise pas le mode de rapport journalier — voir /api/rapports/campagne/[id]",
       409
@@ -82,12 +82,12 @@ export async function buildRapportFinal(id_campagne: string) {
       heure_debut: r.heure_debut,
       heure_fin: r.heure_fin,
       duree_heures: Math.round(dureeHeures(r.heure_debut, r.heure_fin) * 100) / 100,
+      itineraire: r.itineraire,
       donnees: r.donnees,
       commentaire: r.commentaire,
       auteur: `${r.users.prenom} ${r.users.nom}`,
       arrets: r.rapport_journalier_arrets.map((a) => ({
         lieu_nom: a.lieu_nom,
-        itineraire: a.itineraire,
         urls: Array.isArray(a.urls) ? (a.urls as string[]) : [],
       })),
     })),

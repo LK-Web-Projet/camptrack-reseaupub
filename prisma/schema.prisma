@@ -491,7 +491,6 @@ model rapport_journalier_arrets {
   id_rapport_journalier String
   ordre                 Int                  @default(0)
   lieu_nom              String
-  itineraire            String?
   urls                  Json
   created_at            DateTime             @default(now())
   updated_at            DateTime             @updatedAt
@@ -507,6 +506,7 @@ model rapports_journaliers {
   date_rapport              DateTime
   heure_debut               DateTime?
   heure_fin                 DateTime?
+  itineraire                String?
   donnees                   Json?
   commentaire               String?
   created_at                DateTime                    @default(now())

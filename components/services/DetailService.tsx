@@ -35,7 +35,7 @@ const MODE_OPTIONS: Array<{ value: ModeRapportService; label: string; descriptio
   {
     value: "VISITE_PONCTUELLE",
     label: "Visite ponctuelle",
-    description: "Rapports journaliers ponctuels, sans agrégation multi-jours systématique.",
+    description: "Rapport journalier sur un lieu fixe par défaut (ex: distribution de flyers) — peut aussi inclure plusieurs arrêts et un itinéraire si l'équipe se déplace.",
   },
 ];
 

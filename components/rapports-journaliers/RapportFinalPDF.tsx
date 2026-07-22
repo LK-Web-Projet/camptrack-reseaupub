@@ -4,6 +4,7 @@ import React from "react"
 import { Document, Page, Text, View, StyleSheet, Image } from "@react-pdf/renderer"
 import { IMG_LOGO_MIXTE } from "@/lib/pdf-assets"
 import { getServiceCoverImage } from "@/lib/pdf-service-map"
+import { deriveReportPalette } from "@/lib/pdf-color"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 
@@ -91,13 +92,14 @@ const S = StyleSheet.create({
 })
 
 // ── Types ─────────────────────────────────────────────────────────────────
-export interface RapportFinalArret { lieu_nom: string; itineraire: string | null; urls: string[] }
+export interface RapportFinalArret { lieu_nom: string; urls: string[] }
 export interface RapportFinalJour {
   id_rapport_journalier: string
   date_rapport: string
   heure_debut: string | null
   heure_fin: string | null
   duree_heures: number
+  itineraire: string | null
   donnees: Record<string, unknown> | null
   commentaire: string | null
   auteur: string
@@ -154,12 +156,21 @@ const Footer = () => (
 )
 
 // ── 1. Couverture ─────────────────────────────────────────────────────────
-const Cover = ({ data }: { data: RapportFinalData }) => {
-  const coverImg = getServiceCoverImage(data.service.nom)
+const Cover = ({
+  data,
+  coverImageOverride,
+  accentColor,
+}: {
+  data: RapportFinalData
+  coverImageOverride?: string
+  accentColor?: string
+}) => {
+  const coverImg = coverImageOverride || getServiceCoverImage(data.service.nom)
+  const palette = accentColor ? deriveReportPalette(accentColor) : null
   return (
     <Page size="A4" orientation="landscape" style={S.page}>
-      <View style={S.cover}>
-        <View style={S.coverAccent} />
+      <View style={palette ? [S.cover, { backgroundColor: palette.ink }] : S.cover}>
+        <View style={palette ? [S.coverAccent, { backgroundColor: palette.accent }] : S.coverAccent} />
         <Image src={coverImg} style={S.coverImg} />
         <View style={S.coverContent}>
           <View><Image src={IMG_LOGO_MIXTE} style={S.coverLogo} /></View>
@@ -167,7 +178,7 @@ const Cover = ({ data }: { data: RapportFinalData }) => {
             <Text style={S.coverTitle}>RAPPORT GLOBAL{"\n"}DE CAMPAGNE</Text>
             <Text style={S.coverSub}>{data.campagne.nom_campagne}</Text>
             <Text style={S.coverDesc}>
-              Synthèse du déploiement journalier — {data.service.nom}, du {fmt(data.campagne.date_debut)} au {fmt(data.campagne.date_fin)}.
+              Synthèse de l&apos;activité journalière — {data.service.nom}, du {fmt(data.campagne.date_debut)} au {fmt(data.campagne.date_fin)}.
             </Text>
           </View>
           <View style={S.coverMeta}>
@@ -176,7 +187,7 @@ const Cover = ({ data }: { data: RapportFinalData }) => {
               <Text style={S.coverMetaVal}>{format(new Date(), "dd/MM/yyyy", { locale: fr })}</Text>
             </View>
             <View>
-              <Text style={S.coverMetaLbl}>JOURS DE DÉPLOIEMENT</Text>
+              <Text style={S.coverMetaLbl}>JOURS D&apos;ACTIVITÉ</Text>
               <Text style={S.coverMetaVal}>{data.kpis.totalJours}</Text>
             </View>
           </View>
@@ -187,14 +198,14 @@ const Cover = ({ data }: { data: RapportFinalData }) => {
 }
 
 // ── 2. Statistiques + champs agrégés ──────────────────────────────────────
-const Stats = ({ data }: { data: RapportFinalData }) => (
+const Stats = ({ data, accentColor }: { data: RapportFinalData; accentColor?: string }) => (
   <Page size="A4" orientation="landscape" style={S.page}>
     <Header title="SYNTHÈSE" />
     <View style={S.body}>
-      <Text style={S.sectionTitle}>INDICATEURS CLÉS</Text>
+      <Text style={accentColor ? [S.sectionTitle, { borderBottomColor: accentColor }] : S.sectionTitle}>INDICATEURS CLÉS</Text>
       <View style={S.statsRow}>
         {[
-          { lbl: "Jours de déploiement", val: String(data.kpis.totalJours), accent: true },
+          { lbl: "Jours d'activité", val: String(data.kpis.totalJours), accent: true },
           { lbl: "Rapports", val: String(data.kpis.totalRapports), accent: false },
           { lbl: "Heures totales", val: `${data.kpis.dureeTotaleHeures}h`, accent: false },
           { lbl: "Arrêts", val: String(data.kpis.totalArrets), accent: false },
@@ -202,14 +213,14 @@ const Stats = ({ data }: { data: RapportFinalData }) => (
         ].map(({ lbl, val, accent }) => (
           <View key={lbl} style={S.statCard}>
             <Text style={S.statLbl}>{lbl}</Text>
-            <Text style={accent ? [S.statVal, S.statValRed] : S.statVal}>{val}</Text>
+            <Text style={accent ? [S.statVal, S.statValRed, accentColor ? { color: accentColor } : {}] : S.statVal}>{val}</Text>
           </View>
         ))}
       </View>
 
       {data.champs.length > 0 && (
         <View style={{ marginTop: 24 }}>
-          <Text style={S.sectionTitle}>INDICATEURS PAR CHAMP</Text>
+          <Text style={accentColor ? [S.sectionTitle, { borderBottomColor: accentColor }] : S.sectionTitle}>INDICATEURS PAR CHAMP</Text>
           {data.champs.map((champ) => (
             <View key={champ.cle} style={S.champRow}>
               <Text style={S.champLabel}>{champ.label}</Text>
@@ -225,8 +236,8 @@ const Stats = ({ data }: { data: RapportFinalData }) => (
 
 // ── 3. Détail par jour + photos des arrêts ────────────────────────────────
 const JourPage = ({ jour }: { jour: RapportFinalJour }) => {
-  const photos: Array<{ url: string; lieu_nom: string; itineraire: string | null }> = []
-  jour.arrets.forEach((a) => a.urls.forEach((url) => photos.push({ url, lieu_nom: a.lieu_nom, itineraire: a.itineraire })))
+  const photos: Array<{ url: string; lieu_nom: string }> = []
+  jour.arrets.forEach((a) => a.urls.forEach((url) => photos.push({ url, lieu_nom: a.lieu_nom })))
 
   const PER_PAGE = 8
   const pages: typeof photos[] = []
@@ -252,6 +263,7 @@ const JourPage = ({ jour }: { jour: RapportFinalJour }) => {
                     <Text key={cle} style={S.jourMeta}>{cle} : {String(val)}</Text>
                   ))}
                 </View>
+                {jour.itineraire && <Text style={S.jourComment}>Itinéraire : {jour.itineraire}</Text>}
                 {jour.commentaire && <Text style={S.jourComment}>{jour.commentaire}</Text>}
               </View>
             )}
@@ -261,7 +273,6 @@ const JourPage = ({ jour }: { jour: RapportFinalJour }) => {
                   <Image src={p.url} style={S.photoImg} />
                   <View style={S.photoMeta}>
                     <Text style={S.photoLieu}>{p.lieu_nom}</Text>
-                    {p.itineraire && <Text style={S.photoItin}>{p.itineraire}</Text>}
                   </View>
                 </View>
               ))}
@@ -275,18 +286,20 @@ const JourPage = ({ jour }: { jour: RapportFinalJour }) => {
 }
 
 // ── 4. Conclusion ──────────────────────────────────────────────────────────
-const Conclusion = () => (
+const Conclusion = ({ accentColor }: { accentColor?: string }) => {
+  const palette = accentColor ? deriveReportPalette(accentColor) : null
+  return (
   <Page size="A4" orientation="landscape" style={S.page}>
     <View style={S.concluPage}>
-      <View style={S.concluLeft}>
+      <View style={palette ? [S.concluLeft, { backgroundColor: palette.ink }] : S.concluLeft}>
         <Text style={S.concluTitle}>MERCI POUR{"\n"}VOTRE CONFIANCE</Text>
         <Text style={S.concluText}>
-          Ce rapport global synthétise l&apos;ensemble des déploiements journaliers de la campagne.
+          Ce rapport global synthétise l&apos;ensemble des rapports journaliers de la campagne.
           Nos équipes restent à votre disposition pour toute information complémentaire.
         </Text>
         <Image src={IMG_LOGO_MIXTE} style={{ width: 90, height: 28, objectFit: "contain", marginTop: 24 }} />
       </View>
-      <View style={S.concluRight}>
+      <View style={palette ? [S.concluRight, { backgroundColor: palette.accent }] : S.concluRight}>
         <Text style={S.contactLbl}>TÉLÉPHONE</Text>
         <Text style={S.contactVal}>+229 01 69 81 30 30</Text>
         <Text style={S.contactLbl}>EMAIL</Text>
@@ -296,16 +309,25 @@ const Conclusion = () => (
       </View>
     </View>
   </Page>
-)
+  )
+}
 
 // ── Composant principal ────────────────────────────────────────────────────
-export default function RapportFinalPDF({ data }: { data: RapportFinalData }) {
+export interface RapportFinalPDFProps {
+  data: RapportFinalData
+  /** Image de couverture téléversée pour cette génération uniquement (non persistée). */
+  coverImageOverride?: string
+  /** Couleur d'accent choisie pour cette génération uniquement (non persistée). */
+  accentColor?: string
+}
+
+export default function RapportFinalPDF({ data, coverImageOverride, accentColor }: RapportFinalPDFProps) {
   return (
     <Document title={`RAPPORT_GLOBAL_${data.campagne.nom_campagne}`} author="RESEAUPUB">
-      <Cover data={data} />
-      <Stats data={data} />
+      <Cover data={data} coverImageOverride={coverImageOverride} accentColor={accentColor} />
+      <Stats data={data} accentColor={accentColor} />
       {data.rapports.map((jour) => <JourPage key={jour.id_rapport_journalier} jour={jour} />)}
-      <Conclusion />
+      <Conclusion accentColor={accentColor} />
     </Document>
   )
 }

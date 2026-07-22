@@ -7,19 +7,21 @@ import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 import { saveAs } from "file-saver"
 import {
-  Plus, FileDown, BarChart3, MapPin, Clock, User, Loader2, Trash2, ImageIcon, X,
+  Plus, BarChart3, MapPin, Clock, User, Loader2, Trash2, ImageIcon, Route,
 } from "lucide-react"
 import RapportJournalierForm from "@/components/rapports-journaliers/RapportJournalierForm"
 import type { ServiceChampRapport } from "@/components/services/ServiceChampRapportFormModal"
 import type { RapportFinalData } from "@/components/rapports-journaliers/RapportFinalPDF"
+import ReportCustomizationModal, { type ReportCustomization } from "@/components/reports/ReportCustomizationModal"
 import { prechargerImagesRapportFinal } from "@/lib/pdf-image-loader"
 
-interface Arret { lieu_nom: string; itineraire: string | null; urls: string[] }
+interface Arret { lieu_nom: string; urls: string[] }
 interface RapportJournalier {
   id_rapport_journalier: string
   date_rapport: string
   heure_debut: string | null
   heure_fin: string | null
+  itineraire: string | null
   donnees: Record<string, unknown> | null
   commentaire: string | null
   arrets: Arret[]
@@ -44,6 +46,7 @@ export default function CampagneRapportsJournaliers({
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [generating, setGenerating] = useState(false)
+  const [showCustomization, setShowCustomization] = useState(false)
   const [deleteModal, setDeleteModal] = useState<RapportJournalier | null>(null)
   const [deleting, setDeleting] = useState(false)
 
@@ -84,7 +87,8 @@ export default function CampagneRapportsJournaliers({
     finally { setDeleting(false) }
   }
 
-  async function genererRapportFinalPDF() {
+  async function genererRapportFinalPDF(customization: ReportCustomization) {
+    setShowCustomization(false)
     setGenerating(true)
     try {
       const res = await apiClient(`/api/campagnes/${campagneId}/rapport-final`)
@@ -100,7 +104,13 @@ export default function CampagneRapportsJournaliers({
 
       const { pdf } = await import("@react-pdf/renderer")
       const { default: RapportFinalPDF } = await import("@/components/rapports-journaliers/RapportFinalPDF")
-      const blob = await pdf(<RapportFinalPDF data={rapportAvecImages} />).toBlob()
+      const blob = await pdf(
+        <RapportFinalPDF
+          data={rapportAvecImages}
+          coverImageOverride={customization.coverImageDataUrl}
+          accentColor={customization.accentColor}
+        />
+      ).toBlob()
       saveAs(blob, `Rapport_Global_${nomCampagne.replace(/\s+/g, "_")}.pdf`)
       toast.success("Rapport global généré avec succès")
     } catch (e) {
@@ -125,7 +135,7 @@ export default function CampagneRapportsJournaliers({
         </p>
         <div className="flex items-center gap-2">
           <button
-            onClick={genererRapportFinalPDF}
+            onClick={() => setShowCustomization(true)}
             disabled={generating || total === 0}
             className="flex items-center gap-2 px-3 h-8 rounded-lg text-xs font-medium transition border bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50"
           >
@@ -202,6 +212,12 @@ export default function CampagneRapportsJournaliers({
                   </div>
                 )}
 
+                {rapport.itineraire && (
+                  <p className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 mt-2">
+                    <Route className="w-3 h-3 shrink-0" /> {rapport.itineraire}
+                  </p>
+                )}
+
                 {rapport.commentaire && (
                   <p className="text-xs text-gray-400 italic mt-2">{rapport.commentaire}</p>
                 )}
@@ -222,6 +238,13 @@ export default function CampagneRapportsJournaliers({
             )
           })}
         </div>
+      )}
+
+      {showCustomization && (
+        <ReportCustomizationModal
+          onCancel={() => setShowCustomization(false)}
+          onConfirm={genererRapportFinalPDF}
+        />
       )}
 
       {deleteModal && (

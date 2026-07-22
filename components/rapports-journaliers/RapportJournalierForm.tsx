@@ -11,7 +11,6 @@ import type { ServiceChampRapport } from "@/components/services/ServiceChampRapp
 interface ArretDraft {
   key: string
   lieu_nom: string
-  itineraire: string
   previews: PhotoPreview[]
 }
 
@@ -28,7 +27,7 @@ const LABEL_CLASS =
   "block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5"
 
 function nouvelArret(): ArretDraft {
-  return { key: `${Date.now()}-${Math.random()}`, lieu_nom: "", itineraire: "", previews: [] }
+  return { key: `${Date.now()}-${Math.random()}`, lieu_nom: "", previews: [] }
 }
 
 export default function RapportJournalierForm({ campagneId, champsRapport, onSuccess, onCancel }: RapportJournalierFormProps) {
@@ -38,6 +37,7 @@ export default function RapportJournalierForm({ campagneId, champsRapport, onSuc
   const [dateRapport, setDateRapport] = useState(format(new Date(), "yyyy-MM-dd"))
   const [heureDebut, setHeureDebut] = useState("")
   const [heureFin, setHeureFin] = useState("")
+  const [itineraire, setItineraire] = useState("")
   const [commentaire, setCommentaire] = useState("")
   const [donnees, setDonnees] = useState<Record<string, string | boolean>>({})
   const [arrets, setArrets] = useState<ArretDraft[]>([nouvelArret()])
@@ -120,7 +120,7 @@ export default function RapportJournalierForm({ campagneId, champsRapport, onSuc
           throw new Error(err.message || "Erreur lors de l'upload des photos")
         }
         const { urls } = await uploadRes.json()
-        arretsPayload.push({ ordre: i, lieu_nom: a.lieu_nom.trim(), itineraire: a.itineraire.trim() || undefined, urls })
+        arretsPayload.push({ ordre: i, lieu_nom: a.lieu_nom.trim(), urls })
       }
 
       const res = await apiClient(`/api/campagnes/${campagneId}/rapports-journaliers`, {
@@ -131,6 +131,7 @@ export default function RapportJournalierForm({ campagneId, champsRapport, onSuc
           heure_debut: heureDebut || undefined,
           heure_fin: heureFin || undefined,
           commentaire: commentaire.trim() || undefined,
+          itineraire: itineraire.trim() || undefined,
           donnees: buildDonneesPayload(),
           arrets: arretsPayload,
         }),
@@ -204,6 +205,12 @@ export default function RapportJournalierForm({ campagneId, champsRapport, onSuc
       )}
 
       <div>
+        <label className={LABEL_CLASS}>Itinéraire de la journée (optionnel)</label>
+        <input type="text" placeholder="Ex: Akwa → Bonanjo → Deido — laisser vide si distribution sur un lieu fixe"
+          value={itineraire} onChange={(e) => setItineraire(e.target.value)} className={INPUT_CLASS} />
+      </div>
+
+      <div>
         <label className={LABEL_CLASS}>Commentaire (optionnel)</label>
         <textarea rows={2} value={commentaire} onChange={(e) => setCommentaire(e.target.value)} className={`${INPUT_CLASS} resize-none`} />
       </div>
@@ -229,12 +236,8 @@ export default function RapportJournalierForm({ campagneId, champsRapport, onSuc
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input type="text" placeholder="Nom du lieu"
-                value={arret.lieu_nom} onChange={(e) => updateArret(arret.key, { lieu_nom: e.target.value })} className={INPUT_CLASS} />
-              <input type="text" placeholder="Itinéraire (ex: Akwa → Bonanjo)"
-                value={arret.itineraire} onChange={(e) => updateArret(arret.key, { itineraire: e.target.value })} className={INPUT_CLASS} />
-            </div>
+            <input type="text" placeholder="Nom du lieu"
+              value={arret.lieu_nom} onChange={(e) => updateArret(arret.key, { lieu_nom: e.target.value })} className={INPUT_CLASS} />
             <PhotoZone
               label="Photos de l'arrêt"
               multiple
