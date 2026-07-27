@@ -1,7 +1,7 @@
 "use client"
 
-import React, { useCallback, useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, Eye, Pencil, Trash2, Plus, Megaphone, Search } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, ChevronLeft, Eye, Pencil, Trash2, Plus, Megaphone, Search, Clock, LayoutGrid } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/app/context/AuthContext";
@@ -57,6 +57,8 @@ export default function CampagneTreeTable() {
   const searchFromUrl = searchParam?.get("search") || "";
   const statusFromUrl = searchParam?.get("status") || "";
   const clientFromUrl = searchParam?.get("clientId") || "";
+  const serviceFromUrl = searchParam?.get("serviceId") || "";
+  const viewFromUrl = (searchParam?.get("view") || "recent") as "recent" | "all";
 
   const router = useRouter();
   const pathname = usePathname();
@@ -65,16 +67,19 @@ export default function CampagneTreeTable() {
   const [statusFilter, setStatusFilter] = useState(statusFromUrl);
   const [clientFilter, setClientFilter] = useState(clientFromUrl);
   const [clients, setClients] = useState<any[]>([]);
+  const [services, setServices] = useState<any[]>([]);
   const [totalPages, setTotalPages] = useState(1);
 
   const fetchTree = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams({ page: String(page), limit: '7' });
+      const limit = viewFromUrl === "recent" ? "6" : "5";
+      const params = new URLSearchParams({ page: viewFromUrl === "recent" ? "1" : String(page), limit });
       if (searchFromUrl) params.set('search', searchFromUrl);
       if (statusFromUrl) params.set('status', statusFromUrl);
       if (clientFromUrl) params.set('clientId', clientFromUrl);
+      if (serviceFromUrl) params.set('serviceId', serviceFromUrl);
 
       const res = await apiClient(`/api/campagnes/tree?${params.toString()}`);
       if (!res.ok) {
@@ -92,9 +97,9 @@ export default function CampagneTreeTable() {
     } finally {
       setLoading(false);
     }
-  }, [apiClient, page, searchFromUrl, statusFromUrl, clientFromUrl]);
+  }, [apiClient, page, searchFromUrl, statusFromUrl, clientFromUrl, serviceFromUrl, viewFromUrl]);
 
-  useEffect(() => { fetchTree(); }, [fetchTree, page, searchFromUrl, statusFromUrl, clientFromUrl]);
+  useEffect(() => { fetchTree(); }, [fetchTree, page, searchFromUrl, statusFromUrl, clientFromUrl, serviceFromUrl, viewFromUrl]);
 
   // Load clients for filter
   useEffect(() => {
@@ -110,10 +115,32 @@ export default function CampagneTreeTable() {
     })();
   }, [apiClient]);
 
+  // Load services for the filter band
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await apiClient(`/api/services?limit=100`);
+        if (!res.ok) return;
+        const body = await res.json();
+        const sorted = [...(body.services || [])].sort(
+          (a, b) => (b._count?.campagnes || 0) - (a._count?.campagnes || 0)
+        );
+        setServices(sorted);
+      } catch (e) {
+        console.error('failed loading services', e);
+      }
+    })();
+  }, [apiClient]);
+
   const handleAddCampagne = () => { setIsModalOpen(false); fetchTree(); };
   const handleEditCampagne = () => { setIsEditModalOpen(false); setCampagneToEdit(null); fetchTree(); };
 
   const toggle = (id: string) => setExpanded(prev => ({ ...prev, [id]: !prev[id] }));
+
+  const filterScrollRef = useRef<HTMLDivElement>(null);
+  const scrollFilters = (direction: "left" | "right") => {
+    filterScrollRef.current?.scrollBy({ left: direction === "left" ? -200 : 200, behavior: "smooth" });
+  };
 
   // Debounce search input -> update URL
   useEffect(() => {
@@ -137,6 +164,35 @@ export default function CampagneTreeTable() {
   const onChangeClient = (val: string) => {
     const params = new URLSearchParams(searchParam?.toString());
     if (val) params.set('clientId', val); else params.delete('clientId');
+    params.set('page', '1');
+    router.push(`${pathname}?${params.toString()}`);
+  };
+
+  const onSelectRecent = () => {
+    const params = new URLSearchParams(searchParam?.toString());
+    params.set('view', 'recent');
+    params.delete('serviceId');
+    params.set('page', '1');
+    router.push(`${pathname}?${params.toString()}`);
+  };
+
+  const onSelectAll = () => {
+    const params = new URLSearchParams(searchParam?.toString());
+    params.set('view', 'all');
+    params.delete('serviceId');
+    params.set('page', '1');
+    router.push(`${pathname}?${params.toString()}`);
+  };
+
+  const onSelectService = (id: string) => {
+    const params = new URLSearchParams(searchParam?.toString());
+    if (serviceFromUrl === id) {
+      params.delete('serviceId');
+      params.set('view', 'recent');
+    } else {
+      params.set('serviceId', id);
+      params.set('view', 'all');
+    }
     params.set('page', '1');
     router.push(`${pathname}?${params.toString()}`);
   };
@@ -344,6 +400,68 @@ export default function CampagneTreeTable() {
         </div>
       </div>
 
+      <div className="flex items-center gap-1 mb-4">
+        <button
+          onClick={() => scrollFilters("left")}
+          aria-label="Défiler vers la gauche"
+          className="shrink-0 p-1.5 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition"
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+
+        <div ref={filterScrollRef} className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-1 flex-1">
+          <button
+            onClick={onSelectRecent}
+            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
+              viewFromUrl === 'recent' && !serviceFromUrl
+                ? 'bg-[#d61353] text-white shadow-sm'
+                : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            Récents
+          </button>
+          <button
+            onClick={onSelectAll}
+            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
+              viewFromUrl === 'all' && !serviceFromUrl
+                ? 'bg-[#d61353] text-white shadow-sm'
+                : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            Tout
+          </button>
+
+          {services.length > 0 && (
+            <span className="shrink-0 w-px h-5 bg-gray-200 dark:bg-gray-700 mx-1" />
+          )}
+
+          {services.map((s) => (
+            <button
+              key={s.id_service}
+              onClick={() => onSelectService(s.id_service)}
+              title={s.nom}
+              className={`shrink-0 inline-flex items-center px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
+                serviceFromUrl === s.id_service
+                  ? 'bg-[#d61353] text-white shadow-sm'
+                  : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50'
+              }`}
+            >
+              {s.nom}
+            </button>
+          ))}
+        </div>
+
+        <button
+          onClick={() => scrollFilters("right")}
+          aria-label="Défiler vers la droite"
+          className="shrink-0 p-1.5 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition"
+        >
+          <ChevronRight className="w-4 h-4" />
+        </button>
+      </div>
+
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-16 gap-3">
@@ -378,7 +496,7 @@ export default function CampagneTreeTable() {
                 {roots.flatMap(root => renderRoot(root))}
               </tbody>
             </table>
-            {totalPages > 1 && <div className="border-t border-gray-100 dark:border-gray-700"><Paginate pages={totalPages} currentPage={page} /></div>}
+            {viewFromUrl === 'all' && totalPages > 1 && <div className="border-t border-gray-100 dark:border-gray-700"><Paginate pages={totalPages} currentPage={page} /></div>}
           </div>
         )}
       </div>
