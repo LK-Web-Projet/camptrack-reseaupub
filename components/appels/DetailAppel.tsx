@@ -183,6 +183,12 @@ export default function DetailAppel({ id }: { id: string }) {
             />
             <InfoBlock icon={<Timer className="w-4 h-4 text-gray-500" />} label="Durée" value={formatDuration(appel.duree_minutes)} />
             <InfoBlock icon={<Calendar className="w-4 h-4 text-gray-500" />} label="Date de l'appel" value={formatDateTime(appel.date_appel)} />
+            <InfoBlock
+              icon={<User className="w-4 h-4 text-[#d61353]" />}
+              label="Passé par"
+              value={appel.utilisateur ? `${appel.utilisateur.prenom} ${appel.utilisateur.nom}` : <span className="text-gray-400 italic font-normal">Non renseigné</span>}
+              accent="bg-[#d61353]/10"
+            />
           </div>
         </div>
 

@@ -5,6 +5,27 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-07-27 — Identification de l'auteur d'un appel
+
+**Pourquoi :** demande utilisateur — pouvoir identifier qui a passé/reçu chaque appel enregistré dans la
+plateforme, pour la traçabilité et le suivi des équipes.
+
+**Ce qui a changé :**
+- Nouveau champ `Appel.id_utilisateur` (String, nullable, FK vers `User` avec `onDelete: SetNull`), ajouté
+  en base via SQL ciblé (`prisma/migrations/add_id_utilisateur_to_appels.sql`, colonne + contrainte FK,
+  `prisma db execute`).
+- `POST /api/appels` : l'auteur est désormais capturé automatiquement à partir de l'utilisateur authentifié
+  (`authResult.user.id_user`) — pas de saisie manuelle, pas de champ modifiable côté formulaire.
+- `GET /api/appels`, `GET /api/appels/[id]`, `PATCH /api/appels/[id]` : relation `utilisateur` (id, nom,
+  prenom, type_user) incluse dans les réponses ; la modification d'un appel ne change jamais son auteur
+  d'origine.
+- Colonne "Passé par" ajoutée dans `AppelTable.tsx` (recherche étendue au nom de l'auteur) et bloc "Passé
+  par" dans `DetailAppel.tsx`.
+- **Backfill rétroactif** : `scripts/backfill-appel-utilisateur.ts` (dry-run par défaut, `--apply` pour
+  écrire). Les 84 appels déjà enregistrés (sans auteur, créés avant cette fonctionnalité) ont été rattachés
+  au compte superviseur `superviseur@reseaupub.com` (Ornella AKOTOGNON), seul compte SUPERVISEUR_CAMPAGNE
+  non-test au moment de l'exécution. Exécuté le 2026-07-27 sans erreur.
+
 ## 2026-07-27 — Redeploy 
 redeployement de l'app
 ## 2026-07-20 — Numéro de campagne auto-généré (style proforma)

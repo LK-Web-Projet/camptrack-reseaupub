@@ -28,6 +28,12 @@ export type Appel = {
         prenom: string;
         contact?: string;
     };
+    utilisateur?: {
+        id_user: string;
+        nom: string;
+        prenom: string;
+        type_user?: string;
+    } | null;
 };
 
 const formatDate = (iso?: string | null) => {
@@ -77,8 +83,10 @@ export default function AppelTable() {
     const filteredAppels = appels.filter((a) => {
         const search = searchQuery.toLowerCase();
         const nomPrestataire = `${a.prestataire?.nom || ""} ${a.prestataire?.prenom || ""}`.toLowerCase();
+        const nomUtilisateur = `${a.utilisateur?.nom || ""} ${a.utilisateur?.prenom || ""}`.toLowerCase();
         return (
             nomPrestataire.includes(search) ||
+            nomUtilisateur.includes(search) ||
             (a.motif || "").toLowerCase().includes(search) ||
             (a.commentaire || "").toLowerCase().includes(search)
         );
@@ -156,7 +164,7 @@ export default function AppelTable() {
                         <table className="min-w-full">
                             <thead>
                                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
-                                    {["Prestataire", "Date & Heure", "Direction", "Motif", "Durée", "Commentaire", "Actions"].map(h => (
+                                    {["Prestataire", "Passé par", "Date & Heure", "Direction", "Motif", "Durée", "Commentaire", "Actions"].map(h => (
                                         <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap">{h}</th>
                                     ))}
                                 </tr>
@@ -174,6 +182,16 @@ export default function AppelTable() {
                                                     {a.prestataire?.contact && <p className="text-xs text-gray-400">{a.prestataire.contact}</p>}
                                                 </div>
                                             </div>
+                                        </td>
+                                        <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap">
+                                            {a.utilisateur ? (
+                                                <span className="inline-flex items-center gap-1.5">
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-[#d61353]" />
+                                                    {a.utilisateur.prenom} {a.utilisateur.nom}
+                                                </span>
+                                            ) : (
+                                                <span className="text-gray-400 italic">-</span>
+                                            )}
                                         </td>
                                         <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap">{formatDate(a.date_appel)}</td>
                                         <td className="px-4 py-3.5">

@@ -27,6 +27,14 @@ export async function GET(req: Request) {
                         contact: true,
                     },
                 },
+                utilisateur: {
+                    select: {
+                        id_user: true,
+                        nom: true,
+                        prenom: true,
+                        type_user: true,
+                    },
+                },
             },
             orderBy: {
                 date_appel: 'desc',
@@ -76,6 +84,7 @@ export async function POST(req: Request) {
         const newAppel = await prisma.appel.create({
             data: {
                 id_prestataire,
+                id_utilisateur: authResult.user.id_user,
                 date_appel: new Date(date_appel),
                 direction,
                 motif,
@@ -88,6 +97,14 @@ export async function POST(req: Request) {
                         id_prestataire: true,
                         nom: true,
                         prenom: true,
+                    },
+                },
+                utilisateur: {
+                    select: {
+                        id_user: true,
+                        nom: true,
+                        prenom: true,
+                        type_user: true,
                     },
                 },
             },
