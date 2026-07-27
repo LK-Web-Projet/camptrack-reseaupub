@@ -28,6 +28,14 @@ export async function GET(
                         contact: true,
                     },
                 },
+                utilisateur: {
+                    select: {
+                        id_user: true,
+                        nom: true,
+                        prenom: true,
+                        type_user: true,
+                    },
+                },
             },
         });
 
@@ -93,6 +101,14 @@ export async function PATCH(
                         id_prestataire: true,
                         nom: true,
                         prenom: true,
+                    },
+                },
+                utilisateur: {
+                    select: {
+                        id_user: true,
+                        nom: true,
+                        prenom: true,
+                        type_user: true,
                     },
                 },
             },

@@ -20,6 +20,7 @@ model User {
   is_active                   Boolean                @default(true)
   created_at                  DateTime               @default(now())
   updated_at                  DateTime               @updatedAt
+  appels                      Appel[]
   campagnes                   Campagne[]
   campagnes_supervisees       Campagne[]             @relation("CampagneSuperviseur")
   documents                   DocumentService[]
@@ -388,6 +389,7 @@ model NotificationRule {
 model Appel {
   id_appel       String         @id @default(cuid())
   id_prestataire String
+  id_utilisateur String?
   date_appel     DateTime
   duree_minutes  Int?
   direction      DirectionAppel @default(SORTANT)
@@ -396,6 +398,7 @@ model Appel {
   created_at     DateTime       @default(now())
   updated_at     DateTime       @updatedAt
   prestataire    Prestataire    @relation(fields: [id_prestataire], references: [id_prestataire], onDelete: Cascade)
+  utilisateur    User?          @relation(fields: [id_utilisateur], references: [id_user], onDelete: SetNull)
 
   @@map("appels")
 }
