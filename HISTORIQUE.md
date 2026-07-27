@@ -6,33 +6,102 @@ pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
 
-## 2026-07-14 — Rattrapage de l'historique des migrations Prisma
+## 2026-07-20 — Numéro de campagne auto-généré (style proforma)
 
-**Pourquoi :** l'historique de migrations trackées s'arrêtait au 28 janvier alors que ~8 tables/enums
-avaient été ajoutés depuis via `prisma db push` ou des scripts SQL posés directement dans
-`prisma/migrations/` (non reconnus par Prisma, qui n'y voyait que 4 migrations). Un `prisma migrate
-deploy` sur une base neuve (nouveau VPS, restauration, staging) n'aurait donc recréé que l'état de
-janvier — risque documenté dans l'entrée du 2026-07-08 ci-dessous, non résolu jusqu'ici.
+**Pourquoi :** comme pour les proformas de l'autre app (`RP-PRO-{année}/{séquence}`), besoin de savoir en
+un coup d'œil combien de campagnes ont été créées sur une période, via un numéro de référence unique et
+lisible — généré automatiquement, jamais modifiable.
 
 **Ce qui a changé :**
-- Vérification préalable (`prisma migrate diff --from-url <DIRECT_URL> --to-schema-datamodel
-  schema.prisma`) : diff vide, la base Supabase partagée et `schema.prisma` étaient déjà parfaitement
-  synchronisés — seul l'historique de migrations était incomplet, pas la structure réelle.
-- Les 4 anciennes migrations datées + les 4 scripts SQL en vrac ont été déplacés (pas supprimés) vers
-  `prisma/migrations_archive/`, conservés pour référence mais ignorés par Prisma (qui ne scanne que
-  `prisma/migrations/`).
-- Nouvelle migration unique `prisma/migrations/20260714131149_baseline_current_schema/migration.sql`,
-  générée directement depuis `schema.prisma` (`migrate diff --from-empty`, 29 tables + 19 enums) —
-  représente l'état complet actuel du schéma. Marquée comme déjà appliquée sur la base partagée via
-  `prisma migrate resolve --applied` (écriture uniquement dans la table interne `_prisma_migrations`,
-  aucune donnée ni structure touchée).
-- Vérifié après coup : `prisma migrate status` confirme un historique propre à 1 migration "up to
-  date" ; `prisma migrate diff` reste vide (aucune dérive introduite) ; `tsc --noEmit` et `vitest run`
-  restent au vert.
-- **Non traité à cette occasion** (limitation pré-existante) : l'absence de *shadow database*
-  utilisable avec le pooler Supabase rend `prisma migrate dev` toujours impraticable pour créer de
-  nouvelles migrations — `db push` reste la méthode de travail au quotidien tant que ce point n'est
-  pas adressé séparément.
+- Nouveau champ `Campagne.numero_campagne` (String, nullable, `@unique`), ajouté en base via SQL ciblé
+  (`prisma/migrations/add_numero_campagne_to_campagne.sql`, colonne + index unique, `prisma db execute`).
+- Format : campagne mère (`id_campagne_parent` null) → `RP-CAMP-{année 4 chiffres}-{séquence 4 chiffres}`,
+  remise à `0001` chaque 1er janvier (ex. `RP-CAMP-2026-0001`). Renouvellement → numéro de la racine +
+  `-R{n}` où `n` est la position chronologique du renouvellement pour cette racine (ex.
+  `RP-CAMP-2026-0001-R1`, puis `-R2`), peu importe la profondeur de la chaîne de renouvellements.
+- Nouveau `lib/business/numeroCampagne.ts` (`genererNumeroMere`, `genererNumeroRenouvellement`) — accepte
+  un client Prisma générique pour fonctionner à l'intérieur d'une transaction.
+- `app/api/campagnes/route.ts` (POST) : création désormais enveloppée dans un `prisma.$transaction` (elle
+  ne l'était pas avant) pour limiter le risque de course sur la séquence annuelle.
+- `lib/business/renewal.ts` (`renewCampaign`) : génère le numéro de renouvellement dans la transaction déjà
+  existante, à partir du `numero_campagne` de la campagne d'origine ; si celle-ci n'en a pas (campagne pas
+  encore backfillée), le renouvellement reste sans numéro plutôt que de planter.
+- `numero_campagne` ajouté aux `select` de lecture (`GET`/`PUT` détail, liste, `tree`) et affiché dans
+  `CampagneTable.tsx`, `DetailCampagne.tsx`, `CampagneTreeTable.tsx`.
+- **Backfill rétroactif** : `scripts/backfill-numero-campagne.ts` (`pnpm backfill:numero-campagne`, dry-run
+  par défaut, `--apply` pour écrire). Attribue les numéros aux 26 campagnes existantes (19 mères, 7
+  renouvellements) en respectant l'ordre chronologique par racine, sans jamais toucher un numéro déjà
+  attribué en live (gère le cas où de nouvelles campagnes auraient été créées via l'app entre le
+  déploiement du code et l'exécution du backfill, pour éviter toute collision sur la contrainte `@unique`).
+  Exécuté le 2026-07-20 sans erreur.
+- `app/api/integration/campagnes/route.ts` (endpoint reverse pour l'app proforma) : `numero_campagne`
+  ajouté au `select` et exposé en `numero` dans la réponse, pour que l'app proforma affiche le numéro de
+  campagne en plus du nom.
+
+## 2026-07-15 — Intégration app Proforma : lier une campagne à une proforma existante
+
+**Pourquoi :** une app externe ("app proforma") expose désormais une API serveur-à-serveur
+(`Authorization: Bearer <clé>`) pour ses factures proforma. Besoin de pouvoir, côté campagnes,
+rechercher et lier une proforma existante à une campagne (création et modification).
+
+**Ce qui a changé :**
+- Nouveau champ `Campagne.id_proforma` (String, nullable) — simple référence externe, pas de relation
+  Prisma possible (la proforma vit dans la base de l'autre app). Ajouté en base via SQL ciblé
+  (`prisma/migrations/add_id_proforma_to_campagne.sql`, `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`,
+  `prisma db execute`) plutôt qu'un `db push`/`migrate dev` complet — même précaution que pour les
+  ajouts précédents sur cette base partagée.
+- Nouveau client serveur `lib/integrations/proformaClient.ts` : `PROFORMA_API_URL`/`PROFORMA_API_KEY`
+  (jamais exposées au navigateur). L'API de l'autre app ne filtre que sur **un seul statut à la fois**
+  (paramètre `statut`, retombe sur `Valider` si absent/invalide) — `listProformasDisponibles()`
+  interroge donc en parallèle les 3 statuts utilisables (`Valider`, `Payer`, `Solde`) et fusionne les
+  résultats ; `Brouillon`, `Envoyer`, `Archiver`, `Annuler` sont exclus.
+- Nouvelles routes proxy `app/api/proformas/route.ts` (liste) et `[id]/route.ts` (détail) — protégées par
+  l'auth JWT interne habituelle de camptrack (`requireRoles`, pas Clerk — camptrack a son propre système
+  d'auth JWT), pour que le navigateur n'ait jamais besoin de la clé d'intégration.
+- `app/api/campagnes/route.ts` (POST) et `[id]/route.ts` (PUT) : vérifient que la proforma référencée
+  existe réellement (appel à l'app proforma) avant de créer/modifier la campagne.
+- `components/campagnes/AddCampagne.tsx` / `EditCampagne.tsx` : select "Proforma liée (optionnel)" avec
+  champ de recherche intégré (filtre numéro + nom client, `stopPropagation` sur le clavier pour ne pas
+  perdre la saisie dans le popover Radix Select) ; affiche uniquement `numéro — client`, sans montant.
+- `components/campagnes/DetailCampagne.tsx` : affiche le **numéro** de la proforma liée (fetch de
+  `/api/proformas/[id]` une fois la campagne chargée, repli sur l'id brut si l'app proforma est
+  injoignable) plutôt que l'id technique.
+- **Sens inverse (proforma → campagnes) :** l'app proforma a aussi besoin de savoir quelles campagnes
+  référencent une proforma donnée (une proforma peut être liée à plusieurs campagnes ; une campagne n'a
+  qu'une seule proforma — déjà garanti par le simple champ `id_proforma`, pas de relation many-to-many à
+  gérer). Nouveau `lib/integrationAuth.ts` (`verifyIntegrationKey`, même pattern timing-safe que
+  `CRON_SECRET` dans `campagnes/cron/route.ts`) + nouvelle route `GET
+  /api/integration/campagnes?id_proforma=xxx` (clé dédiée `CAMPTRACK_INTEGRATION_API_KEY`, différente de
+  `PROFORMA_API_KEY` pour pouvoir révoquer chaque sens indépendamment). Retourne les campagnes liées
+  (id, nom, statut, dates) — l'appel côté app proforma reste à coder dans son propre repo.
+
+## 2026-07-15 — Incident déploiement Docker : migration `baseline_current_schema` en échec (P3009)
+
+**Pourquoi :** un coéquipier (branche `feature/gestion-rapport-campagne`) a introduit un historique de
+migrations Prisma tracké (jusque-là le projet fonctionnait uniquement par `db push`), avec une migration
+"baseline" de 712 lignes (`CREATE SCHEMA`/`CREATE TYPE`/`CREATE TABLE` pour tout le schéma). Déployée
+telle quelle via `prisma migrate deploy` sur le conteneur Docker de prod (`rp-camptrack`), elle a essayé
+de recréer des objets qui existaient déjà (base gérée jusque-là par `db push`) → `type "UserType" already
+exists` (Postgres `42710`) dès la première instruction → migration marquée `failed` en base
+(`_prisma_migrations`) → Prisma bloque tout nouveau déploiement (`P3009`), conteneur en boucle de restart.
+
+**Diagnostic et résolution :**
+- Lecture de `_prisma_migrations` via `psql` : `applied_steps_count = 0` pour la migration en échec —
+  confirmé qu'aucune instruction n'avait réellement été exécutée, donc aucun risque à la résoudre.
+- Résolution standard Prisma pour ce cas : `prisma migrate resolve --applied
+  20260714131149_baseline_current_schema` (lancé via un conteneur jetable `docker run --entrypoint sh`
+  sur le même réseau Docker, plutôt que d'`exec` dans le conteneur en crash-loop).
+- **Leçon retenue :** une migration "baseline" censée représenter un schéma déjà existant ne doit jamais
+  être laissée s'exécuter pour de vrai contre une base qui a déjà ce schéma — elle doit être marquée
+  `--applied` avant le premier déploiement, jamais après coup en pleine panne.
+
+**Near-miss lié :** en local, `pnpm prisma migrate dev` a été lancé avec un `.env` pointant sur la base de
+**prod Supabase/Vercel** (pas de base de dev configurée) — la commande a proposé un `migrate reset`
+(suppression complète du schéma) suite à un désaccord détecté entre `_prisma_migrations` et le dossier
+local. Aucune donnée perdue (la commande n'a pas été confirmée), mais ça confirme la règle déjà notée le
+2026-07-08 : ne jamais utiliser `migrate dev` (ni `db push`) sur ce projet sans une base de dev dédiée —
+`migrate dev` est aussi dangereux que `db push` pour la même raison (resynchronisation complète), en pire
+puisqu'il peut proposer un reset pur et simple.
 
 ## 2026-07-08 — Type de paiement RENOUVELLEMENT + affichage du type
 

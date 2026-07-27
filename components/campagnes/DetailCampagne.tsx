@@ -57,6 +57,8 @@ interface Campagne {
   _count?: { affectations?: number; fichiers?: number; dommages?: number; rapports_journaliers?: number };
   id_campagne_parent?: string | null;
   campagne_parent?: { id_campagne: string; nom_campagne: string } | null;
+  id_proforma?: string | null;
+  numero_campagne?: string | null;
 }
 
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
@@ -183,6 +185,21 @@ export default function DetailCampagne({ id }: { id: string }) {
   }, [id, apiClient]);
 
   useEffect(() => { fetchCampagne(); }, [fetchCampagne]);
+
+  const [proformaNumero, setProformaNumero] = useState<string | null>(null);
+  useEffect(() => {
+    if (!campagne?.id_proforma) { setProformaNumero(null); return; }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await apiClient(`/api/proformas/${campagne.id_proforma}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled) setProformaNumero(data.numero ?? null);
+      } catch { /* ignore, on garde la référence brute en repli */ }
+    })();
+    return () => { cancelled = true };
+  }, [campagne?.id_proforma, apiClient]);
 
   const fetchPrestataires = useCallback(async () => {
     if (!campagne?.service?.id_service) return;
@@ -360,6 +377,9 @@ export default function DetailCampagne({ id }: { id: string }) {
                   {statusCfg.label}
                 </span>
               </div>
+              {campagne.numero_campagne && (
+                <p className="text-xs font-mono text-gray-400 dark:text-gray-500 mt-0.5">{campagne.numero_campagne}</p>
+              )}
               {campagne.id_campagne_parent && campagne.campagne_parent && (
                 <Link href={`/dashboard/campagnes/${campagne.id_campagne_parent}`} className="text-xs text-gray-400 hover:text-[#d61353] flex items-center gap-1 mt-0.5 transition-colors">
                   <LinkIcon className="w-3 h-3" />
@@ -401,6 +421,9 @@ export default function DetailCampagne({ id }: { id: string }) {
               <InfoRow icon={<Info className="w-3.5 h-3.5" />} label="Type" value={campagne.type_campagne ?? "—"} />
               <InfoRow icon={<Target className="w-3.5 h-3.5" />} label="Objectif" value={campagne.objectif ?? "—"} />
               <InfoRow icon={<User className="w-3.5 h-3.5" />} label="Gestionnaire" value={campagne.gestionnaire ? `${campagne.gestionnaire.nom} ${campagne.gestionnaire.prenom}` : "—"} />
+              {campagne.id_proforma && (
+                <InfoRow icon={<LinkIcon className="w-3.5 h-3.5" />} label="Proforma liée" value={proformaNumero ?? campagne.id_proforma} />
+              )}
             </div>
           </div>
           <div className="flex flex-col gap-4">

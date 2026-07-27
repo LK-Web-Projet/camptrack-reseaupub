@@ -31,6 +31,7 @@ export async function GET(request: NextRequest) {
       select: {
         id_campagne: true,
         nom_campagne: true,
+        numero_campagne: true,
         description: true,
         objectif: true,
         quantite_service: true,

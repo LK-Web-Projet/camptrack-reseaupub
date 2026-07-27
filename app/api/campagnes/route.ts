@@ -5,6 +5,8 @@ import { campagneCreateSchema, validateData } from "@/lib/validation/campagneSch
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { UserType } from "@prisma/client";
 import { ROLES } from "@/lib/permissions";
+import { getProforma } from "@/lib/integrations/proformaClient";
+import { genererNumeroMere } from "@/lib/business/numeroCampagne";
 
 // GET /api/campagnes - Lister toutes les campagnes
 export async function GET(request: NextRequest) {
@@ -60,6 +62,8 @@ export async function GET(request: NextRequest) {
           date_fin: true,
           status: true,
           date_creation: true,
+          id_proforma: true,
+          numero_campagne: true,
           client: {
             select: {
               id_client: true,
@@ -149,7 +153,8 @@ export async function POST(request: NextRequest) {
       type_campagne,
       date_debut,
       date_fin,
-      id_superviseur
+      id_superviseur,
+      id_proforma
     } = validation.data;
 
     // Vérifier que le client existe
@@ -191,61 +196,74 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Créer la campagne
-    const campagne = await prisma.campagne.create({
-      data: {
-        id_client,
-        id_lieu,
-        id_service,
-        id_gestionnaire: authCheck.user.id_user,
-        id_superviseur: id_superviseur || null,
-        nom_campagne,
-        description: description || null,
-        objectif: objectif || null,
-        quantite_service: quantite_service || null,
-        nbr_prestataire: nbr_prestataire || null,
-        type_campagne: type_campagne || null,
-        date_debut: new Date(date_debut),
-        date_fin: new Date(date_fin)
-      },
-      select: {
-        id_campagne: true,
-        nom_campagne: true,
-        description: true,
-        objectif: true,
-        quantite_service: true,
-        nbr_prestataire: true,
-        type_campagne: true,
-        date_debut: true,
-        date_fin: true,
-        status: true,
-        date_creation: true,
-        client: {
-          select: {
-            nom: true,
-            prenom: true,
-            entreprise: true
-          }
+    // Vérifier que la proforma existe si fournie
+    if (id_proforma) {
+      await getProforma(id_proforma);
+    }
+
+    // Créer la campagne (transaction pour limiter le risque de course sur la séquence du numéro)
+    const campagne = await prisma.$transaction(async (tx) => {
+      const numero_campagne = await genererNumeroMere(tx, new Date());
+
+      return tx.campagne.create({
+        data: {
+          id_client,
+          id_lieu,
+          id_service,
+          id_gestionnaire: authCheck.user.id_user,
+          id_superviseur: id_superviseur || null,
+          id_proforma: id_proforma || null,
+          numero_campagne,
+          nom_campagne,
+          description: description || null,
+          objectif: objectif || null,
+          quantite_service: quantite_service || null,
+          nbr_prestataire: nbr_prestataire || null,
+          type_campagne: type_campagne || null,
+          date_debut: new Date(date_debut),
+          date_fin: new Date(date_fin)
         },
-        lieu: {
-          select: {
-            nom: true,
-            ville: true
-          }
-        },
-        superviseur: {
-          select: {
-            nom: true,
-            prenom: true,
-            email: true
-          }
-        },
-        service: {
-          select: {
-            nom: true
+        select: {
+          id_campagne: true,
+          nom_campagne: true,
+          description: true,
+          objectif: true,
+          quantite_service: true,
+          nbr_prestataire: true,
+          type_campagne: true,
+          date_debut: true,
+          date_fin: true,
+          status: true,
+          date_creation: true,
+          id_proforma: true,
+          numero_campagne: true,
+          client: {
+            select: {
+              nom: true,
+              prenom: true,
+              entreprise: true
+            }
+          },
+          lieu: {
+            select: {
+              nom: true,
+              ville: true
+            }
+          },
+          superviseur: {
+            select: {
+              nom: true,
+              prenom: true,
+              email: true
+            }
+          },
+          service: {
+            select: {
+              nom: true
+            }
           }
         }
-      }
+      });
     });
 
     return NextResponse.json({

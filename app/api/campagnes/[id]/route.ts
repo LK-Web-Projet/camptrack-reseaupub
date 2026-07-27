@@ -5,6 +5,7 @@ import { ROLES } from "@/lib/permissions";
 import { campagneUpdateSchema, validateData } from "@/lib/validation/campagneSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { UserType } from "@prisma/client";
+import { getProforma } from "@/lib/integrations/proformaClient";
 
 // GET /api/campagnes/[id] - Récupérer une campagne spécifique
 export async function GET(
@@ -33,6 +34,8 @@ export async function GET(
         status: true,
         date_creation: true,
         updated_at: true,
+        id_proforma: true,
+        numero_campagne: true,
         client: {
           select: {
             id_client: true,
@@ -216,7 +219,10 @@ export async function PUT(
       }
     }
 
-
+    // Vérifier que la proforma existe si fournie
+    if (validation.data.id_proforma) {
+      await getProforma(validation.data.id_proforma);
+    }
 
     const updatedCampagne = await prisma.campagne.update({
       where: { id_campagne: campagneId },
@@ -234,6 +240,8 @@ export async function PUT(
         status: true,
         date_creation: true,
         updated_at: true,
+        id_proforma: true,
+        numero_campagne: true,
         client: {
           select: {
             nom: true,

@@ -8,8 +8,22 @@
       "Skill(run)",
       "Skill(run:*)",
       "Bash(npx prisma *)",
-      "Bash(xargs -I{} sh -c 'echo {}; wc -l {}')",
-      "Bash(npx tsc *)"
+      "Bash(cd \"c:\\\\Users\\\\HP\\\\Desktop\\\\Dev\\\\camptrack-reseaupub\" && npx prisma db pull --print 2>&1 > /tmp/introspected.prisma; grep -n \"metadata\\\\|urls \\\\|donnees\\\\|Json\" /tmp/introspected.prisma | head -20)",
+      "Read(//tmp/**)",
+      "Bash(rm -f /tmp/other_branch_schema.prisma /tmp/introspected.prisma)",
+      "Bash(npx tsc *)",
+      "Bash(echo \"EXIT_CODE=$?\")",
+      "Bash(npx vitest *)",
+      "Bash(echo \"TSC_EXIT=$?\")",
+      "Bash(docker version *)",
+      "PowerShell(docker version --format '{{.Server.Version}}')",
+      "Bash(node -e \"console.log\\(require\\('crypto'\\).randomBytes\\(32\\).toString\\('hex'\\)\\)\")",
+      "Bash(node -e \"const k=require\\('crypto'\\).randomBytes\\(32\\).toString\\('hex'\\); console.log\\(k\\); console.log\\(k.length\\)\")",
+      "Bash(npx tsx *)",
+      "Bash(node -e \"console.log\\(require.resolve\\('@prisma/client'\\)\\)\")"
+    ],
+    "additionalDirectories": [
+      "\\tmp"
     ]
   }
 }

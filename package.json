@@ -14,7 +14,8 @@
         "db:seed": "pnpm exec prisma db seed",
         "prisma:import": "tsx prisma/import-prestataires.ts",
         "db:backup": "tsx scripts/db-backup.ts",
-        "restore:backup": "tsx scripts/restore-backup.ts"
+        "restore:backup": "tsx scripts/restore-backup.ts",
+        "backfill:numero-campagne": "tsx scripts/backfill-numero-campagne.ts"
     },
     "prisma": {
         "seed": "tsx prisma/seed.ts"
