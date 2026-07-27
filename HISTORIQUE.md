@@ -5,7 +5,8 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
-
+## 2026-07-27 — Redeploy 
+redeployement de l'app
 ## 2026-07-20 — Numéro de campagne auto-généré (style proforma)
 
 **Pourquoi :** comme pour les proformas de l'autre app (`RP-PRO-{année}/{séquence}`), besoin de savoir en
