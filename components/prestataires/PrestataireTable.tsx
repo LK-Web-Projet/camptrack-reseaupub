@@ -1,7 +1,7 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
-import { Pencil, Trash2, Plus, Users, Eye, Search, Filter, Camera, FileText } from "lucide-react"
+import { useState, useEffect, useCallback, useRef } from "react"
+import { Pencil, Trash2, Plus, Users, Eye, Search, Filter, Camera, FileText, ChevronLeft, ChevronRight, Clock, LayoutGrid } from "lucide-react"
 import AddPrestaireModal from "@/components/prestataires/AddPrestataire"
 import EditPrestaireModal from "@/components/prestataires/EditPrestataire"
 import DeletePrestaireModal from "@/components/prestataires/DeletePrestataire"
@@ -38,6 +38,7 @@ interface Campagne {
 interface Service {
   id_service: string
   nom: string
+  _count?: { prestataires?: number }
 }
 
 export default function PrestataireTable() {
@@ -62,7 +63,13 @@ export default function PrestataireTable() {
   const searchParam = useSearchParams();
   const page = parseInt(searchParam?.get("page") || "1");
   const searchFromUrl = searchParam?.get("search") || "";
+  const serviceFromUrl = searchParam?.get("serviceId") || "";
+  const viewFromUrl = (searchParam?.get("view") || "recent") as "recent" | "all";
   const [totalPages, setTotalPages] = useState(1);
+  const filterScrollRef = useRef<HTMLDivElement>(null);
+  const scrollFilters = (direction: "left" | "right") => {
+    filterScrollRef.current?.scrollBy({ left: direction === "left" ? -200 : 200, behavior: "smooth" });
+  };
 
   // État local de l'input
   const [searchInput, setSearchInput] = useState(searchFromUrl);
@@ -102,7 +109,10 @@ export default function PrestataireTable() {
         const res = await apiClient("/api/services?page=1&limit=100")
         if (res.ok) {
           const data = await res.json()
-          setServices(data.services || [])
+          const sorted = [...(data.services || [])].sort(
+            (a, b) => (b._count?.prestataires || 0) - (a._count?.prestataires || 0)
+          )
+          setServices(sorted)
         }
       } catch (err) {
         console.error("Erreur services:", err)
@@ -117,10 +127,12 @@ export default function PrestataireTable() {
     setLoading(true)
     setError(null)
     try {
+      const limit = viewFromUrl === "recent" ? "8" : "7"
       const params = new URLSearchParams({
-        page: String(page),
-        limit: '7',
+        page: viewFromUrl === "recent" ? "1" : String(page),
+        limit,
         ...(searchFromUrl && { search: searchFromUrl }),
+        ...(serviceFromUrl && { serviceId: serviceFromUrl }),
         ...(selectedCampagne && { campagne: selectedCampagne }),
         ...(dateDebut && { dateDebut }),
         ...(dateFin && { dateFin }),
@@ -144,7 +156,7 @@ export default function PrestataireTable() {
     } finally {
       setLoading(false)
     }
-  }, [apiClient, page, searchFromUrl, selectedCampagne, dateDebut, dateFin, filterContratValide, filterDisponible])
+  }, [apiClient, page, searchFromUrl, serviceFromUrl, viewFromUrl, selectedCampagne, dateDebut, dateFin, filterContratValide, filterDisponible])
 
   useEffect(() => {
     fetchPrestataires()
@@ -180,6 +192,35 @@ export default function PrestataireTable() {
       setPrestaireToDelete(null)
     }
   }
+
+  const onSelectRecent = () => {
+    const params = new URLSearchParams(searchParam?.toString());
+    params.set('view', 'recent');
+    params.delete('serviceId');
+    params.set('page', '1');
+    router.push(`${pathname}?${params.toString()}`);
+  };
+
+  const onSelectAll = () => {
+    const params = new URLSearchParams(searchParam?.toString());
+    params.set('view', 'all');
+    params.delete('serviceId');
+    params.set('page', '1');
+    router.push(`${pathname}?${params.toString()}`);
+  };
+
+  const onSelectService = (id: string) => {
+    const params = new URLSearchParams(searchParam?.toString());
+    if (serviceFromUrl === id) {
+      params.delete('serviceId');
+      params.set('view', 'recent');
+    } else {
+      params.set('serviceId', id);
+      params.set('view', 'all');
+    }
+    params.set('page', '1');
+    router.push(`${pathname}?${params.toString()}`);
+  };
 
   const handleResetFilters = () => {
     setSearchInput("")
@@ -228,6 +269,69 @@ export default function PrestataireTable() {
             </button>
           )}
         </div>
+      </div>
+
+      {/* Badges de filtre rapide */}
+      <div className="flex items-center gap-1 mb-4">
+        <button
+          onClick={() => scrollFilters("left")}
+          aria-label="Défiler vers la gauche"
+          className="shrink-0 p-1.5 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition"
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+
+        <div ref={filterScrollRef} className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-1 flex-1">
+          <button
+            onClick={onSelectRecent}
+            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
+              viewFromUrl === 'recent' && !serviceFromUrl
+                ? 'bg-[#d61353] text-white shadow-sm'
+                : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            Récents
+          </button>
+          <button
+            onClick={onSelectAll}
+            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
+              viewFromUrl === 'all' && !serviceFromUrl
+                ? 'bg-[#d61353] text-white shadow-sm'
+                : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            Tout
+          </button>
+
+          {services.length > 0 && (
+            <span className="shrink-0 w-px h-5 bg-gray-200 dark:bg-gray-700 mx-1" />
+          )}
+
+          {services.map((s) => (
+            <button
+              key={s.id_service}
+              onClick={() => onSelectService(s.id_service)}
+              title={s.nom}
+              className={`shrink-0 inline-flex items-center px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
+                serviceFromUrl === s.id_service
+                  ? 'bg-[#d61353] text-white shadow-sm'
+                  : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50'
+              }`}
+            >
+              {s.nom}
+            </button>
+          ))}
+        </div>
+
+        <button
+          onClick={() => scrollFilters("right")}
+          aria-label="Défiler vers la droite"
+          className="shrink-0 p-1.5 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition"
+        >
+          <ChevronRight className="w-4 h-4" />
+        </button>
       </div>
 
       {/* Filtres */}
@@ -282,7 +386,7 @@ export default function PrestataireTable() {
             <table className="min-w-full">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
-                  {["Prestataire", "Contact", "Service", "Véhicule", "Contrat", "Dispo", "Actions"].map(h => (
+                  {["Prestataire", "Contact", "Service", "Plaque", "Contrat", "Dispo", "Actions"].map(h => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{h}</th>
                   ))}
                 </tr>
@@ -310,11 +414,8 @@ export default function PrestataireTable() {
                       ) : <span className="text-gray-400 text-sm">—</span>}
                     </td>
                     <td className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400">
-                      {p.modele ? (
-                        <div>
-                          <p className="font-medium text-gray-700 dark:text-gray-300">{p.modele}</p>
-                          {p.plaque && <p className="text-xs text-gray-400">{p.plaque}</p>}
-                        </div>
+                      {p.plaque ? (
+                        <span className="font-mono font-medium text-gray-700 dark:text-gray-300">{p.plaque}</span>
                       ) : "—"}
                     </td>
                     <td className="px-4 py-3.5">
@@ -356,7 +457,7 @@ export default function PrestataireTable() {
                 ))}
               </tbody>
             </table>
-            {totalPages > 1 && <div className="border-t border-gray-100 dark:border-gray-700"><Paginate pages={totalPages} currentPage={page} /></div>}
+            {viewFromUrl === 'all' && totalPages > 1 && <div className="border-t border-gray-100 dark:border-gray-700"><Paginate pages={totalPages} currentPage={page} /></div>}
           </div>
         )}
       </div>

@@ -5,6 +5,60 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-07-28 — Colonne plaque prestataire, padding formulaire édition
+
+**Pourquoi :** demande utilisateur — la colonne "Véhicule" de la liste prestataires (modèle) était moins
+utile au quotidien que la plaque d'immatriculation ; par ailleurs le formulaire de modification d'un
+prestataire n'avait aucun padding, tout le contenu touchait les bords de la modale.
+
+**Ce qui a changé :**
+- `PrestataireTable.tsx` : colonne "Véhicule" → "Plaque", affiche directement `p.plaque` (attribut déjà
+  présent sur le modèle `Prestataire` dans `prisma/schema.prisma`, aucun changement de schéma requis).
+- `EditPrestataire.tsx` : ajout de `p-6` sur le conteneur de la modale (aucun padding n'était défini) ;
+  suppression de `overflow-hidden` qui entrait en conflit avec `overflow-y-auto` sur le même élément.
+
+## 2026-07-28 — Filtres campagnes/prestataires, rapport global PDF, fix build Prisma
+
+**Pourquoi :** améliorer l'ergonomie des listes (moins de scroll, filtrage rapide par service) et
+refondre l'affichage du rapport global de campagne (`RapportFinalPDF`) pour un document plus lisible et
+personnalisable envoyé au client.
+
+**Ce qui a changé :**
+- `CampagneTreeTable.tsx` : pagination réduite (6 pour "Récents", 5 pour "Tout") pour limiter le scroll ;
+  bandeau de filtre rapide (Récents/Tout/services) avec flèches de défilement et scrollbar masquée
+  (classe `.scrollbar-hide` ajoutée dans `app/globals.css`) ; services triés par nombre de campagnes
+  décroissant. Le cache de build Turbopack (`.next`) avait gardé l'ancien CSS compilé malgré un
+  redémarrage du serveur — supprimé pour forcer la recompilation (à refaire si un changement CSS global
+  ne semble jamais pris en compte).
+- `PrestataireTable.tsx` : même bandeau de filtre rapide (Récents/Tout/services), repris à l'identique de
+  `CampagneTreeTable.tsx` ; services triés par nombre de prestataires décroissant. Le tri alphabétique
+  croissant par nom était déjà géré côté API (`orderBy: { nom: "asc" }` dans
+  `app/api/prestataires/route.ts`), aucun changement nécessaire côté backend.
+- `AddAppelModal.tsx` : remplacement du `<select>` prestataire par `components/ui/searchable-select.tsx`
+  (déjà utilisé dans `AddPaiementTiersModal.tsx`) pour rechercher facilement un prestataire.
+- `RapportFinalPDF.tsx` (rapport global de campagne, `@react-pdf/renderer`) :
+  - Couverture : service affiché en carte dédiée ; période = date de début réelle de la campagne → date
+    du **dernier rapport journalier** soumis (et non `campagne.date_fin`, pas toujours représentative).
+  - Page "Synthèse" : stat "Rapports" retirée, "Arrêts" renommé "Stationnements" (libellé seulement) ;
+    toutes les valeurs colorées selon `accentColor` (plus seulement la première) ; icônes SVG natives
+    react-pdf (calendrier/horloge/épingle/appareil photo/tag) ; champs personnalisés du service intégrés
+    dans la même grille de cartes, centrée sur la page.
+  - Page par jour : une page dédiée par jour ("Jour N") avec carte claire (bandeau supérieur coloré
+    dynamique + corps blanc, distincte du style de la page Synthèse), itinéraire en avant, stats en
+    cartes avec icônes (Durée/Arrêts/Photos/champs personnalisés — labels résolus via `data.champs`, pas
+    les clés brutes). Nouveau helper `hexToRgb` exporté depuis `lib/pdf-color.ts` + `tint()` local pour
+    des teintes dynamiques (icônes, fonds) dérivées de la couleur choisie.
+  - Pages photos : une page par **lieu de stationnement** (pas de mélange entre lieux), max 4 photos par
+    page en grille 2×2 centrée, sans légende sous chaque image (nom du lieu affiché une fois en haut,
+    titre de page `JOUR N - <itinéraire>`). Cause des pages vides observées : la grille (2×220pt + gaps)
+    dépassait de quelques points la hauteur disponible de la page → react-pdf poussait tout le bloc sur
+    la page suivante plutôt que de le couper, laissant une page avec titre mais sans image. Corrigé en
+    réduisant les tailles/espacements (marge de sécurité) et en ajoutant `wrap={false}` sur la grille.
+- **Build cassé** (`pnpm build`) : erreur TypeScript `'utilisateur' does not exist in type AppelInclude`
+  alors que le schéma Prisma définit bien cette relation sur `Appel` — client Prisma généré
+  désynchronisé du schéma. Résolu par `npx prisma generate`. **Réflexe à avoir** si une erreur de type
+  Prisma apparaît alors que le schéma semble correct : régénérer le client avant de chercher plus loin.
+
 ## 2026-07-27 — Identification de l'auteur d'un appel
 
 **Pourquoi :** demande utilisateur — pouvoir identifier qui a passé/reçu chaque appel enregistré dans la
