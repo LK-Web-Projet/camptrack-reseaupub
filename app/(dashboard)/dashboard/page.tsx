@@ -6,6 +6,7 @@ import { toast } from "react-toastify";
 import StatsCards from "@/components/dashboard/StatsCards";
 import PrestatairesStats from "@/components/dashboard/PrestatairesStats";
 import CampagnesStatus from "@/components/dashboard/CampagnesStatus";
+import CampagnesCalendarYear from "@/components/dashboard/CampagnesCalendarYear";
 import { ROLES, UserRole } from "@/lib/permissions";
 import { LayoutDashboard } from "lucide-react";
 
@@ -119,6 +120,8 @@ export default function DashboardPage() {
                             <PrestatairesStats prestataires={stats.prestataires} />
                             <CampagnesStatus parStatus={stats.campagnes.parStatus} />
                         </div>
+
+                        <CampagnesCalendarYear />
                     </>
                 )}
 

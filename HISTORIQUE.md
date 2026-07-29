@@ -5,6 +5,40 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-07-28 — Calendrier des campagnes : survol et dialogue au clic
+
+**Pourquoi :** demande utilisateur — rendre le calendrier annuel plus interactif (retour visuel au survol,
+détail au clic) plutôt que la simple info-bulle native du navigateur.
+
+**Ce qui a changé :**
+- `CampagnesCalendarYear.tsx` : les jours marqués (début/fin de campagne) réagissent désormais au survol
+  (léger agrandissement, fond teinté couleur marque) ; les jours sans campagne restent neutres, non
+  cliquables. Un clic sur un jour marqué ouvre une boîte de dialogue (`components/ui/dialog.tsx`, déjà
+  présent dans le projet) affichant la date en toutes lettres puis deux groupes de badges cliquables :
+  badges verts « Début · Nom » et badges roses (`#d61353`) « Fin · Nom », chacun un `Link` vers la fiche
+  détail de la campagne (`/dashboard/campagnes/{id}`). Remplace l'ancienne info-bulle native (`title`).
+- Cache de types Next.js (`.next/dev/types`) trouvé corrompu pendant la vérification (fichiers générés
+  partiellement écrits) — supprimé pour forcer la régénération ; sans lien avec ce changement (même
+  réflexe que le cache CSS Turbopack documenté plus haut).
+
+## 2026-07-28 — Calendrier annuel des campagnes sur le tableau de bord
+
+**Pourquoi :** demande utilisateur — visualiser en un coup d'œil, comme dans un CRM classique, quand
+commencent et finissent les campagnes sur l'année (jours de semaine et week-ends compris), en bas du
+tableau de bord.
+
+**Ce qui a changé :**
+- Nouvelle route `GET /api/campagnes/calendrier?year=YYYY` (`app/api/campagnes/calendrier/route.ts`) :
+  retourne les campagnes dont `date_debut` OU `date_fin` tombe dans l'année demandée (champs minimaux :
+  id, nom, dates, statut). Protégée par `ROLES.campagnes.lecture` (couvre tous les rôles ayant accès aux
+  stats du dashboard).
+- Nouveau composant `components/dashboard/CampagnesCalendarYear.tsx` : grille de 12 mini-calendriers
+  mensuels (semaine commençant le lundi, week-ends légèrement teintés), navigation année précédente/
+  suivante, point vert = début de campagne, point rose (`#d61353`) = fin de campagne sur chaque jour
+  concerné (info-bulle native au survol listant les campagnes), jour courant entouré. Basé sur
+  `date-fns` (déjà une dépendance du projet, pas de nouvelle librairie de calendrier ajoutée).
+- Ajouté en bas de `app/(dashboard)/dashboard/page.tsx`, sous le bloc statistiques existant.
+
 ## 2026-07-28 — Colonne plaque prestataire, padding formulaire édition
 
 **Pourquoi :** demande utilisateur — la colonne "Véhicule" de la liste prestataires (modèle) était moins
