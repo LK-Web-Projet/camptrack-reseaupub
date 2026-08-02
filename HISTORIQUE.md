@@ -5,6 +5,25 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-03 — Versionnage du projet : v1.0.0
+
+**Pourquoi :** demande utilisateur — donner au projet un numéro de version officiel (première version
+stable) et l'afficher dans l'application (sidebar) à partir d'une source unique, plutôt qu'une valeur
+codée en dur, pour que la version affichée reste toujours synchronisée avec `package.json`.
+
+**Ce qui a changé :**
+- `package.json` : `version` passe de `0.1.0` à `1.0.0`.
+- `next.config.ts` : importe `package.json` et expose `env.NEXT_PUBLIC_APP_VERSION = packageJson.version`
+  (variable publique Next.js, disponible côté client).
+- `lib/version.ts` (nouveau) : exporte `APP_VERSION` (lit `process.env.NEXT_PUBLIC_APP_VERSION`, avec
+  repli `"0.0.0"`) — point d'entrée unique pour accéder à la version dans le code applicatif.
+- `components/app-sidebar.tsx` : affiche `CampTrack v{APP_VERSION}` (ou juste `v{APP_VERSION}` en mode
+  réduit) en bas de la sidebar, sous le menu.
+- `README.md` : ajout de la version en tête de fichier avec explication de son origine (`package.json` →
+  `next.config.ts` → `lib/version.ts`).
+- **Pour publier une nouvelle version** : changer uniquement `version` dans `package.json`, rien d'autre
+  à toucher côté code — la sidebar et le README (si mis à jour manuellement) suivent automatiquement.
+
 ## 2026-07-28 — Calendrier des campagnes : survol et dialogue au clic
 
 **Pourquoi :** demande utilisateur — rendre le calendrier annuel plus interactif (retour visuel au survol,

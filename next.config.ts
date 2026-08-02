@@ -1,7 +1,12 @@
 import type { NextConfig } from "next";
+import packageJson from "./package.json";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  env: {
+    // Expose la version du package.json côté client (ex: affichage dans la sidebar).
+    NEXT_PUBLIC_APP_VERSION: packageJson.version,
+  },
   typescript: {
     ignoreBuildErrors: false,
   },

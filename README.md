@@ -1,6 +1,13 @@
 # CampTrack API
 
+**Version : 1.0.0**
+
 > API RESTful pour la gestion des campagnes publicitaires sur tricycles, avec authentification JWT et gestion des rôles.
+
+La version affichée ci-dessus provient de `package.json` (`version`) et est exposée à l'application via
+la variable d'environnement `NEXT_PUBLIC_APP_VERSION` (voir `next.config.ts` → `lib/version.ts`),
+utilisée notamment pour l'affichage en bas de la sidebar (`components/app-sidebar.tsx`). Pour publier une
+nouvelle version : mettre à jour `version` dans `package.json`, rien d'autre à changer côté code.
 
 ## Table des matières
 
