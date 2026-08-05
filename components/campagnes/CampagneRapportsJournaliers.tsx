@@ -7,11 +7,11 @@ import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 import { saveAs } from "file-saver"
 import {
-  Plus, BarChart3, MapPin, Clock, User, Loader2, Trash2, ImageIcon, Route,
+  Plus, BarChart3, MapPin, Clock, User, Loader2, Trash2, ImageIcon, Route, FileText,
 } from "lucide-react"
 import RapportJournalierForm from "@/components/rapports-journaliers/RapportJournalierForm"
 import type { ServiceChampRapport } from "@/components/services/ServiceChampRapportFormModal"
-import type { RapportFinalData } from "@/components/rapports-journaliers/RapportFinalPDF"
+import type { RapportFinalData, RapportFinalJour, RapportFinalChamp } from "@/components/rapports-journaliers/RapportFinalPDF"
 import ReportCustomizationModal, { type ReportCustomization } from "@/components/reports/ReportCustomizationModal"
 import { prechargerImagesRapportFinal } from "@/lib/pdf-image-loader"
 
@@ -35,8 +35,8 @@ function dureeHeures(debut: string | null, fin: string | null): number | null {
 }
 
 export default function CampagneRapportsJournaliers({
-  campagneId, idService, nomCampagne,
-}: { campagneId: string; idService: string; nomCampagne: string }) {
+  campagneId, idService, nomCampagne, nomService,
+}: { campagneId: string; idService: string; nomCampagne: string; nomService: string }) {
   const { apiClient, user } = useAuth()
   const isAdmin = user?.type_user === "ADMIN"
 
@@ -46,7 +46,9 @@ export default function CampagneRapportsJournaliers({
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [generating, setGenerating] = useState(false)
+  const [generatingJourId, setGeneratingJourId] = useState<string | null>(null)
   const [showCustomization, setShowCustomization] = useState(false)
+  const [customizingJour, setCustomizingJour] = useState<RapportJournalier | null>(null)
   const [deleteModal, setDeleteModal] = useState<RapportJournalier | null>(null)
   const [deleting, setDeleting] = useState(false)
 
@@ -121,6 +123,61 @@ export default function CampagneRapportsJournaliers({
     }
   }
 
+  // Génère le PDF d'un seul jour de campagne (juste la page "Jour N" + ses photos, pas
+  // d'indicateurs clés agrégés — voir RapportJournalierPDF). L'index "Jour N" reflète la
+  // position réelle du jour dans la campagne (ordre chronologique), pas seulement dans la
+  // page courante de la liste.
+  async function genererRapportJournalierPDF(rapport: RapportJournalier, customization: ReportCustomization) {
+    setCustomizingJour(null)
+    setGeneratingJourId(rapport.id_rapport_journalier)
+    try {
+      const ordreChronologique = [...rapports].sort(
+        (a, b) => new Date(a.date_rapport).getTime() - new Date(b.date_rapport).getTime()
+      )
+      const jourIndex = ordreChronologique.findIndex((r) => r.id_rapport_journalier === rapport.id_rapport_journalier) + 1
+
+      const jour: RapportFinalJour = {
+        id_rapport_journalier: rapport.id_rapport_journalier,
+        date_rapport: rapport.date_rapport,
+        heure_debut: rapport.heure_debut,
+        heure_fin: rapport.heure_fin,
+        duree_heures: dureeHeures(rapport.heure_debut, rapport.heure_fin) ?? 0,
+        itineraire: rapport.itineraire,
+        donnees: rapport.donnees,
+        commentaire: rapport.commentaire,
+        auteur: `${rapport.auteur.prenom} ${rapport.auteur.nom}`,
+        arrets: rapport.arrets,
+      }
+      const champs: RapportFinalChamp[] = champsRapport.map((c) => ({
+        cle: c.cle, label: c.label, unite: c.unite, type_champ: c.type_champ, agregation: c.agregation, valeur: null,
+      }))
+
+      toast.info("Chargement des images en cours…")
+      const { rapports: [jourAvecImages] } = await prechargerImagesRapportFinal({ rapports: [jour] })
+
+      const { pdf } = await import("@react-pdf/renderer")
+      const { default: RapportJournalierPDF } = await import("@/components/rapports-journaliers/RapportJournalierPDF")
+      const blob = await pdf(
+        <RapportJournalierPDF
+          jour={jourAvecImages}
+          jourIndex={jourIndex}
+          champs={champs}
+          nomCampagne={nomCampagne}
+          nomService={nomService}
+          coverImageOverride={customization.coverImageDataUrl}
+          accentColor={customization.accentColor}
+        />
+      ).toBlob()
+      saveAs(blob, `Rapport_Jour${jourIndex}_${rapport.date_rapport.slice(0, 10)}_${nomCampagne.replace(/\s+/g, "_")}.pdf`)
+      toast.success("Rapport journalier généré avec succès")
+    } catch (e) {
+      console.error(e)
+      toast.error("Erreur lors de la génération du rapport journalier")
+    } finally {
+      setGeneratingJourId(null)
+    }
+  }
+
   if (loading) return (
     <div className="flex justify-center py-8">
       <div className="w-7 h-7 border-4 border-[#d61353]/20 border-t-[#d61353] rounded-full animate-spin" />
@@ -191,12 +248,24 @@ export default function CampagneRapportsJournaliers({
                     <span className="flex items-center gap-1"><User className="w-3 h-3" />{rapport.auteur.prenom} {rapport.auteur.nom}</span>
                     <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{rapport.arrets.length} arrêt(s) · {totalPhotos} photo(s)</span>
                   </div>
-                  {(isAdmin || rapport.auteur.id_user === user?.id_user) && (
-                    <button onClick={() => setDeleteModal(rapport)} title="Supprimer"
-                      className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
-                      <Trash2 className="w-3.5 h-3.5" />
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => setCustomizingJour(rapport)}
+                      disabled={generatingJourId === rapport.id_rapport_journalier}
+                      title="Générer le rapport de ce jour (PDF)"
+                      className="p-1.5 rounded-lg bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 transition disabled:opacity-50"
+                    >
+                      {generatingJourId === rapport.id_rapport_journalier
+                        ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        : <FileText className="w-3.5 h-3.5" />}
                     </button>
-                  )}
+                    {(isAdmin || rapport.auteur.id_user === user?.id_user) && (
+                      <button onClick={() => setDeleteModal(rapport)} title="Supprimer"
+                        className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {donneesEntries.length > 0 && (
@@ -244,6 +313,13 @@ export default function CampagneRapportsJournaliers({
         <ReportCustomizationModal
           onCancel={() => setShowCustomization(false)}
           onConfirm={genererRapportFinalPDF}
+        />
+      )}
+
+      {customizingJour && (
+        <ReportCustomizationModal
+          onCancel={() => setCustomizingJour(null)}
+          onConfirm={(customization) => genererRapportJournalierPDF(customizingJour, customization)}
         />
       )}
 

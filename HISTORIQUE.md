@@ -5,6 +5,105 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-05 — Fix pages blanches en série sur commentaire très long (rapport global)
+
+**Pourquoi :** demande utilisateur — après le passage en carte dédiée (entrée précédente), le bug de
+page(s) blanche(s) réapparaissait sur la page "Jour N" du **rapport global**, sur un jour dont le
+commentaire est particulièrement long.
+
+**Ce qui a changé :**
+- `RapportFinalPDF.tsx` (`JourStatsPage`) : `wrap={false}` retiré de la carte `commentCard`. Un
+  commentaire est un champ libre sans limite de longueur (`RapportJournalierForm.tsx`, `<textarea>` sans
+  `maxLength`) ; un bloc marqué `wrap={false}` plus haut que la hauteur d'une page entière ne peut par
+  définition jamais être placé — react-pdf le renvoie alors à la page suivante en boucle, ce qui produit
+  une **série** de pages presque blanches (le bug était plus visible sur le rapport global car c'est là
+  qu'un commentaire anormalement long a été testé, mais le composant `JourStatsPage` est strictement le
+  même pour les deux rapports — pas de duplication de code entre global et journalier). En repassant en
+  wrap normal (déjà en alignement haut depuis le fix précédent, pas centré), un commentaire qui déborde
+  continue simplement en haut de la page suivante, sans jamais produire de page vide, quelle que soit sa
+  longueur. Seule concession : le titre "Commentaire du jour" ne se répète pas sur une éventuelle page de
+  continuation (cas rare en pratique).
+
+## 2026-08-05 — Commentaire du jour en carte dédiée (au lieu du top-align seul)
+
+**Pourquoi :** demande utilisateur — suite au fix "page blanche" (entrée précédente), le choix retenu
+entre les deux options proposées (top-align simple vs. bloc dédié avec titre) est le **bloc dédié** :
+un commentaire long qui bascule sur une page suivante doit avoir l'air voulu (titre + carte), pas
+juste un paragraphe qui traîne en haut d'une page par ailleurs vide.
+
+**Ce qui a changé :**
+- `RapportFinalPDF.tsx` (`JourStatsPage`) : le commentaire n'est plus un simple `<Text>` en bas de la
+  carte "Jour N" — c'est désormais sa propre carte (`commentCard`, fond gris clair, bordure arrondie)
+  avec un titre "Commentaire du jour" (coloré selon `accentColor`), placée sous la carte stats. Les deux
+  cartes ont chacune `wrap={false}` : la carte stats (bandeau + itinéraire + grille) ne se coupe jamais,
+  et si la carte commentaire ne tient pas dans l'espace restant de la page, elle bascule **entière** en
+  haut de la page suivante plutôt que de couper le texte au milieu d'une phrase — dans les deux cas elle
+  se présente comme une section à part entière, jamais comme un fragment orphelin.
+- Styles simplifiés en conséquence : `jourCardBodyTop` retrouve un `paddingBottom` fixe (la logique
+  conditionnelle liée à la présence du commentaire disparaît, plus nécessaire puisqu'il n'est plus
+  imbriqué dans la carte stats) ; anciens `jourCardBodyComment`/`jourCardComment` remplacés par
+  `commentCard`/`commentCardLabel`/`commentCardText`.
+
+## 2026-08-05 — Page de garde + personnalisation sur le rapport journalier individuel
+
+**Pourquoi :** demande utilisateur (complément de l'entrée précédente) — le rapport journalier
+individuel doit avoir sa propre page de garde (image + couleur d'accent personnalisables), exactement
+comme le rapport global, pas juste les pages "Jour N".
+
+**Ce qui a changé :**
+- `RapportFinalPDF.tsx` : `Cover` découplé de `RapportFinalData` et exporté — accepte désormais des
+  props explicites (`titleLines`, `nomCampagne`, `nomService`, `descText`, `periodText`, `activityLabel`,
+  `activityValue`, en plus de `coverImageOverride`/`accentColor` déjà existants) au lieu de dépendre de
+  la structure du rapport global. Le composant `RapportFinalPDF` (export par défaut) calcule maintenant
+  ces valeurs lui-même avant de les passer à `Cover` — rendu visuel inchangé pour le rapport global.
+- `RapportJournalierPDF.tsx` : ajoute la page de garde en tête de document, avec titre "RAPPORT
+  JOURNALIER / JOUR N", période = date du jour, et "DURÉE" à la place de "JOURS D'ACTIVITÉ" (n'aurait
+  pas de sens sur un seul jour). Nouveaux props `nomService` (pour le libellé + l'image de couverture par
+  défaut du service, via `getServiceCoverImage`) et `coverImageOverride`.
+- `CampagneRapportsJournaliers.tsx` : le bouton PDF par ligne de rapport ouvre désormais la même
+  modale `ReportCustomizationModal` que le rapport global (upload d'image de couverture + choix de
+  couleur d'accent, réglages non persistés) avant de générer le PDF du jour. Nouveau prop `nomService`
+  (transmis depuis `DetailCampagne.tsx`, `campagne.service.nom`, déjà chargé — aucun appel réseau
+  supplémentaire).
+
+## 2026-08-05 — Rapport journalier individuel (PDF) + fix page blanche sur commentaire long
+
+**Pourquoi :** demande utilisateur — deux problèmes distincts mélangés dans `RapportFinalPDF` :
+1. sur la page "Jour N" (stats du jour), un commentaire un peu long qui passait à la ligne créait une
+   page quasi vide dans le PDF généré, même bug de fond que celui déjà corrigé pour la grille photo
+   (voir entrée du 2026-07-28) mais jamais traité pour le texte du commentaire.
+2. il n'existait aucun moyen de générer le rapport d'**un seul jour** de campagne : seul le bouton
+   "Rapport global" (toute la campagne, avec page "Indicateurs clés" agégée sur tous les jours) était
+   disponible. Le besoin métier est de pouvoir éditer le rapport d'un jour précis indépendamment.
+
+**Ce qui a changé :**
+- `RapportFinalPDF.tsx` :
+  - Cause du bug page blanche : `jourStatsBody` centrait tout verticalement (`justifyContent: "center"`)
+    dans une page de hauteur fixe ; quand le commentaire faisait déborder la carte, react-pdf coupait le
+    bloc et le reliquat (souvent une seule ligne de texte) atterrissait seul, toujours centré, sur une
+    page suivante — visuellement une page presque vide. Corrigé en (a) passant `jourStatsBody` en
+    alignement haut (`flex-start`) au lieu de centré, et (b) isolant le bandeau+itinéraire+grille de stats
+    dans un bloc `wrap={false}` indivisible, avec le commentaire (seule partie à longueur variable) rendu
+    séparément juste en dessous, libre de s'étendre normalement sur une page suivante si besoin — un
+    éventuel débordement se voit alors comme du texte qui continue en haut de la page, pas comme une page
+    vide.
+  - `Footer` accepte désormais un prop `label` (défaut `"Rapport Global"`) et `JourPage`/`JourStatsPage`/
+    `JourPhotosPages` un prop `footerLabel` transmis en cascade, pour permettre au rapport journalier
+    individuel d'afficher "Rapport Journalier" en pied de page au lieu de "Rapport Global".
+  - `JourPage` est désormais exporté (était un composant interne) pour être réutilisé par le nouveau
+    rapport journalier individuel sans dupliquer le style/les icônes SVG du fichier.
+- `RapportJournalierPDF.tsx` (nouveau, `components/rapports-journaliers/`) : document PDF ne contenant
+  QUE la page stats d'un jour + ses pages photos (réutilise `JourPage`) — volontairement **sans**
+  couverture, **sans** page "Indicateurs clés" (qui agrège plusieurs jours, n'a de sens que pour le
+  rapport global) et sans conclusion.
+- `CampagneRapportsJournaliers.tsx` : nouveau bouton (icône `FileText`) sur chaque ligne de rapport
+  journalier de la liste, à côté du bouton de suppression, pour générer immédiatement le PDF de ce
+  jour-là. Le numéro "Jour N" affiché reflète la position chronologique réelle du jour dans la campagne
+  (tri par `date_rapport` croissant sur l'ensemble des rapports chargés), pas sa position dans la liste
+  affichée (celle-ci est triée décroissant côté API). Réutilise `prechargerImagesRapportFinal` (déjà
+  utilisé pour le rapport global) en lui passant un objet `{ rapports: [jour] }` à un seul élément — la
+  fonction est générique et ne nécessite aucune adaptation.
+
 ## 2026-08-03 — Versionnage du projet : v1.0.0
 
 **Pourquoi :** demande utilisateur — donner au projet un numéro de version officiel (première version

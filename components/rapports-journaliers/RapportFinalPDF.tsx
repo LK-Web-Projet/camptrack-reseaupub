@@ -68,12 +68,12 @@ const S = StyleSheet.create({
   },
   sectionTitleCenter: { alignSelf: "center", textAlign: "center" },
 
-  jourStatsBody: { flex: 1, paddingHorizontal: 40, paddingTop: 20, paddingBottom: 36, alignItems: "center", justifyContent: "center" },
+  jourStatsBody: { flex: 1, paddingHorizontal: 40, paddingTop: 28, paddingBottom: 36, alignItems: "center", justifyContent: "flex-start" },
   jourCard:      { width: "88%", backgroundColor: C.white, borderRadius: 18, borderWidth: 1, borderColor: C.gray200, overflow: "hidden" },
   jourCardHeader:{ paddingVertical: 22, paddingHorizontal: 36, alignItems: "center" },
   jourBigTitle:  { fontFamily: F.bold, fontSize: 28, color: C.white, textAlign: "center", marginBottom: 4 },
   jourDateSub:   { fontSize: 11, color: "rgba(255,255,255,0.85)", textTransform: "capitalize", textAlign: "center" },
-  jourCardBody:  { paddingTop: 26, paddingBottom: 32, paddingHorizontal: 36, alignItems: "center" },
+  jourCardBodyTop: { paddingTop: 26, paddingBottom: 32, paddingHorizontal: 36, alignItems: "center" },
   jourItinLbl:   { fontSize: 9, color: C.gray400, textTransform: "uppercase", letterSpacing: 1, textAlign: "center", marginBottom: 6 },
   jourItinVal:   { fontFamily: F.bold, fontSize: 16, color: C.ink, lineHeight: 1.35, textAlign: "center", marginBottom: 26 },
   jourStatsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 16, justifyContent: "center" },
@@ -81,7 +81,13 @@ const S = StyleSheet.create({
   jourStatIconWrap: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", marginBottom: 10 },
   jourStatBigVal:{ fontFamily: F.bold, fontSize: 22, color: C.red, textAlign: "center" },
   jourStatLbl:   { fontSize: 8, color: C.gray400, textTransform: "uppercase", marginTop: 6, textAlign: "center", letterSpacing: 0.5 },
-  jourCardComment: { fontSize: 10, color: C.gray600, fontFamily: F.obl, marginTop: 22, lineHeight: 1.5, textAlign: "center" },
+
+  // Carte "Commentaire" à part entière (pas un simple paragraphe en bas de la carte du jour) :
+  // avec son propre titre, elle reste lisible qu'elle atterrisse juste sous les stats ou seule
+  // en haut d'une page suivante (voir HISTORIQUE.md — plus de fragment de texte orphelin).
+  commentCard:      { width: "88%", marginTop: 20, backgroundColor: C.offwhite, borderRadius: 14, borderWidth: 1, borderColor: C.gray200, paddingVertical: 20, paddingHorizontal: 32, alignItems: "center" },
+  commentCardLabel: { fontFamily: F.bold, fontSize: 9, textTransform: "uppercase", letterSpacing: 1, marginBottom: 10, textAlign: "center" },
+  commentCardText:  { fontSize: 10, color: C.gray600, fontFamily: F.obl, lineHeight: 1.6, textAlign: "center" },
 
   photosPageBody: { flex: 1, paddingHorizontal: 40, paddingTop: 14, paddingBottom: 30, justifyContent: "center" },
   lieuTitle:    { fontFamily: F.bold, fontSize: 12, color: C.ink, textAlign: "center", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
@@ -191,30 +197,36 @@ const Header = ({ title }: { title: string }) => (
     <Image src={IMG_LOGO_MIXTE} style={S.headerLogo} />
   </View>
 )
-const Footer = () => (
+const Footer = ({ label = "Rapport Global" }: { label?: string }) => (
   <View style={S.footer} fixed>
-    <Text style={S.footerText}>RESEAUPUB · Rapport Global · Document confidentiel</Text>
+    <Text style={S.footerText}>RESEAUPUB · {label} · Document confidentiel</Text>
     <Text style={S.footerPageNum} render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
   </View>
 )
 
 // ── 1. Couverture ─────────────────────────────────────────────────────────
-const Cover = ({
-  data,
-  coverImageOverride,
-  accentColor,
-}: {
-  data: RapportFinalData
+// Générique (ni "global" ni "journalier" en dur) pour être réutilisée telle quelle par
+// RapportFinalPDF (rapport global) et RapportJournalierPDF (rapport d'un seul jour) avec
+// exactement le même style (upload d'image de couverture + couleur d'accent inclus).
+export interface CoverProps {
+  /** Titre sur 2 lignes, ex. ["RAPPORT GLOBAL", "DE CAMPAGNE"] ou ["RAPPORT JOURNALIER", "JOUR 3"]. */
+  titleLines: [string, string]
+  nomCampagne: string
+  nomService: string
+  descText: string
+  periodText: string
+  activityLabel: string
+  activityValue: string
   coverImageOverride?: string
   accentColor?: string
-}) => {
-  const coverImg = coverImageOverride || getServiceCoverImage(data.service.nom)
+}
+
+export const Cover = ({
+  titleLines, nomCampagne, nomService, descText, periodText, activityLabel, activityValue,
+  coverImageOverride, accentColor,
+}: CoverProps) => {
+  const coverImg = coverImageOverride || getServiceCoverImage(nomService)
   const palette = accentColor ? deriveReportPalette(accentColor) : null
-  const dateDebut = data.campagne.date_debut
-  const dateFin = data.rapports.reduce(
-    (max, r) => (r.date_rapport > max ? r.date_rapport : max),
-    data.rapports[0]?.date_rapport ?? data.campagne.date_fin
-  )
   return (
     <Page size="A4" orientation="landscape" style={S.page}>
       <View style={palette ? [S.cover, { backgroundColor: palette.ink }] : S.cover}>
@@ -223,28 +235,26 @@ const Cover = ({
         <View style={S.coverContent}>
           <View><Image src={IMG_LOGO_MIXTE} style={S.coverLogo} /></View>
           <View>
-            <Text style={S.coverTitle}>RAPPORT GLOBAL{"\n"}DE CAMPAGNE</Text>
-            <Text style={S.coverSub}>{data.campagne.nom_campagne}</Text>
-            <Text style={S.coverDesc}>
-              Synthèse de l&apos;activité journalière — {data.service.nom}, du {fmt(dateDebut)} au {fmt(dateFin)}.
-            </Text>
+            <Text style={S.coverTitle}>{titleLines[0]}{"\n"}{titleLines[1]}</Text>
+            <Text style={S.coverSub}>{nomCampagne}</Text>
+            <Text style={S.coverDesc}>{descText}</Text>
           </View>
           <View style={S.coverMeta}>
             <View>
               <Text style={S.coverMetaLbl}>SERVICE</Text>
-              <Text style={S.coverMetaVal}>{data.service.nom}</Text>
+              <Text style={S.coverMetaVal}>{nomService}</Text>
             </View>
             <View>
               <Text style={S.coverMetaLbl}>PÉRIODE</Text>
-              <Text style={S.coverMetaVal}>{fmtShort(dateDebut)} — {fmtShort(dateFin)}</Text>
+              <Text style={S.coverMetaVal}>{periodText}</Text>
             </View>
             <View>
               <Text style={S.coverMetaLbl}>DATE D&apos;ÉDITION</Text>
               <Text style={S.coverMetaVal}>{format(new Date(), "dd/MM/yyyy", { locale: fr })}</Text>
             </View>
             <View>
-              <Text style={S.coverMetaLbl}>JOURS D&apos;ACTIVITÉ</Text>
-              <Text style={S.coverMetaVal}>{data.kpis.totalJours}</Text>
+              <Text style={S.coverMetaLbl}>{activityLabel}</Text>
+              <Text style={S.coverMetaVal}>{activityValue}</Text>
             </View>
           </View>
         </View>
@@ -295,12 +305,13 @@ const Stats = ({ data, accentColor }: { data: RapportFinalData; accentColor?: st
 
 // ── 3a. Page stats du jour (centrée, carte dédiée) ────────────────────────
 const JourStatsPage = ({
-  jour, jourIndex, champs, accentColor,
+  jour, jourIndex, champs, accentColor, footerLabel,
 }: {
   jour: RapportFinalJour
   jourIndex: number
   champs: RapportFinalChamp[]
   accentColor?: string
+  footerLabel?: string
 }) => {
   const color = accentColor || C.red
   const champLabelByCle = Object.fromEntries(champs.map((c) => [c.cle, c.label]))
@@ -318,13 +329,15 @@ const JourStatsPage = ({
     <Page size="A4" orientation="landscape" style={S.page}>
       <Header title="RAPPORT JOURNALIER" />
       <View style={S.jourStatsBody}>
-        <View style={S.jourCard}>
+        {/* Bandeau + itinéraire + grille de stats : bloc indivisible (wrap={false}) qui ne se
+            coupe jamais entre deux pages. */}
+        <View style={S.jourCard} wrap={false}>
           <View style={[S.jourCardHeader, { backgroundColor: color }]}>
             <Text style={S.jourBigTitle}>{`Jour ${jourIndex}`}</Text>
             <Text style={S.jourDateSub}>{fmt(jour.date_rapport)}</Text>
           </View>
 
-          <View style={S.jourCardBody}>
+          <View style={S.jourCardBodyTop}>
             {jour.itineraire && (
               <>
                 <Text style={S.jourItinLbl}>Itinéraire</Text>
@@ -343,18 +356,30 @@ const JourStatsPage = ({
                 </View>
               ))}
             </View>
-
-            {jour.commentaire && <Text style={S.jourCardComment}>{jour.commentaire}</Text>}
           </View>
         </View>
+
+        {/* Carte "Commentaire" séparée, avec son propre titre. Volontairement SANS wrap={false} :
+            un commentaire est un champ libre sans limite de longueur, et un bloc marqué
+            wrap={false} plus haut qu'une page entière ne peut jamais être placé — react-pdf le
+            renvoie alors indéfiniment à la page suivante, ce qui génère une série de pages
+            blanches. En laissant le wrap normal, un commentaire qui dépasse continue simplement
+            en haut de la page suivante (alignement du bloc parent en flex-start, pas centré) —
+            jamais de page vide, quelle que soit la longueur du texte. */}
+        {jour.commentaire && (
+          <View style={S.commentCard}>
+            <Text style={[S.commentCardLabel, { color }]}>Commentaire du jour</Text>
+            <Text style={S.commentCardText}>{jour.commentaire}</Text>
+          </View>
+        )}
       </View>
-      <Footer />
+      <Footer label={footerLabel} />
     </Page>
   )
 }
 
 // ── 3b. Pages photos des arrêts du jour ───────────────────────────────────
-const JourPhotosPages = ({ jour, jourIndex }: { jour: RapportFinalJour; jourIndex: number }) => {
+const JourPhotosPages = ({ jour, jourIndex, footerLabel }: { jour: RapportFinalJour; jourIndex: number; footerLabel?: string }) => {
   const PER_PAGE = 4
   const pages: Array<{ lieu_nom: string; urls: string[] }> = []
   jour.arrets.forEach((a) => {
@@ -381,24 +406,25 @@ const JourPhotosPages = ({ jour, jourIndex }: { jour: RapportFinalJour; jourInde
               ))}
             </View>
           </View>
-          <Footer />
+          <Footer label={footerLabel} />
         </Page>
       ))}
     </>
   )
 }
 
-const JourPage = ({
-  jour, jourIndex, champs, accentColor,
+export const JourPage = ({
+  jour, jourIndex, champs, accentColor, footerLabel,
 }: {
   jour: RapportFinalJour
   jourIndex: number
   champs: RapportFinalChamp[]
   accentColor?: string
+  footerLabel?: string
 }) => (
   <>
-    <JourStatsPage jour={jour} jourIndex={jourIndex} champs={champs} accentColor={accentColor} />
-    <JourPhotosPages jour={jour} jourIndex={jourIndex} />
+    <JourStatsPage jour={jour} jourIndex={jourIndex} champs={champs} accentColor={accentColor} footerLabel={footerLabel} />
+    <JourPhotosPages jour={jour} jourIndex={jourIndex} footerLabel={footerLabel} />
   </>
 )
 
@@ -439,9 +465,24 @@ export interface RapportFinalPDFProps {
 }
 
 export default function RapportFinalPDF({ data, coverImageOverride, accentColor }: RapportFinalPDFProps) {
+  const dateDebut = data.campagne.date_debut
+  const dateFin = data.rapports.reduce(
+    (max, r) => (r.date_rapport > max ? r.date_rapport : max),
+    data.rapports[0]?.date_rapport ?? data.campagne.date_fin
+  )
   return (
     <Document title={`RAPPORT_GLOBAL_${data.campagne.nom_campagne}`} author="RESEAUPUB">
-      <Cover data={data} coverImageOverride={coverImageOverride} accentColor={accentColor} />
+      <Cover
+        titleLines={["RAPPORT GLOBAL", "DE CAMPAGNE"]}
+        nomCampagne={data.campagne.nom_campagne}
+        nomService={data.service.nom}
+        descText={`Synthèse de l'activité journalière — ${data.service.nom}, du ${fmt(dateDebut)} au ${fmt(dateFin)}.`}
+        periodText={`${fmtShort(dateDebut)} — ${fmtShort(dateFin)}`}
+        activityLabel="JOURS D'ACTIVITÉ"
+        activityValue={String(data.kpis.totalJours)}
+        coverImageOverride={coverImageOverride}
+        accentColor={accentColor}
+      />
       <Stats data={data} accentColor={accentColor} />
       {data.rapports.map((jour, idx) => (
         <JourPage key={jour.id_rapport_journalier} jour={jour} jourIndex={idx + 1} champs={data.champs} accentColor={accentColor} />
