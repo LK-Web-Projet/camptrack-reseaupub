@@ -55,14 +55,19 @@ function heureDepuisISO(iso: string | null): string {
   return iso.slice(11, 16)
 }
 
-// Traduit une réponse HTTP non-ok en message exploitable. Le backend renvoie normalement un JSON
-// avec `message`, mais certaines pannes (proxy/hébergeur qui rejette une requête trop volumineuse,
-// timeout, etc.) renvoient une page d'erreur HTML ou un corps vide — sans ce filet, l'appelant
-// retombait sur un message générique du style "Erreur lors de l'enregistrement du rapport" qui ne
-// dit rien de la cause réelle.
+// Traduit une réponse HTTP non-ok en message exploitable. Le backend renvoie le détail sous deux
+// clés différentes selon le chemin de code : `message` (validation Joi précoce, ex. rapportJournalierCreateSchema)
+// ou `error` (tout ce qui passe par `AppError`/`handleApiError`, ex. validation des champs personnalisés
+// du service via `validateDonnees`) — les deux doivent être vérifiées, sinon le vrai message de
+// validation est perdu et remplacé par un générique "Erreur HTTP 400" qui ne dit rien de la cause.
+// En dernier recours (page d'erreur HTML d'un proxy/hébergeur, corps vide, timeout), on retombe sur un
+// message explicite selon le code HTTP.
 async function lireErreurReponse(res: Response): Promise<string> {
   const corps = await res.json().catch(() => null)
-  if (corps && typeof corps.message === "string" && corps.message) return corps.message
+  if (corps) {
+    if (typeof corps.message === "string" && corps.message) return corps.message
+    if (typeof corps.error === "string" && corps.error) return corps.error
+  }
 
   if (res.status === 413) return "Photos trop volumineuses pour le serveur (HTTP 413). Réduisez le nombre de photos de cet arrêt ou envoyez-les en plusieurs fois."
   if (res.status === 401 || res.status === 403) return "Session expirée ou accès non autorisé. Reconnectez-vous puis réessayez."

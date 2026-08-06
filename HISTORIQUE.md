@@ -5,6 +5,27 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-06 — Fix : `lireErreurReponse` ratait le message sur les erreurs `AppError`
+
+**Pourquoi :** demande utilisateur — malgré le fix précédent (messages d'erreur exploitables), une
+erreur 400 à la création d'un rapport journalier s'affichait toujours comme "Enregistrement du rapport :
+Erreur HTTP 400." sans aucun détail.
+
+**Cause :** l'API ne renvoie pas le détail d'erreur sous une clé JSON unique — `validateStrict` (validation
+Joi précoce, ex. `rapportJournalierCreateSchema`) renvoie `{ message: "..." }`, mais tout ce qui passe par
+`AppError`/`handleApiError` (`lib/utils/errorHandler.ts`) — notamment `validateDonnees()` qui valide les
+champs personnalisés du service (`donnees`) — renvoie `{ error: "..." }`. `lireErreurReponse` (ajouté la
+veille) ne lisait que `.message`, donc pour toute erreur passée par `AppError` (typiquement : un champ
+personnalisé obligatoire non rempli, ou une valeur numérique invalide) le vrai message était perdu et
+remplacé par le générique "Erreur HTTP 400".
+
+**Ce qui a changé :**
+- `RapportJournalierForm.tsx` (`lireErreurReponse`) : vérifie désormais `corps.message` **puis**
+  `corps.error` avant de retomber sur les messages génériques par code HTTP. Un champ personnalisé mal
+  rempli affiche maintenant le vrai message Joi (ex. "Le champ X est requis") au lieu de "Erreur HTTP 400".
+- Pas de changement d'API touché — c'est uniquement la lecture côté client qui était incomplète, pas la
+  réponse serveur elle-même (déjà correcte, juste sous une clé différente selon le chemin de code).
+
 ## 2026-08-06 — Messages d'erreur exploitables sur le formulaire rapport journalier
 
 **Pourquoi :** demande utilisateur — en cas d'échec à l'enregistrement (création ou édition), le
