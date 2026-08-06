@@ -5,6 +5,35 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-06 — Messages d'erreur exploitables sur le formulaire rapport journalier
+
+**Pourquoi :** demande utilisateur — en cas d'échec à l'enregistrement (création ou édition), le
+message affiché était systématiquement générique ("Erreur lors de l'enregistrement du rapport",
+parfois juste "Failed to fetch"), impossible de savoir si la cause était des photos trop lourdes, un
+champ mal rempli, ou autre chose.
+
+**Cause identifiée :** `err.message || "Erreur lors de l'enregistrement du rapport"` — quand le serveur
+répond avec un statut d'erreur mais un corps non-JSON ou sans `message` (page d'erreur HTML d'un proxy/
+hébergeur qui rejette une requête trop volumineuse, timeout, etc.), `err.message` est `undefined` et le
+message générique codé en dur s'affiche à la place — sans aucune indication de la cause réelle. Par
+ailleurs, si `fetch` lui-même échoue avant d'obtenir une réponse (upload interrompu par une connexion
+lente avec beaucoup de photos), le message brut du navigateur ("Failed to fetch") remontait tel quel.
+
+**Ce qui a changé :**
+- `RapportJournalierForm.tsx` :
+  - `lireErreurReponse(res)` (nouveau) : lit le `message` JSON s'il existe, sinon retombe sur un message
+    explicite selon le code HTTP — 413 → "photos trop volumineuses pour le serveur", 401/403 → "session
+    expirée", 408/504 → "délai dépassé, probablement une connexion lente avec plusieurs photos",
+    5xx → "erreur serveur", sinon le code HTTP brut. Toujours mieux qu'un message vide.
+  - `appelApi(...)` (nouveau) : enveloppe chaque appel `apiClient` pour transformer un échec réseau brut
+    (fetch qui rejette) en message compréhensible plutôt que de laisser remonter "Failed to fetch" tel
+    quel, tout en loggant l'erreur complète dans la console pour le diagnostic technique.
+  - Chaque étape (upload photos d'un arrêt, création/modification du rapport, ajout/modification/
+    suppression d'un arrêt) a désormais son propre message contextualisé, ex. `Envoi des photos de
+    l'arrêt "Akwa" : Photos trop volumineuses pour le serveur (HTTP 413)...` — permet de savoir
+    précisément quelle étape a échoué et pourquoi, sans avoir à deviner entre "champ mal rempli" et
+    "photo trop lourde".
+
 ## 2026-08-06 — Édition des rapports journaliers + compression photos manquante
 
 **Pourquoi :** demande utilisateur — deux problèmes bloquants sur les rapports journaliers :

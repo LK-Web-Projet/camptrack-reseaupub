@@ -55,6 +55,40 @@ function heureDepuisISO(iso: string | null): string {
   return iso.slice(11, 16)
 }
 
+// Traduit une réponse HTTP non-ok en message exploitable. Le backend renvoie normalement un JSON
+// avec `message`, mais certaines pannes (proxy/hébergeur qui rejette une requête trop volumineuse,
+// timeout, etc.) renvoient une page d'erreur HTML ou un corps vide — sans ce filet, l'appelant
+// retombait sur un message générique du style "Erreur lors de l'enregistrement du rapport" qui ne
+// dit rien de la cause réelle.
+async function lireErreurReponse(res: Response): Promise<string> {
+  const corps = await res.json().catch(() => null)
+  if (corps && typeof corps.message === "string" && corps.message) return corps.message
+
+  if (res.status === 413) return "Photos trop volumineuses pour le serveur (HTTP 413). Réduisez le nombre de photos de cet arrêt ou envoyez-les en plusieurs fois."
+  if (res.status === 401 || res.status === 403) return "Session expirée ou accès non autorisé. Reconnectez-vous puis réessayez."
+  if (res.status === 408 || res.status === 504) return "Le serveur a mis trop de temps à répondre (délai dépassé) — probablement une connexion lente avec plusieurs photos. Réessayez avec moins de photos à la fois."
+  if (res.status >= 500) return `Erreur serveur (HTTP ${res.status}). Réessayez dans quelques instants.`
+  return `Erreur HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ""}.`
+}
+
+// Enveloppe chaque appel réseau pour que les échecs de connexion (fetch qui rejette avant même
+// d'obtenir une réponse — coupure réseau, requête interrompue par un upload trop lourd, etc., message
+// brut "Failed to fetch" du navigateur) deviennent un message compréhensible plutôt que ce texte
+// technique tel quel.
+async function appelApi(
+  apiClient: (url: string, options?: RequestInit) => Promise<Response>,
+  url: string,
+  options: RequestInit,
+  contexte: string
+): Promise<Response> {
+  try {
+    return await apiClient(url, options)
+  } catch (e) {
+    console.error(`[RapportJournalierForm] ${contexte} — échec de connexion`, e)
+    throw new Error(`${contexte} : connexion interrompue. Vérifiez votre connexion internet — si vous envoyiez des photos, réessayez avec moins de photos à la fois ou une meilleure connexion.`)
+  }
+}
+
 function arretsDepuisExistant(rapport?: RapportJournalierExistant): ArretDraft[] {
   if (!rapport || rapport.arrets.length === 0) return [nouvelArret()]
   return rapport.arrets.map((a) => ({
@@ -143,15 +177,12 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
     return out
   }
 
-  async function uploadNouvellesPhotos(previews: PhotoPreview[]): Promise<string[]> {
+  async function uploadNouvellesPhotos(previews: PhotoPreview[], contexte: string): Promise<string[]> {
     if (previews.length === 0) return []
     const formData = new FormData()
     previews.forEach((p) => formData.append("files", p.file))
-    const uploadRes = await apiClient("/api/rapports-journaliers/upload", { method: "POST", body: formData })
-    if (!uploadRes.ok) {
-      const err = await uploadRes.json().catch(() => ({}))
-      throw new Error(err.message || "Erreur lors de l'upload des photos")
-    }
+    const uploadRes = await appelApi(apiClient, "/api/rapports-journaliers/upload", { method: "POST", body: formData }, contexte)
+    if (!uploadRes.ok) throw new Error(`${contexte} : ${await lireErreurReponse(uploadRes)}`)
     const { urls } = await uploadRes.json()
     return urls as string[]
   }
@@ -160,11 +191,11 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
     const arretsPayload = []
     for (let i = 0; i < arretsRemplis.length; i++) {
       const a = arretsRemplis[i]
-      const urls = await uploadNouvellesPhotos(a.previews)
+      const urls = await uploadNouvellesPhotos(a.previews, `Envoi des photos de l'arrêt "${a.lieu_nom.trim()}"`)
       arretsPayload.push({ ordre: i, lieu_nom: a.lieu_nom.trim(), urls })
     }
 
-    const res = await apiClient(`/api/campagnes/${campagneId}/rapports-journaliers`, {
+    const res = await appelApi(apiClient, `/api/campagnes/${campagneId}/rapports-journaliers`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -176,18 +207,15 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
         donnees: buildDonneesPayload(),
         arrets: arretsPayload,
       }),
-    })
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}))
-      throw new Error(err.message || "Erreur lors de l'enregistrement du rapport")
-    }
+    }, "Enregistrement du rapport")
+    if (!res.ok) throw new Error(`Enregistrement du rapport : ${await lireErreurReponse(res)}`)
   }
 
   async function handleSubmitEdition(arretsRemplis: ArretDraft[]) {
     const rapportId = rapportExistant!.id_rapport_journalier
     const base = `/api/campagnes/${campagneId}/rapports-journaliers/${rapportId}`
 
-    const patchRes = await apiClient(base, {
+    const patchRes = await appelApi(apiClient, base, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -198,37 +226,41 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
         itineraire: itineraire.trim() || "",
         donnees: buildDonneesPayload(),
       }),
-    })
-    if (!patchRes.ok) {
-      const err = await patchRes.json().catch(() => ({}))
-      throw new Error(err.message || "Erreur lors de la modification du rapport")
-    }
+    }, "Modification du rapport")
+    if (!patchRes.ok) throw new Error(`Modification du rapport : ${await lireErreurReponse(patchRes)}`)
 
     // Arrêts retirés du formulaire depuis le rapport d'origine → suppression côté serveur.
     const idsConserves = new Set(arretsRemplis.filter((a) => a.id_arret).map((a) => a.id_arret))
     for (const original of rapportExistant!.arrets) {
       if (!idsConserves.has(original.id_arret)) {
-        await apiClient(`${base}/arrets/${original.id_arret}`, { method: "DELETE" })
+        const contexte = `Suppression de l'arrêt "${original.lieu_nom}"`
+        const delRes = await appelApi(apiClient, `${base}/arrets/${original.id_arret}`, { method: "DELETE" }, contexte)
+        if (!delRes.ok) throw new Error(`${contexte} : ${await lireErreurReponse(delRes)}`)
       }
     }
 
     for (let i = 0; i < arretsRemplis.length; i++) {
       const a = arretsRemplis[i]
-      const nouvellesUrls = await uploadNouvellesPhotos(a.previews)
+      const nom = a.lieu_nom.trim()
+      const nouvellesUrls = await uploadNouvellesPhotos(a.previews, `Envoi des photos de l'arrêt "${nom}"`)
       const urls = [...a.existingUrls, ...nouvellesUrls]
 
       if (a.id_arret) {
-        await apiClient(`${base}/arrets/${a.id_arret}`, {
+        const contexte = `Modification de l'arrêt "${nom}"`
+        const patchArretRes = await appelApi(apiClient, `${base}/arrets/${a.id_arret}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ lieu_nom: a.lieu_nom.trim(), urls, ordre: i }),
-        })
+          body: JSON.stringify({ lieu_nom: nom, urls, ordre: i }),
+        }, contexte)
+        if (!patchArretRes.ok) throw new Error(`${contexte} : ${await lireErreurReponse(patchArretRes)}`)
       } else {
-        await apiClient(`${base}/arrets`, {
+        const contexte = `Ajout de l'arrêt "${nom}"`
+        const postArretRes = await appelApi(apiClient, `${base}/arrets`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ lieu_nom: a.lieu_nom.trim(), urls, ordre: i }),
-        })
+          body: JSON.stringify({ lieu_nom: nom, urls, ordre: i }),
+        }, contexte)
+        if (!postArretRes.ok) throw new Error(`${contexte} : ${await lireErreurReponse(postArretRes)}`)
       }
     }
   }
@@ -261,7 +293,8 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
       arrets.forEach((a) => a.previews.forEach((p) => URL.revokeObjectURL(p.preview)))
       onSuccess?.()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Erreur réseau. Veuillez réessayer.")
+      console.error("[RapportJournalierForm] Échec de l'enregistrement", err)
+      toast.error(err instanceof Error ? err.message : "Erreur inconnue. Veuillez réessayer.")
     } finally {
       setSubmitting(false)
     }
