@@ -322,6 +322,11 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
           <input type="time" value={heureFin} onChange={(e) => setHeureFin(e.target.value)} className={INPUT_CLASS} />
         </div>
       </div>
+      {heureDebut && heureFin && heureFin < heureDebut && (
+        <p className="text-xs text-gray-400 -mt-2">
+          Déploiement de nuit détecté (fin avant début) — l&apos;heure de fin sera comptée le lendemain.
+        </p>
+      )}
 
       {champsActifs.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

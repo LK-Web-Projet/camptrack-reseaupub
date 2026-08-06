@@ -5,6 +5,29 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-06 — Support des déploiements de nuit traversant minuit
+
+**Pourquoi :** demande utilisateur — le message d'erreur exposé par le fix précédent a révélé la vraie
+cause d'un blocage : les campagnes de nuit (ex. 22h00 → 01h00) étaient rejetées avec "L'heure de fin
+doit être après l'heure de début (scindez en 2 rapports si le déploiement traverse minuit)". Scinder
+artificiellement en 2 rapports pour une seule vraie tournée de nuit n'est pas une solution acceptable.
+
+**Ce qui a changé :**
+- `combinerDateHeure()` (dupliquée dans `route.ts` et `[rapportId]/route.ts`, mêmes fichiers qui
+  géraient déjà `date_rapport` + heure) accepte un paramètre `lendemain` : quand vrai, l'heure est
+  combinée avec le jour calendaire **suivant** `date_rapport` au lieu du même jour.
+- Dans les deux routes, avant de combiner les heures : si `heure_fin < heure_debut` (comparaison de
+  chaînes "HH:mm", ex. "01:00" < "22:00"), c'est désormais interprété comme un déploiement de nuit —
+  `heure_fin` est combinée avec le jour suivant plutôt que rejetée. Le contrôle de cohérence devient
+  "l'heure de fin doit être différente de l'heure de début" (seul cas encore rejeté : durée nulle).
+- Aucun autre fichier à toucher : `duree_heures` (agrégation, PDF, liste des rapports) est déjà calculée
+  comme une différence de `Date` absolues (`fin.getTime() - debut.getTime()`) — une fois que `heure_fin`
+  pointe vers le bon jour calendaire côté base de données, la durée d'une tournée de nuit se calcule
+  juste, sans aucun changement d'affichage ou d'agrégation nécessaire.
+- `RapportJournalierForm.tsx` : petite note explicative sous les champs heure ("Déploiement de nuit
+  détecté (fin avant début) — l'heure de fin sera comptée le lendemain") pour que le comportement ne
+  surprenne pas silencieusement à la saisie.
+
 ## 2026-08-06 — Fix : `lireErreurReponse` ratait le message sur les erreurs `AppError`
 
 **Pourquoi :** demande utilisateur — malgré le fix précédent (messages d'erreur exploitables), une

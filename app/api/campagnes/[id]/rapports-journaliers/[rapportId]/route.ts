@@ -11,9 +11,13 @@ function isoJour(dateISO: string): string {
   return new Date(dateISO).toISOString().slice(0, 10);
 }
 
-function combinerDateHeure(dateISO: string, heure: string | null | undefined): Date | null {
+// `lendemain` : déploiement de nuit qui traverse minuit (ex. 22:00 → 01:00) — l'heure de fin est
+// alors sur le jour calendaire suivant `dateISO`, pas le même jour que l'heure de début.
+function combinerDateHeure(dateISO: string, heure: string | null | undefined, lendemain = false): Date | null {
   if (!heure) return null;
-  return new Date(`${isoJour(dateISO)}T${heure}:00.000Z`);
+  const jour = new Date(`${isoJour(dateISO)}T00:00:00.000Z`);
+  if (lendemain) jour.setUTCDate(jour.getUTCDate() + 1);
+  return new Date(`${jour.toISOString().slice(0, 10)}T${heure}:00.000Z`);
 }
 
 const INCLUDE_DEFAULT = {
@@ -91,13 +95,21 @@ export async function PATCH(
     const { date_rapport, heure_debut, heure_fin, commentaire, itineraire, donnees } = v.data as PatchData;
 
     const baseDateISO = date_rapport ?? existing.date_rapport.toISOString();
+
+    // Déploiement de nuit : une heure de fin plus petite que l'heure de début (ex. 22:00 → 01:00)
+    // signifie qu'elle tombe le lendemain, pas une erreur de saisie. On compare les valeurs "HH:mm"
+    // effectives (celles fournies dans ce PATCH, sinon celles déjà enregistrées).
+    const heureDebutStr = heure_debut !== undefined ? heure_debut : (existing.heure_debut ? existing.heure_debut.toISOString().slice(11, 16) : null);
+    const heureFinStr = heure_fin !== undefined ? heure_fin : (existing.heure_fin ? existing.heure_fin.toISOString().slice(11, 16) : null);
+    const traverseMinuit = !!(heureDebutStr && heureFinStr && heureFinStr < heureDebutStr);
+
     const heureDebut = heure_debut !== undefined ? combinerDateHeure(baseDateISO, heure_debut) : undefined;
-    const heureFin = heure_fin !== undefined ? combinerDateHeure(baseDateISO, heure_fin) : undefined;
+    const heureFin = heure_fin !== undefined ? combinerDateHeure(baseDateISO, heure_fin, traverseMinuit) : undefined;
 
     const finalDebut = heureDebut !== undefined ? heureDebut : existing.heure_debut;
     const finalFin = heureFin !== undefined ? heureFin : existing.heure_fin;
     if (finalDebut && finalFin && finalFin <= finalDebut) {
-      throw new AppError("L'heure de fin doit être après l'heure de début", 400);
+      throw new AppError("L'heure de fin doit être différente de l'heure de début", 400);
     }
 
     let donneesFinal: Record<string, unknown> | undefined;
