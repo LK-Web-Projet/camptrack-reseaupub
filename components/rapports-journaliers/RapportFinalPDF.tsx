@@ -82,12 +82,16 @@ const S = StyleSheet.create({
   jourStatBigVal:{ fontFamily: F.bold, fontSize: 22, color: C.red, textAlign: "center" },
   jourStatLbl:   { fontSize: 8, color: C.gray400, textTransform: "uppercase", marginTop: 6, textAlign: "center", letterSpacing: 0.5 },
 
-  // Carte "Commentaire" à part entière (pas un simple paragraphe en bas de la carte du jour) :
-  // avec son propre titre, elle reste lisible qu'elle atterrisse juste sous les stats ou seule
-  // en haut d'une page suivante (voir HISTORIQUE.md — plus de fragment de texte orphelin).
-  commentCard:      { width: "88%", marginTop: 20, backgroundColor: C.offwhite, borderRadius: 14, borderWidth: 1, borderColor: C.gray200, paddingVertical: 20, paddingHorizontal: 32, alignItems: "center" },
-  commentCardLabel: { fontFamily: F.bold, fontSize: 9, textTransform: "uppercase", letterSpacing: 1, marginBottom: 10, textAlign: "center" },
-  commentCardText:  { fontSize: 10, color: C.gray600, fontFamily: F.obl, lineHeight: 1.6, textAlign: "center" },
+  // Page "Résumé de l'activité" dédiée (pas une carte greffée en bas de la page stats) :
+  // vraiment centrée horizontalement ET verticalement, comme une page à part entière. Le texte est
+  // borné en longueur (voir `truncateResume`) précisément pour que ce centrage reste toujours sûr —
+  // un bloc centré de longueur non bornée est ce qui causait les pages blanches en série
+  // (voir HISTORIQUE.md).
+  resumeBody:     { flex: 1, paddingHorizontal: 70, paddingVertical: 40, justifyContent: "center", alignItems: "center" },
+  resumeIconWrap: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", marginBottom: 20 },
+  resumeLabel:    { fontFamily: F.bold, fontSize: 11, textTransform: "uppercase", letterSpacing: 1.4, marginBottom: 18, textAlign: "center" },
+  resumeText:     { fontSize: 13, color: C.ink, lineHeight: 1.75, textAlign: "center", maxWidth: 480 },
+  resumeTruncNote:{ fontSize: 8, color: C.gray400, fontFamily: F.obl, marginTop: 20, textAlign: "center" },
 
   photosPageBody: { flex: 1, paddingHorizontal: 40, paddingTop: 14, paddingBottom: 30, justifyContent: "center" },
   lieuTitle:    { fontFamily: F.bold, fontSize: 12, color: C.ink, textAlign: "center", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
@@ -140,6 +144,16 @@ const fmt = (d: string) => { try { return format(new Date(d), "dd MMMM yyyy", { 
 const fmtShort = (d: string) => { try { return format(new Date(d), "dd/MM/yyyy") } catch { return d } }
 const tint = (hex: string, alpha: number) => { const [r, g, b] = hexToRgb(hex); return `rgba(${r}, ${g}, ${b}, ${alpha})` }
 
+// Borne la longueur du résumé affiché sur sa page dédiée (centrée sur les deux axes) : un bloc
+// centré doit tenir sur une seule page pour rester sûr, voir le commentaire sur `resumeBody`.
+function truncateResume(texte: string, max = 600): { texte: string; tronque: boolean } {
+  const propre = texte.trim()
+  if (propre.length <= max) return { texte: propre, tronque: false }
+  const coupe = propre.slice(0, max)
+  const dernierEspace = coupe.lastIndexOf(" ")
+  return { texte: `${coupe.slice(0, dernierEspace > 0 ? dernierEspace : max)}…`, tronque: true }
+}
+
 function formatValeurChamp(champ: RapportFinalChamp): string {
   const { valeur, type_champ, unite } = champ
   if (valeur === null || valeur === undefined) return "—"
@@ -187,6 +201,14 @@ const IconTag = ({ color }: { color: string }) => (
   <Svg viewBox="0 0 24 24" style={{ width: 16, height: 16 }}>
     <Path d="M3 11V4h7l10 10-7 7z" stroke={color} strokeWidth={1.6} fill="none" />
     <Circle cx={7.5} cy={7.5} r={1.3} fill={color} />
+  </Svg>
+)
+const IconNote = ({ color }: { color: string }) => (
+  <Svg viewBox="0 0 24 24" style={{ width: 20, height: 20 }}>
+    <Rect x={5} y={3} width={14} height={18} rx={2} stroke={color} strokeWidth={1.6} fill="none" />
+    <Line x1={8} y1={8} x2={16} y2={8} stroke={color} strokeWidth={1.6} />
+    <Line x1={8} y1={12} x2={16} y2={12} stroke={color} strokeWidth={1.6} />
+    <Line x1={8} y1={16} x2={12.5} y2={16} stroke={color} strokeWidth={1.6} />
   </Svg>
 )
 
@@ -358,19 +380,39 @@ const JourStatsPage = ({
             </View>
           </View>
         </View>
+      </View>
+      <Footer label={footerLabel} />
+    </Page>
+  )
+}
 
-        {/* Carte "Commentaire" séparée, avec son propre titre. Volontairement SANS wrap={false} :
-            un commentaire est un champ libre sans limite de longueur, et un bloc marqué
-            wrap={false} plus haut qu'une page entière ne peut jamais être placé — react-pdf le
-            renvoie alors indéfiniment à la page suivante, ce qui génère une série de pages
-            blanches. En laissant le wrap normal, un commentaire qui dépasse continue simplement
-            en haut de la page suivante (alignement du bloc parent en flex-start, pas centré) —
-            jamais de page vide, quelle que soit la longueur du texte. */}
-        {jour.commentaire && (
-          <View style={S.commentCard}>
-            <Text style={[S.commentCardLabel, { color }]}>Commentaire du jour</Text>
-            <Text style={S.commentCardText}>{jour.commentaire}</Text>
-          </View>
+// ── 3a-bis. Page "Résumé de l'activité" du jour (dédiée, vraiment centrée) ────
+// Sur sa propre page (pas une carte greffée en bas de la page stats), donc peut être centrée sur
+// les deux axes (justifyContent + alignItems "center") sans risque : le texte est borné en
+// longueur par `truncateResume` pour garantir qu'il tient toujours sur cette seule page.
+const JourResumePage = ({
+  jour, jourIndex, accentColor, footerLabel,
+}: {
+  jour: RapportFinalJour
+  jourIndex: number
+  accentColor?: string
+  footerLabel?: string
+}) => {
+  if (!jour.commentaire) return null
+  const color = accentColor || C.red
+  const { texte, tronque } = truncateResume(jour.commentaire)
+
+  return (
+    <Page size="A4" orientation="landscape" style={S.page}>
+      <Header title="RAPPORT JOURNALIER" />
+      <View style={S.resumeBody}>
+        <View style={[S.resumeIconWrap, { backgroundColor: tint(color, 0.12) }]}>
+          <IconNote color={color} />
+        </View>
+        <Text style={[S.resumeLabel, { color }]}>{`Résumé de l'activité — Jour ${jourIndex}`}</Text>
+        <Text style={S.resumeText}>{texte}</Text>
+        {tronque && (
+          <Text style={S.resumeTruncNote}>Résumé tronqué pour tenir sur la page — texte complet dans l&apos;application.</Text>
         )}
       </View>
       <Footer label={footerLabel} />
@@ -424,6 +466,7 @@ export const JourPage = ({
 }) => (
   <>
     <JourStatsPage jour={jour} jourIndex={jourIndex} champs={champs} accentColor={accentColor} footerLabel={footerLabel} />
+    <JourResumePage jour={jour} jourIndex={jourIndex} accentColor={accentColor} footerLabel={footerLabel} />
     <JourPhotosPages jour={jour} jourIndex={jourIndex} footerLabel={footerLabel} />
   </>
 )
