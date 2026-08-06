@@ -5,6 +5,39 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-06 — Édition des rapports journaliers + compression photos manquante
+
+**Pourquoi :** demande utilisateur — deux problèmes bloquants sur les rapports journaliers :
+1. impossible de modifier un rapport déjà enregistré (seuls la création et la suppression existaient
+   côté frontend, alors que l'API backend supportait déjà tout : `PATCH` sur le rapport,
+   `POST`/`PATCH`/`DELETE` par arrêt) ;
+2. l'envoi de plusieurs photos à la fois échouait souvent — cause : `RapportJournalierForm.tsx`
+   n'appliquait aucune compression avant l'upload, contrairement à `PhotoTerrainForm.tsx` qui utilise
+   déjà `compressImage` (export de `PhotoZone.tsx`) pour ce même problème.
+
+**Ce qui a changé :**
+- `RapportJournalierForm.tsx` :
+  - `addArretPhotos` compresse maintenant chaque photo (`compressImage(f, 1600, 0.7)`, séquentiel pour
+    limiter le pic mémoire sur mobile) avant de l'ajouter aux aperçus — même traitement que
+    `PhotoTerrainForm.tsx`.
+  - Nouveau mode édition via un prop optionnel `rapportExistant` (type `RapportJournalierExistant`,
+    exporté) : préremplit tous les champs (date, heures — relues directement depuis l'heure UTC du
+    DateTime stocké, itinéraire, commentaire, champs personnalisés, arrêts). `ArretDraft` distingue
+    désormais `existingUrls` (photos déjà en ligne, affichées avec un bouton de suppression individuel)
+    de `previews` (nouvelles photos locales à uploader) — évite de re-uploader les photos déjà stockées
+    à chaque modification.
+  - À la soumission en mode édition : `PATCH` sur le rapport pour les champs fixes, puis réconciliation
+    des arrêts par diff avec l'état d'origine — arrêts retirés du formulaire → `DELETE`, arrêts
+    existants modifiés (lieu et/ou photos) → `PATCH` par arrêt, nouveaux arrêts → `POST`. Aucune
+    nouvelle route API n'a été nécessaire, tout existait déjà côté backend
+    (`app/api/campagnes/[id]/rapports-journaliers/[rapportId]/...`), seul le frontend ne l'exploitait
+    pas.
+- `CampagneRapportsJournaliers.tsx` : bouton "Modifier" (icône crayon) par ligne de rapport, visible aux
+  mêmes conditions que le bouton supprimer (auteur ou admin). Le state `showForm` (booléen) devient
+  `formMode` (`null | "create" | RapportJournalier`) pour partager la même zone de formulaire entre
+  création et édition sans dupliquer le markup. `Arret` gagne le champ `id_arret` (déjà renvoyé par
+  l'API, juste absent du type frontend) — nécessaire pour cibler les routes `.../arrets/[arretId]`.
+
 ## 2026-08-05 — Fix pages blanches en série sur commentaire très long (rapport global)
 
 **Pourquoi :** demande utilisateur — après le passage en carte dédiée (entrée précédente), le bug de

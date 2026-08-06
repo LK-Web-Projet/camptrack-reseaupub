@@ -7,7 +7,7 @@ import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 import { saveAs } from "file-saver"
 import {
-  Plus, BarChart3, MapPin, Clock, User, Loader2, Trash2, ImageIcon, Route, FileText,
+  Plus, BarChart3, MapPin, Clock, User, Loader2, Trash2, ImageIcon, Route, FileText, Pencil,
 } from "lucide-react"
 import RapportJournalierForm from "@/components/rapports-journaliers/RapportJournalierForm"
 import type { ServiceChampRapport } from "@/components/services/ServiceChampRapportFormModal"
@@ -15,7 +15,7 @@ import type { RapportFinalData, RapportFinalJour, RapportFinalChamp } from "@/co
 import ReportCustomizationModal, { type ReportCustomization } from "@/components/reports/ReportCustomizationModal"
 import { prechargerImagesRapportFinal } from "@/lib/pdf-image-loader"
 
-interface Arret { lieu_nom: string; urls: string[] }
+interface Arret { id_arret: string; lieu_nom: string; urls: string[] }
 interface RapportJournalier {
   id_rapport_journalier: string
   date_rapport: string
@@ -44,7 +44,8 @@ export default function CampagneRapportsJournaliers({
   const [rapports, setRapports] = useState<RapportJournalier[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [showForm, setShowForm] = useState(false)
+  // null = fermé, "create" = nouveau rapport, RapportJournalier = édition de ce rapport-là.
+  const [formMode, setFormMode] = useState<"create" | RapportJournalier | null>(null)
   const [generating, setGenerating] = useState(false)
   const [generatingJourId, setGeneratingJourId] = useState<string | null>(null)
   const [showCustomization, setShowCustomization] = useState(false)
@@ -200,25 +201,26 @@ export default function CampagneRapportsJournaliers({
             Rapport global (PDF)
           </button>
           <button
-            onClick={() => setShowForm((v) => !v)}
+            onClick={() => setFormMode((v) => (v ? null : "create"))}
             className={`flex items-center gap-2 px-3 h-8 rounded-lg text-xs font-medium transition border ${
-              showForm
+              formMode
                 ? "bg-[#d61353]/10 text-[#d61353] border-[#d61353]/30"
                 : "bg-[#d61353] text-white border-[#d61353] hover:bg-[#b01044]"
             }`}
           >
             <Plus className="w-3.5 h-3.5" />
-            {showForm ? "Fermer" : "Nouveau rapport"}
+            {formMode ? "Fermer" : "Nouveau rapport"}
           </button>
         </div>
       </div>
 
-      {showForm && (
+      {formMode && (
         <RapportJournalierForm
           campagneId={campagneId}
           champsRapport={champsRapport}
-          onSuccess={() => { setShowForm(false); fetchAll() }}
-          onCancel={() => setShowForm(false)}
+          rapportExistant={formMode === "create" ? undefined : formMode}
+          onSuccess={() => { setFormMode(null); fetchAll() }}
+          onCancel={() => setFormMode(null)}
         />
       )}
 
@@ -260,10 +262,16 @@ export default function CampagneRapportsJournaliers({
                         : <FileText className="w-3.5 h-3.5" />}
                     </button>
                     {(isAdmin || rapport.auteur.id_user === user?.id_user) && (
-                      <button onClick={() => setDeleteModal(rapport)} title="Supprimer"
-                        className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <>
+                        <button onClick={() => setFormMode(rapport)} title="Modifier"
+                          className="p-1.5 rounded-lg bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 transition">
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button onClick={() => setDeleteModal(rapport)} title="Supprimer"
+                          className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
