@@ -5,6 +5,8 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-07 — REDEPLOY
+
 ## 2026-08-06 — Support des déploiements de nuit traversant minuit
 
 **Pourquoi :** demande utilisateur — le message d'erreur exposé par le fix précédent a révélé la vraie
