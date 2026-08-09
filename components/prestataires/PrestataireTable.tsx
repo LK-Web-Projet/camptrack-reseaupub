@@ -1,12 +1,13 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
-import { Pencil, Trash2, Plus, Users, Eye, Search, Filter, Camera, FileText, ChevronLeft, ChevronRight, Clock, LayoutGrid } from "lucide-react"
+import { Pencil, Trash2, Plus, Users, Eye, Search, Filter, Camera, FileText, ChevronLeft, ChevronRight, Clock, LayoutGrid, AlertTriangle } from "lucide-react"
 import AddPrestaireModal from "@/components/prestataires/AddPrestataire"
 import EditPrestaireModal from "@/components/prestataires/EditPrestataire"
 import DeletePrestaireModal from "@/components/prestataires/DeletePrestataire"
 import QuickAddPhotoModal from "@/components/prestataires/QuickAddPhotoModal"
 import QuickAddFileModal from "@/components/prestataires/QuickAddFileModal"
+import PrestatairesBreadcrumb from "@/components/prestataires/PrestatairesBreadcrumb"
 import Link from "next/link"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
@@ -239,6 +240,8 @@ export default function PrestataireTable() {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6">
 
+      <PrestatairesBreadcrumb items={[{ label: "Prestataires" }]} />
+
       {/* En-tête */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
         <div className="flex items-center gap-3">
@@ -261,6 +264,12 @@ export default function PrestataireTable() {
           >
             <Filter className="w-4 h-4" /> Filtres
           </button>
+          <Link
+            href="/prestataires/incidents"
+            className="flex items-center gap-1.5 px-3 h-9 rounded-lg text-sm font-medium transition border bg-white dark:bg-gray-800 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800 hover:bg-amber-50 dark:hover:bg-amber-900/20"
+          >
+            <AlertTriangle className="w-4 h-4" /> <span className="hidden sm:inline">Incidents déclarés</span>
+          </Link>
           {canWrite && (
             <button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm whitespace-nowrap">
               <Plus className="w-4 h-4" />

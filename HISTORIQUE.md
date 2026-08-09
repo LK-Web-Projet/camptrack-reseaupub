@@ -7,6 +7,36 @@ pas seulement du quoi (le code/git donne déjà le quoi).
 ---
 ## 2026-08-07 — REDEPLOY
 
+## 2026-08-06 — Breadcrumb + registre global des incidents (section Prestataires)
+
+**Pourquoi :** demande utilisateur — la section "Prestataires" n'avait aucune navigation contextuelle en
+haut de page, et il n'existait aucun moyen de voir tous les incidents déclarés en un seul endroit (les
+incidents n'étaient visibles que fiche par fiche, dans `DetailPrestataire.tsx`) — pas pratique pour
+suivre les incidents dans leur ensemble.
+
+**Ce qui a changé :**
+- `components/ui/breadcrumb.tsx` : déjà scaffoldé par shadcn (`npx shadcn add breadcrumb`) mais jamais
+  utilisé nulle part dans le projet — aucune réinstallation nécessaire.
+- `components/prestataires/PrestatairesBreadcrumb.tsx` (nouveau) : petit composant générique — prend une
+  liste `{ label, href? }[]`, le dernier élément est toujours affiché comme page courante (non cliquable).
+  Partagé entre les 3 pages de la section pour rester cohérent.
+  - `/prestataires` (liste) : `Prestataires`
+  - `/prestataires/[id]` (fiche) : `Prestataires > {nom} {prénom}`
+  - `/prestataires/incidents` (nouveau) : `Prestataires > Incidents déclarés`
+- `app/(dashboard)/prestataires/incidents/page.tsx` + `components/prestataires/IncidentsRegistre.tsx`
+  (nouveaux) : registre global de tous les incidents, tous prestataires confondus (route statique — passe
+  devant `[id]/page.tsx` sans conflit, Next.js priorise les segments statiques sur les segments
+  dynamiques du même niveau). Recherche client (nom du prestataire ou type d'incident), carte compacte
+  par incident (prestataire concerné avec lien vers sa fiche, type, date, aperçu du commentaire, nombre
+  de photos) + bouton "Voir plus" ouvrant un `Dialog` (détail complet : commentaire entier, galerie photo
+  avec lightbox plein écran au clic — même pattern que `DetailPrestataire.tsx`).
+- `app/api/incidents/route.ts` (GET) : ajoute `prestataire: { select: { id_prestataire, nom, prenom } }`
+  à l'`include` — nécessaire pour afficher "quel prestataire" dans un registre qui liste tous les
+  incidents sans filtre (`DetailPrestataire.tsx` n'en avait pas besoin, toujours filtré sur un seul
+  prestataire via `?prestataireId=`).
+- `PrestataireTable.tsx` (liste) et `DetailPrestataire.tsx` (fiche) : ajout du breadcrumb en haut de page,
+  + bouton "Incidents déclarés" dans l'en-tête de la liste pour accéder au nouveau registre.
+
 ## 2026-08-06 — Support des déploiements de nuit traversant minuit
 
 **Pourquoi :** demande utilisateur — le message d'erreur exposé par le fix précédent a révélé la vraie

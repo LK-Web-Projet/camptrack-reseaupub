@@ -19,6 +19,7 @@ export async function GET(req: Request) {
       include: {
         type_incident: true, // Include the related TypeIncident
         photos: true,        // Include the related IncidentPhoto
+        prestataire: { select: { id_prestataire: true, nom: true, prenom: true } }, // Prestataire concerné (registre global)
       },
       orderBy: {
         date_incident: 'desc', // Order by most recent incident

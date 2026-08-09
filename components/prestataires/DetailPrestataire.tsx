@@ -13,6 +13,7 @@ import AddMaterielCaseModal from "./AddMaterielCaseModal"
 import AddIncidentModal from "./AddIncidentModal"
 import DeletePhotoModal from "./DeletePhotoModal"
 import DownloadHistoryButton from "./DownloadHistoryButton"
+import PrestatairesBreadcrumb from "./PrestatairesBreadcrumb"
 
 interface Service { id_service: string; nom: string; description?: string }
 interface Affectation {
@@ -132,6 +133,8 @@ export default function DetailPrestataire({ id }: { id: string }) {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6 space-y-5">
+
+      <PrestatairesBreadcrumb items={[{ label: "Prestataires", href: "/prestataires" }, { label: `${prestataire.nom} ${prestataire.prenom}` }]} />
 
       {/* Header */}
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
