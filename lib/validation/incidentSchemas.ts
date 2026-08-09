@@ -13,6 +13,10 @@ export const incidentCreateSchema = Joi.object({
     'date.iso': 'La date de l\'incident doit être au format ISO 8601.'
   }),
   commentaire: Joi.string().allow('').optional(),
+  gravite: Joi.string().valid('BAS', 'MOYEN', 'GRAVE').required().messages({
+    'any.required': 'Le niveau de gravité de l\'incident est requis.',
+    'any.only': 'Le niveau de gravité doit être BAS, MOYEN ou GRAVE.'
+  }),
   photos: Joi.array().items(Joi.string().uri()).optional().messages({
     'array.base': 'Les photos doivent être une liste d\'URLs.',
     'string.uri': 'Chaque photo doit être une URL valide.'
@@ -24,6 +28,7 @@ export const incidentUpdateSchema = Joi.object({
   id_type_incident: Joi.string().optional(),
   date_incident: Joi.date().iso().optional(),
   commentaire: Joi.string().allow('').optional(),
+  gravite: Joi.string().valid('BAS', 'MOYEN', 'GRAVE').optional(),
   photos: Joi.array().items(Joi.string().uri()).optional()
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification'

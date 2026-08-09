@@ -7,6 +7,47 @@ pas seulement du quoi (le code/git donne déjà le quoi).
 ---
 ## 2026-08-07 — REDEPLOY
 
+## 2026-08-06 — Niveau de gravité des incidents + avertissement à l'affectation
+
+**Pourquoi :** demande utilisateur — pouvoir classer les incidents du moins au plus grave (bas/moyen/
+grave), déclencher automatiquement une pénalité de score quand un incident grave est signalé, et
+avertir explicitement avant d'assigner à une nouvelle campagne un prestataire ayant un incident grave
+non résolu en cours — pour ne plus le découvrir après coup.
+
+**⚠️ Action requise avant utilisation :** cette fonctionnalité dépend d'une colonne qui n'existe pas
+encore en base. Le fichier `prisma/migrations/add_gravite_to_incident.sql` est prêt (additif, valeur par
+défaut `MOYEN` pour les incidents existants, aucune perte de données) mais n'a **pas** été exécuté sur la
+base à la demande de l'utilisateur — à appliquer manuellement avant tout déploiement, avec :
+`npx prisma db execute --file prisma/migrations/add_gravite_to_incident.sql --schema prisma/schema.prisma`,
+puis `npx prisma generate`.
+
+**Ce qui a changé :**
+- `prisma/schema.prisma` : nouvel enum `GraviteIncident` (`BAS` / `MOYEN` / `GRAVE`) et champ
+  `Incident.gravite` (défaut `MOYEN`).
+- `lib/validation/incidentSchemas.ts` : `gravite` requis à la création, optionnel à la modification
+  (même contrainte `BAS`/`MOYEN`/`GRAVE`).
+- `app/api/incidents/route.ts` (POST) et `[id]/route.ts` (PUT) : sauvegardent `gravite` ; si
+  `gravite === "GRAVE"`, le `score` du prestataire est mis à `2` dans la même transaction. **Pas de
+  restauration automatique** si l'incident est ensuite modifié ou supprimé — hors périmètre demandé, à
+  garder en tête si un score semble "bloqué" à 2 après correction d'un incident déclaré par erreur.
+- `app/api/prestataires/route.ts` (GET) : inclut désormais le dernier incident `GRAVE` de chaque
+  prestataire (type, date, commentaire) — `take: 1`, coût négligeable, utilisé par l'écran d'affectation.
+- `components/prestataires/GraviteBadge.tsx` (nouveau) : badge coloré partagé (gris/ambre/rouge) —
+  réutilisé par le registre, la fiche prestataire et le dialogue d'avertissement.
+- `AddIncidentModal.tsx` : sélecteur de gravité (3 boutons, avec note explicite quand "Grave" est
+  choisi) ; `prestataireId` devient optionnel — quand absent (déclaration depuis le registre global),
+  un sélecteur de prestataire (`SearchableSelect`, déjà utilisé par `AddAppelModal`) apparaît en tête de
+  formulaire.
+- `IncidentsRegistre.tsx` : bouton "Déclarer un incident" en en-tête (ouvre `AddIncidentModal` sans
+  `prestataireId` fixé) ; badge de gravité sur chaque carte et dans le dialogue de détail.
+- `DetailPrestataire.tsx` : badge de gravité ajouté sur chaque carte incident existante.
+- `DetailCampagne.tsx` : dans la liste "Assigner un prestataire", une icône d'avertissement rouge
+  apparaît à côté du nom d'un prestataire ayant un incident grave en cours. Cliquer sur "Assigner"
+  avec un tel prestataire sélectionné ouvre d'abord un dialogue d'avertissement récapitulant le(s)
+  prestataire(s) concerné(s) (type d'incident, date, aperçu du commentaire) — l'affectation ne se fait
+  qu'après confirmation explicite ("Assigner quand même"). `handleAssign` renommée `performAssign`
+  (l'ancien appel direct), nouvelle fonction `handleAssignClick` fait le contrôle avant.
+
 ## 2026-08-06 — Breadcrumb + registre global des incidents (section Prestataires)
 
 **Pourquoi :** demande utilisateur — la section "Prestataires" n'avait aucune navigation contextuelle en

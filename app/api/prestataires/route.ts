@@ -144,6 +144,19 @@ export async function GET(request: NextRequest) {
             nom: true,
           },
         },
+        // Dernier incident GRAVE (s'il existe) — utilisé pour afficher un avertissement avant
+        // d'assigner ce prestataire à une nouvelle campagne (voir DetailCampagne.tsx).
+        incidents: {
+          where: { gravite: "GRAVE" },
+          take: 1,
+          orderBy: { date_incident: "desc" },
+          select: {
+            id_incident: true,
+            date_incident: true,
+            commentaire: true,
+            type_incident: { select: { nom: true } },
+          },
+        },
         affectations: {
           take: 1,
           orderBy: {

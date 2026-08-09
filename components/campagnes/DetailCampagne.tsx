@@ -4,7 +4,7 @@ import {
   ArrowLeft, Calendar, User, Target, Info, Building, MapPin,
   ClipboardList, Users, Paperclip, PlusCircle, Search, RefreshCw,
   Link as LinkIcon, Camera, X, ChevronDown, Upload, FileText,
-  CheckCircle, Eye, Trash2, ImageIcon, PackageOpen,CircleCheckBig,
+  CheckCircle, Eye, Trash2, ImageIcon, PackageOpen,CircleCheckBig, AlertTriangle,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useCallback } from "react";
@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import AddMaterielCaseModal from "@/components/prestataires/AddMaterielCaseModal";
 import UpdateCampaignPhotoModal from "@/components/campagnes/UpdateCampaignPhotoModal";
 import QuickAddPrestataireModal from "./QuickAddPrestataireModal";
+import GraviteBadge from "@/components/prestataires/GraviteBadge";
 import UnassignPrestataireModal from "@/components/campagnes/UnassignPrestataireModal";
 import DownloadReportButton from "@/components/reports/DownloadReportButton";
 import DownloadPhotosButton from "@/components/reports/DownloadPhotosButton";
@@ -46,6 +47,8 @@ interface PrestataireListItem {
   id_verification?: string | null;
   affectations?: Array<{ campagne: { id_campagne: string; nom_campagne?: string; date_fin?: string; } }>;
   lastCampDate?: string | null; lastCampName?: string | null;
+  /** Dernier incident GRAVE non résolu sur ce prestataire, s'il existe (voir GET /api/prestataires). */
+  incidents?: Array<{ id_incident: string; date_incident: string; commentaire: string; type_incident: { nom: string } }>;
 }
 interface Campagne {
   id_campagne: string; nom_campagne?: string; description?: string | null; objectif?: string | null;
@@ -143,6 +146,8 @@ export default function DetailCampagne({ id }: { id: string }) {
   const [selectedPrestataireToUnassign, setSelectedPrestataireToUnassign] = useState<{ id: string; nom: string; prenom: string } | null>(null);
 
   const [isAssigning, setIsAssigning] = useState(false);
+  // Prestataires sélectionnés ayant un incident GRAVE en cours — non-null = dialogue d'avertissement affiché.
+  const [graveWarningList, setGraveWarningList] = useState<PrestataireListItem[] | null>(null);
   const [isRenewModalOpen, setIsRenewModalOpen] = useState(false);
   const [prestataires, setPrestataires] = useState<PrestataireListItem[]>([]);
   const [selectedPrestataires, setSelectedPrestataires] = useState<string[]>([]);
@@ -235,8 +240,18 @@ export default function DetailCampagne({ id }: { id: string }) {
     } catch (err) { toast.error(err instanceof Error ? err.message : "Erreur upload"); }
   };
 
-  const handleAssign = async () => {
+  // Avant d'assigner, avertit si un des prestataires sélectionnés a un incident GRAVE en cours —
+  // l'utilisateur doit explicitement confirmer pour poursuivre (voir `graveWarningList`).
+  const handleAssignClick = () => {
     if (selectedPrestataires.length === 0) { toast.error("Veuillez sélectionner au moins un prestataire"); return; }
+    const avecIncidentGrave = prestataires.filter(p => selectedPrestataires.includes(p.id_prestataire) && (p.incidents?.length ?? 0) > 0);
+    if (avecIncidentGrave.length > 0) { setGraveWarningList(avecIncidentGrave); return; }
+    performAssign();
+  };
+
+  const performAssign = async () => {
+    if (selectedPrestataires.length === 0) { toast.error("Veuillez sélectionner au moins un prestataire"); return; }
+    setGraveWarningList(null);
     setIsAssigning(true);
     try {
       const res = await apiClient(`/api/campagnes/${id}/prestataires`, {
@@ -931,7 +946,12 @@ export default function DetailCampagne({ id }: { id: string }) {
                         {(p.nom?.[0] ?? "").toUpperCase()}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-semibold text-gray-900 dark:text-white">{p.nom} {p.prenom}</p>
+                        <p className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-1.5">
+                          {p.nom} {p.prenom}
+                          {(p.incidents?.length ?? 0) > 0 && (
+                            <AlertTriangle className="w-3.5 h-3.5 text-red-500 shrink-0" aria-label="Incident grave signalé" />
+                          )}
+                        </p>
                         <div className="flex items-center gap-3 mt-0.5 text-xs text-gray-400">
                           {p.service?.nom && <span>{p.service.nom}</span>}
                           {p.plaque && <span className="font-mono bg-gray-100 dark:bg-gray-700 px-1.5 rounded">{p.plaque}</span>}
@@ -949,9 +969,55 @@ export default function DetailCampagne({ id }: { id: string }) {
               <button onClick={() => { setIsAssignDialogOpen(false); setSelectedPrestataires([]); }} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition">
                 Annuler
               </button>
-              <button onClick={handleAssign} disabled={selectedPrestataires.length === 0 || isAssigning} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2">
+              <button onClick={handleAssignClick} disabled={selectedPrestataires.length === 0 || isAssigning} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2">
                 {isAssigning && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
                 {isAssigning ? "Assignation..." : `Assigner${selectedPrestataires.length > 0 ? ` (${selectedPrestataires.length})` : ""}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Avertissement : incident(s) grave(s) signalé(s) sur un prestataire sélectionné */}
+      {graveWarningList && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setGraveWarningList(null)} />
+          <div className="relative z-10 w-full max-w-md bg-white dark:bg-gray-800 rounded-2xl shadow-2xl p-5 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-50 dark:bg-red-900/30 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-red-500" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-gray-900 dark:text-white">Incident grave signalé</h3>
+                <p className="text-xs text-gray-400">Vérifiez avant de confirmer l&apos;affectation</p>
+              </div>
+            </div>
+            <div className="space-y-3 max-h-64 overflow-y-auto">
+              {graveWarningList.map(p => {
+                const inc = p.incidents?.[0];
+                return (
+                  <div key={p.id_prestataire} className="rounded-xl border border-red-100 dark:border-red-900/40 bg-red-50/50 dark:bg-red-900/10 p-3">
+                    <p className="text-sm font-semibold text-gray-900 dark:text-white">{p.nom} {p.prenom}</p>
+                    {inc && (
+                      <>
+                        <div className="flex items-center gap-2 mt-1.5">
+                          <GraviteBadge gravite="GRAVE" />
+                          <span className="text-xs text-gray-400">{inc.type_incident.nom} · {new Date(inc.date_incident).toLocaleDateString("fr-FR")}</span>
+                        </div>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1.5 line-clamp-2">{inc.commentaire}</p>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button onClick={() => setGraveWarningList(null)} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition">
+                Annuler
+              </button>
+              <button onClick={performAssign} disabled={isAssigning} className="px-4 h-9 rounded-lg text-sm font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 transition flex items-center gap-2">
+                {isAssigning && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+                Assigner quand même
               </button>
             </div>
           </div>

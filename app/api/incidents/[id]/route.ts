@@ -30,11 +30,12 @@ export async function PUT(
             return NextResponse.json({ message: validation.error }, { status: 400 });
         }
 
-        const { id_prestataire, id_type_incident, date_incident, commentaire, photos } = validation.data as {
+        const { id_prestataire, id_type_incident, date_incident, commentaire, gravite, photos } = validation.data as {
             id_prestataire: string;
             id_type_incident: string;
             date_incident: string;
             commentaire: string;
+            gravite: 'BAS' | 'MOYEN' | 'GRAVE';
             photos?: string[];
         };
 
@@ -56,8 +57,18 @@ export async function PUT(
                     id_type_incident,
                     date_incident: new Date(date_incident),
                     commentaire,
+                    gravite,
                 },
             });
+
+            // Un incident (re)qualifié GRAVE dégrade le score du prestataire à 2 — même règle que la
+            // création (cf. POST /api/incidents).
+            if (gravite === 'GRAVE') {
+                await tx.prestataire.update({
+                    where: { id_prestataire },
+                    data: { score: 2 },
+                });
+            }
 
             // 2. Gestion des photos (si fournies)
             if (photos) {

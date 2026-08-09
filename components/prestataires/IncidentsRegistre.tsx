@@ -3,16 +3,19 @@
 import { useState, useEffect, useCallback, useMemo } from "react"
 import Link from "next/link"
 import { useAuth } from "@/app/context/AuthContext"
-import { AlertTriangle, Search, User, Calendar, Camera, Eye, X } from "lucide-react"
+import { AlertTriangle, Search, User, Calendar, Camera, Eye, X, Plus } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import PrestatairesBreadcrumb from "@/components/prestataires/PrestatairesBreadcrumb"
+import GraviteBadge, { type GraviteIncident } from "@/components/prestataires/GraviteBadge"
+import AddIncidentModal from "@/components/prestataires/AddIncidentModal"
 
 interface IncidentPhoto { id_photo: string; url: string }
 interface Incident {
   id_incident: string
   date_incident: string
   commentaire: string
+  gravite: GraviteIncident
   type_incident: { id_type_incident: string; nom: string }
   photos: IncidentPhoto[]
   prestataire: { id_prestataire: string; nom: string; prenom: string }
@@ -25,6 +28,7 @@ export default function IncidentsRegistre() {
   const [search, setSearch] = useState("")
   const [detail, setDetail] = useState<Incident | null>(null)
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
+  const [showAddModal, setShowAddModal] = useState(false)
 
   const fetchIncidents = useCallback(async () => {
     setLoading(true)
@@ -63,14 +67,24 @@ export default function IncidentsRegistre() {
             </p>
           </div>
         </div>
-        <div className="relative w-full sm:w-64">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <Input
-            placeholder="Prestataire ou type d'incident..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9 h-9 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-sm"
-          />
+        <div className="flex items-center gap-2">
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <Input
+              placeholder="Prestataire ou type d'incident..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-9 h-9 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-sm"
+            />
+          </div>
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span className="hidden sm:inline">Déclarer un incident</span>
+            <span className="sm:hidden">Déclarer</span>
+          </button>
         </div>
       </div>
 
@@ -91,8 +105,9 @@ export default function IncidentsRegistre() {
             <div key={inc.id_incident} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4 flex items-start justify-between gap-4 flex-wrap">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap mb-1.5">
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 ring-1 ring-amber-200 dark:ring-amber-800">
-                    <AlertTriangle className="w-3 h-3" /> {inc.type_incident.nom}
+                  <GraviteBadge gravite={inc.gravite} />
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300 ring-1 ring-gray-200 dark:ring-gray-600">
+                    {inc.type_incident.nom}
                   </span>
                   <span className="flex items-center gap-1 text-xs text-gray-400">
                     <Calendar className="w-3 h-3" /> {new Date(inc.date_incident).toLocaleDateString("fr-FR")}
@@ -132,6 +147,7 @@ export default function IncidentsRegistre() {
                 </DialogTitle>
               </DialogHeader>
               <div className="space-y-4">
+                <GraviteBadge gravite={detail.gravite} />
                 <div className="flex items-center justify-between text-sm">
                   <Link
                     href={`/prestataires/${detail.prestataire.id_prestataire}`}
@@ -171,6 +187,12 @@ export default function IncidentsRegistre() {
           <img src={lightboxUrl} alt="" className="max-w-full max-h-full rounded-lg object-contain" />
         </div>
       )}
+
+      <AddIncidentModal
+        isOpen={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        onIncidentAdded={fetchIncidents}
+      />
     </div>
   )
 }
