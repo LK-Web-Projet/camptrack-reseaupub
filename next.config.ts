@@ -1,10 +1,13 @@
 import path from "path";
 import type { NextConfig } from "next";
+import packageJson from "./package.json";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  turbopack: {
-    root: path.join(__dirname),
+
+  env: {
+    // Expose la version du package.json côté client (ex: affichage dans la sidebar).
+    NEXT_PUBLIC_APP_VERSION: packageJson.version,
   },
   typescript: {
     ignoreBuildErrors: false,

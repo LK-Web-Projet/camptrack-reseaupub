@@ -7,6 +7,7 @@ import { X, Phone, User, Calendar, Clock, MessageSquare, PhoneIncoming, PhoneOut
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
 import { Button } from "@/components/ui/button";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import type { Appel } from "@/components/appels/AppelTable";
 
 type Prestataire = { id_prestataire: string; nom: string; prenom: string };
@@ -107,12 +108,17 @@ export default function AddAppelModal({ isOpen, onClose, onAddAppel }: AddAppelM
                         <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">
                             <User className="w-3.5 h-3.5" /> Prestataire <span className="text-[#d61353]">*</span>
                         </label>
-                        <select name="id_prestataire" value={formik.values.id_prestataire} onChange={formik.handleChange} onBlur={formik.handleBlur} className={fieldClass}>
-                            <option value="">Sélectionner un prestataire...</option>
-                            {prestataires.map((p) => (
-                                <option key={p.id_prestataire} value={p.id_prestataire}>{p.nom} {p.prenom}</option>
-                            ))}
-                        </select>
+                        <SearchableSelect
+                            value={formik.values.id_prestataire}
+                            onChange={(val) => {
+                                formik.setFieldValue("id_prestataire", val);
+                                formik.setFieldTouched("id_prestataire", true);
+                            }}
+                            placeholder="Sélectionner un prestataire..."
+                            searchPlaceholder="Rechercher un prestataire..."
+                            emptyMessage="Aucun prestataire trouvé"
+                            options={prestataires.map((p) => ({ value: p.id_prestataire, label: `${p.nom} ${p.prenom}` }))}
+                        />
                         {formik.touched.id_prestataire && formik.errors.id_prestataire && (
                             <p className="text-xs text-red-500 mt-1">{formik.errors.id_prestataire}</p>
                         )}

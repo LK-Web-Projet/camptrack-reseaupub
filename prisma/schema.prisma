@@ -324,12 +324,19 @@ model TypeIncident {
   @@map("types_incident")
 }
 
+enum GraviteIncident {
+  BAS
+  MOYEN
+  GRAVE
+}
+
 model Incident {
   id_incident      String          @id @default(cuid())
   id_prestataire   String
   id_type_incident String
   date_incident    DateTime
   commentaire      String
+  gravite          GraviteIncident @default(MOYEN)
   created_at       DateTime        @default(now())
   photos           IncidentPhoto[]
   prestataire      Prestataire     @relation(fields: [id_prestataire], references: [id_prestataire], onDelete: Cascade)

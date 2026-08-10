@@ -12,7 +12,7 @@ export interface ReportPalette {
   ink: string
 }
 
-function hexToRgb(hex: string): [number, number, number] {
+export function hexToRgb(hex: string): [number, number, number] {
   let h = hex.replace('#', '').trim()
   if (h.length === 3) h = h.split('').map((c) => c + c).join('')
   const int = parseInt(h, 16)

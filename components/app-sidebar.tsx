@@ -27,6 +27,7 @@ import {
 import { Logo } from "./ui/logo"
 import { useAuth } from "@/app/context/AuthContext"
 import { DASHBOARD_BY_ROLE } from "@/lib/permissions"
+import { APP_VERSION } from "@/lib/version"
 
 // Définition des rôles exacts tels qu'ils arrivent du backend (enum Prisma)
 type Role = "ADMIN" | "SUPERVISEUR_CAMPAGNE" | "CONTROLEUR" | "OPERATIONNEL" | "EQUIPE" | "COMPTABLE";
@@ -195,6 +196,13 @@ export function AppSidebar({ isOpen }: { isOpen: boolean }) {
             );
           })}
         </nav>
+
+        {/* Version de l'application */}
+        <div className="p-3 border-t text-center">
+          <span className="text-[10px] font-medium text-gray-400 dark:text-gray-500 tracking-wide">
+            {isOpen ? `CampTrack v${APP_VERSION}` : `v${APP_VERSION}`}
+          </span>
+        </div>
 
       </div>
     </Sidebar>

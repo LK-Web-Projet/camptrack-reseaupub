@@ -15,6 +15,7 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get("search") || "";
     const status = searchParams.get("status") || null;
     const clientId = searchParams.get("clientId") || null;
+    const serviceId = searchParams.get("serviceId") || null;
 
     const where: any = {};
     if (search) {
@@ -25,6 +26,7 @@ export async function GET(request: NextRequest) {
     }
     if (status) where.status = status;
     if (clientId) where.id_client = clientId;
+    if (serviceId) where.id_service = serviceId;
 
     const rows = await prisma.campagne.findMany({
       where,

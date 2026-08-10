@@ -5,6 +5,391 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-07 — REDEPLOY
+
+## 2026-08-06 — Niveau de gravité des incidents + avertissement à l'affectation
+
+**Pourquoi :** demande utilisateur — pouvoir classer les incidents du moins au plus grave (bas/moyen/
+grave), déclencher automatiquement une pénalité de score quand un incident grave est signalé, et
+avertir explicitement avant d'assigner à une nouvelle campagne un prestataire ayant un incident grave
+non résolu en cours — pour ne plus le découvrir après coup.
+
+**⚠️ Action requise avant utilisation :** cette fonctionnalité dépend d'une colonne qui n'existe pas
+encore en base. Le fichier `prisma/migrations/add_gravite_to_incident.sql` est prêt (additif, valeur par
+défaut `MOYEN` pour les incidents existants, aucune perte de données) mais n'a **pas** été exécuté sur la
+base à la demande de l'utilisateur — à appliquer manuellement avant tout déploiement, avec :
+`npx prisma db execute --file prisma/migrations/add_gravite_to_incident.sql --schema prisma/schema.prisma`,
+puis `npx prisma generate`.
+
+**Ce qui a changé :**
+- `prisma/schema.prisma` : nouvel enum `GraviteIncident` (`BAS` / `MOYEN` / `GRAVE`) et champ
+  `Incident.gravite` (défaut `MOYEN`).
+- `lib/validation/incidentSchemas.ts` : `gravite` requis à la création, optionnel à la modification
+  (même contrainte `BAS`/`MOYEN`/`GRAVE`).
+- `app/api/incidents/route.ts` (POST) et `[id]/route.ts` (PUT) : sauvegardent `gravite` ; si
+  `gravite === "GRAVE"`, le `score` du prestataire est mis à `2` dans la même transaction. **Pas de
+  restauration automatique** si l'incident est ensuite modifié ou supprimé — hors périmètre demandé, à
+  garder en tête si un score semble "bloqué" à 2 après correction d'un incident déclaré par erreur.
+- `app/api/prestataires/route.ts` (GET) : inclut désormais le dernier incident `GRAVE` de chaque
+  prestataire (type, date, commentaire) — `take: 1`, coût négligeable, utilisé par l'écran d'affectation.
+- `components/prestataires/GraviteBadge.tsx` (nouveau) : badge coloré partagé (gris/ambre/rouge) —
+  réutilisé par le registre, la fiche prestataire et le dialogue d'avertissement.
+- `AddIncidentModal.tsx` : sélecteur de gravité (3 boutons, avec note explicite quand "Grave" est
+  choisi) ; `prestataireId` devient optionnel — quand absent (déclaration depuis le registre global),
+  un sélecteur de prestataire (`SearchableSelect`, déjà utilisé par `AddAppelModal`) apparaît en tête de
+  formulaire.
+- `IncidentsRegistre.tsx` : bouton "Déclarer un incident" en en-tête (ouvre `AddIncidentModal` sans
+  `prestataireId` fixé) ; badge de gravité sur chaque carte et dans le dialogue de détail.
+- `DetailPrestataire.tsx` : badge de gravité ajouté sur chaque carte incident existante.
+- `DetailCampagne.tsx` : dans la liste "Assigner un prestataire", une icône d'avertissement rouge
+  apparaît à côté du nom d'un prestataire ayant un incident grave en cours. Cliquer sur "Assigner"
+  avec un tel prestataire sélectionné ouvre d'abord un dialogue d'avertissement récapitulant le(s)
+  prestataire(s) concerné(s) (type d'incident, date, aperçu du commentaire) — l'affectation ne se fait
+  qu'après confirmation explicite ("Assigner quand même"). `handleAssign` renommée `performAssign`
+  (l'ancien appel direct), nouvelle fonction `handleAssignClick` fait le contrôle avant.
+
+## 2026-08-06 — Breadcrumb + registre global des incidents (section Prestataires)
+
+**Pourquoi :** demande utilisateur — la section "Prestataires" n'avait aucune navigation contextuelle en
+haut de page, et il n'existait aucun moyen de voir tous les incidents déclarés en un seul endroit (les
+incidents n'étaient visibles que fiche par fiche, dans `DetailPrestataire.tsx`) — pas pratique pour
+suivre les incidents dans leur ensemble.
+
+**Ce qui a changé :**
+- `components/ui/breadcrumb.tsx` : déjà scaffoldé par shadcn (`npx shadcn add breadcrumb`) mais jamais
+  utilisé nulle part dans le projet — aucune réinstallation nécessaire.
+- `components/prestataires/PrestatairesBreadcrumb.tsx` (nouveau) : petit composant générique — prend une
+  liste `{ label, href? }[]`, le dernier élément est toujours affiché comme page courante (non cliquable).
+  Partagé entre les 3 pages de la section pour rester cohérent.
+  - `/prestataires` (liste) : `Prestataires`
+  - `/prestataires/[id]` (fiche) : `Prestataires > {nom} {prénom}`
+  - `/prestataires/incidents` (nouveau) : `Prestataires > Incidents déclarés`
+- `app/(dashboard)/prestataires/incidents/page.tsx` + `components/prestataires/IncidentsRegistre.tsx`
+  (nouveaux) : registre global de tous les incidents, tous prestataires confondus (route statique — passe
+  devant `[id]/page.tsx` sans conflit, Next.js priorise les segments statiques sur les segments
+  dynamiques du même niveau). Recherche client (nom du prestataire ou type d'incident), carte compacte
+  par incident (prestataire concerné avec lien vers sa fiche, type, date, aperçu du commentaire, nombre
+  de photos) + bouton "Voir plus" ouvrant un `Dialog` (détail complet : commentaire entier, galerie photo
+  avec lightbox plein écran au clic — même pattern que `DetailPrestataire.tsx`).
+- `app/api/incidents/route.ts` (GET) : ajoute `prestataire: { select: { id_prestataire, nom, prenom } }`
+  à l'`include` — nécessaire pour afficher "quel prestataire" dans un registre qui liste tous les
+  incidents sans filtre (`DetailPrestataire.tsx` n'en avait pas besoin, toujours filtré sur un seul
+  prestataire via `?prestataireId=`).
+- `PrestataireTable.tsx` (liste) et `DetailPrestataire.tsx` (fiche) : ajout du breadcrumb en haut de page,
+  + bouton "Incidents déclarés" dans l'en-tête de la liste pour accéder au nouveau registre.
+
+## 2026-08-06 — Support des déploiements de nuit traversant minuit
+
+**Pourquoi :** demande utilisateur — le message d'erreur exposé par le fix précédent a révélé la vraie
+cause d'un blocage : les campagnes de nuit (ex. 22h00 → 01h00) étaient rejetées avec "L'heure de fin
+doit être après l'heure de début (scindez en 2 rapports si le déploiement traverse minuit)". Scinder
+artificiellement en 2 rapports pour une seule vraie tournée de nuit n'est pas une solution acceptable.
+
+**Ce qui a changé :**
+- `combinerDateHeure()` (dupliquée dans `route.ts` et `[rapportId]/route.ts`, mêmes fichiers qui
+  géraient déjà `date_rapport` + heure) accepte un paramètre `lendemain` : quand vrai, l'heure est
+  combinée avec le jour calendaire **suivant** `date_rapport` au lieu du même jour.
+- Dans les deux routes, avant de combiner les heures : si `heure_fin < heure_debut` (comparaison de
+  chaînes "HH:mm", ex. "01:00" < "22:00"), c'est désormais interprété comme un déploiement de nuit —
+  `heure_fin` est combinée avec le jour suivant plutôt que rejetée. Le contrôle de cohérence devient
+  "l'heure de fin doit être différente de l'heure de début" (seul cas encore rejeté : durée nulle).
+- Aucun autre fichier à toucher : `duree_heures` (agrégation, PDF, liste des rapports) est déjà calculée
+  comme une différence de `Date` absolues (`fin.getTime() - debut.getTime()`) — une fois que `heure_fin`
+  pointe vers le bon jour calendaire côté base de données, la durée d'une tournée de nuit se calcule
+  juste, sans aucun changement d'affichage ou d'agrégation nécessaire.
+- `RapportJournalierForm.tsx` : petite note explicative sous les champs heure ("Déploiement de nuit
+  détecté (fin avant début) — l'heure de fin sera comptée le lendemain") pour que le comportement ne
+  surprenne pas silencieusement à la saisie.
+
+## 2026-08-06 — Fix : `lireErreurReponse` ratait le message sur les erreurs `AppError`
+
+**Pourquoi :** demande utilisateur — malgré le fix précédent (messages d'erreur exploitables), une
+erreur 400 à la création d'un rapport journalier s'affichait toujours comme "Enregistrement du rapport :
+Erreur HTTP 400." sans aucun détail.
+
+**Cause :** l'API ne renvoie pas le détail d'erreur sous une clé JSON unique — `validateStrict` (validation
+Joi précoce, ex. `rapportJournalierCreateSchema`) renvoie `{ message: "..." }`, mais tout ce qui passe par
+`AppError`/`handleApiError` (`lib/utils/errorHandler.ts`) — notamment `validateDonnees()` qui valide les
+champs personnalisés du service (`donnees`) — renvoie `{ error: "..." }`. `lireErreurReponse` (ajouté la
+veille) ne lisait que `.message`, donc pour toute erreur passée par `AppError` (typiquement : un champ
+personnalisé obligatoire non rempli, ou une valeur numérique invalide) le vrai message était perdu et
+remplacé par le générique "Erreur HTTP 400".
+
+**Ce qui a changé :**
+- `RapportJournalierForm.tsx` (`lireErreurReponse`) : vérifie désormais `corps.message` **puis**
+  `corps.error` avant de retomber sur les messages génériques par code HTTP. Un champ personnalisé mal
+  rempli affiche maintenant le vrai message Joi (ex. "Le champ X est requis") au lieu de "Erreur HTTP 400".
+- Pas de changement d'API touché — c'est uniquement la lecture côté client qui était incomplète, pas la
+  réponse serveur elle-même (déjà correcte, juste sous une clé différente selon le chemin de code).
+
+## 2026-08-06 — Messages d'erreur exploitables sur le formulaire rapport journalier
+
+**Pourquoi :** demande utilisateur — en cas d'échec à l'enregistrement (création ou édition), le
+message affiché était systématiquement générique ("Erreur lors de l'enregistrement du rapport",
+parfois juste "Failed to fetch"), impossible de savoir si la cause était des photos trop lourdes, un
+champ mal rempli, ou autre chose.
+
+**Cause identifiée :** `err.message || "Erreur lors de l'enregistrement du rapport"` — quand le serveur
+répond avec un statut d'erreur mais un corps non-JSON ou sans `message` (page d'erreur HTML d'un proxy/
+hébergeur qui rejette une requête trop volumineuse, timeout, etc.), `err.message` est `undefined` et le
+message générique codé en dur s'affiche à la place — sans aucune indication de la cause réelle. Par
+ailleurs, si `fetch` lui-même échoue avant d'obtenir une réponse (upload interrompu par une connexion
+lente avec beaucoup de photos), le message brut du navigateur ("Failed to fetch") remontait tel quel.
+
+**Ce qui a changé :**
+- `RapportJournalierForm.tsx` :
+  - `lireErreurReponse(res)` (nouveau) : lit le `message` JSON s'il existe, sinon retombe sur un message
+    explicite selon le code HTTP — 413 → "photos trop volumineuses pour le serveur", 401/403 → "session
+    expirée", 408/504 → "délai dépassé, probablement une connexion lente avec plusieurs photos",
+    5xx → "erreur serveur", sinon le code HTTP brut. Toujours mieux qu'un message vide.
+  - `appelApi(...)` (nouveau) : enveloppe chaque appel `apiClient` pour transformer un échec réseau brut
+    (fetch qui rejette) en message compréhensible plutôt que de laisser remonter "Failed to fetch" tel
+    quel, tout en loggant l'erreur complète dans la console pour le diagnostic technique.
+  - Chaque étape (upload photos d'un arrêt, création/modification du rapport, ajout/modification/
+    suppression d'un arrêt) a désormais son propre message contextualisé, ex. `Envoi des photos de
+    l'arrêt "Akwa" : Photos trop volumineuses pour le serveur (HTTP 413)...` — permet de savoir
+    précisément quelle étape a échoué et pourquoi, sans avoir à deviner entre "champ mal rempli" et
+    "photo trop lourde".
+
+## 2026-08-06 — Édition des rapports journaliers + compression photos manquante
+
+**Pourquoi :** demande utilisateur — deux problèmes bloquants sur les rapports journaliers :
+1. impossible de modifier un rapport déjà enregistré (seuls la création et la suppression existaient
+   côté frontend, alors que l'API backend supportait déjà tout : `PATCH` sur le rapport,
+   `POST`/`PATCH`/`DELETE` par arrêt) ;
+2. l'envoi de plusieurs photos à la fois échouait souvent — cause : `RapportJournalierForm.tsx`
+   n'appliquait aucune compression avant l'upload, contrairement à `PhotoTerrainForm.tsx` qui utilise
+   déjà `compressImage` (export de `PhotoZone.tsx`) pour ce même problème.
+
+**Ce qui a changé :**
+- `RapportJournalierForm.tsx` :
+  - `addArretPhotos` compresse maintenant chaque photo (`compressImage(f, 1600, 0.7)`, séquentiel pour
+    limiter le pic mémoire sur mobile) avant de l'ajouter aux aperçus — même traitement que
+    `PhotoTerrainForm.tsx`.
+  - Nouveau mode édition via un prop optionnel `rapportExistant` (type `RapportJournalierExistant`,
+    exporté) : préremplit tous les champs (date, heures — relues directement depuis l'heure UTC du
+    DateTime stocké, itinéraire, commentaire, champs personnalisés, arrêts). `ArretDraft` distingue
+    désormais `existingUrls` (photos déjà en ligne, affichées avec un bouton de suppression individuel)
+    de `previews` (nouvelles photos locales à uploader) — évite de re-uploader les photos déjà stockées
+    à chaque modification.
+  - À la soumission en mode édition : `PATCH` sur le rapport pour les champs fixes, puis réconciliation
+    des arrêts par diff avec l'état d'origine — arrêts retirés du formulaire → `DELETE`, arrêts
+    existants modifiés (lieu et/ou photos) → `PATCH` par arrêt, nouveaux arrêts → `POST`. Aucune
+    nouvelle route API n'a été nécessaire, tout existait déjà côté backend
+    (`app/api/campagnes/[id]/rapports-journaliers/[rapportId]/...`), seul le frontend ne l'exploitait
+    pas.
+- `CampagneRapportsJournaliers.tsx` : bouton "Modifier" (icône crayon) par ligne de rapport, visible aux
+  mêmes conditions que le bouton supprimer (auteur ou admin). Le state `showForm` (booléen) devient
+  `formMode` (`null | "create" | RapportJournalier`) pour partager la même zone de formulaire entre
+  création et édition sans dupliquer le markup. `Arret` gagne le champ `id_arret` (déjà renvoyé par
+  l'API, juste absent du type frontend) — nécessaire pour cibler les routes `.../arrets/[arretId]`.
+
+## 2026-08-05 — Fix pages blanches en série sur commentaire très long (rapport global)
+
+**Pourquoi :** demande utilisateur — après le passage en carte dédiée (entrée précédente), le bug de
+page(s) blanche(s) réapparaissait sur la page "Jour N" du **rapport global**, sur un jour dont le
+commentaire est particulièrement long.
+
+**Ce qui a changé :**
+- `RapportFinalPDF.tsx` (`JourStatsPage`) : `wrap={false}` retiré de la carte `commentCard`. Un
+  commentaire est un champ libre sans limite de longueur (`RapportJournalierForm.tsx`, `<textarea>` sans
+  `maxLength`) ; un bloc marqué `wrap={false}` plus haut que la hauteur d'une page entière ne peut par
+  définition jamais être placé — react-pdf le renvoie alors à la page suivante en boucle, ce qui produit
+  une **série** de pages presque blanches (le bug était plus visible sur le rapport global car c'est là
+  qu'un commentaire anormalement long a été testé, mais le composant `JourStatsPage` est strictement le
+  même pour les deux rapports — pas de duplication de code entre global et journalier). En repassant en
+  wrap normal (déjà en alignement haut depuis le fix précédent, pas centré), un commentaire qui déborde
+  continue simplement en haut de la page suivante, sans jamais produire de page vide, quelle que soit sa
+  longueur. Seule concession : le titre "Commentaire du jour" ne se répète pas sur une éventuelle page de
+  continuation (cas rare en pratique).
+
+## 2026-08-05 — Commentaire du jour en carte dédiée (au lieu du top-align seul)
+
+**Pourquoi :** demande utilisateur — suite au fix "page blanche" (entrée précédente), le choix retenu
+entre les deux options proposées (top-align simple vs. bloc dédié avec titre) est le **bloc dédié** :
+un commentaire long qui bascule sur une page suivante doit avoir l'air voulu (titre + carte), pas
+juste un paragraphe qui traîne en haut d'une page par ailleurs vide.
+
+**Ce qui a changé :**
+- `RapportFinalPDF.tsx` (`JourStatsPage`) : le commentaire n'est plus un simple `<Text>` en bas de la
+  carte "Jour N" — c'est désormais sa propre carte (`commentCard`, fond gris clair, bordure arrondie)
+  avec un titre "Commentaire du jour" (coloré selon `accentColor`), placée sous la carte stats. Les deux
+  cartes ont chacune `wrap={false}` : la carte stats (bandeau + itinéraire + grille) ne se coupe jamais,
+  et si la carte commentaire ne tient pas dans l'espace restant de la page, elle bascule **entière** en
+  haut de la page suivante plutôt que de couper le texte au milieu d'une phrase — dans les deux cas elle
+  se présente comme une section à part entière, jamais comme un fragment orphelin.
+- Styles simplifiés en conséquence : `jourCardBodyTop` retrouve un `paddingBottom` fixe (la logique
+  conditionnelle liée à la présence du commentaire disparaît, plus nécessaire puisqu'il n'est plus
+  imbriqué dans la carte stats) ; anciens `jourCardBodyComment`/`jourCardComment` remplacés par
+  `commentCard`/`commentCardLabel`/`commentCardText`.
+
+## 2026-08-05 — Page de garde + personnalisation sur le rapport journalier individuel
+
+**Pourquoi :** demande utilisateur (complément de l'entrée précédente) — le rapport journalier
+individuel doit avoir sa propre page de garde (image + couleur d'accent personnalisables), exactement
+comme le rapport global, pas juste les pages "Jour N".
+
+**Ce qui a changé :**
+- `RapportFinalPDF.tsx` : `Cover` découplé de `RapportFinalData` et exporté — accepte désormais des
+  props explicites (`titleLines`, `nomCampagne`, `nomService`, `descText`, `periodText`, `activityLabel`,
+  `activityValue`, en plus de `coverImageOverride`/`accentColor` déjà existants) au lieu de dépendre de
+  la structure du rapport global. Le composant `RapportFinalPDF` (export par défaut) calcule maintenant
+  ces valeurs lui-même avant de les passer à `Cover` — rendu visuel inchangé pour le rapport global.
+- `RapportJournalierPDF.tsx` : ajoute la page de garde en tête de document, avec titre "RAPPORT
+  JOURNALIER / JOUR N", période = date du jour, et "DURÉE" à la place de "JOURS D'ACTIVITÉ" (n'aurait
+  pas de sens sur un seul jour). Nouveaux props `nomService` (pour le libellé + l'image de couverture par
+  défaut du service, via `getServiceCoverImage`) et `coverImageOverride`.
+- `CampagneRapportsJournaliers.tsx` : le bouton PDF par ligne de rapport ouvre désormais la même
+  modale `ReportCustomizationModal` que le rapport global (upload d'image de couverture + choix de
+  couleur d'accent, réglages non persistés) avant de générer le PDF du jour. Nouveau prop `nomService`
+  (transmis depuis `DetailCampagne.tsx`, `campagne.service.nom`, déjà chargé — aucun appel réseau
+  supplémentaire).
+
+## 2026-08-05 — Rapport journalier individuel (PDF) + fix page blanche sur commentaire long
+
+**Pourquoi :** demande utilisateur — deux problèmes distincts mélangés dans `RapportFinalPDF` :
+1. sur la page "Jour N" (stats du jour), un commentaire un peu long qui passait à la ligne créait une
+   page quasi vide dans le PDF généré, même bug de fond que celui déjà corrigé pour la grille photo
+   (voir entrée du 2026-07-28) mais jamais traité pour le texte du commentaire.
+2. il n'existait aucun moyen de générer le rapport d'**un seul jour** de campagne : seul le bouton
+   "Rapport global" (toute la campagne, avec page "Indicateurs clés" agégée sur tous les jours) était
+   disponible. Le besoin métier est de pouvoir éditer le rapport d'un jour précis indépendamment.
+
+**Ce qui a changé :**
+- `RapportFinalPDF.tsx` :
+  - Cause du bug page blanche : `jourStatsBody` centrait tout verticalement (`justifyContent: "center"`)
+    dans une page de hauteur fixe ; quand le commentaire faisait déborder la carte, react-pdf coupait le
+    bloc et le reliquat (souvent une seule ligne de texte) atterrissait seul, toujours centré, sur une
+    page suivante — visuellement une page presque vide. Corrigé en (a) passant `jourStatsBody` en
+    alignement haut (`flex-start`) au lieu de centré, et (b) isolant le bandeau+itinéraire+grille de stats
+    dans un bloc `wrap={false}` indivisible, avec le commentaire (seule partie à longueur variable) rendu
+    séparément juste en dessous, libre de s'étendre normalement sur une page suivante si besoin — un
+    éventuel débordement se voit alors comme du texte qui continue en haut de la page, pas comme une page
+    vide.
+  - `Footer` accepte désormais un prop `label` (défaut `"Rapport Global"`) et `JourPage`/`JourStatsPage`/
+    `JourPhotosPages` un prop `footerLabel` transmis en cascade, pour permettre au rapport journalier
+    individuel d'afficher "Rapport Journalier" en pied de page au lieu de "Rapport Global".
+  - `JourPage` est désormais exporté (était un composant interne) pour être réutilisé par le nouveau
+    rapport journalier individuel sans dupliquer le style/les icônes SVG du fichier.
+- `RapportJournalierPDF.tsx` (nouveau, `components/rapports-journaliers/`) : document PDF ne contenant
+  QUE la page stats d'un jour + ses pages photos (réutilise `JourPage`) — volontairement **sans**
+  couverture, **sans** page "Indicateurs clés" (qui agrège plusieurs jours, n'a de sens que pour le
+  rapport global) et sans conclusion.
+- `CampagneRapportsJournaliers.tsx` : nouveau bouton (icône `FileText`) sur chaque ligne de rapport
+  journalier de la liste, à côté du bouton de suppression, pour générer immédiatement le PDF de ce
+  jour-là. Le numéro "Jour N" affiché reflète la position chronologique réelle du jour dans la campagne
+  (tri par `date_rapport` croissant sur l'ensemble des rapports chargés), pas sa position dans la liste
+  affichée (celle-ci est triée décroissant côté API). Réutilise `prechargerImagesRapportFinal` (déjà
+  utilisé pour le rapport global) en lui passant un objet `{ rapports: [jour] }` à un seul élément — la
+  fonction est générique et ne nécessite aucune adaptation.
+
+## 2026-08-03 — Versionnage du projet : v1.0.0
+
+**Pourquoi :** demande utilisateur — donner au projet un numéro de version officiel (première version
+stable) et l'afficher dans l'application (sidebar) à partir d'une source unique, plutôt qu'une valeur
+codée en dur, pour que la version affichée reste toujours synchronisée avec `package.json`.
+
+**Ce qui a changé :**
+- `package.json` : `version` passe de `0.1.0` à `1.0.0`.
+- `next.config.ts` : importe `package.json` et expose `env.NEXT_PUBLIC_APP_VERSION = packageJson.version`
+  (variable publique Next.js, disponible côté client).
+- `lib/version.ts` (nouveau) : exporte `APP_VERSION` (lit `process.env.NEXT_PUBLIC_APP_VERSION`, avec
+  repli `"0.0.0"`) — point d'entrée unique pour accéder à la version dans le code applicatif.
+- `components/app-sidebar.tsx` : affiche `CampTrack v{APP_VERSION}` (ou juste `v{APP_VERSION}` en mode
+  réduit) en bas de la sidebar, sous le menu.
+- `README.md` : ajout de la version en tête de fichier avec explication de son origine (`package.json` →
+  `next.config.ts` → `lib/version.ts`).
+- **Pour publier une nouvelle version** : changer uniquement `version` dans `package.json`, rien d'autre
+  à toucher côté code — la sidebar et le README (si mis à jour manuellement) suivent automatiquement.
+
+## 2026-07-28 — Calendrier des campagnes : survol et dialogue au clic
+
+**Pourquoi :** demande utilisateur — rendre le calendrier annuel plus interactif (retour visuel au survol,
+détail au clic) plutôt que la simple info-bulle native du navigateur.
+
+**Ce qui a changé :**
+- `CampagnesCalendarYear.tsx` : les jours marqués (début/fin de campagne) réagissent désormais au survol
+  (léger agrandissement, fond teinté couleur marque) ; les jours sans campagne restent neutres, non
+  cliquables. Un clic sur un jour marqué ouvre une boîte de dialogue (`components/ui/dialog.tsx`, déjà
+  présent dans le projet) affichant la date en toutes lettres puis deux groupes de badges cliquables :
+  badges verts « Début · Nom » et badges roses (`#d61353`) « Fin · Nom », chacun un `Link` vers la fiche
+  détail de la campagne (`/dashboard/campagnes/{id}`). Remplace l'ancienne info-bulle native (`title`).
+- Cache de types Next.js (`.next/dev/types`) trouvé corrompu pendant la vérification (fichiers générés
+  partiellement écrits) — supprimé pour forcer la régénération ; sans lien avec ce changement (même
+  réflexe que le cache CSS Turbopack documenté plus haut).
+
+## 2026-07-28 — Calendrier annuel des campagnes sur le tableau de bord
+
+**Pourquoi :** demande utilisateur — visualiser en un coup d'œil, comme dans un CRM classique, quand
+commencent et finissent les campagnes sur l'année (jours de semaine et week-ends compris), en bas du
+tableau de bord.
+
+**Ce qui a changé :**
+- Nouvelle route `GET /api/campagnes/calendrier?year=YYYY` (`app/api/campagnes/calendrier/route.ts`) :
+  retourne les campagnes dont `date_debut` OU `date_fin` tombe dans l'année demandée (champs minimaux :
+  id, nom, dates, statut). Protégée par `ROLES.campagnes.lecture` (couvre tous les rôles ayant accès aux
+  stats du dashboard).
+- Nouveau composant `components/dashboard/CampagnesCalendarYear.tsx` : grille de 12 mini-calendriers
+  mensuels (semaine commençant le lundi, week-ends légèrement teintés), navigation année précédente/
+  suivante, point vert = début de campagne, point rose (`#d61353`) = fin de campagne sur chaque jour
+  concerné (info-bulle native au survol listant les campagnes), jour courant entouré. Basé sur
+  `date-fns` (déjà une dépendance du projet, pas de nouvelle librairie de calendrier ajoutée).
+- Ajouté en bas de `app/(dashboard)/dashboard/page.tsx`, sous le bloc statistiques existant.
+
+## 2026-07-28 — Colonne plaque prestataire, padding formulaire édition
+
+**Pourquoi :** demande utilisateur — la colonne "Véhicule" de la liste prestataires (modèle) était moins
+utile au quotidien que la plaque d'immatriculation ; par ailleurs le formulaire de modification d'un
+prestataire n'avait aucun padding, tout le contenu touchait les bords de la modale.
+
+**Ce qui a changé :**
+- `PrestataireTable.tsx` : colonne "Véhicule" → "Plaque", affiche directement `p.plaque` (attribut déjà
+  présent sur le modèle `Prestataire` dans `prisma/schema.prisma`, aucun changement de schéma requis).
+- `EditPrestataire.tsx` : ajout de `p-6` sur le conteneur de la modale (aucun padding n'était défini) ;
+  suppression de `overflow-hidden` qui entrait en conflit avec `overflow-y-auto` sur le même élément.
+
+## 2026-07-28 — Filtres campagnes/prestataires, rapport global PDF, fix build Prisma
+
+**Pourquoi :** améliorer l'ergonomie des listes (moins de scroll, filtrage rapide par service) et
+refondre l'affichage du rapport global de campagne (`RapportFinalPDF`) pour un document plus lisible et
+personnalisable envoyé au client.
+
+**Ce qui a changé :**
+- `CampagneTreeTable.tsx` : pagination réduite (6 pour "Récents", 5 pour "Tout") pour limiter le scroll ;
+  bandeau de filtre rapide (Récents/Tout/services) avec flèches de défilement et scrollbar masquée
+  (classe `.scrollbar-hide` ajoutée dans `app/globals.css`) ; services triés par nombre de campagnes
+  décroissant. Le cache de build Turbopack (`.next`) avait gardé l'ancien CSS compilé malgré un
+  redémarrage du serveur — supprimé pour forcer la recompilation (à refaire si un changement CSS global
+  ne semble jamais pris en compte).
+- `PrestataireTable.tsx` : même bandeau de filtre rapide (Récents/Tout/services), repris à l'identique de
+  `CampagneTreeTable.tsx` ; services triés par nombre de prestataires décroissant. Le tri alphabétique
+  croissant par nom était déjà géré côté API (`orderBy: { nom: "asc" }` dans
+  `app/api/prestataires/route.ts`), aucun changement nécessaire côté backend.
+- `AddAppelModal.tsx` : remplacement du `<select>` prestataire par `components/ui/searchable-select.tsx`
+  (déjà utilisé dans `AddPaiementTiersModal.tsx`) pour rechercher facilement un prestataire.
+- `RapportFinalPDF.tsx` (rapport global de campagne, `@react-pdf/renderer`) :
+  - Couverture : service affiché en carte dédiée ; période = date de début réelle de la campagne → date
+    du **dernier rapport journalier** soumis (et non `campagne.date_fin`, pas toujours représentative).
+  - Page "Synthèse" : stat "Rapports" retirée, "Arrêts" renommé "Stationnements" (libellé seulement) ;
+    toutes les valeurs colorées selon `accentColor` (plus seulement la première) ; icônes SVG natives
+    react-pdf (calendrier/horloge/épingle/appareil photo/tag) ; champs personnalisés du service intégrés
+    dans la même grille de cartes, centrée sur la page.
+  - Page par jour : une page dédiée par jour ("Jour N") avec carte claire (bandeau supérieur coloré
+    dynamique + corps blanc, distincte du style de la page Synthèse), itinéraire en avant, stats en
+    cartes avec icônes (Durée/Arrêts/Photos/champs personnalisés — labels résolus via `data.champs`, pas
+    les clés brutes). Nouveau helper `hexToRgb` exporté depuis `lib/pdf-color.ts` + `tint()` local pour
+    des teintes dynamiques (icônes, fonds) dérivées de la couleur choisie.
+  - Pages photos : une page par **lieu de stationnement** (pas de mélange entre lieux), max 4 photos par
+    page en grille 2×2 centrée, sans légende sous chaque image (nom du lieu affiché une fois en haut,
+    titre de page `JOUR N - <itinéraire>`). Cause des pages vides observées : la grille (2×220pt + gaps)
+    dépassait de quelques points la hauteur disponible de la page → react-pdf poussait tout le bloc sur
+    la page suivante plutôt que de le couper, laissant une page avec titre mais sans image. Corrigé en
+    réduisant les tailles/espacements (marge de sécurité) et en ajoutant `wrap={false}` sur la grille.
+- **Build cassé** (`pnpm build`) : erreur TypeScript `'utilisateur' does not exist in type AppelInclude`
+  alors que le schéma Prisma définit bien cette relation sur `Appel` — client Prisma généré
+  désynchronisé du schéma. Résolu par `npx prisma generate`. **Réflexe à avoir** si une erreur de type
+  Prisma apparaît alors que le schéma semble correct : régénérer le client avant de chercher plus loin.
+
 ## 2026-07-27 — Identification de l'auteur d'un appel
 
 **Pourquoi :** demande utilisateur — pouvoir identifier qui a passé/reçu chaque appel enregistré dans la

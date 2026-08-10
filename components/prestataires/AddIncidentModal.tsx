@@ -28,6 +28,7 @@ import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { Separator } from "@/components/ui/separator";
 import AddTypeIncidentDialog from "@/components/types-incident/AddTypeIncidentDialog"; // Import the dialog
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 interface TypeIncident {
     id_type_incident: string;
@@ -35,10 +36,19 @@ interface TypeIncident {
     description: string | null; // Keep it nullable to match dialog
 }
 
+type GraviteIncident = "BAS" | "MOYEN" | "GRAVE";
+
+const GRAVITE_OPTIONS: Array<{ value: GraviteIncident; label: string; className: string }> = [
+    { value: "BAS", label: "Bas", className: "bg-gray-100 text-gray-600 border-gray-300 data-[selected=true]:bg-gray-600 data-[selected=true]:text-white data-[selected=true]:border-gray-600" },
+    { value: "MOYEN", label: "Moyen", className: "bg-amber-50 text-amber-700 border-amber-300 data-[selected=true]:bg-amber-500 data-[selected=true]:text-white data-[selected=true]:border-amber-500" },
+    { value: "GRAVE", label: "Grave", className: "bg-red-50 text-red-700 border-red-300 data-[selected=true]:bg-red-600 data-[selected=true]:text-white data-[selected=true]:border-red-600" },
+];
+
 interface AddIncidentModalProps {
     isOpen: boolean;
     onClose: () => void;
-    prestataireId: string;
+    /** Fixé quand la modale est ouverte depuis la fiche d'un prestataire ; sinon un sélecteur est affiché. */
+    prestataireId?: string;
     onIncidentAdded: () => void;
 }
 
@@ -51,9 +61,13 @@ export default function AddIncidentModal({
     const { apiClient } = useAuth();
     const [loading, setLoading] = useState(false);
     const [typesIncident, setTypesIncident] = useState<TypeIncident[]>([]);
+    const [prestataires, setPrestataires] = useState<{ id_prestataire: string; nom: string; prenom: string }[]>([]);
+    const [loadingPrestataires, setLoadingPrestataires] = useState(false);
 
     // Form states
+    const [selectedPrestataire, setSelectedPrestataire] = useState<string>(prestataireId ?? "");
     const [selectedTypeIncident, setSelectedTypeIncident] = useState<string>("");
+    const [gravite, setGravite] = useState<GraviteIncident>("MOYEN");
     const [dateIncident, setDateIncident] = useState<Date | undefined>(new Date());
     const [commentaire, setCommentaire] = useState("");
     const [photos, setPhotos] = useState<File[]>([]);
@@ -84,12 +98,33 @@ export default function AddIncidentModal({
         }
     }, [apiClient]);
 
+    const fetchPrestataires = useCallback(async () => {
+        setLoadingPrestataires(true);
+        try {
+            const res = await apiClient("/api/prestataires?limit=-1");
+            if (res.ok) {
+                const data = await res.json();
+                setPrestataires(data.prestataires ?? []);
+            } else {
+                toast.error("Échec du chargement des prestataires.");
+            }
+        } catch (error) {
+            console.error("Error fetching prestataires:", error);
+            toast.error("Erreur lors du chargement des prestataires.");
+        } finally {
+            setLoadingPrestataires(false);
+        }
+    }, [apiClient]);
+
     useEffect(() => {
         if (isOpen) {
             fetchTypesIncident();
+            if (!prestataireId) fetchPrestataires();
 
             // Reset form
+            setSelectedPrestataire(prestataireId ?? "");
             setSelectedTypeIncident("");
+            setGravite("MOYEN");
             setDateIncident(new Date());
             setCommentaire("");
             setPhotos([]);
@@ -100,7 +135,7 @@ export default function AddIncidentModal({
             stopCamera();
             // previewUrls.forEach(url => URL.revokeObjectURL(url)); // Clean up URLs
         };
-    }, [isOpen, fetchTypesIncident]);
+    }, [isOpen, prestataireId, fetchTypesIncident, fetchPrestataires]);
 
     // Callback for when a new type is successfully added
     const handleTypeAdded = (newType: TypeIncident) => {
@@ -187,6 +222,10 @@ export default function AddIncidentModal({
 
     // Simplified handleSubmit
     const handleSubmit = async () => {
+        if (!selectedPrestataire) {
+            toast.error("Veuillez sélectionner un prestataire.");
+            return;
+        }
         if (!selectedTypeIncident) {
             toast.error("Veuillez sélectionner ou créer un type d'incident.");
             return;
@@ -220,10 +259,11 @@ export default function AddIncidentModal({
 
             // Payload for incident creation
             const payload = {
-                id_prestataire: prestataireId,
+                id_prestataire: selectedPrestataire,
                 id_type_incident: selectedTypeIncident,
                 date_incident: dateIncident.toISOString(), // ISO string for backend
                 commentaire,
+                gravite,
                 photos: uploadedPhotoUrls,
             };
 
@@ -264,6 +304,44 @@ export default function AddIncidentModal({
                         <div className="grid md:grid-cols-2 gap-6">
                             {/* Left Column: Form Details */}
                             <div className="space-y-4">
+                                {/* Prestataire concerné (uniquement si non fixé par la fiche d'origine) */}
+                                {!prestataireId && (
+                                    <div className="space-y-1">
+                                        <Label className="block text-sm font-medium text-gray-700">Prestataire concerné</Label>
+                                        <SearchableSelect
+                                            options={prestataires.map((p) => ({ value: p.id_prestataire, label: `${p.prenom} ${p.nom}` }))}
+                                            value={selectedPrestataire}
+                                            onChange={setSelectedPrestataire}
+                                            placeholder="Sélectionner un prestataire"
+                                            searchPlaceholder="Rechercher un prestataire..."
+                                            loading={loadingPrestataires}
+                                        />
+                                    </div>
+                                )}
+
+                                {/* Gravité */}
+                                <div className="space-y-1">
+                                    <Label className="block text-sm font-medium text-gray-700">Gravité</Label>
+                                    <div className="flex gap-2">
+                                        {GRAVITE_OPTIONS.map((opt) => (
+                                            <button
+                                                key={opt.value}
+                                                type="button"
+                                                data-selected={gravite === opt.value}
+                                                onClick={() => setGravite(opt.value)}
+                                                className={cn("flex-1 px-3 py-2 rounded-lg border text-sm font-medium transition", opt.className)}
+                                            >
+                                                {opt.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    {gravite === "GRAVE" && (
+                                        <p className="text-xs text-red-600 mt-1">
+                                            Un incident grave fait immédiatement passer le score du prestataire à 2 et déclenche un avertissement lors de sa prochaine affectation à une campagne.
+                                        </p>
+                                    )}
+                                </div>
+
                                 {/* Type Incident */}
                                 <div className="space-y-1">
                                     <Label className="block text-sm font-medium text-gray-700">Type d&apos;Incident</Label>

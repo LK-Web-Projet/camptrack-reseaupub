@@ -15,9 +15,13 @@ function isoJour(dateISO: string): string {
   return new Date(dateISO).toISOString().slice(0, 10);
 }
 
-function combinerDateHeure(dateISO: string, heure: string | null | undefined): Date | null {
+// `lendemain` : déploiement de nuit qui traverse minuit (ex. 22:00 → 01:00) — l'heure de fin est
+// alors sur le jour calendaire suivant `dateISO`, pas le même jour que l'heure de début.
+function combinerDateHeure(dateISO: string, heure: string | null | undefined, lendemain = false): Date | null {
   if (!heure) return null;
-  return new Date(`${isoJour(dateISO)}T${heure}:00.000Z`);
+  const jour = new Date(`${isoJour(dateISO)}T00:00:00.000Z`);
+  if (lendemain) jour.setUTCDate(jour.getUTCDate() + 1);
+  return new Date(`${jour.toISOString().slice(0, 10)}T${heure}:00.000Z`);
 }
 
 // GET /api/campagnes/[id]/rapports-journaliers - Lister les rapports journaliers d'une campagne
@@ -107,13 +111,13 @@ export async function POST(
     }
     const { date_rapport, heure_debut, heure_fin, commentaire, itineraire, donnees, arrets } = v.data as PostData;
 
+    // Déploiement de nuit : une heure de fin plus petite que l'heure de début (ex. 22:00 → 01:00)
+    // signifie qu'elle tombe le lendemain, pas une erreur de saisie.
+    const traverseMinuit = !!(heure_debut && heure_fin && heure_fin < heure_debut);
     const heureDebut = combinerDateHeure(date_rapport, heure_debut);
-    const heureFin = combinerDateHeure(date_rapport, heure_fin);
+    const heureFin = combinerDateHeure(date_rapport, heure_fin, traverseMinuit);
     if (heureDebut && heureFin && heureFin <= heureDebut) {
-      throw new AppError(
-        "L'heure de fin doit être après l'heure de début (scindez en 2 rapports si le déploiement traverse minuit)",
-        400
-      );
+      throw new AppError("L'heure de fin doit être différente de l'heure de début", 400);
     }
 
     const donneesValidation = validateDonnees(campagne.service.champs_rapport, donnees);

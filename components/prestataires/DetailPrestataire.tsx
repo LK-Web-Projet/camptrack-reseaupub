@@ -13,6 +13,8 @@ import AddMaterielCaseModal from "./AddMaterielCaseModal"
 import AddIncidentModal from "./AddIncidentModal"
 import DeletePhotoModal from "./DeletePhotoModal"
 import DownloadHistoryButton from "./DownloadHistoryButton"
+import PrestatairesBreadcrumb from "./PrestatairesBreadcrumb"
+import GraviteBadge, { type GraviteIncident } from "./GraviteBadge"
 
 interface Service { id_service: string; nom: string; description?: string }
 interface Affectation {
@@ -27,6 +29,7 @@ interface Dommage {
 interface IncidentPhoto { id_photo: string; url: string; created_at: string }
 interface Incident {
   id_incident: string; id_prestataire: string; date_incident: string; commentaire: string; created_at: string;
+  gravite: GraviteIncident;
   type_incident: { id_type_incident: string; nom: string; description?: string }; photos: IncidentPhoto[]
 }
 interface PrestatairePhoto { id_photo: string; url: string }
@@ -134,6 +137,8 @@ export default function DetailPrestataire({ id }: { id: string }) {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6 space-y-5">
+
+      <PrestatairesBreadcrumb items={[{ label: "Prestataires", href: "/prestataires" }, { label: `${prestataire.nom} ${prestataire.prenom}` }]} />
 
       {/* Header */}
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
@@ -383,7 +388,10 @@ export default function DetailPrestataire({ id }: { id: string }) {
               <div key={inc.id_incident} className="p-4 rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-700/20">
                 <div className="flex items-start justify-between gap-3 mb-2">
                   <div>
-                    <p className="text-sm font-semibold text-gray-800 dark:text-white">{inc.type_incident?.nom}</p>
+                    <div className="flex items-center gap-2 flex-wrap mb-1">
+                      <p className="text-sm font-semibold text-gray-800 dark:text-white">{inc.type_incident?.nom}</p>
+                      <GraviteBadge gravite={inc.gravite} />
+                    </div>
                     <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{inc.commentaire}</p>
                   </div>
                   <span className="text-xs text-gray-400 shrink-0">{new Date(inc.date_incident).toLocaleDateString("fr-FR")}</span>
