@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { incidentCreateSchema, validateData } from '@/lib/validation/schemas';
-import { requireAuth } from '@/lib/middleware/authMiddleware';
+import { requireRoles } from '@/lib/middleware/authMiddleware';
+import { ROLES } from '@/lib/permissions';
 import { handleApiError } from '@/lib/utils/errorHandler'; // Import handleApiError
 
 export async function GET(req: Request) {
   try {
-    const authResult = await requireAuth(req);
+    const authResult = await requireRoles(req, ROLES.incidents.lecture);
     if (!authResult.ok) {
       return authResult.response;
     }
@@ -34,7 +35,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const authResult = await requireAuth(req);
+    const authResult = await requireRoles(req, ROLES.incidents.ecriture);
     if (!authResult.ok) {
       return authResult.response; // Return the authentication error response
     }

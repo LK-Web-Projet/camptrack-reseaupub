@@ -44,10 +44,19 @@ export const ROLES = {
     modification: [UserRole.ADMIN, UserRole.SUPERVISEUR], // le superviseur peut modifier la sienne
   },
 
-  // Prestataires : admin + superviseur peuvent créer/assigner
+  // Prestataires : admin + superviseur peuvent créer/assigner. EQUIPE : lecture seule
+  // (accès à la fiche prestataire depuis le terrain + déclaration d'incidents, cf. ROLES.incidents)
   prestataires: {
-    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.COMPTABLE],
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE, UserRole.COMPTABLE],
     ecriture: [UserRole.ADMIN, UserRole.SUPERVISEUR],
+  },
+
+  // Incidents liés à un prestataire : EQUIPE peut consulter et déclarer un incident
+  // depuis le terrain, mais ne peut ni modifier ni supprimer (cf. app/api/incidents/[id]/route.ts)
+  incidents: {
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE, UserRole.COMPTABLE],
+    ecriture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE],
+    modification: [UserRole.ADMIN, UserRole.SUPERVISEUR],
   },
 
   // Lieux : admin gère, les autres consultent (EQUIPE peut lire pour le formulaire photo)

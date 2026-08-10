@@ -98,16 +98,8 @@ export async function autoReleaseProviders(
             });
         }
 
-        // Log pour le monitoring
-        console.log(`[AUTO-RELEASE] ${releasedProviderIds.length} prestataire(s) libéré(s) sur ${prestataireIds.length} expiré(s)`, {
-            providers: expiredAssignments.map((a: any) => ({
-                id: a.id_prestataire,
-                name: `${a.prestataire.nom} ${a.prestataire.prenom}`,
-                campaign: a.campagne.nom_campagne,
-                endDate: a.date_fin
-            })),
-            timestamp: now.toISOString()
-        });
+        // Log concis pour le monitoring (pas de dump des objets complets)
+        console.log(`[AUTO-RELEASE] ${releasedProviderIds.length} prestataire(s) libéré(s) sur ${prestataireIds.length} expiré(s), ${expiredAssignments.length} affectation(s) clôturée(s)`);
 
         return {
             success: true,

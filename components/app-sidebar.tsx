@@ -80,7 +80,7 @@ const NAV_ITEMS: NavItem[] = [
     title: "Prestataires",
     icon: Users,
     url: "/prestataires",
-    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "COMPTABLE"],
+    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE", "COMPTABLE"],
   },
   {
     title: "Désinstallations",

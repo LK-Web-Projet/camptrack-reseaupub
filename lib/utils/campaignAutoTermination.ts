@@ -84,14 +84,7 @@ export async function autoTerminateCampaigns(
             }
         });
 
-        console.log(`[AUTO-TERMINATION] ${expiredCampaignIds.length} campagne(s) clôturée(s), ${totalProvidersReleased} prestataire(s) libéré(s)`, {
-            campaigns: expiredCampaigns.map((c: { id_campagne: string; nom_campagne: string; date_fin: Date }) => ({
-                id: c.id_campagne,
-                name: c.nom_campagne,
-                endDate: c.date_fin
-            })),
-            timestamp: now.toISOString()
-        });
+        console.log(`[AUTO-TERMINATION] ${expiredCampaignIds.length} campagne(s) clôturée(s), ${totalProvidersReleased} prestataire(s) libéré(s)`);
 
         return {
             success: true,

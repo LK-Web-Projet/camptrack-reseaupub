@@ -38,24 +38,28 @@ export async function POST(request: NextRequest) {
     const runTermination = autoTerminationCache.shouldExecute();
     const runRelease = autoReleaseCache.shouldExecute();
 
+    // Marquer le cache immédiatement (avant le travail async) pour qu'une requête
+    // concurrente (double effect React en dev, navigation rapide, etc.) ne repasse
+    // pas le verrou pendant que ce job tourne encore.
+    if (runTermination) autoTerminationCache.markExecuted();
+    if (runRelease) autoReleaseCache.markExecuted();
+
     if (runTermination || runRelease) {
       // Lancer le travail en arrière-plan pour ne pas bloquer la requête
       (async () => {
         try {
           if (runTermination) {
             const res = await autoTerminateCampaigns(prisma);
-            if (res.success) {
-              autoTerminationCache.markExecuted();
+            if (!res.success) {
+              autoTerminationCache.reset(); // permettre un nouvel essai rapide en cas d'échec
             }
-            console.log('[AUTO-RELEASE background] autoTerminateCampaigns result:', res);
           }
 
           if (runRelease) {
             const res = await autoReleaseProviders(prisma);
-            if (res.success) {
-              autoReleaseCache.markExecuted();
+            if (!res.success) {
+              autoReleaseCache.reset();
             }
-            console.log('[AUTO-RELEASE background] autoReleaseProviders result:', res);
           }
         } catch (err) {
           console.error('[AUTO-RELEASE background] Erreur:', err);

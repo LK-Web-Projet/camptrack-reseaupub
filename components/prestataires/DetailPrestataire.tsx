@@ -69,6 +69,8 @@ const InfoRow = ({ icon, label, value }: { icon: React.ReactNode; label: string;
 export default function DetailPrestataire({ id }: { id: string }) {
   const { apiClient, user } = useAuth()
   const canWrite = user?.type_user === "ADMIN" || user?.type_user === "SUPERVISEUR_CAMPAGNE"
+  // EQUIPE a accès en lecture seule à la fiche prestataire, mais peut déclarer un incident
+  const canAddIncident = canWrite || user?.type_user === "EQUIPE"
   const [prestataire, setPrestataire] = useState<Prestataire | null>(null)
   const [incidents, setIncidents] = useState<Incident[]>([])
   const [loading, setLoading] = useState(true)
@@ -369,7 +371,7 @@ export default function DetailPrestataire({ id }: { id: string }) {
             <h2 className="text-sm font-bold text-gray-800 dark:text-white">Incidents déclarés</h2>
             <span className="text-xs text-gray-400">{incidents.length}</span>
           </div>
-          {canWrite && (
+          {canAddIncident && (
             <button onClick={() => setIsIncidentModalOpen(true)} className="flex items-center gap-1.5 px-3 h-8 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-medium transition">
               <AlertTriangle className="w-3.5 h-3.5" /> Déclarer
             </button>
