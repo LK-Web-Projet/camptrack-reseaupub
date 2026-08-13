@@ -35,6 +35,10 @@ export const prestataireCreateSchema = Joi.object({
   // CHAMPS PAIEMENT MOMO
   numero_momo: Joi.string().trim().optional().allow(null, ''),
   nom_compte_momo: Joi.string().trim().optional().allow(null, ''),
+
+  // Valeurs des champs personnalisés du service (champs_prestataire) — validation fine déléguée à
+  // validateDonnees() côté route (à partir des champs actifs du service), pas ici.
+  donnees: Joi.object().unknown(true).optional().allow(null),
 });
 
 export const prestataireUpdateSchema = Joi.object({
@@ -59,6 +63,8 @@ export const prestataireUpdateSchema = Joi.object({
   // CHAMPS PAIEMENT MOMO
   numero_momo: Joi.string().trim().optional().allow(null, ''),
   nom_compte_momo: Joi.string().trim().optional().allow(null, ''),
+
+  donnees: Joi.object().unknown(true).optional().allow(null),
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification'
 });

@@ -15,8 +15,9 @@ import DeletePhotoModal from "./DeletePhotoModal"
 import DownloadHistoryButton from "./DownloadHistoryButton"
 import PrestatairesBreadcrumb from "./PrestatairesBreadcrumb"
 import GraviteBadge, { type GraviteIncident } from "./GraviteBadge"
+import type { ServiceChampPrestataire } from "@/components/services/ServiceChampPrestataireFormModal"
 
-interface Service { id_service: string; nom: string; description?: string }
+interface Service { id_service: string; nom: string; description?: string; necessite_vehicule?: boolean }
 interface Affectation {
   campagne: { id_campagne: string; nom_campagne: string; date_debut: string; date_fin: string; status: string }
   date_creation: string; status?: string; image_affiche?: string | null
@@ -40,6 +41,7 @@ interface Prestataire {
   plaque?: string | null; id_verification?: string | null; contrat_valide?: boolean | null;
   equipe_gps?: boolean | null; etat_vehicule?: number | null; score?: number | null;
   numero_momo?: string | null; nom_compte_momo?: string | null;
+  donnees?: Record<string, unknown> | null;
   service?: Service; created_at?: string; updated_at?: string;
   affectations?: Affectation[]; dommages?: Dommage[]; incidents?: Incident[];
   photos?: PrestatairePhoto[]; fichiers?: PrestataireFichier[];
@@ -76,6 +78,7 @@ export default function DetailPrestataire({ id }: { id: string }) {
   const canAddIncident = canWrite || user?.type_user === "EQUIPE"
   const [prestataire, setPrestataire] = useState<Prestataire | null>(null)
   const [incidents, setIncidents] = useState<Incident[]>([])
+  const [champsPrestataire, setChampsPrestataire] = useState<ServiceChampPrestataire[]>([])
   const [loading, setLoading] = useState(true)
   const [isMaterielCaseModalOpen, setIsMaterielCaseModalOpen] = useState(false)
   const [isIncidentModalOpen, setIsIncidentModalOpen] = useState(false)
@@ -92,6 +95,13 @@ export default function DetailPrestataire({ id }: { id: string }) {
       if (!res.ok) throw new Error("Erreur lors du chargement")
       const data = await res.json()
       setPrestataire(data.prestataire)
+      const idService = data.prestataire?.service?.id_service
+      if (idService) {
+        // Liste complète (y compris désactivés) pour résoudre le label des champs personnalisés
+        // déjà saisis même si le champ a depuis été désactivé — cf. HISTORIQUE.md.
+        const champsRes = await apiClient(`/api/services/${idService}/champs-prestataire`)
+        if (champsRes.ok) setChampsPrestataire((await champsRes.json()).champs ?? [])
+      }
     } catch (err) { toast.error(err instanceof Error ? err.message : "Erreur chargement") }
     finally { setLoading(false) }
   }, [id, apiClient])
@@ -134,6 +144,9 @@ export default function DetailPrestataire({ id }: { id: string }) {
       </Link>
     </div>
   )
+
+  const necessiteVehicule = prestataire.service?.necessite_vehicule ?? true
+  const donneesEntries = Object.entries(prestataire.donnees ?? {})
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6 space-y-5">
@@ -183,10 +196,14 @@ export default function DetailPrestataire({ id }: { id: string }) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
             <InfoRow icon={<Phone className="w-3.5 h-3.5" />} label="Contact" value={prestataire.contact} />
             <InfoRow icon={<Briefcase className="w-3.5 h-3.5" />} label="Service" value={prestataire.service?.nom} />
-            <InfoRow icon={<Car className="w-3.5 h-3.5" />} label="Véhicule" value={`${prestataire.marque ?? ""} ${prestataire.modele ?? ""}`.trim() || null} />
-            <InfoRow icon={<Fingerprint className="w-3.5 h-3.5" />} label="Plaque" value={prestataire.plaque} />
-            <InfoRow icon={<Palette className="w-3.5 h-3.5" />} label="Couleur" value={prestataire.couleur} />
-            <InfoRow icon={<ShieldCheck className="w-3.5 h-3.5" />} label="Type panneau" value={prestataire.type_panneau} />
+            {necessiteVehicule && (
+              <>
+                <InfoRow icon={<Car className="w-3.5 h-3.5" />} label="Véhicule" value={`${prestataire.marque ?? ""} ${prestataire.modele ?? ""}`.trim() || null} />
+                <InfoRow icon={<Fingerprint className="w-3.5 h-3.5" />} label="Plaque" value={prestataire.plaque} />
+                <InfoRow icon={<Palette className="w-3.5 h-3.5" />} label="Couleur" value={prestataire.couleur} />
+                <InfoRow icon={<ShieldCheck className="w-3.5 h-3.5" />} label="Type panneau" value={prestataire.type_panneau} />
+              </>
+            )}
             <InfoRow icon={<Hash className="w-3.5 h-3.5" />} label="ID Vérification" value={prestataire.id_verification} />
             {/* 👇 AJOUTER CES DEUX LIGNES 👇 */}
             <InfoRow icon={<Phone className="w-3.5 h-3.5" />} label="Numéro MoMo" value={prestataire.numero_momo} />
@@ -213,7 +230,7 @@ export default function DetailPrestataire({ id }: { id: string }) {
             </div>
           )}
           {/* Etat véhicule */}
-          {prestataire.etat_vehicule && (
+          {necessiteVehicule && prestataire.etat_vehicule && (
             <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
               <p className="text-xs text-gray-400 mb-2">État du véhicule</p>
               <div className="flex items-center gap-1">
@@ -263,6 +280,25 @@ export default function DetailPrestataire({ id }: { id: string }) {
             ))}
           </div>
           <DeletePhotoModal isOpen={deleteModalOpen} onClose={() => { setDeleteModalOpen(false); setPhotoToDelete(null); }} onConfirm={confirmDeletePhoto} />
+        </div>
+      )}
+
+      {/* Champs personnalisés du service */}
+      {donneesEntries.length > 0 && (
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
+          <h2 className="text-sm font-bold text-gray-800 dark:text-white mb-3">Champs additionnels</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
+            {donneesEntries.map(([cle, valeur]) => {
+              // Résolution y compris sur les champs désactivés depuis — une donnée déjà saisie ne
+              // doit pas disparaître de l'affichage juste parce que le champ a été désactivé.
+              const champ = champsPrestataire.find((c) => c.cle === cle)
+              const label = champ?.label ?? cle
+              let affichage: string
+              if (champ?.type_champ === "BOOLEEN") affichage = valeur ? "Oui" : "Non"
+              else affichage = `${String(valeur)}${champ?.unite ? ` ${champ.unite}` : ""}`
+              return <InfoRow key={cle} icon={<Hash className="w-3.5 h-3.5" />} label={label} value={affichage} />
+            })}
+          </div>
         </div>
       )}
 

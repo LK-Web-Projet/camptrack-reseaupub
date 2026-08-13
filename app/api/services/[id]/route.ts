@@ -25,6 +25,7 @@ export async function GET(
         description: true,
         mode_rapport: true,
         mot_renouvellement: true,
+        necessite_vehicule: true,
         created_at: true,
         champs_rapport: {
           orderBy: { ordre: 'asc' },
@@ -38,6 +39,20 @@ export async function GET(
             ordre: true,
             options: true,
             agregation: true,
+            actif: true
+          }
+        },
+        champs_prestataire: {
+          orderBy: { ordre: 'asc' },
+          select: {
+            id_champ_prestataire: true,
+            cle: true,
+            label: true,
+            type_champ: true,
+            unite: true,
+            obligatoire: true,
+            ordre: true,
+            options: true,
             actif: true
           }
         },
@@ -142,6 +157,7 @@ export async function PUT(
         description: true,
         mode_rapport: true,
         mot_renouvellement: true,
+        necessite_vehicule: true,
         created_at: true
       }
     });

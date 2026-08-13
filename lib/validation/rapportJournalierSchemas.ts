@@ -61,54 +61,9 @@ export const rapportJournalierFilterSchema = Joi.object({
   limit: Joi.number().integer().min(1).max(100).default(20),
 })
 
-interface ChampRapportLike {
-  cle: string
-  label: string
-  type_champ: 'NOMBRE' | 'TEXTE' | 'HEURE' | 'BOOLEEN' | 'LISTE_CHOIX'
-  obligatoire: boolean
-  actif: boolean
-  options?: unknown
-}
-
-function baseValidatorFor(champ: ChampRapportLike) {
-  switch (champ.type_champ) {
-    case 'NOMBRE':
-      return Joi.number()
-    case 'BOOLEEN':
-      return Joi.boolean()
-    case 'HEURE':
-      return Joi.string().pattern(HEURE_PATTERN).messages({
-        'string.pattern.base': `Le champ "${champ.label}" doit être au format HH:mm`,
-      })
-    case 'LISTE_CHOIX':
-      return Joi.string().valid(...(Array.isArray(champ.options) ? champ.options as string[] : []))
-    case 'TEXTE':
-    default:
-      return Joi.string().trim().allow('')
-  }
-}
-
-// Construit un schéma Joi à la volée à partir des champs actifs d'un service.
-// Rejette par défaut les clés non déclarées (aucune option allowUnknown) — même niveau de
-// garde-fou qu'un schéma statique, sans jamais nécessiter de migration pour un nouveau champ.
-export function buildDonneesSchema(champs: ChampRapportLike[]) {
-  const shape: Record<string, Joi.Schema> = {}
-  for (const champ of champs) {
-    if (!champ.actif) continue
-    let validator = baseValidatorFor(champ)
-    validator = champ.obligatoire
-      ? validator.required().messages({ 'any.required': `Le champ "${champ.label}" est requis` })
-      : validator.optional().allow(null)
-    shape[champ.cle] = validator
-  }
-  return Joi.object(shape)
-}
-
-export function validateDonnees(champs: ChampRapportLike[], donnees: unknown) {
-  const schema = buildDonneesSchema(champs)
-  const { error, value } = schema.validate(donnees ?? {}, { abortEarly: false })
-  if (error) {
-    return { success: false as const, error: error.details.map((d) => d.message).join(', ') }
-  }
-  return { success: true as const, data: value as Record<string, unknown> }
-}
+// Logique de validation des champs dynamiques ("cle" -> valeur) extraite dans un module générique
+// partagé avec les champs personnalisés du prestataire (champs_prestataire) — voir
+// lib/validation/champsDynamiquesSchemas.ts. Re-exportée ici pour ne rien casser côté appelants
+// existants (app/api/campagnes/[id]/rapports-journaliers/**).
+export { buildDonneesSchema, validateDonnees } from './champsDynamiquesSchemas'
+export type { ChampDynamiqueLike as ChampRapportLike } from './champsDynamiquesSchemas'

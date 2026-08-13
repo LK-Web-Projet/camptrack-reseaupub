@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { useServiceChampsPrestataire } from "@/hooks/useServiceChampsPrestataire"
+import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
 
 interface Service {
     id_service: string
@@ -39,6 +41,19 @@ export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, d
     const { apiClient } = useAuth()
     const [services, setServices] = useState<Service[]>([])
     const [loadingServices, setLoadingServices] = useState(false)
+    const [selectedServiceId, setSelectedServiceId] = useState(defaultServiceId || "")
+    const { necessiteVehicule, champsActifs } = useServiceChampsPrestataire(selectedServiceId)
+    const [donneesValues, setDonneesValues] = useState<Record<string, string | boolean>>({})
+    function setDonnee(cle: string, valeur: string | boolean) {
+        setDonneesValues((prev) => ({ ...prev, [cle]: valeur }))
+    }
+
+    useEffect(() => {
+        if (isOpen) {
+            setSelectedServiceId(defaultServiceId || "")
+            setDonneesValues({})
+        }
+    }, [isOpen, defaultServiceId])
 
     // Fetch services when modal opens
     useEffect(() => {
@@ -77,19 +92,30 @@ export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, d
         enableReinitialize: true,
         validationSchema,
         onSubmit: async (values, { setSubmitting, resetForm }) => {
+            for (const champ of champsActifs) {
+                if (champ.obligatoire && (donneesValues[champ.cle] === undefined || donneesValues[champ.cle] === "")) {
+                    toast.error(`Le champ "${champ.label}" est requis`)
+                    return
+                }
+            }
             try {
                 const body = {
-                    ...values,
-                    type_panneau: values.type_panneau || "",
-                    plaque: values.plaque || "",
-                    numero_momo: values.numero_momo || null,        
-                    nom_compte_momo: values.nom_compte_momo || null, 
-                    // Mandatory fields for backend that we are omitting in quick form
-                    couleur: "",
-                    marque: "",
-                    modele: "",
-                    contrat_valide: false, // Default for quick add
-                    equipe_gps: false,    // Default for quick add
+                    nom: values.nom,
+                    prenom: values.prenom,
+                    contact: values.contact,
+                    id_service: values.id_service,
+                    disponible: values.disponible,
+                    // Champs véhicule omis si le service n'en a pas besoin — pas de valeurs vides
+                    // fabriquées pour des champs non affichés (cf. HISTORIQUE.md)
+                    ...(necessiteVehicule ? {
+                        type_panneau: values.type_panneau || "",
+                        plaque: values.plaque || "",
+                        contrat_valide: false, // Défaut pour l'ajout rapide
+                        equipe_gps: false,     // Défaut pour l'ajout rapide
+                    } : {}),
+                    numero_momo: values.numero_momo || null,
+                    nom_compte_momo: values.nom_compte_momo || null,
+                    donnees: buildDonneesPayload(champsActifs, donneesValues),
                 }
 
                 const res = await apiClient("/api/prestataires", {
@@ -167,7 +193,7 @@ export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, d
                             ) : (
                                 <Select
                                     value={formik.values.id_service}
-                                    onValueChange={(val) => formik.setFieldValue("id_service", val)}
+                                    onValueChange={(val) => { formik.setFieldValue("id_service", val); setSelectedServiceId(val); setDonneesValues({}) }}
                                 >
                                     <SelectTrigger className={formik.touched.id_service && formik.errors.id_service ? "border-red-500" : ""}>
                                         <SelectValue placeholder={loadingServices ? "Chargement..." : "Sélectionner un service"} />
@@ -184,8 +210,9 @@ export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, d
                             )}
                         </div>
 
+                        {necessiteVehicule && (
                         <div className="space-y-2">
-                            <Label htmlFor="type_panneau">Type Panneau *</Label>
+                            <Label htmlFor="type_panneau">Type Panneau</Label>
                             <Select
                                 value={formik.values.type_panneau}
                                 onValueChange={(val) => formik.setFieldValue("type_panneau", val)}
@@ -202,6 +229,7 @@ export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, d
                                 <p className="text-red-500 text-xs">{formik.errors.type_panneau}</p>
                             )}
                         </div>
+                        )}
                     </div>
 
                     <div className="space-y-2">
@@ -219,6 +247,7 @@ export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, d
 
 
 
+                    {necessiteVehicule && (
                     <div className="space-y-2">
                         <Label htmlFor="plaque">Plaque (Immatriculation)</Label>
                         <Input
@@ -227,6 +256,48 @@ export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, d
                             {...formik.getFieldProps("plaque")}
                         />
                     </div>
+                    )}
+
+                    {/* === CHAMPS PERSONNALISÉS DU SERVICE === */}
+                    {champsActifs.length > 0 && (
+                        <div className="border-t border-gray-200 dark:border-gray-700 pt-4 mt-2">
+                            <p className="text-xs font-semibold text-[#d61353] mb-3">Champs additionnels</p>
+                            <div className="grid grid-cols-2 gap-4">
+                                {champsActifs.map((champ) => (
+                                    <div key={champ.id_champ_prestataire} className="space-y-2">
+                                        <Label>
+                                            {champ.label} {champ.obligatoire && <span className="text-[#d61353]">*</span>}
+                                            {champ.unite && <span className="text-gray-400 font-normal"> ({champ.unite})</span>}
+                                        </Label>
+                                        {champ.type_champ === "NOMBRE" && (
+                                            <Input type="number" value={(donneesValues[champ.cle] as string) ?? ""} onChange={(e) => setDonnee(champ.cle, e.target.value)} />
+                                        )}
+                                        {champ.type_champ === "TEXTE" && (
+                                            <Input type="text" value={(donneesValues[champ.cle] as string) ?? ""} onChange={(e) => setDonnee(champ.cle, e.target.value)} />
+                                        )}
+                                        {champ.type_champ === "HEURE" && (
+                                            <Input type="time" value={(donneesValues[champ.cle] as string) ?? ""} onChange={(e) => setDonnee(champ.cle, e.target.value)} />
+                                        )}
+                                        {champ.type_champ === "BOOLEEN" && (
+                                            <label className="flex items-center gap-2 h-9 text-sm">
+                                                <input type="checkbox" checked={Boolean(donneesValues[champ.cle])} onChange={(e) => setDonnee(champ.cle, e.target.checked)}
+                                                    className="w-4 h-4 rounded" />
+                                                Oui
+                                            </label>
+                                        )}
+                                        {champ.type_champ === "LISTE_CHOIX" && (
+                                            <Select value={(donneesValues[champ.cle] as string) ?? ""} onValueChange={(val) => setDonnee(champ.cle, val)}>
+                                                <SelectTrigger><SelectValue placeholder="Sélectionner…" /></SelectTrigger>
+                                                <SelectContent>
+                                                    {(champ.options ?? []).map((o) => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
 
                     {/* === PAIEMENT MOMO (AJOUT RAPIDE) === */}
                     <div className="border-t border-gray-200 dark:border-gray-700 pt-4 mt-2">

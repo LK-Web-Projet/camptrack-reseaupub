@@ -15,7 +15,8 @@ export const serviceUpdateSchema = Joi.object({
   }),
   description: Joi.string().trim().optional().allow(''),
   mode_rapport: Joi.string().valid('INSTALLATION_SIMPLE', 'DEPLOIEMENT_JOURNALIER', 'VISITE_PONCTUELLE').optional(),
-  mot_renouvellement: Joi.string().trim().min(1).max(30).optional().allow('', null)
+  mot_renouvellement: Joi.string().trim().min(1).max(30).optional().allow('', null),
+  necessite_vehicule: Joi.boolean().optional()
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification'
 })

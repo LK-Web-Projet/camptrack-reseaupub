@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { prestataireCreateSchema, validateData } from "@/lib/validation/prestataireSchemas";
+import { validateDonnees } from "@/lib/validation/champsDynamiquesSchemas";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { Prisma, TypePanneau } from "@prisma/client";
@@ -40,6 +41,8 @@ interface PrestataireCreateInput {
   // PAIEMENT MOMO
   numero_momo?: string | null;
   nom_compte_momo?: string | null;
+  // Champs personnalisés du service (champs_prestataire), validés dynamiquement — voir POST.
+  donnees?: Record<string, unknown> | null;
 }
 
 // GET /api/prestataires - Lister tous les prestataires avec filtres avancés
@@ -257,16 +260,28 @@ export async function POST(request: NextRequest) {
 
     // Utilisation d'une transaction pour garantir l'unicité et la cohérence
     const prestataire = await prisma.$transaction(async (tx) => {
-      // Vérifier que le service existe
+      // Vérifier que le service existe, et charger sa config (véhicule requis ou non + champs
+      // personnalisés actifs) pour construire/valider les données spécifiques à ce service.
       const service = await tx.service.findUnique({
-        where: { id_service }
+        where: { id_service },
+        include: { champs_prestataire: { where: { actif: true } } },
       });
       if (!service) {
         throw new AppError("Service non trouvé", 404);
       }
 
-      // Vérifier l'unicité de la plaque si fournie
-      if (plaque) {
+      // Champs véhicule ignorés silencieusement (pas rejetés) si le service n'en a pas besoin —
+      // évite de casser les formulaires qui enverraient encore ces champs par erreur/habitude.
+      const necessiteVehicule = service.necessite_vehicule;
+
+      // Champs personnalisés du service : validés/coercés dynamiquement à partir des champs actifs.
+      const donneesValidation = validateDonnees(service.champs_prestataire, data.donnees ?? {});
+      if (!donneesValidation.success) {
+        throw new AppError(donneesValidation.error, 400);
+      }
+
+      // Vérifier l'unicité de la plaque si fournie (uniquement pertinent si véhicule requis)
+      if (necessiteVehicule && plaque) {
         const plaqueExistante = await tx.prestataire.findFirst({
           where: { plaque }
         });
@@ -286,20 +301,22 @@ export async function POST(request: NextRequest) {
           prenom,
           contact,
           disponible: disponible !== undefined ? disponible : true,
-          // CHAMPS VÉHICULE INTÉGRÉS
-          type_panneau: type_panneau || null,
-          couleur: couleur || null,
-          marque: marque || null,
-          modele: modele || null,
-          plaque: plaque || null,
+          // CHAMPS VÉHICULE INTÉGRÉS — ignorés si le service n'a pas besoin de véhicule
+          type_panneau: necessiteVehicule ? (type_panneau || null) : null,
+          couleur: necessiteVehicule ? (couleur || null) : null,
+          marque: necessiteVehicule ? (marque || null) : null,
+          modele: necessiteVehicule ? (modele || null) : null,
+          plaque: necessiteVehicule ? (plaque || null) : null,
           id_verification, // Génération auto sécurisée
           contrat_valide: contrat_valide !== undefined ? contrat_valide : null,
-          equipe_gps: equipe_gps !== undefined ? equipe_gps : null,
-          etat_vehicule: etat_vehicule !== undefined ? etat_vehicule : null,
+          equipe_gps: necessiteVehicule ? (equipe_gps !== undefined ? equipe_gps : null) : null,
+          etat_vehicule: necessiteVehicule ? (etat_vehicule !== undefined ? etat_vehicule : null) : null,
           score: score !== undefined ? score : null,
           // CHAMPS PAIEMENT MOMO
           numero_momo: data.numero_momo || null,
           nom_compte_momo: data.nom_compte_momo || null,
+          // Champs personnalisés du service
+          donnees: donneesValidation.data as Prisma.InputJsonValue,
           ...(data.photos && data.photos.length > 0 ? {
             photos: {
               create: data.photos.map((url) => ({ url }))
@@ -334,6 +351,7 @@ export async function POST(request: NextRequest) {
           score: true,
           numero_momo: true,
           nom_compte_momo: true,
+          donnees: true,
           created_at: true,
           service: {
             select: {

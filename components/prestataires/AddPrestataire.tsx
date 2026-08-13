@@ -7,6 +7,8 @@ import { X, UploadCloud, Image as ImageIcon } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
 import { Button } from "@/components/ui/button"
+import { useServiceChampsPrestataire } from "@/hooks/useServiceChampsPrestataire"
+import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
 
 interface Service {
   id_service: string
@@ -69,6 +71,11 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
   const [previewUrls, setPreviewUrls] = useState<string[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  // Champs personnalisés dynamiques du service sélectionné (voir DetailService > Champs personnalisés du prestataire)
+  const [selectedServiceId, setSelectedServiceId] = useState("")
+  const { necessiteVehicule, champsActifs } = useServiceChampsPrestataire(selectedServiceId)
+  const [donneesValues, setDonneesValues] = useState<Record<string, string | boolean>>({})
+
   // Charger les services au montage ou quand le modal s'ouvre
   useEffect(() => {
     const fetchServices = async () => {
@@ -92,8 +99,14 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
         prev.forEach(url => URL.revokeObjectURL(url));
         return [];
       })
+      setSelectedServiceId("")
+      setDonneesValues({})
     }
   }, [isOpen, apiClient, services.length])
+
+  function setDonnee(cle: string, valeur: string | boolean) {
+    setDonneesValues((prev) => ({ ...prev, [cle]: valeur }))
+  }
 
   // Cleanup des URLs blob au démontage du composant
   useEffect(() => {
@@ -142,6 +155,12 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
     },
     validationSchema,
     onSubmit: async (values) => {
+      for (const champ of champsActifs) {
+        if (champ.obligatoire && (donneesValues[champ.cle] === undefined || donneesValues[champ.cle] === "")) {
+          toast.error(`Le champ "${champ.label}" est requis`)
+          return
+        }
+      }
       setSubmitting(true)
       try {
         // 1. Upload photos first
@@ -170,18 +189,22 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
           prenom: values.prenom,
           contact: values.contact,
           disponible: values.disponible,
-          type_panneau: values.type_panneau || null,
-          couleur: values.couleur || null,
-          marque: values.marque || null,
-          modele: values.modele || null,
-          plaque: values.plaque || null,
+          ...(necessiteVehicule ? {
+            type_panneau: values.type_panneau || null,
+            couleur: values.couleur || null,
+            marque: values.marque || null,
+            modele: values.modele || null,
+            plaque: values.plaque || null,
+            equipe_gps: values.equipe_gps,
+            etat_vehicule: values.etat_vehicule || null,
+          } : {}),
           contrat_valide: values.contrat_valide,
-          equipe_gps: values.equipe_gps,
-          etat_vehicule: values.etat_vehicule || null,
           photos: uploadedPhotoUrls,
           // PAIEMENT MOMO
           numero_momo: values.numero_momo || null,
           nom_compte_momo: values.nom_compte_momo || null,
+          // Champs personnalisés du service
+          donnees: buildDonneesPayload(champsActifs, donneesValues),
         }
 
         const res = await apiClient("/api/prestataires?page=1&limit=50", {
@@ -219,7 +242,7 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative z-10 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto overflow-hidden">
+      <div className="relative z-10 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-bold text-[#d61353]">Ajouter un prestataire</h3>
           <button onClick={onClose} className="text-gray-600 hover:text-[#d61353] transition">
@@ -276,7 +299,7 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
               <select
                 name="id_service"
                 value={formik.values.id_service}
-                onChange={formik.handleChange}
+                onChange={(e) => { formik.handleChange(e); setSelectedServiceId(e.target.value); setDonneesValues({}) }}
                 onBlur={formik.handleBlur}
                 className={`w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 ${formik.touched.id_service && formik.errors.id_service
                   ? "border-red-500"
@@ -314,7 +337,9 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
             </div>
           </div>
 
-          {/* === VÉHICULE === */}
+          {/* === VÉHICULE === (uniquement si le service sélectionné en a besoin) */}
+          {necessiteVehicule && (
+          <>
           <h4 className="text-sm font-semibold text-[#d61353] mb-3 border-b pb-2">Informations véhicule</h4>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
@@ -407,6 +432,51 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
               ))}
             </div>
           </div>
+          </>
+          )}
+
+          {/* === CHAMPS PERSONNALISÉS DU SERVICE === */}
+          {champsActifs.length > 0 && (
+            <>
+              <h4 className="text-sm font-semibold text-[#d61353] mb-3 border-b pb-2">Champs additionnels</h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                {champsActifs.map((champ) => (
+                  <div key={champ.id_champ_prestataire}>
+                    <label className="block text-sm font-medium mb-1">
+                      {champ.label} {champ.obligatoire && <span className="text-[#d61353]">*</span>}
+                      {champ.unite && <span className="text-gray-400 font-normal"> ({champ.unite})</span>}
+                    </label>
+                    {champ.type_champ === "NOMBRE" && (
+                      <input type="number" value={(donneesValues[champ.cle] as string) ?? ""} onChange={(e) => setDonnee(champ.cle, e.target.value)}
+                        className="w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 border-gray-300 dark:border-gray-600" />
+                    )}
+                    {champ.type_champ === "TEXTE" && (
+                      <input type="text" value={(donneesValues[champ.cle] as string) ?? ""} onChange={(e) => setDonnee(champ.cle, e.target.value)}
+                        className="w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 border-gray-300 dark:border-gray-600" />
+                    )}
+                    {champ.type_champ === "HEURE" && (
+                      <input type="time" value={(donneesValues[champ.cle] as string) ?? ""} onChange={(e) => setDonnee(champ.cle, e.target.value)}
+                        className="w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 border-gray-300 dark:border-gray-600" />
+                    )}
+                    {champ.type_champ === "BOOLEEN" && (
+                      <label className="flex items-center gap-2 h-9 text-sm">
+                        <input type="checkbox" checked={Boolean(donneesValues[champ.cle])} onChange={(e) => setDonnee(champ.cle, e.target.checked)}
+                          className="w-4 h-4 rounded" />
+                        Oui
+                      </label>
+                    )}
+                    {champ.type_champ === "LISTE_CHOIX" && (
+                      <select value={(donneesValues[champ.cle] as string) ?? ""} onChange={(e) => setDonnee(champ.cle, e.target.value)}
+                        className="w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 border-gray-300 dark:border-gray-600">
+                        <option value="">Sélectionner…</option>
+                        {(champ.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
+                      </select>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
 
           {/* === PHOTOS === */}
           <h4 className="text-sm font-semibold text-[#d61353] mb-3 border-b pb-2">Photos (Optionnel)</h4>

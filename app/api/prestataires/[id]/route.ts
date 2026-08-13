@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { prestataireUpdateSchema, validateData } from "@/lib/validation/prestataireSchemas";
+import { validateDonnees } from "@/lib/validation/champsDynamiquesSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { Prisma, TypePanneau } from "@prisma/client";
 
@@ -25,6 +26,8 @@ interface PrestataireUpdateInput {
   // PAIEMENT MOMO
   numero_momo?: string | null;
   nom_compte_momo?: string | null;
+  // Champs personnalisés du service (champs_prestataire) — voir PUT.
+  donnees?: Record<string, unknown> | null;
 }
 
 // GET /api/prestataires/[id] - Détails d'un prestataire
@@ -60,6 +63,7 @@ export async function GET(
         score: true,
         numero_momo: true,
         nom_compte_momo: true,
+        donnees: true,
         created_at: true,
         updated_at: true,
         photos: true,
@@ -68,7 +72,8 @@ export async function GET(
           select: {
             id_service: true,
             nom: true,
-            description: true
+            description: true,
+            necessite_vehicule: true
           }
         },
         affectations: {
@@ -155,18 +160,31 @@ export async function PUT(
       throw new AppError("Prestataire non trouvé", 404);
     }
 
-    // Vérifier le service si modification
-    if (data.id_service) {
-      const service = await prisma.service.findUnique({
-        where: { id_service: data.id_service }
-      });
-      if (!service) {
-        throw new AppError("Service non trouvé", 404);
-      }
+    // Service cible (celui envoyé s'il change, sinon celui déjà en place) — charge sa config
+    // véhicule + champs personnalisés actifs dans tous les cas, pour valider `donnees`.
+    const targetServiceId = data.id_service || existingPrestataire.id_service;
+    const targetService = await prisma.service.findUnique({
+      where: { id_service: targetServiceId },
+      include: { champs_prestataire: { where: { actif: true } } },
+    });
+    if (!targetService) {
+      throw new AppError("Service non trouvé", 404);
+    }
+    const necessiteVehicule = targetService.necessite_vehicule;
+    const serviceChanging = !!data.id_service && data.id_service !== existingPrestataire.id_service;
+
+    // Fusion superficielle des champs personnalisés (une modification partielle ne doit pas effacer
+    // les autres valeurs déjà saisies) — sauf si le service change : dans ce cas on repart de zéro,
+    // les anciennes valeurs ne correspondant plus forcément aux champs du nouveau service.
+    const donneesBase = serviceChanging ? {} : ((existingPrestataire.donnees as Record<string, unknown> | null) ?? {});
+    const donneesFusionnees = { ...donneesBase, ...(data.donnees ?? {}) };
+    const donneesValidation = validateDonnees(targetService.champs_prestataire, donneesFusionnees);
+    if (!donneesValidation.success) {
+      throw new AppError(donneesValidation.error, 400);
     }
 
-    // Vérifier l'unicité de la plaque si modifiée
-    if (data.plaque && data.plaque !== existingPrestataire.plaque) {
+    // Vérifier l'unicité de la plaque si modifiée (uniquement pertinent si véhicule requis)
+    if (necessiteVehicule && data.plaque && data.plaque !== existingPrestataire.plaque) {
       const plaqueExistante = await prisma.prestataire.findFirst({
         where: {
           plaque: data.plaque,
@@ -186,19 +204,23 @@ export async function PUT(
         ...(data.contact && { contact: data.contact }),
         ...(data.disponible !== undefined && { disponible: data.disponible }),
         ...(data.id_service && { service: { connect: { id_service: data.id_service } } }),
-        ...(data.type_panneau && { type_panneau: data.type_panneau }),
-        ...(data.couleur && { couleur: data.couleur }),
-        ...(data.marque && { marque: data.marque }),
-        ...(data.modele && { modele: data.modele }),
-        ...(data.plaque && { plaque: data.plaque }),
+        // CHAMPS VÉHICULE INTÉGRÉS — ignorés si le service cible n'a pas besoin de véhicule
+        ...(necessiteVehicule && data.type_panneau && { type_panneau: data.type_panneau }),
+        ...(necessiteVehicule && data.couleur && { couleur: data.couleur }),
+        ...(necessiteVehicule && data.marque && { marque: data.marque }),
+        ...(necessiteVehicule && data.modele && { modele: data.modele }),
+        ...(necessiteVehicule && data.plaque && { plaque: data.plaque }),
         ...(data.id_verification && { id_verification: data.id_verification }),
         ...(data.contrat_valide !== undefined && { contrat_valide: data.contrat_valide }),
-        ...(data.equipe_gps !== undefined && { equipe_gps: data.equipe_gps }),
-        ...(data.etat_vehicule !== undefined && { etat_vehicule: data.etat_vehicule }),
+        ...(necessiteVehicule && data.equipe_gps !== undefined && { equipe_gps: data.equipe_gps }),
+        ...(necessiteVehicule && data.etat_vehicule !== undefined && { etat_vehicule: data.etat_vehicule }),
         ...(data.score !== undefined && { score: data.score }),
         // CHAMPS PAIEMENT MOMO
         ...(data.numero_momo !== undefined && { numero_momo: data.numero_momo || null }),
         ...(data.nom_compte_momo !== undefined && { nom_compte_momo: data.nom_compte_momo || null }),
+        // Champs personnalisés du service (toujours réécrit : gère aussi bien la fusion partielle
+        // que la réinitialisation au changement de service)
+        donnees: donneesValidation.data as Prisma.InputJsonValue,
         // Gestion des photos (suppression et ajout)
         ...((body.deletedPhotoIds || body.addedPhotos) && {
           photos: {
@@ -238,11 +260,13 @@ export async function PUT(
         score: true,
         numero_momo: true,
         nom_compte_momo: true,
+        donnees: true,
         created_at: true,
         updated_at: true,
         service: {
           select: {
-            nom: true
+            nom: true,
+            necessite_vehicule: true
           }
         },
         photos: true // Retourner les photos mises à jour

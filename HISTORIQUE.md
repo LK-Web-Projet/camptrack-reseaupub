@@ -5,6 +5,78 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-13 — Champs prestataire dynamiques, configurables par service
+
+**Pourquoi :** demande utilisateur — tous les prestataires affichaient les mêmes champs figés
+(identité + véhicule + MoMo) quel que soit leur service, alors que certains services (ex. "vélos
+publicitaires") n'ont pas de véhicule au sens propriétaire du terme : le prestataire y est une
+personne, avec des informations différentes (âge, sexe, niveau d'études, zone/lieu de résidence).
+Besoin : par service, pouvoir masquer/afficher des champs, choisir lesquels sont obligatoires à la
+création, et ajouter de nouveaux champs entièrement personnalisés, sans toucher au code.
+
+**Approche :** réplication du système déjà en place et qui fonctionne pour un besoin structurellement
+identique — `champs_rapport` (personnalisation des rapports journaliers par service). Même principe
+appliqué au prestataire : une table de définition de champs par service (`champs_prestataire` : cle,
+label, type, obligatoire, ordre, options, actif) + une colonne `Json?` sur `Prestataire` (`donnees`)
+qui stocke les valeurs saisies, keyed par `cle`. En complément, un booléen `necessite_vehicule` sur
+`Service` (défaut `true`, comportement historique préservé pour tous les services existants) gate
+l'affichage/obligation des champs véhicule fixes (type_panneau, couleur, marque, modele, plaque,
+equipe_gps, etat_vehicule) — les champs personnalisés, eux, restent disponibles pour n'importe quel
+service, indépendamment de ce booléen.
+
+**⚠️ Action requise avant utilisation :** migration additive pas encore appliquée (même précaution que
+pour `gravite`/`mot_renouvellement` précédemment) :
+`prisma/migrations/add_champs_prestataire_dynamiques.sql` (`ALTER TABLE "services" ADD COLUMN
+"necessite_vehicule"...`, `ALTER TABLE "prestataires" ADD COLUMN "donnees"...`, `CREATE TABLE
+"champs_prestataire"...`) — à exécuter avec `npx prisma db execute --file
+prisma/migrations/add_champs_prestataire_dynamiques.sql --schema prisma/schema.prisma` puis
+`npx prisma generate`.
+
+**Ce qui a changé :**
+- `prisma/schema.prisma` : `Service.necessite_vehicule` (Boolean, défaut `true`),
+  `Prestataire.donnees` (Json?), nouveau modèle `champs_prestataire` (jumeau de `champs_rapport`, sans
+  `agregation` — non pertinent pour une fiche statique, pas une série temporelle).
+- `lib/validation/champsDynamiquesSchemas.ts` (nouveau) : `buildDonneesSchema`/`validateDonnees`
+  extraites de `rapportJournalierSchemas.ts` (qui les re-exporte désormais, zéro changement pour les
+  appelants existants) — la logique de validation dynamique "cle → valeur" est générique, partagée
+  entre rapports journaliers et prestataires.
+- `lib/validation/serviceChampPrestataireSchemas.ts` (nouveau) : schémas Joi create/update pour
+  `champs_prestataire`, jumeaux de `serviceChampRapportSchemas.ts`.
+- `lib/validation/prestataireSchemas.ts`, `lib/validation/serviceSchemas.ts` : acceptent respectivement
+  `donnees` (objet libre, validation fine déléguée à `validateDonnees()` côté route) et
+  `necessite_vehicule`.
+- `app/api/services/[id]/champs-prestataire/route.ts` + `[champId]/route.ts` (nouveaux) : CRUD
+  identique au pattern `champs-rapport` — GET liste triée, POST création (ADMIN), PATCH seul (pas de
+  DELETE, soft-delete via `actif:false`, `cle`/`type_champ` immuables après création pour ne jamais
+  invalider un historique déjà saisi).
+- `app/api/prestataires/route.ts` (POST) et `[id]/route.ts` (PUT) : chargent la config du service
+  (`necessite_vehicule` + champs actifs), valident `donnees` avec `validateDonnees()`, ignorent
+  silencieusement (sans rejeter) les champs véhicule envoyés si le service n'en a pas besoin. Sur PUT :
+  fusion superficielle de `donnees` si le service ne change pas (une modification partielle ne doit pas
+  effacer les autres valeurs) ; **réinitialisation de `donnees` si le service change** (décision
+  utilisateur — les anciennes valeurs ne correspondent plus forcément aux champs du nouveau service).
+- `components/services/ServiceChampsPrestataireManager.tsx` + `ServiceChampPrestataireFormModal.tsx`
+  (nouveaux) : copie structurelle des équivalents `champs-rapport` (pas d'abstraction partagée — les
+  deux ne diffèrent que par un champ et leur route API, cohérent avec le niveau de duplication déjà
+  toléré dans ce projet, ex. Add/EditPrestataire).
+- `components/services/DetailService.tsx` : nouveau bloc "Type de prestataire" (Avec/Sans véhicule,
+  même pattern de sauvegarde instantanée que `mode_rapport`) + montage du nouveau manager (toujours
+  visible, indépendant du toggle véhicule).
+- `hooks/useServiceChampsPrestataire.ts` + `lib/prestataires/donneesPayload.ts` (nouveaux) : logique
+  partagée par les 3 formulaires prestataire (fetch de la config du service sélectionné + coercition
+  des valeurs par type avant envoi) — évite que `AddPrestataire.tsx`, `EditPrestataire.tsx` et
+  `QuickAddPrestataireModal.tsx` divergent silencieusement.
+- `AddPrestataire.tsx`, `EditPrestataire.tsx`, `QuickAddPrestataireModal.tsx` : section "Informations
+  véhicule" masquée si `necessite_vehicule` est faux pour le service sélectionné ; nouvelle section
+  "Champs additionnels" (mêmes types d'input que `RapportJournalierForm.tsx` : NOMBRE/TEXTE/HEURE/
+  BOOLEEN/LISTE_CHOIX) ; validation obligatoire manuelle au submit. `QuickAddPrestataireModal.tsx` ne
+  fabrique plus de valeurs vides (`couleur:""`, `marque:""`...) pour les champs non affichés — corrigé
+  au passage l'incohérence UI/Yup sur `type_panneau` (marqué requis dans l'UI, optionnel dans Yup).
+- `components/prestataires/DetailPrestataire.tsx` : les informations véhicule (InfoRows + carte "État
+  véhicule") sont masquées si `necessite_vehicule` est faux. Nouvelle carte "Champs additionnels" —
+  résolution du label **y compris pour les champs depuis désactivés**, pour qu'une donnée déjà saisie
+  ne disparaisse jamais silencieusement de l'affichage.
+
 ## 2026-08-13 — Répartition des prestataires par service sur le tableau de bord
 
 **Pourquoi :** demande utilisateur — la carte "Prestataires" du tableau de bord montrait le total et

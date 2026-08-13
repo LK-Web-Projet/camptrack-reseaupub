@@ -4,9 +4,11 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
-import { ArrowLeft, Briefcase, Settings2, RefreshCw } from "lucide-react";
+import { ArrowLeft, Briefcase, Settings2, RefreshCw, Car } from "lucide-react";
 import ServiceChampsRapportManager from "@/components/services/ServiceChampsRapportManager";
 import type { ServiceChampRapport } from "@/components/services/ServiceChampRapportFormModal";
+import ServiceChampsPrestataireManager from "@/components/services/ServiceChampsPrestataireManager";
+import type { ServiceChampPrestataire } from "@/components/services/ServiceChampPrestataireFormModal";
 
 type ModeRapportService = "INSTALLATION_SIMPLE" | "DEPLOIEMENT_JOURNALIER" | "VISITE_PONCTUELLE";
 
@@ -16,8 +18,10 @@ interface ServiceDetail {
   description: string | null;
   mode_rapport: ModeRapportService;
   mot_renouvellement: string | null;
+  necessite_vehicule: boolean;
   created_at: string;
   champs_rapport: ServiceChampRapport[];
+  champs_prestataire: ServiceChampPrestataire[];
   campagnes: Array<{ id_campagne: string }>;
   prestataires: Array<{ id_prestataire: string }>;
 }
@@ -52,6 +56,7 @@ export default function DetailService({ id }: { id: string }) {
   const [savingMode, setSavingMode] = useState(false);
   const [motRenouvellementInput, setMotRenouvellementInput] = useState(MOT_RENOUVELLEMENT_DEFAUT);
   const [savingMotRenouvellement, setSavingMotRenouvellement] = useState(false);
+  const [savingNecessiteVehicule, setSavingNecessiteVehicule] = useState(false);
 
   const fetchService = useCallback(async () => {
     setLoading(true);
@@ -108,6 +113,25 @@ export default function DetailService({ id }: { id: string }) {
       toast.error("Erreur lors de la mise à jour du mot de renouvellement");
     } finally {
       setSavingMotRenouvellement(false);
+    }
+  }
+
+  async function handleNecessiteVehiculeChange(value: boolean) {
+    if (!service || value === service.necessite_vehicule) return;
+    setSavingNecessiteVehicule(true);
+    try {
+      const res = await apiClient(`/api/services/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ necessite_vehicule: value }),
+      });
+      if (!res.ok) throw new Error("Erreur lors de la mise à jour");
+      toast.success("Type de prestataire mis à jour");
+      fetchService();
+    } catch {
+      toast.error("Erreur lors de la mise à jour du type de prestataire");
+    } finally {
+      setSavingNecessiteVehicule(false);
     }
   }
 
@@ -236,6 +260,54 @@ export default function DetailService({ id }: { id: string }) {
           Aperçu : &laquo; NomDeLaCampagne ({motRenouvellementInput.trim() || MOT_RENOUVELLEMENT_DEFAUT} 2) &raquo;
         </p>
       </div>
+
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
+        <div className="flex items-center gap-3 mb-4">
+          <div className="w-8 h-8 rounded-xl bg-[#d61353]/10 flex items-center justify-center">
+            <Car className="w-4 h-4 text-[#d61353]" />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-gray-900 dark:text-white">Type de prestataire</h2>
+            <p className="text-xs text-gray-400">Détermine si les champs véhicule (plaque, marque, modèle, couleur...) sont demandés pour ce service</p>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          {[
+            { value: true, label: "Avec véhicule (par défaut)", description: "Le prestataire dispose d'un véhicule/support publicitaire — champs véhicule affichés (plaque, marque, modèle, couleur, état, équipe GPS)." },
+            { value: false, label: "Sans véhicule", description: "Le prestataire est une personne sans véhicule — les champs véhicule sont masqués. Utilisez les champs personnalisés ci-dessous pour ce dont vous avez besoin (âge, sexe, niveau d'études...)." },
+          ].map((opt) => (
+            <label key={String(opt.value)}
+              className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition ${
+                service.necessite_vehicule === opt.value
+                  ? "border-[#d61353]/40 bg-[#d61353]/5"
+                  : "border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/30"
+              } ${!isAdmin ? "cursor-default" : ""}`}
+            >
+              <input
+                type="radio"
+                name="necessite_vehicule"
+                className="mt-1 accent-[#d61353]"
+                checked={service.necessite_vehicule === opt.value}
+                disabled={!isAdmin || savingNecessiteVehicule}
+                onChange={() => handleNecessiteVehiculeChange(opt.value)}
+              />
+              <div>
+                <p className="text-sm font-medium text-gray-900 dark:text-white">{opt.label}</p>
+                <p className="text-xs text-gray-400">{opt.description}</p>
+              </div>
+            </label>
+          ))}
+        </div>
+        {service.prestataires.length > 0 && (
+          <p className="text-xs text-amber-600 dark:text-amber-400 mt-3">
+            Ce service a déjà {service.prestataires.length} prestataire(s) — changer ce réglage ne
+            supprime aucune donnée déjà saisie, seul l&apos;affichage des champs change.
+          </p>
+        )}
+      </div>
+
+      <ServiceChampsPrestataireManager idService={id} champs={service.champs_prestataire} onChanged={fetchService} />
 
       {service.mode_rapport !== "INSTALLATION_SIMPLE" && (
         <ServiceChampsRapportManager idService={id} champs={service.champs_rapport} onChanged={fetchService} />

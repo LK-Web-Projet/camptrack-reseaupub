@@ -97,8 +97,14 @@ model Service {
   // Mot utilisé dans le nom d'une campagne renouvelée pour ce service (ex. "Renouvellement", "Jours") ;
   // repli sur "Renouvellement" côté code si vide/non configuré.
   mot_renouvellement      String?
+  // Contrôle l'affichage/obligation des champs véhicule fixes du prestataire (type_panneau, couleur,
+  // marque, modele, plaque, equipe_gps, etat_vehicule) pour ce service. Défaut true = comportement
+  // historique préservé pour tous les services existants. Les champs personnalisés (champs_prestataire)
+  // restent disponibles indépendamment de ce réglage.
+  necessite_vehicule      Boolean                 @default(true)
   campagnes               Campagne[]
   champs_rapport          champs_rapport[]
+  champs_prestataire      champs_prestataire[]
   configurations_paiement ConfigurationPaiement[]
   documents               DocumentService[]
   dysfonctionnements      Dysfonctionnement[]
@@ -143,6 +149,9 @@ model Prestataire {
   score           Float?
   nom_compte_momo String?
   numero_momo     String?
+  // Valeurs des champs personnalisés du service (champs_prestataire), keyed par `cle`. Même principe que
+  // rapports_journaliers.donnees.
+  donnees         Json?
   appels          Appel[]
   incidents       Incident[]
   dommages        MaterielsCase[]
@@ -497,6 +506,27 @@ model champs_rapport {
   created_at       DateTime         @default(now())
   updated_at       DateTime         @updatedAt
   services         Service          @relation(fields: [id_service], references: [id_service], onDelete: Cascade)
+
+  @@unique([id_service, cle])
+}
+
+// Champs personnalisés du prestataire, configurables par service (ex. "âge", "sexe", "niveau
+// d'études" pour un service sans véhicule) — même principe que champs_rapport, sans agregation
+// (non pertinent pour une fiche prestataire statique, pas une série temporelle).
+model champs_prestataire {
+  id_champ_prestataire String           @id @default(cuid())
+  id_service            String
+  cle                   String
+  label                 String
+  type_champ            TypeChampRapport
+  unite                 String?
+  obligatoire           Boolean          @default(false)
+  ordre                 Int              @default(0)
+  options               Json?
+  actif                 Boolean          @default(true)
+  created_at            DateTime         @default(now())
+  updated_at             DateTime        @updatedAt
+  services               Service         @relation(fields: [id_service], references: [id_service], onDelete: Cascade)
 
   @@unique([id_service, cle])
 }

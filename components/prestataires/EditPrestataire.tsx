@@ -7,6 +7,8 @@ import { X, UploadCloud, Image as ImageIcon, Trash2, Undo2, FileText, File as Fi
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
 import { Button } from "@/components/ui/button"
+import { useServiceChampsPrestataire } from "@/hooks/useServiceChampsPrestataire"
+import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
 
 interface Service {
   id_service: string
@@ -43,8 +45,9 @@ interface Prestataire {
   photos?: PrestatairePhoto[]
   fichiers?: PrestataireFichier[]
   etat_vehicule?: number | null
-  numero_momo?: string        
-  nom_compte_momo?: string  
+  numero_momo?: string
+  nom_compte_momo?: string
+  donnees?: Record<string, unknown> | null
 }
 
 interface EditPrestaireModalProps {
@@ -99,6 +102,14 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
   const [existingFiles, setExistingFiles] = useState<PrestataireFichier[]>([])
   const [deletedFileIds, setDeletedFileIds] = useState<string[]>([])
   const documentInputRef = useRef<HTMLInputElement>(null)
+
+  // Champs personnalisés dynamiques du service sélectionné (voir DetailService > Champs personnalisés du prestataire)
+  const [selectedServiceId, setSelectedServiceId] = useState("")
+  const { necessiteVehicule, champsActifs } = useServiceChampsPrestataire(selectedServiceId)
+  const [donneesValues, setDonneesValues] = useState<Record<string, string | boolean>>({})
+  function setDonnee(cle: string, valeur: string | boolean) {
+    setDonneesValues((prev) => ({ ...prev, [cle]: valeur }))
+  }
 
   // --- Camera Logic ---
   const startCamera = async () => {
@@ -204,6 +215,23 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
     return ""
   }, [prestataire, services])
 
+  // Initialise le service sélectionné et les champs personnalisés déjà saisis à l'ouverture.
+  useEffect(() => {
+    setSelectedServiceId(initialServiceId)
+    setDonneesValues((prestataire?.donnees as Record<string, string | boolean> | null) ?? {})
+  }, [initialServiceId, prestataire])
+
+  // Si l'utilisateur change le service, les champs personnalisés de l'ancien service ne
+  // correspondent plus forcément — on repart de zéro (sauf s'il revient au service d'origine).
+  function handleServiceChange(newServiceId: string) {
+    setSelectedServiceId(newServiceId)
+    setDonneesValues(
+      newServiceId === initialServiceId
+        ? ((prestataire?.donnees as Record<string, string | boolean> | null) ?? {})
+        : {}
+    )
+  }
+
   // --- Photo Handling ---
   const handleAddNewPhoto = (file: File) => {
     setNewPhotos(prev => [...prev, file])
@@ -277,6 +305,12 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
     },
     validationSchema,
     onSubmit: async (values) => {
+      for (const champ of champsActifs) {
+        if (champ.obligatoire && (donneesValues[champ.cle] === undefined || donneesValues[champ.cle] === "")) {
+          toast.error(`Le champ "${champ.label}" est requis`)
+          return
+        }
+      }
       setSubmitting(true)
       try {
         if (!prestataire) throw new Error("Prestataire introuvable")
@@ -328,16 +362,19 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
           prenom: values.prenom,
           contact: values.contact,
           disponible: values.disponible,
-          type_panneau: values.type_panneau || null,
-          couleur: values.couleur || null,
-          marque: values.marque || null,
-          modele: values.modele || null,
-          plaque: values.plaque || null,
+          ...(necessiteVehicule ? {
+            type_panneau: values.type_panneau || null,
+            couleur: values.couleur || null,
+            marque: values.marque || null,
+            modele: values.modele || null,
+            plaque: values.plaque || null,
+            equipe_gps: values.equipe_gps,
+            etat_vehicule: values.etat_vehicule || null,
+          } : {}),
           contrat_valide: values.contrat_valide,
-          equipe_gps: values.equipe_gps,
-          etat_vehicule: values.etat_vehicule || null,
-          numero_momo: values.numero_momo || null,           
+          numero_momo: values.numero_momo || null,
           nom_compte_momo: values.nom_compte_momo || null,
+          donnees: buildDonneesPayload(champsActifs, donneesValues),
           addedPhotos: addedPhotoUrls, // URLs of newly uploaded photos
           deletedPhotoIds: deletedPhotoIds, // IDs of photos to delete
           addedFiles: addedFilesData,
@@ -435,7 +472,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
               <select
                 name="id_service"
                 value={formik.values.id_service}
-                onChange={formik.handleChange}
+                onChange={(e) => { formik.handleChange(e); handleServiceChange(e.target.value) }}
                 onBlur={formik.handleBlur}
                 className={`w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 ${formik.touched.id_service && formik.errors.id_service
                   ? "border-red-500"
@@ -473,7 +510,9 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
             </div>
           </div>
 
-          {/* === VÉHICULE === */}
+          {/* === VÉHICULE === (uniquement si le service sélectionné en a besoin) */}
+          {necessiteVehicule && (
+          <>
           <h4 className="text-sm font-semibold text-[#d61353] mb-3 border-b pb-2">Informations véhicule</h4>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
@@ -577,6 +616,51 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
               ))}
             </div>
           </div>
+          </>
+          )}
+
+          {/* === CHAMPS PERSONNALISÉS DU SERVICE === */}
+          {champsActifs.length > 0 && (
+            <>
+              <h4 className="text-sm font-semibold text-[#d61353] mb-3 border-b pb-2">Champs additionnels</h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                {champsActifs.map((champ) => (
+                  <div key={champ.id_champ_prestataire}>
+                    <label className="block text-sm font-medium mb-1">
+                      {champ.label} {champ.obligatoire && <span className="text-[#d61353]">*</span>}
+                      {champ.unite && <span className="text-gray-400 font-normal"> ({champ.unite})</span>}
+                    </label>
+                    {champ.type_champ === "NOMBRE" && (
+                      <input type="number" value={(donneesValues[champ.cle] as string) ?? ""} onChange={(e) => setDonnee(champ.cle, e.target.value)}
+                        className="w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 border-gray-300 dark:border-gray-600" />
+                    )}
+                    {champ.type_champ === "TEXTE" && (
+                      <input type="text" value={(donneesValues[champ.cle] as string) ?? ""} onChange={(e) => setDonnee(champ.cle, e.target.value)}
+                        className="w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 border-gray-300 dark:border-gray-600" />
+                    )}
+                    {champ.type_champ === "HEURE" && (
+                      <input type="time" value={(donneesValues[champ.cle] as string) ?? ""} onChange={(e) => setDonnee(champ.cle, e.target.value)}
+                        className="w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 border-gray-300 dark:border-gray-600" />
+                    )}
+                    {champ.type_champ === "BOOLEEN" && (
+                      <label className="flex items-center gap-2 h-9 text-sm">
+                        <input type="checkbox" checked={Boolean(donneesValues[champ.cle])} onChange={(e) => setDonnee(champ.cle, e.target.checked)}
+                          className="w-4 h-4 rounded" />
+                        Oui
+                      </label>
+                    )}
+                    {champ.type_champ === "LISTE_CHOIX" && (
+                      <select value={(donneesValues[champ.cle] as string) ?? ""} onChange={(e) => setDonnee(champ.cle, e.target.value)}
+                        className="w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 border-gray-300 dark:border-gray-600">
+                        <option value="">Sélectionner…</option>
+                        {(champ.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
+                      </select>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
 
           {/* === PHOTOS === */}
           <h4 className="text-sm font-semibold text-[#d61353] mb-3 border-b pb-2">Photos</h4>
