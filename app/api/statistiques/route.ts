@@ -20,7 +20,8 @@ export async function GET(request: NextRequest) {
             campagnesByStatus,
             campagnesByType,
             prestatairesDisponibles,
-            prestatairesIndisponibles
+            prestatairesIndisponibles,
+            prestatairesParService
         ] = await prisma.$transaction([
             prisma.user.count(),
             prisma.client.count(),
@@ -47,6 +48,14 @@ export async function GET(request: NextRequest) {
             }),
             prisma.prestataire.count({
                 where: { disponible: false }
+            }),
+            prisma.service.findMany({
+                select: {
+                    id_service: true,
+                    nom: true,
+                    _count: { select: { prestataires: true } }
+                },
+                orderBy: { nom: 'asc' }
             })
         ]);
 
@@ -75,7 +84,11 @@ export async function GET(request: NextRequest) {
             prestataires: {
                 total: prestatairesCount,
                 disponibles: prestatairesDisponibles,
-                indisponibles: prestatairesIndisponibles
+                indisponibles: prestatairesIndisponibles,
+                parService: (prestatairesParService as Array<{ id_service: string; nom: string; _count: { prestataires: number } }>)
+                    .map((s) => ({ id_service: s.id_service, nom: s.nom, total: s._count.prestataires }))
+                    .filter((s) => s.total > 0)
+                    .sort((a, b) => b.total - a.total)
             }
         };
 

@@ -26,6 +26,7 @@ export interface DashboardStats {
         total: number;
         disponibles: number;
         indisponibles: number;
+        parService: Array<{ id_service: string; nom: string; total: number }>;
     };
 }
 

@@ -5,6 +5,23 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-13 — Répartition des prestataires par service sur le tableau de bord
+
+**Pourquoi :** demande utilisateur — la carte "Prestataires" du tableau de bord montrait le total et
+la disponibilité globale, mais pas la répartition par service, pourtant utile pour voir en un coup
+d'œil où sont concentrés les prestataires.
+
+**Ce qui a changé :**
+- `app/api/statistiques/route.ts` : nouvelle requête `prisma.service.findMany` (avec
+  `_count: { prestataires: true }`) ajoutée au `$transaction` existant — coût négligeable, une requête
+  de plus dans un batch qui en avait déjà 9. Résultat exposé sous `prestataires.parService` (services
+  triés par nombre de prestataires décroissant, services à 0 prestataire filtrés).
+- `components/dashboard/PrestatairesStats.tsx` : nouvelle section "Par service" dans la même carte
+  (sous le donut disponibilité existant) — une ligne par service (pastille de couleur cyclique + nom +
+  total) avec une barre de progression proportionnelle au total global, même style que les barres
+  Disponibles/Indisponibles déjà présentes dans la carte.
+- `app/(dashboard)/dashboard/page.tsx` : `DashboardStats.prestataires` étendu avec `parService`.
+
 ## 2026-08-13 — Fix : libération des prestataires en fin de campagne sans vérification matérielle
 
 **Pourquoi :** demande utilisateur — à la fin d'une campagne, TOUS les prestataires assignés passaient
