@@ -62,16 +62,43 @@ export async function autoReleaseProviders(
             };
         }
 
-        // Extraire les IDs uniques des prestataires
-        const prestataireIds = [...new Set(expiredAssignments.map((a: { id_prestataire: string }) => a.id_prestataire))];
+        // Ne clôturer que les affectations dont la vérification matérielle a déjà été faite pour
+        // cette campagne — les autres restent ACTIF jusqu'à ce que leur vérification soit créée
+        // (voir POST /api/materiels-cases, qui les libère alors à son tour).
+        const verifications = await prisma.materielsCase.findMany({
+            where: {
+                OR: expiredAssignments.map((a: { id_campagne: string; id_prestataire: string }) => ({
+                    id_campagne: a.id_campagne,
+                    id_prestataire: a.id_prestataire
+                }))
+            },
+            select: { id_campagne: true, id_prestataire: true }
+        });
+        const cleVerifiee = (idCampagne: string | null, idPrestataire: string | null) => `${idCampagne}:${idPrestataire}`;
+        const clesVerifiees = new Set(verifications.map((v: { id_campagne: string | null; id_prestataire: string | null }) => cleVerifiee(v.id_campagne, v.id_prestataire)));
+        const assignmentsAClore = expiredAssignments.filter((a: { id_campagne: string; id_prestataire: string }) =>
+            clesVerifiees.has(cleVerifiee(a.id_campagne, a.id_prestataire))
+        );
 
-        // Mettre à jour le statut des affectations concernées à 'INACTIF'
+        if (assignmentsAClore.length === 0) {
+            return {
+                success: true,
+                providersReleased: 0,
+                affectationsClosed: 0,
+                releasedProviderIds: []
+            };
+        }
+
+        // Extraire les IDs uniques des prestataires (parmi les affectations effectivement clôturées)
+        const prestataireIds = [...new Set(assignmentsAClore.map((a: { id_prestataire: string }) => a.id_prestataire))];
+
+        // Mettre à jour le statut des affectations vérifiées à 'INACTIF' (paires exactes campagne+prestataire)
         await prisma.prestataireCampagne.updateMany({
             where: {
-                id_campagne: { in: expiredAssignments.map((a: any) => a.id_campagne) },
-                id_prestataire: { in: prestataireIds as string[] },
-                status: { in: ['ACTIF', 'INACTIF'] },
-                date_fin: { lt: now }
+                OR: assignmentsAClore.map((a: { id_campagne: string; id_prestataire: string }) => ({
+                    id_campagne: a.id_campagne,
+                    id_prestataire: a.id_prestataire
+                }))
             },
             data: { status: 'INACTIF' }
         });
@@ -99,12 +126,12 @@ export async function autoReleaseProviders(
         }
 
         // Log concis pour le monitoring (pas de dump des objets complets)
-        console.log(`[AUTO-RELEASE] ${releasedProviderIds.length} prestataire(s) libéré(s) sur ${prestataireIds.length} expiré(s), ${expiredAssignments.length} affectation(s) clôturée(s)`);
+        console.log(`[AUTO-RELEASE] ${releasedProviderIds.length} prestataire(s) libéré(s) sur ${prestataireIds.length} vérifié(s) (${expiredAssignments.length} affectation(s) expirée(s) au total), ${assignmentsAClore.length} affectation(s) clôturée(s)`);
 
         return {
             success: true,
             providersReleased: releasedProviderIds.length,
-            affectationsClosed: expiredAssignments.length,
+            affectationsClosed: assignmentsAClore.length,
             releasedProviderIds: releasedProviderIds
         };
 

@@ -5,6 +5,33 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-13 — Fix : libération des prestataires en fin de campagne sans vérification matérielle
+
+**Pourquoi :** demande utilisateur — à la fin d'une campagne, TOUS les prestataires assignés passaient
+à INACTIF (grisés), y compris ceux dont la vérification matérielle n'avait pas encore été faite. Seuls
+les prestataires ayant une vérification matérielle enregistrée pour cette campagne doivent basculer
+INACTIF ; les autres doivent rester ACTIF jusqu'à ce que leur vérification soit faite.
+
+**Deux mécanismes de libération trouvés, tous deux corrigés :**
+1. `lib/business/uninstallation.ts` (`libererPrestataires`) — appelée quand une campagne passe
+   manuellement au statut TERMINEE (`PUT /api/campagnes/[id]/status`). Marquait toutes les affectations
+   ACTIF/INACTIF de la campagne en INACTIF, sans regarder si une vérification matérielle
+   (`MaterielsCase`) existait. Corrigé : ne cible désormais que les prestataires pour lesquels au moins
+   un `MaterielsCase` existe pour cette campagne (`distinct` sur `id_prestataire`) — les autres restent
+   inchangés (donc ACTIF).
+2. `lib/utils/providerAutoRelease.ts` (`autoReleaseProviders`, appelée par le cron
+   `/api/prestataires/cron`) — libère automatiquement les affectations dont `date_fin` est dépassée,
+   indépendamment du statut de la campagne. Même bug : toutes les affectations expirées étaient
+   clôturées sans vérifier l'existence d'une vérification matérielle. Corrigé de la même façon (filtrage
+   par paires exactes `id_campagne`+`id_prestataire` ayant un `MaterielsCase`, via `OR` sur les paires
+   plutôt que deux listes `in` séparées — évite un croisement incorrect entre campagnes/prestataires
+   non liés).
+- **Libération différée** : `app/api/materiels-cases/route.ts` (POST, création d'une vérification) —
+  si la campagne est déjà terminée (statut `TERMINEE` ou `date_fin` dépassée) et que l'affectation est
+  encore ACTIF au moment où la vérification matérielle est enfin créée, elle est immédiatement basculée
+  INACTIF et le prestataire rendu disponible à ce moment-là — c'est le "jusqu'au moment où vérification
+  matériel fait" demandé, pas une libération qui n'arriverait jamais.
+
 ## 2026-08-13 — Fix : décalage d'index appliqué à tort au mot par défaut "Renouvellement"
 
 **Pourquoi :** demande utilisateur, correction de l'entrée précédente sur ce sujet — le décalage de +1

@@ -139,6 +139,8 @@ export async function POST(request: NextRequest) {
     let campagne: {
       id_campagne_parent: string | null;
       id_service: string;
+      status: string;
+      date_fin: Date;
       client: { type_client: "EXTERNE" | "INTERNE" };
     } | null = null;
     let configPaiement: { montant_base: number; montant_penalite: number } | null = null;
@@ -149,6 +151,8 @@ export async function POST(request: NextRequest) {
         select: {
           id_campagne_parent: true,
           id_service: true,
+          status: true,
+          date_fin: true,
           client: {
             select: {
               type_client: true
@@ -258,6 +262,23 @@ export async function POST(request: NextRequest) {
           // Si pas d'affectation, on log mais on ne bloque pas (très improbable ici)
           console.warn(`Affectation non trouvée pour paiement: cmp=${id_campagne}, prest=${id_prestataire}`);
         } else {
+          // Libération différée : à la clôture d'une campagne, seuls les prestataires dont la
+          // vérification matérielle était déjà faite sont marqués INACTIF (voir libererPrestataires
+          // dans lib/business/uninstallation.ts) — les autres restent ACTIF. Cette vérification qu'on
+          // vient de créer peut donc être celle qui manquait : si la campagne est déjà terminée (ou sa
+          // date de fin dépassée) et que l'affectation est encore ACTIF, on la libère maintenant.
+          const campagneTerminee = campagne?.status === "TERMINEE" || (campagne && new Date(campagne.date_fin) < new Date());
+          if (campagneTerminee && affectation.status === "ACTIF") {
+            await prisma.prestataireCampagne.update({
+              where: { id_campagne_id_prestataire: { id_campagne, id_prestataire } },
+              data: { status: "INACTIF" }
+            });
+            await prisma.prestataire.update({
+              where: { id_prestataire },
+              data: { disponible: true }
+            });
+          }
+
           // Si la campagne a un parent (renouvellement), mettre à jour date_creation à la date actuelle
           if (campagne?.id_campagne_parent) {
             await prisma.prestataireCampagne.update({

@@ -3,8 +3,10 @@ import { AppError } from "@/lib/utils/errorHandler";
 import { getConfigurationPaiement } from "@/lib/services/paiementConfig";
 
 /**
- * Libère tous les prestataires d'une campagne (disponible = true).
- * Met aussi à jour le status des affectations encore ACTIF/INACTIF → TERMINE.
+ * Libère les prestataires d'une campagne dont la vérification matérielle a déjà été faite
+ * (disponible = true + affectation → INACTIF). Les prestataires affectés sans vérification
+ * matérielle enregistrée pour cette campagne restent ACTIF — ils ne sont libérés que plus tard,
+ * au moment où leur vérification est créée (voir POST /api/materiels-cases).
  * Accepte un client Prisma ou une transaction pour garantir l'atomicité.
  */
 export async function libererPrestataires(campagneId: string, client?: any): Promise<number> {
@@ -19,17 +21,29 @@ export async function libererPrestataires(campagneId: string, client?: any): Pro
 
   const ids = affectations.map((a: { id_prestataire: string }) => a.id_prestataire);
 
-  // Marquer les affectations encore actives comme INACTIF
+  const verifies = await db.materielsCase.findMany({
+    where: { id_campagne: campagneId, id_prestataire: { in: ids } },
+    select: { id_prestataire: true },
+    distinct: ["id_prestataire"],
+  });
+  const idsVerifies = verifies
+    .map((v: { id_prestataire: string | null }) => v.id_prestataire)
+    .filter((id: string | null): id is string => !!id);
+
+  if (idsVerifies.length === 0) return 0;
+
+  // Marquer les affectations vérifiées et encore actives comme INACTIF
   await db.prestataireCampagne.updateMany({
     where: {
       id_campagne: campagneId,
+      id_prestataire: { in: idsVerifies },
       status: { in: ["ACTIF", "INACTIF"] },
     },
     data: { status: "INACTIF" },
   });
 
   const result = await db.prestataire.updateMany({
-    where: { id_prestataire: { in: ids } },
+    where: { id_prestataire: { in: idsVerifies } },
     data: { disponible: true },
   });
 
