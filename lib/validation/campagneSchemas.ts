@@ -58,7 +58,10 @@ export const campagneUpdateSchema = Joi.object({
   date_fin: Joi.date().iso().optional(),
   status: Joi.string().valid('PLANIFIEE', 'EN_COURS', 'TERMINEE', 'ANNULEE').optional(),
   id_superviseur: Joi.string().optional().allow(null),
-  id_proforma: Joi.string().optional().allow(null, '')
+  id_proforma: Joi.string().optional().allow(null, ''),
+  id_client: Joi.string().optional(),
+  id_lieu: Joi.string().optional(),
+  id_service: Joi.string().optional()
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification'
 })

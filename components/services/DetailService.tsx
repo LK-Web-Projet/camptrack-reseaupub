@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
-import { ArrowLeft, Briefcase, Settings2 } from "lucide-react";
+import { ArrowLeft, Briefcase, Settings2, RefreshCw } from "lucide-react";
 import ServiceChampsRapportManager from "@/components/services/ServiceChampsRapportManager";
 import type { ServiceChampRapport } from "@/components/services/ServiceChampRapportFormModal";
 
@@ -15,11 +15,15 @@ interface ServiceDetail {
   nom: string;
   description: string | null;
   mode_rapport: ModeRapportService;
+  mot_renouvellement: string | null;
   created_at: string;
   champs_rapport: ServiceChampRapport[];
   campagnes: Array<{ id_campagne: string }>;
   prestataires: Array<{ id_prestataire: string }>;
 }
+
+const MOT_RENOUVELLEMENT_DEFAUT = "Renouvellement";
+const MOT_RENOUVELLEMENT_SUGGESTIONS = ["Renouvellement", "Jours"];
 
 const MODE_OPTIONS: Array<{ value: ModeRapportService; label: string; description: string }> = [
   {
@@ -46,6 +50,8 @@ export default function DetailService({ id }: { id: string }) {
   const [service, setService] = useState<ServiceDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingMode, setSavingMode] = useState(false);
+  const [motRenouvellementInput, setMotRenouvellementInput] = useState(MOT_RENOUVELLEMENT_DEFAUT);
+  const [savingMotRenouvellement, setSavingMotRenouvellement] = useState(false);
 
   const fetchService = useCallback(async () => {
     setLoading(true);
@@ -54,6 +60,7 @@ export default function DetailService({ id }: { id: string }) {
       if (!res.ok) throw new Error("Service introuvable");
       const data = await res.json();
       setService(data.service);
+      setMotRenouvellementInput(data.service.mot_renouvellement || MOT_RENOUVELLEMENT_DEFAUT);
     } catch {
       toast.error("Impossible de charger le service");
     } finally {
@@ -79,6 +86,28 @@ export default function DetailService({ id }: { id: string }) {
       toast.error("Erreur lors de la mise à jour du mode de rapport");
     } finally {
       setSavingMode(false);
+    }
+  }
+
+  async function handleMotRenouvellementSave() {
+    if (!service) return;
+    const valeur = motRenouvellementInput.trim();
+    if (!valeur) { toast.error("Le mot ne peut pas être vide"); return; }
+    if (valeur === (service.mot_renouvellement || MOT_RENOUVELLEMENT_DEFAUT)) return;
+    setSavingMotRenouvellement(true);
+    try {
+      const res = await apiClient(`/api/services/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mot_renouvellement: valeur }),
+      });
+      if (!res.ok) throw new Error("Erreur lors de la mise à jour");
+      toast.success("Mot de renouvellement mis à jour");
+      fetchService();
+    } catch {
+      toast.error("Erreur lors de la mise à jour du mot de renouvellement");
+    } finally {
+      setSavingMotRenouvellement(false);
     }
   }
 
@@ -151,6 +180,61 @@ export default function DetailService({ id }: { id: string }) {
             </label>
           ))}
         </div>
+      </div>
+
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
+        <div className="flex items-center gap-3 mb-4">
+          <div className="w-8 h-8 rounded-xl bg-[#d61353]/10 flex items-center justify-center">
+            <RefreshCw className="w-4 h-4 text-[#d61353]" />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-gray-900 dark:text-white">Mot de renouvellement</h2>
+            <p className="text-xs text-gray-400">Mot utilisé dans le nom d&apos;une campagne renouvelée pour ce service (ex. &quot;Renouvellement 2&quot;, &quot;Jours 2&quot;)</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 mb-3">
+          {MOT_RENOUVELLEMENT_SUGGESTIONS.map((mot) => (
+            <button
+              key={mot}
+              type="button"
+              disabled={!isAdmin || savingMotRenouvellement}
+              onClick={() => setMotRenouvellementInput(mot)}
+              className={`px-3 h-8 rounded-lg text-xs font-medium border transition ${
+                motRenouvellementInput === mot
+                  ? "border-[#d61353]/40 bg-[#d61353]/5 text-[#d61353]"
+                  : "border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/30"
+              } disabled:opacity-50 disabled:cursor-not-allowed`}
+            >
+              {mot}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={motRenouvellementInput}
+            disabled={!isAdmin || savingMotRenouvellement}
+            onChange={(e) => setMotRenouvellementInput(e.target.value)}
+            maxLength={30}
+            placeholder="Mot personnalisé"
+            className="flex-1 px-3 h-9 text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 disabled:opacity-50"
+          />
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={handleMotRenouvellementSave}
+              disabled={savingMotRenouvellement || !motRenouvellementInput.trim()}
+              className="px-4 h-9 rounded-lg text-xs font-semibold bg-[#d61353] hover:bg-[#b01044] text-white transition disabled:opacity-50"
+            >
+              Enregistrer
+            </button>
+          )}
+        </div>
+        <p className="text-xs text-gray-400 mt-2">
+          Aperçu : &laquo; NomDeLaCampagne ({motRenouvellementInput.trim() || MOT_RENOUVELLEMENT_DEFAUT} 2) &raquo;
+        </p>
       </div>
 
       {service.mode_rapport !== "INSTALLATION_SIMPLE" && (

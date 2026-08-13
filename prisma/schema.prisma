@@ -94,6 +94,9 @@ model Service {
   description             String?
   created_at              DateTime                @default(now())
   mode_rapport            ModeRapportService      @default(INSTALLATION_SIMPLE)
+  // Mot utilisé dans le nom d'une campagne renouvelée pour ce service (ex. "Renouvellement", "Jours") ;
+  // repli sur "Renouvellement" côté code si vide/non configuré.
+  mot_renouvellement      String?
   campagnes               Campagne[]
   champs_rapport          champs_rapport[]
   configurations_paiement ConfigurationPaiement[]

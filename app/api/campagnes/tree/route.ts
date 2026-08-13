@@ -46,6 +46,7 @@ export async function GET(request: NextRequest) {
         id_campagne_parent: true,
         client: { select: { id_client: true, nom: true, prenom: true, entreprise: true } },
         service: { select: { id_service: true, nom: true } },
+        lieu: { select: { id_lieu: true, nom: true, ville: true } },
         _count: { select: { affectations: true } }
       },
       orderBy: { date_debut: 'asc' }

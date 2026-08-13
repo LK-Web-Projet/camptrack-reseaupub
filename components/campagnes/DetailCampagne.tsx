@@ -62,6 +62,8 @@ interface Campagne {
   campagne_parent?: { id_campagne: string; nom_campagne: string } | null;
   id_proforma?: string | null;
   numero_campagne?: string | null;
+  /** Aperçu du libellé qu'aurait le prochain renouvellement (ex. "Jours 4"), calculé côté API. */
+  prochain_renouvellement_label?: string | null;
 }
 
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
@@ -358,7 +360,11 @@ export default function DetailCampagne({ id }: { id: string }) {
   const canSeePhotosTerrain = ROLES.photos_terrain.lecture.includes(user?.type_user as typeof ROLES.photos_terrain.lecture[number]);
   const canSeeRapportsJournaliers = ROLES.rapports_journaliers.lecture.includes(user?.type_user as typeof ROLES.rapports_journaliers.lecture[number]);
   const modeRapportService = campagne.service?.mode_rapport;
-  const showRapportsJournaliers = canSeeRapportsJournaliers && !!campagne.service?.id_service &&
+  // Sections dédiées à la campagne mère uniquement — masquées sur les campagnes renouvelées
+  // (celles-ci reprennent les mêmes fichiers/rapports que l'originale, pas besoin de dupliquer
+  // l'affichage). Même convention que "Photos terrain" plus bas.
+  const estRenouvellement = !!campagne.id_campagne_parent;
+  const showRapportsJournaliers = !estRenouvellement && canSeeRapportsJournaliers && !!campagne.service?.id_service &&
     ((!!modeRapportService && modeRapportService !== "INSTALLATION_SIMPLE") || (campagne._count?.rapports_journaliers ?? 0) > 0);
 
   const filteredPrestataires = prestataires.filter(p => {
@@ -475,46 +481,48 @@ export default function DetailCampagne({ id }: { id: string }) {
         </div>
       </CollapsibleSection>
 
-      {/* Fichiers — collapsible */}
-      <CollapsibleSection
-        icon={<FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
-        iconBg="bg-violet-50 dark:bg-violet-900/20"
-        title="Fichiers"
-        badge={campagne._count?.fichiers ?? 0}
-        action={canWrite ? (
-          <button onClick={() => setIsUploadDialogOpen(true)}
-            className="flex items-center gap-1.5 bg-violet-600 hover:bg-violet-700 text-white px-3 h-7 rounded-lg text-xs font-medium transition">
-            <Upload className="w-3 h-3" />Ajouter
-          </button>
-        ) : undefined}
-      >
-        {campagne.fichiers && campagne.fichiers.length > 0 ? (
-          <div className="divide-y divide-gray-50 dark:divide-gray-700/50">
-            {campagne.fichiers.map(f => (
-              <div key={f.id_fichier} className="flex items-center gap-4 px-5 py-3 hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition">
-                <div className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center shrink-0">
-                  <FileText className="w-4 h-4 text-gray-400" />
+      {/* Fichiers — collapsible, uniquement pour les campagnes originales (pas les renouvellements) */}
+      {!estRenouvellement && (
+        <CollapsibleSection
+          icon={<FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
+          iconBg="bg-violet-50 dark:bg-violet-900/20"
+          title="Fichiers"
+          badge={campagne._count?.fichiers ?? 0}
+          action={canWrite ? (
+            <button onClick={() => setIsUploadDialogOpen(true)}
+              className="flex items-center gap-1.5 bg-violet-600 hover:bg-violet-700 text-white px-3 h-7 rounded-lg text-xs font-medium transition">
+              <Upload className="w-3 h-3" />Ajouter
+            </button>
+          ) : undefined}
+        >
+          {campagne.fichiers && campagne.fichiers.length > 0 ? (
+            <div className="divide-y divide-gray-50 dark:divide-gray-700/50">
+              {campagne.fichiers.map(f => (
+                <div key={f.id_fichier} className="flex items-center gap-4 px-5 py-3 hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition">
+                  <div className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-700 flex items-center justify-center shrink-0">
+                    <FileText className="w-4 h-4 text-gray-400" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-gray-800 dark:text-gray-100 truncate">{f.nom_fichier ?? "Fichier"}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">{FILE_TYPE_LABELS[f.type_fichier ?? ""] ?? f.type_fichier}</p>
+                  </div>
+                  <span className="text-xs text-gray-400 shrink-0">{f.date_creation ? new Date(f.date_creation).toLocaleDateString("fr-FR") : ""}</span>
+                  {f.url && (
+                    <a href={f.url} target="_blank" rel="noreferrer" className="p-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0">
+                      <Eye className="w-3.5 h-3.5" />
+                    </a>
+                  )}
                 </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-800 dark:text-gray-100 truncate">{f.nom_fichier ?? "Fichier"}</p>
-                  <p className="text-xs text-gray-400 mt-0.5">{FILE_TYPE_LABELS[f.type_fichier ?? ""] ?? f.type_fichier}</p>
-                </div>
-                <span className="text-xs text-gray-400 shrink-0">{f.date_creation ? new Date(f.date_creation).toLocaleDateString("fr-FR") : ""}</span>
-                {f.url && (
-                  <a href={f.url} target="_blank" rel="noreferrer" className="p-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0">
-                    <Eye className="w-3.5 h-3.5" />
-                  </a>
-                )}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center py-10 gap-2">
-            <FileText className="w-8 h-8 text-gray-200 dark:text-gray-600" />
-            <p className="text-sm text-gray-400">Aucun fichier associé</p>
-          </div>
-        )}
-      </CollapsibleSection>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center py-10 gap-2">
+              <FileText className="w-8 h-8 text-gray-200 dark:text-gray-600" />
+              <p className="text-sm text-gray-400">Aucun fichier associé</p>
+            </div>
+          )}
+        </CollapsibleSection>
+      )}
 
       {/* Album Photos — collapsible */}
       <CollapsibleSection
@@ -549,7 +557,7 @@ export default function DetailCampagne({ id }: { id: string }) {
       </CollapsibleSection>
 
       {/* Photos Terrain — visible selon rôle et uniquement pour les campagnes originales (pas les renouvellements) */}
-      {canSeePhotosTerrain && !campagne.id_campagne_parent && (
+      {canSeePhotosTerrain && !estRenouvellement && (
         <CollapsibleSection
           icon={<Camera className="w-4 h-4 text-[#d61353]" />}
           iconBg="bg-[#d61353]/10"
@@ -1098,6 +1106,7 @@ export default function DetailCampagne({ id }: { id: string }) {
           onClose={() => setIsRenewModalOpen(false)}
           campagneId={campagne.id_campagne}
           nomCampagne={campagne.nom_campagne || ""}
+          prochainRenouvellementLabel={campagne.prochain_renouvellement_label || null}
           prestataires={campagne.affectations?.map(a => ({
             id_prestataire: a.prestataire.id_prestataire,
             nom: a.prestataire.nom || "",

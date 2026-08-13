@@ -24,6 +24,7 @@ export async function GET(
         nom: true,
         description: true,
         mode_rapport: true,
+        mot_renouvellement: true,
         created_at: true,
         champs_rapport: {
           orderBy: { ordre: 'asc' },
@@ -140,6 +141,7 @@ export async function PUT(
         nom: true,
         description: true,
         mode_rapport: true,
+        mot_renouvellement: true,
         created_at: true
       }
     });

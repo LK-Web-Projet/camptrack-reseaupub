@@ -164,9 +164,35 @@ export async function renewCampaign(
     // 4. TRANSACTION : CRÉATION CAMPAGNE + AFFECTATIONS
     const result = await prisma.$transaction(async (tx) => {
         // 4.1 Créer la nouvelle campagne
-        const numero_campagne = campagneOriginale.numero_campagne
-            ? await genererNumeroRenouvellement(tx, campagneOriginale.numero_campagne)
-            : null;
+        // Mot configurable par service (ex. "Renouvellement", "Jours"), repli "Renouvellement" si non
+        // configuré.
+        const motRenouvellement = (campagneOriginale.service?.mot_renouvellement || "Renouvellement").trim();
+
+        // Avec le mot par défaut "Renouvellement", seuls les renouvellements portent ce mot — la
+        // campagne d'origine n'EST pas un renouvellement, donc le premier s'appelle "Renouvellement 1"
+        // (pas de décalage). Avec un mot différent (ex. "Jours"), la campagne d'origine compte comme
+        // le "1" de la série continue (ex. "Jours 1" = la campagne de base elle-même), donc le premier
+        // renouvellement est "Jours 2" (décalage de +1).
+        const decalage = motRenouvellement === "Renouvellement" ? 0 : 1;
+
+        // Numéro (-R{n}, inchangé) + index d'affichage du renouvellement (le numero_campagne lui-même
+        // n'est PAS décalé, seul le libellé affiché dans nom_campagne l'est). Repli sur le nombre de
+        // renouvellements directs déjà créés si la campagne d'origine n'a pas de numero_campagne (cas
+        // legacy, avant l'introduction de ce champ).
+        let numero_campagne: string | null = null;
+        let renewalLabelIndex: number;
+        if (campagneOriginale.numero_campagne) {
+            const resultatNumero = await genererNumeroRenouvellement(tx, campagneOriginale.numero_campagne);
+            numero_campagne = resultatNumero.numero;
+            renewalLabelIndex = resultatNumero.index + decalage;
+        } else {
+            renewalLabelIndex = renouvellementsDeja.length + 1 + decalage;
+        }
+
+        // Un éventuel suffixe "(Mot N)" déjà présent (renouvellement d'un renouvellement) est retiré
+        // avant d'ajouter le nouveau, pour éviter un empilement du type "Campagne (Jours 1) (Jours 1)".
+        const nomBase = campagneOriginale.nom_campagne.replace(/\s*\([^()]+\s\d+\)$/, "");
+        const nom_campagne = `${nomBase} (${motRenouvellement} ${renewalLabelIndex})`;
 
         const nouvelleCampagne = await tx.campagne.create({
             data: {
@@ -176,7 +202,7 @@ export async function renewCampaign(
                 id_gestionnaire: campagneOriginale.id_gestionnaire,
                 id_superviseur: campagneOriginale.id_superviseur,
                 numero_campagne,
-                nom_campagne: `${campagneOriginale.nom_campagne} (Renouvellement)`,
+                nom_campagne,
                 description: campagneOriginale.description,
                 objectif: campagneOriginale.objectif,
                 quantite_service: campagneOriginale.quantite_service,

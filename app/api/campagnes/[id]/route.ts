@@ -6,6 +6,7 @@ import { campagneUpdateSchema, validateData } from "@/lib/validation/campagneSch
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { UserType } from "@prisma/client";
 import { getProforma } from "@/lib/integrations/proformaClient";
+import { genererNumeroRenouvellement } from "@/lib/business/numeroCampagne";
 
 // GET /api/campagnes/[id] - Récupérer une campagne spécifique
 export async function GET(
@@ -58,7 +59,8 @@ export async function GET(
             id_service: true,
             nom: true,
             description: true,
-            mode_rapport: true
+            mode_rapport: true,
+            mot_renouvellement: true
           }
         },
         gestionnaire: {
@@ -161,9 +163,30 @@ export async function GET(
       throw new AppError("Campagne non trouvée", 404);
     }
 
+    // Aperçu du libellé qu'aurait le PROCHAIN renouvellement (ex. "Jours 4"), affiché dans le
+    // formulaire de renouvellement avant même de le créer — même règle d'indexation que
+    // lib/business/renewal.ts : avec le mot par défaut "Renouvellement", pas de décalage (le premier
+    // renouvellement est "Renouvellement 1") ; avec un mot différent (ex. "Jours"), la campagne
+    // d'origine compte comme le "1" de la série, donc décalage de +1.
+    let prochain_renouvellement_label: string | null = null;
+    if (campagne.status !== "ANNULEE") {
+      const mot = (campagne.service?.mot_renouvellement || "Renouvellement").trim();
+      const decalage = mot === "Renouvellement" ? 0 : 1;
+      let index: number;
+      if (campagne.numero_campagne) {
+        const resultatNumero = await genererNumeroRenouvellement(prisma, campagne.numero_campagne);
+        index = resultatNumero.index + decalage;
+      } else {
+        const count = await prisma.campagne.count({ where: { id_campagne_parent: campagneId } });
+        index = count + 1 + decalage;
+      }
+      prochain_renouvellement_label = `${mot} ${index}`;
+    }
+
     // Map `lien_canva_drive` to `url` for frontend compatibility
     const responseCampagne = {
       ...campagne,
+      prochain_renouvellement_label,
       fichiers: campagne.fichiers.map(({ lien_canva_drive, ...rest }) => ({
         ...rest,
         url: lien_canva_drive

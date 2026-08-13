@@ -5,6 +5,134 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-13 — Fix : décalage d'index appliqué à tort au mot par défaut "Renouvellement"
+
+**Pourquoi :** demande utilisateur, correction de l'entrée précédente sur ce sujet — le décalage de +1
+("la campagne d'origine compte comme 1") ne doit s'appliquer QUE quand le mot configuré est différent
+de "Renouvellement" (ex. "Jours"). Avec le mot par défaut "Renouvellement", la campagne d'origine n'est
+justement pas un "renouvellement" — seuls les renouvellements portent ce mot, donc le premier doit
+s'appeler "Renouvellement 1", pas "Renouvellement 2".
+
+**Ce qui a changé :**
+- `lib/business/renewal.ts` et `app/api/campagnes/[id]/route.ts` (calcul de
+  `prochain_renouvellement_label`) : le décalage devient conditionnel —
+  `const decalage = motRenouvellement === "Renouvellement" ? 0 : 1`. Avec le mot par défaut : premier
+  renouvellement = "Renouvellement 1" (comportement historique, inchangé). Avec un mot personnalisé
+  (ex. "Jours") : la campagne d'origine compte comme "1", donc premier renouvellement = "Jours 2",
+  comme demandé dans l'entrée précédente.
+
+## 2026-08-13 — Masquer les sections "campagne mère uniquement" sur les renouvellements
+
+**Pourquoi :** demande utilisateur — les campagnes renouvelées affichaient encore des sections censées
+n'exister que sur la campagne d'origine (Fichiers, Rapports journaliers), redondantes puisqu'une
+campagne renouvelée reprend les mêmes fichiers/rapports que l'originale. Un précédent (`Photos
+terrain`, masquée via `!campagne.id_campagne_parent`) existait déjà pour ce même principe.
+
+**Ce qui a changé :**
+- `components/campagnes/DetailCampagne.tsx` : nouvelle variable `estRenouvellement =
+  !!campagne.id_campagne_parent`, réutilisée pour masquer :
+  - la section **Fichiers** (tout le bloc `CollapsibleSection`, plus affiché du tout sur un
+    renouvellement) ;
+  - la section **Rapports journaliers** (`showRapportsJournaliers` inclut désormais
+    `!estRenouvellement`) ;
+  - la section **Photos terrain**, déjà masquée avant cette entrée — simplement rebasée sur la même
+    variable nommée pour rester cohérente avec les deux nouvelles.
+- Non touché volontairement : la section **Album photos** (photos d'affichage par prestataire) —
+  chaque renouvellement a ses propres affectations/photos, pas une donnée dupliquée de la mère.
+
+## 2026-08-13 — Fix : modification du service/lieu d'une campagne ignorée + lieu non pré-rempli
+
+**Pourquoi :** demande utilisateur — dans le formulaire de modification d'une campagne, changer le
+service n'était jamais pris en compte après enregistrement, et le champ Lieu ne se pré-remplissait pas
+avec la valeur actuelle à l'ouverture du formulaire.
+
+**Deux causes distinctes trouvées :**
+1. `lib/validation/campagneSchemas.ts` (`campagneUpdateSchema`) ne déclarait pas `id_client`,
+   `id_lieu`, ni `id_service`. `validateData()` valide avec `stripUnknown: true` — ces trois champs
+   étaient donc silencieusement retirés du payload avant d'atteindre `prisma.campagne.update()`, quel
+   que soit ce que l'utilisateur avait choisi dans le formulaire. Le service (et le lieu, et le client)
+   ne pouvaient donc **jamais** être modifiés via ce formulaire, même si le formulaire les envoyait
+   correctement.
+2. `app/api/campagnes/tree/route.ts` (utilisé par `CampagneTreeTable.tsx`, la liste de campagnes
+   actuellement en service) ne sélectionnait pas du tout la relation `lieu` — seulement `client` et
+   `service`. `EditCampagne.tsx` préremplit `id_lieu` depuis `campagne.lieu?.id_lieu`, qui était donc
+   toujours `undefined` quand le formulaire s'ouvrait depuis cette liste, d'où un champ Lieu vide au
+   lieu du lieu actuel.
+
+**Ce qui a changé :**
+- `campagneUpdateSchema` : `id_client`, `id_lieu`, `id_service` ajoutés (optionnels — la mise à jour
+  reste partielle comme avant). Aucune vérification d'existence de la FK ajoutée côté route (comme
+  c'était déjà le cas pour les autres champs de ce formulaire) — une contrainte de clé étrangère
+  invalide remonterait une erreur Prisma générique, pas un cas attendu en usage normal.
+- `app/api/campagnes/tree/route.ts` : `lieu: { select: { id_lieu, nom, ville } }` ajouté au `select` —
+  `CampagneNode` (frontend) déclarait déjà ce champ optionnel, seule l'API ne le renvoyait pas.
+- En cours de route, un caractère `*` orphelin (erreur de syntaxe bloquant la compilation) trouvé et
+  retiré dans `lib/validation/serviceSchemas.ts`.
+
+## 2026-08-13 — La campagne d'origine compte comme "1" + aperçu du prochain renouvellement
+
+**Pourquoi :** demande utilisateur, suite à l'entrée précédente — la campagne d'origine (jamais
+renommée) devait être considérée comme le "1" de la série (ex. "Jours 1"), le premier renouvellement
+devenant alors "2" et non "1". Par ailleurs, avant même de créer un renouvellement, l'utilisateur veut
+voir directement quel numéro/mot il est en train de créer (ex. "Renouvellement 1" ou "Jours 4").
+
+**Ce qui a changé :**
+- `lib/business/renewal.ts` : l'index affiché dans `nom_campagne` est désormais `index_numero + 1`
+  (ou `renouvellementsDeja.length + 2` en repli legacy) — la campagne d'origine occupe implicitement
+  la place "1" (elle n'est pas renommée), donc le premier renouvellement réel devient "2". Le
+  `numero_campagne` (`-R{n}`) lui-même n'est **pas** décalé — seul le libellé affiché change, portée
+  volontairement limitée au nom comme précédemment.
+- `app/api/campagnes/[id]/route.ts` : `mot_renouvellement` ajouté au `select` imbriqué de `service` ;
+  nouveau champ calculé `prochain_renouvellement_label` (même règle d'indexation que `renewal.ts`,
+  recalculé en lecture seule via `genererNumeroRenouvellement`) — donne un aperçu de ce que serait le
+  nom du prochain renouvellement, sans en créer un.
+- `components/campagnes/RenewCampaignModal.tsx` : affiche ce libellé dans le titre (badge) et la
+  description du dialogue de renouvellement — l'utilisateur voit "Jours 4" (par ex.) avant même de
+  valider, au lieu de le découvrir après coup sur la nouvelle campagne créée.
+- `components/campagnes/DetailCampagne.tsx` : relaie `prochain_renouvellement_label` depuis la
+  campagne chargée vers `RenewCampaignModal`.
+
+## 2026-08-13 — Mot de renouvellement configurable par service + numérotation incrémentée
+
+**Pourquoi :** demande utilisateur — le nom d'une campagne renouvelée était toujours suffixé du mot fixe
+"(Renouvellement)", sans numéro (un 2ᵉ renouvellement affichait encore juste "(Renouvellement)", jamais
+"(Renouvellement 2)"), et le mot lui-même était figé alors que certains services utilisent un vocabulaire
+différent (ex. "Jours" au lieu de "Renouvellement" pour le service Mini Bus).
+
+**⚠️ Action requise avant utilisation :** nouvelle colonne nullable sur `Service`, pas encore appliquée
+sur la base à la demande de l'utilisateur (même précaution que pour `gravite` sur `Incident`) :
+`prisma/migrations/add_mot_renouvellement_to_service.sql` (`ALTER TABLE "services" ADD COLUMN
+"mot_renouvellement" TEXT;`, additif, sans backfill) — à exécuter avec
+`npx prisma db execute --file prisma/migrations/add_mot_renouvellement_to_service.sql --schema
+prisma/schema.prisma` puis `npx prisma generate`.
+
+**Ce qui a changé :**
+- `prisma/schema.prisma` : `Service.mot_renouvellement String?` — repli sur `"Renouvellement"` côté code
+  si vide/non configuré, donc aucun changement de comportement pour les services existants tant que la
+  migration n'a pas été appliquée et le champ configuré.
+- `lib/validation/serviceSchemas.ts` (`serviceUpdateSchema`) : `mot_renouvellement` accepté (optionnel,
+  1-30 caractères).
+- `app/api/services/[id]/route.ts` : `mot_renouvellement` ajouté aux `select` du `GET` et de la réponse
+  du `PUT` (la route ne nécessitait aucune autre logique — elle passait déjà `validation.data`
+  directement à `prisma.service.update()`).
+- `lib/business/numeroCampagne.ts` (`genererNumeroRenouvellement`) : retourne désormais `{ numero,
+  index }` au lieu du seul numéro formaté — l'index de renouvellement (déjà calculé correctement pour
+  le suffixe `-R{n}` de `numero_campagne`) est réutilisé tel quel pour numéroter le nom, plutôt que de
+  dupliquer la logique de comptage.
+- `lib/business/renewal.ts` (`renewCampaign`) : le nom de la campagne renouvelée utilise maintenant le
+  mot configuré du service + l'index de renouvellement (`"NomCampagne (Jours 2)"` par ex.). Repli sur le
+  nombre de renouvellements directs déjà créés (`renouvellementsDeja`, déjà chargé pour l'éligibilité
+  des prestataires) si la campagne d'origine n'a pas de `numero_campagne` (cas legacy). Un éventuel
+  suffixe `(Mot N)` déjà présent dans le nom (renouvellement d'un renouvellement) est retiré avant
+  d'ajouter le nouveau, pour éviter un empilement du type `"Campagne (Jours 1) (Jours 1)"`.
+- `components/services/DetailService.tsx` : nouveau bloc de configuration "Mot de renouvellement"
+  (même page que le réglage `mode_rapport` existant), avec suggestions rapides ("Renouvellement" /
+  "Jours"), champ texte libre pour un mot personnalisé, bouton "Enregistrer" (PUT scopé à ce seul champ,
+  même pattern que `handleModeChange`) et aperçu du résultat.
+- Portée volontairement limitée au nom enregistré de la campagne — `TypeCampagne` et
+  `TypePaiement.RENOUVELLEMENT` (classification de paiement, sans rapport avec le nommage) ne changent
+  pas.
+
 ## 2026-08-07 — REDEPLOY
 
 ## 2026-08-06 — Niveau de gravité des incidents + avertissement à l'affectation

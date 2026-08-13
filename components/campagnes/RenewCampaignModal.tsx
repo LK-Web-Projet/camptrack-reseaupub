@@ -38,6 +38,8 @@ interface RenewCampaignModalProps {
     onClose: () => void;
     campagneId: string;
     nomCampagne: string;
+    /** Aperçu du libellé qu'aura ce renouvellement (ex. "Jours 4"), calculé côté API. */
+    prochainRenouvellementLabel?: string | null;
     prestataires: PrestataireSummary[];
 }
 
@@ -46,6 +48,7 @@ export default function RenewCampaignModal({
     onClose,
     campagneId,
     nomCampagne,
+    prochainRenouvellementLabel,
     prestataires,
 }: RenewCampaignModalProps) {
     const { apiClient } = useAuth();
@@ -137,10 +140,20 @@ export default function RenewCampaignModal({
         <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
             <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>Renouveler : {nomCampagne}</DialogTitle>
+                    <DialogTitle className="flex items-center gap-2 flex-wrap">
+                        Renouveler : {nomCampagne}
+                        {prochainRenouvellementLabel && (
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#d61353]/10 text-[#d61353]">
+                                {prochainRenouvellementLabel}
+                            </span>
+                        )}
+                    </DialogTitle>
                     <DialogDescription>
                         Créez une nouvelle campagne basée sur celle-ci. Les mêmes vérifications
                         seront effectuées pour les prestataires.
+                        {prochainRenouvellementLabel && (
+                            <> Vous êtes en train de créer <strong>{prochainRenouvellementLabel}</strong>.</>
+                        )}
                     </DialogDescription>
                 </DialogHeader>
 

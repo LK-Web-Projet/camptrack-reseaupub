@@ -16,10 +16,16 @@ function numeroRacine(numero: string): string {
   return numero.replace(/-R\d+$/, "");
 }
 
-export async function genererNumeroRenouvellement(client: Client, numeroOriginal: string): Promise<string> {
+// Retourne le numéro formaté ET l'index brut (réutilisé pour numéroter le nom de la campagne
+// renouvelée, cf. lib/business/renewal.ts — même comptage, une seule source de vérité).
+export async function genererNumeroRenouvellement(
+  client: Client,
+  numeroOriginal: string
+): Promise<{ numero: string; index: number }> {
   const racine = numeroRacine(numeroOriginal);
   const count = await client.campagne.count({
     where: { numero_campagne: { startsWith: `${racine}-R` } },
   });
-  return `${racine}-R${count + 1}`;
+  const index = count + 1;
+  return { numero: `${racine}-R${index}`, index };
 }
