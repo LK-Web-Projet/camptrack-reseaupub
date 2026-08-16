@@ -131,7 +131,8 @@ export async function POST(request: NextRequest) {
       etat,
       description,
       photo_url,
-      preuve_media
+      preuve_media,
+      id_materiel_service
     } = validation.data as MaterielsCase;
 
     // Vérifier que la campagne existe si fournie, et récupérer les infos nécessaires
@@ -168,6 +169,24 @@ export async function POST(request: NextRequest) {
       configPaiement = await getConfigurationPaiement(campagne.id_service, campagne.client.type_client);
     }
 
+    // Matériel configuré (materiels_service) : si fourni, son nom et son propre montant de pénalité
+    // remplacent le nom libre envoyé et le montant global de ConfigurationPaiement — sinon
+    // (id_materiel_service absent), comportement strictement inchangé pour les services qui n'ont
+    // pas encore configuré de matériels.
+    let materielConfigure: { nom_materiel: string; montant_penalite: number } | null = null;
+    if (id_materiel_service) {
+      const materiel = await prisma.materiels_service.findUnique({ where: { id_materiel_service } });
+      if (!materiel) {
+        throw new AppError("Matériel configuré non trouvé", 404);
+      }
+      if (campagne && materiel.id_service !== campagne.id_service) {
+        throw new AppError("Ce matériel n'appartient pas au service de cette campagne", 400);
+      }
+      materielConfigure = materiel;
+    }
+
+    const nomMaterielFinal = materielConfigure?.nom_materiel ?? nom_materiel;
+
     // Vérifier que le prestataire existe si fourni
     if (id_prestataire) {
       const prestataire = await prisma.prestataire.findUnique({
@@ -184,7 +203,7 @@ export async function POST(request: NextRequest) {
         where: {
           id_campagne,
           id_prestataire,
-          nom_materiel
+          nom_materiel: nomMaterielFinal
         }
       });
 
@@ -196,30 +215,34 @@ export async function POST(request: NextRequest) {
     // ========================================================================
     // CALCUL AUTOMATIQUE DE LA PÉNALITÉ
     // ========================================================================
-    // Si l'état est MAUVAIS, appliquer automatiquement une pénalité.
-    // Le montant vient de la configuration de paiement (service + type de client).
-    // Pour BON ou MOYEN, aucune pénalité n'est appliquée
+    // Si l'état est MAUVAIS, appliquer automatiquement une pénalité. Le montant vient du matériel
+    // configuré (materiels_service) s'il y en a un, sinon de la configuration de paiement globale
+    // (service + type de client) comme auparavant. Pour BON ou MOYEN, aucune pénalité n'est appliquée.
     // ========================================================================
     let penaliteCalculee = 0;
     let penaliteAppliquer = false;
 
-    if (etat === 'MAUVAIS' && configPaiement) {
-      penaliteCalculee = configPaiement.montant_penalite;
+    if (etat === 'MAUVAIS' && (materielConfigure || configPaiement)) {
+      penaliteCalculee = materielConfigure ? materielConfigure.montant_penalite : configPaiement!.montant_penalite;
       penaliteAppliquer = true; // Appliquer automatiquement pour état MAUVAIS
     }
 
-    // Créer l'enregistrement
+    // Créer l'enregistrement. Relations passées via `connect` (plutôt que les scalaires
+    // id_campagne/id_prestataire/id_materiel_service bruts) : avec 3 relations optionnelles sur ce
+    // modèle, le client (extension Accelerate) valide parfois les scalaires bruts contre la mauvaise
+    // des deux formes possibles ("Checked"/"Unchecked") — `connect` est sans ambiguïté dans les deux cas.
     const materiels_case = await prisma.materielsCase.create({
       data: {
-        id_campagne: id_campagne || null,
-        id_prestataire: id_prestataire || null,
-        nom_materiel,
+        ...(id_campagne ? { campagne: { connect: { id_campagne } } } : {}),
+        ...(id_prestataire ? { prestataire: { connect: { id_prestataire } } } : {}),
+        nom_materiel: nomMaterielFinal,
         etat,
         description,
         montant_penalite: penaliteCalculee,
         penalite_appliquer: penaliteAppliquer,
         photo_url: photo_url || null,
-        preuve_media: preuve_media || null
+        preuve_media: preuve_media || null,
+        ...(id_materiel_service ? { materiel_service: { connect: { id_materiel_service } } } : {})
       },
       include: {
         campagne: {

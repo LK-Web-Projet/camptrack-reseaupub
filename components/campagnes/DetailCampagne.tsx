@@ -1050,6 +1050,7 @@ export default function DetailCampagne({ id }: { id: string }) {
           isOpen={isMaterielCaseModalOpen}
           onClose={() => { setIsMaterielCaseModalOpen(false); setSelectedPrestataireForMateriel(null); }}
           prestataireId={selectedPrestataireForMateriel.id}
+          idService={campagne?.service?.id_service}
           affectations={[{ campagne: { id_campagne: campagne?.id_campagne || "", nom_campagne: campagne?.nom_campagne || "" } }]}
           onIncidentAdded={() => { fetchCampagne(); toast.success("Vérification enregistrée"); }}
         />

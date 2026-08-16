@@ -523,7 +523,7 @@ export default function DetailPrestataire({ id }: { id: string }) {
 
       {/* Modals */}
       <AddIncidentModal isOpen={isIncidentModalOpen} onClose={() => setIsIncidentModalOpen(false)} prestataireId={id} onIncidentAdded={() => { fetchPrestataire(); fetchIncidents() }} />
-      <AddMaterielCaseModal isOpen={isMaterielCaseModalOpen} onClose={() => setIsMaterielCaseModalOpen(false)} prestataireId={id} affectations={prestataire.affectations || []} onIncidentAdded={fetchPrestataire} />
+      <AddMaterielCaseModal isOpen={isMaterielCaseModalOpen} onClose={() => setIsMaterielCaseModalOpen(false)} prestataireId={id} idService={prestataire.service?.id_service} affectations={prestataire.affectations || []} onIncidentAdded={fetchPrestataire} />
     </div>
   )
 }

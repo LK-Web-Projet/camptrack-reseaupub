@@ -105,6 +105,7 @@ model Service {
   campagnes               Campagne[]
   champs_rapport          champs_rapport[]
   champs_prestataire      champs_prestataire[]
+  materiels_service       materiels_service[]
   configurations_paiement ConfigurationPaiement[]
   documents               DocumentService[]
   dysfonctionnements      Dysfonctionnement[]
@@ -284,21 +285,42 @@ model Transaction {
 }
 
 model MaterielsCase {
-  id_materiels_case  String       @id @default(cuid())
-  id_campagne        String?
-  id_prestataire     String?
-  nom_materiel       String
-  etat               EtatMateriel
-  description        String
-  montant_penalite   Float
-  penalite_appliquer Boolean      @default(false)
-  photo_url          String?
-  date_creation      DateTime     @default(now())
-  preuve_media       String?
-  campagne           Campagne?    @relation(fields: [id_campagne], references: [id_campagne])
-  prestataire        Prestataire? @relation(fields: [id_prestataire], references: [id_prestataire])
+  id_materiels_case   String             @id @default(cuid())
+  id_campagne         String?
+  id_prestataire      String?
+  nom_materiel        String
+  etat                EtatMateriel
+  description         String?
+  montant_penalite    Float
+  penalite_appliquer  Boolean            @default(false)
+  photo_url           String?
+  date_creation       DateTime           @default(now())
+  preuve_media        String?
+  id_materiel_service String?
+  campagne            Campagne?          @relation(fields: [id_campagne], references: [id_campagne])
+  prestataire         Prestataire?       @relation(fields: [id_prestataire], references: [id_prestataire])
+  materiel_service     materiels_service? @relation(fields: [id_materiel_service], references: [id_materiel_service])
 
   @@map("materiels_case")
+}
+
+// Matériel à vérifier, configuré par service (ex. "Panneau", "Support") — chaque matériel a son
+// propre montant de pénalité, appliqué quand son état est constaté MAUVAIS lors d'une vérification
+// (voir app/api/materiels-cases/route.ts). Soft-delete uniquement (`actif:false`) : jamais de
+// suppression physique, pour ne jamais invalider une vérification déjà enregistrée qui le référence.
+model materiels_service {
+  id_materiel_service String          @id @default(cuid())
+  id_service           String
+  nom_materiel         String
+  montant_penalite     Float           @default(0)
+  ordre                Int             @default(0)
+  actif                Boolean         @default(true)
+  created_at           DateTime        @default(now())
+  updated_at           DateTime        @updatedAt
+  service              Service         @relation(fields: [id_service], references: [id_service], onDelete: Cascade)
+  materiels_case       MaterielsCase[]
+
+  @@unique([id_service, nom_materiel])
 }
 
 model FichierCampagne {

@@ -12,6 +12,8 @@ export interface MaterielsCase {
   penalite_appliquer?: boolean
   photo_url?: string | null
   preuve_media?: string | null
+  /** Matériel configuré (materiels_service) dont provient cette vérification, si applicable — voir app/api/materiels-cases/route.ts. */
+  id_materiel_service?: string | null
 }
 
 export interface MaterielsQueryParams {
@@ -45,7 +47,8 @@ export const materielsCaseCreateSchema = Joi.object({
   photo_url: Joi.string().uri({ allowRelative: true }).optional().allow('', null).messages({
     'string.uri': 'L\'URL de la photo doit être une URL valide'
   }),
-  preuve_media: Joi.string().optional().allow('', null)
+  preuve_media: Joi.string().optional().allow('', null),
+  id_materiel_service: Joi.string().optional().allow(null, '')
 }).custom((value, helpers) => {
   // Validation personnalisée : au moins id_campagne ou id_prestataire doit être fourni
   if (!value.id_campagne && !value.id_prestataire) {

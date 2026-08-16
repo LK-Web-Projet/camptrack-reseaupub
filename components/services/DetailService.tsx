@@ -9,6 +9,8 @@ import ServiceChampsRapportManager from "@/components/services/ServiceChampsRapp
 import type { ServiceChampRapport } from "@/components/services/ServiceChampRapportFormModal";
 import ServiceChampsPrestataireManager from "@/components/services/ServiceChampsPrestataireManager";
 import type { ServiceChampPrestataire } from "@/components/services/ServiceChampPrestataireFormModal";
+import MaterielsServiceManager from "@/components/services/MaterielsServiceManager";
+import type { MaterielService } from "@/components/services/MaterielServiceFormModal";
 
 type ModeRapportService = "INSTALLATION_SIMPLE" | "DEPLOIEMENT_JOURNALIER" | "VISITE_PONCTUELLE";
 
@@ -22,6 +24,7 @@ interface ServiceDetail {
   created_at: string;
   champs_rapport: ServiceChampRapport[];
   champs_prestataire: ServiceChampPrestataire[];
+  materiels_service: MaterielService[];
   campagnes: Array<{ id_campagne: string }>;
   prestataires: Array<{ id_prestataire: string }>;
 }
@@ -308,6 +311,8 @@ export default function DetailService({ id }: { id: string }) {
       </div>
 
       <ServiceChampsPrestataireManager idService={id} champs={service.champs_prestataire} onChanged={fetchService} />
+
+      <MaterielsServiceManager idService={id} materiels={service.materiels_service} onChanged={fetchService} />
 
       {service.mode_rapport !== "INSTALLATION_SIMPLE" && (
         <ServiceChampsRapportManager idService={id} champs={service.champs_rapport} onChanged={fetchService} />

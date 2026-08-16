@@ -5,6 +5,134 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-16 — Caméra directe par ligne, suppression de la carte "Preuves Photo" partagée en mode checklist
+
+**Pourquoi :** demande utilisateur, suite de l'entrée précédente — la grande carte "Preuves Photo"
+partagée n'a plus de sens en mode checklist puisque chaque ligne gère déjà sa propre photo ; par
+ailleurs chaque ligne doit pouvoir soit prendre une photo directement (caméra), soit en importer une,
+pas uniquement importer.
+
+**Ce qui a changé :**
+- `AddMaterielCaseModal.tsx` :
+  - La colonne "Preuves Photo" (dropzone + grille multi-photos) n'est plus rendue du tout en mode
+    checklist (`{!modeChecklist && (...)}`) — la grille passe de 2 colonnes à 1 seule dans ce cas.
+    Comportement du flux générique (service sans matériels configurés) inchangé.
+  - Chaque ligne sans photo affiche désormais deux boutons (caméra + import) au lieu d'un seul ; la
+    vue caméra (auparavant intégrée uniquement dans la carte "Preuves Photo") devient un overlay
+    partagé, réutilisé par les deux flux — `pendingPhotoTarget` (déjà utilisé pour l'import) indique
+    si la capture en cours vise une ligne précise de la checklist (une seule photo, la caméra se ferme
+    après la prise) ou le flux générique (caméra reste ouverte pour plusieurs photos, comportement
+    inchangé).
+  - `capturePhoto()` et `stopCamera()` mis à jour pour aiguiller/nettoyer `pendingPhotoTarget` selon
+    le cas.
+
+---
+## 2026-08-16 — Une photo indépendante et optionnelle par matériel dans la checklist
+
+**Pourquoi :** demande utilisateur — chaque ligne de la checklist de vérification matérielle
+(`components/prestataires/AddMaterielCaseModal.tsx`) devient sa propre vérification enregistrée
+(`MaterielsCase`) ; la photo partagée entre toutes les lignes n'avait donc pas de sens. Chaque matériel
+doit pouvoir avoir sa propre photo, indépendante des autres, et facultative.
+
+**Ce qui a changé :**
+- `AddMaterielCaseModal.tsx` : nouvel état `checklistPhotos` (une photo optionnelle par
+  `id_materiel_service`, gérée via un unique input fichier caché réutilisé pour toutes les lignes —
+  `pendingPhotoTarget` retient la ligne ciblée par le prochain choix de fichier). Chaque ligne de la
+  checklist affiche une vignette (avec bouton retirer) ou un bouton "ajouter une photo" si vide.
+- Soumission (mode checklist) : l'upload partagé unique est retiré et remplacé par un upload
+  individuel par matériel juste avant sa création — chaque `POST /api/materiels-cases` reçoit son
+  propre `photo_url`/`preuve_media` (ou `null` si aucune photo choisie pour cette ligne). Un échec
+  d'upload sur une ligne n'empêche pas les autres (toast d'erreur, enregistrement sans photo pour
+  cette ligne uniquement).
+- Flux générique (service sans matériels configurés) : comportement inchangé, l'upload partagé
+  multi-photos reste dans sa branche dédiée telle quelle.
+
+---
+## 2026-08-16 — Fix : `POST /api/materiels-cases` rejetait `id_campagne` après l'ajout de `materiel_service`
+
+**Pourquoi :** demande utilisateur — après application de la migration `materiels_service`, la création
+d'une vérification échouait systématiquement en base réelle avec
+`PrismaClientValidationError: Unknown argument id_campagne. Did you mean campagne?`, alors que le schéma
+généré (vérifié directement dans le client Prisma régénéré) déclare bien `id_campagne` comme champ
+scalaire normal, identique à avant.
+
+**Cause :** `MaterielsCase` a maintenant 3 relations optionnelles (`campagne`, `prestataire`,
+`materiel_service`). Prisma génère deux formes d'input pour `.create()` — une "Checked"
+(`MaterielsCaseCreateInput`, relations uniquement via `connect`/`create` imbriqué, sans les scalaires
+FK bruts) et une "Unchecked" (`MaterielsCaseUncheckedCreateInput`, avec `id_campagne`/`id_prestataire`
+en scalaires directs). Le code passait les scalaires bruts (forme "Unchecked", comme avant l'ajout du
+3ᵉ relation) mais le client (via l'extension `withAccelerate()` dans `lib/prisma.ts`) validait
+apparemment contre la forme "Checked" une fois la 3ᵉ relation ajoutée — rejetant `id_campagne` qui n'y
+figure pas.
+
+**Ce qui a changé :**
+- `app/api/materiels-cases/route.ts` (POST) : `id_campagne`/`id_prestataire`/`id_materiel_service`
+  passés via `connect` imbriqué (`campagne: { connect: { id_campagne } }`, etc.) au lieu des scalaires
+  bruts — syntaxe valide et sans ambiguïté dans les deux formes, contourne le problème quelle qu'en soit
+  la cause exacte côté client Accelerate.
+- Réflexe écarté en cours de diagnostic : ce n'était **pas** un problème de client Prisma périmé (déjà
+  suspecté et vérifié faux — le `schema.prisma` embarqué dans le client régénéré, horodaté après la
+  régénération, contient bien la définition à jour du modèle).
+
+---
+## 2026-08-13 — Matériels à vérifier configurables par service (pénalités par matériel)
+
+**Pourquoi :** demande utilisateur — la vérification matérielle d'un prestataire ne connaissait qu'un
+seul matériel générique codé en dur (`"Matériel Publicitaire"`), avec un montant de pénalité unique par
+service (`ConfigurationPaiement.montant_penalite`). L'utilisateur veut que chaque service définisse sa
+propre liste de matériels à vérifier, chacun avec son propre montant de pénalité si son état est
+constaté dégradé, et que plusieurs matériels dégradés lors d'une même vérification additionnent leurs
+pénalités.
+
+**Découverte utile en explorant le code existant :** la sommation multi-matériels et l'affichage
+historique fonctionnaient déjà sans changement — `app/api/materiels-cases/route.ts` agrège déjà tous les
+`MaterielsCase` d'une paire campagne/prestataire (sans filtrer sur `nom_materiel`), et
+`PrestataireMaterielsModal.tsx` boucle déjà sur une liste. Le seul vrai changement à faire était en
+amont : remplacer le matériel unique par une liste configurable, et créer une ligne `MaterielsCase` par
+matériel coché au lieu d'une seule ligne fourre-tout.
+
+**⚠️ Action requise avant utilisation :** nouvelle table + colonne, pas encore appliquées sur la base à
+la demande de l'utilisateur (même précaution que pour les précédentes migrations additives de ce
+projet) : `prisma/migrations/add_materiels_service.sql` — à exécuter avec
+`npx prisma db execute --file prisma/migrations/add_materiels_service.sql --schema prisma/schema.prisma`
+puis `npx prisma generate`.
+
+**Ce qui a changé :**
+- `prisma/schema.prisma` : nouveau modèle `materiels_service` (`id_service`, `nom_materiel`,
+  `montant_penalite`, `ordre`, `actif`, `@@unique([id_service, nom_materiel])`) — mirroring de
+  `champs_rapport`/`champs_prestataire`, en plus simple (pas de système de types). `MaterielsCase` gagne
+  un `id_materiel_service String?` nullable (lignes existantes et vérifications sur un service non
+  configuré n'en ont pas — rétrocompatible à 100%).
+- `lib/validation/materielServiceSchemas.ts` (nouveau) : schémas Joi create/update.
+- `lib/validation/materielsCaseSchemas.ts` : `id_materiel_service` optionnel ajouté au schéma de
+  création et à l'interface `MaterielsCase`.
+- `app/api/services/[id]/materiels-service/route.ts` (`GET`/`POST`) et `[materielId]/route.ts`
+  (`PATCH` seul, pas de suppression physique — soft-delete via `actif:false`, même philosophie que
+  `champs_rapport`) : CRUD de configuration, rôles `prestataires.lecture` / `services.ecriture`.
+- `app/api/materiels-cases/route.ts` (POST) : accepte un `id_materiel_service` optionnel. S'il est
+  fourni, le `nom_materiel` et le montant de pénalité (si état `MAUVAIS`) viennent du matériel configuré
+  au lieu du nom libre envoyé et de `ConfigurationPaiement.montant_penalite`. S'il est absent,
+  comportement strictement inchangé (repli pour tout service pas encore configuré). Le contrôle
+  anti-doublon existant (`{id_campagne, id_prestataire, nom_materiel}` → 409) fonctionne tel quel avec
+  plusieurs matériels distincts.
+- `components/services/MaterielsServiceManager.tsx` + `MaterielServiceFormModal.tsx` (nouveaux) : UI
+  d'admin (liste, ajout, modification, activer/désactiver), mirroring de
+  `ServiceChampsRapportManager`/`FormModal`. Montés dans `components/services/DetailService.tsx`
+  (nouvelle section "Matériels à vérifier"), qui expose désormais aussi `materiels_service` dans le
+  `select` de `GET /api/services/[id]`.
+- `components/prestataires/AddMaterielCaseModal.tsx` : nouvelle prop `idService`. Si le service a des
+  matériels actifs configurés, l'ancien constat unique (`INCIDENT_CASES`) est remplacé par une
+  **checklist** — un sélecteur BON/MOYEN/MAUVAIS par matériel, avec un total "Pénalité prévue" calculé
+  en direct côté client. À la soumission, une requête `POST /api/materiels-cases` par matériel (photos
+  et description communes, traitement séquentiel, erreurs individuelles signalées sans bloquer les
+  autres). Si le service n'a aucun matériel configuré, l'ancien flux reste strictement inchangé — zéro
+  régression. `idService` propagé depuis `components/prestataires/DetailPrestataire.tsx`
+  (`prestataire.service?.id_service`) et `components/campagnes/DetailCampagne.tsx`
+  (`campagne?.service?.id_service`).
+- Aucun changement nécessaire dans `PrestataireMaterielsModal.tsx` (historique affiché) : boucle déjà
+  sur une liste et affiche chaque `nom_materiel`/`montant_penalite` indépendamment.
+
+---
 ## 2026-08-13 — Champs prestataire dynamiques, configurables par service
 
 **Pourquoi :** demande utilisateur — tous les prestataires affichaient les mêmes champs figés

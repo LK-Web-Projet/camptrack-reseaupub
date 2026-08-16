@@ -56,6 +56,16 @@ export async function GET(
             actif: true
           }
         },
+        materiels_service: {
+          orderBy: { ordre: 'asc' },
+          select: {
+            id_materiel_service: true,
+            nom_materiel: true,
+            montant_penalite: true,
+            ordre: true,
+            actif: true
+          }
+        },
         prestataires: {
           select: {
             id_prestataire: true,
