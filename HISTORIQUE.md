@@ -5,7 +5,7 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
-## 2026-08-16 — Caméra directe par ligne, suppression de la carte "Preuves Photo" partagée en mode checklist
+## 2026-08-16 — Caméra directe par ligne, suppression de la carte "Preuves Photo" partagée en mode checklist - Redeploy
 
 **Pourquoi :** demande utilisateur, suite de l'entrée précédente — la grande carte "Preuves Photo"
 partagée n'a plus de sens en mode checklist puisque chaque ligne gère déjà sa propre photo ; par
