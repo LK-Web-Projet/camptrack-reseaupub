@@ -39,6 +39,8 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
   const [proformas, setProformas] = useState<Proforma[]>([])
   const [proformasError, setProformasError] = useState(false)
   const [proformaSearch, setProformaSearch] = useState("")
+  const [linkedProforma, setLinkedProforma] = useState<Proforma | null>(null)
+  const [linkedProformaIntrouvable, setLinkedProformaIntrouvable] = useState(false)
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
@@ -60,9 +62,32 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
         setProformas(list)
         setProformasError(false)
       } else setProformasError(true)
+
+      // La liste ci-dessus ne contient que les proformas "disponibles" (Valider/Payer/Solde côté app
+      // Finance) — pas forcément la proforma déjà liée à cette campagne, si son statut a changé depuis
+      // (Archiver, Annuler...). On va donc la chercher explicitement par id, sans filtre de statut, pour
+      // afficher la carte "proforma liée" — sans jamais afficher un select vide/trompeur.
+      if (campagne.id_proforma) {
+        try {
+          const linkedRes = await apiClient(`/api/proformas/${campagne.id_proforma}`)
+          if (linkedRes.ok) {
+            setLinkedProforma(await linkedRes.json())
+            setLinkedProformaIntrouvable(false)
+          } else {
+            setLinkedProforma(null)
+            setLinkedProformaIntrouvable(true)
+          }
+        } catch {
+          setLinkedProforma(null)
+          setLinkedProformaIntrouvable(true)
+        }
+      } else {
+        setLinkedProforma(null)
+        setLinkedProformaIntrouvable(false)
+      }
     } catch { /* ignore */ }
     finally { setLoading(false) }
-  }, [apiClient])
+  }, [apiClient, campagne.id_proforma])
 
   useEffect(() => { if (isOpen) { fetchOptions(); setProformaSearch("") } }, [isOpen, fetchOptions])
 
@@ -120,6 +145,11 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
       } finally { setSubmitting(false) }
     },
   })
+
+  // Carte "proforma liée" affichée uniquement si le champ pointe encore vers la proforma chargée à
+  // l'ouverture (peu importe son statut actuel côté app Finance) — dès qu'on la détache (❌) ou qu'on
+  // en choisit une autre dans le select, cette condition devient fausse et le select reprend la main.
+  const afficherCarteProforma = !!formik.values.id_proforma && linkedProforma?.id === formik.values.id_proforma
 
   if (!isOpen) return null
 
@@ -209,26 +239,55 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
 
               <div>
                 <label className={labelCls}>Proforma liée (optionnel)</label>
-                <Select value={formik.values.id_proforma} onValueChange={v => formik.setFieldValue("id_proforma", v)}>
-                  <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder={proformasError ? "Indisponible" : "Sélectionner"} /></SelectTrigger>
-                  <SelectContent>
-                    <div className="sticky top-0 z-10 bg-white dark:bg-gray-800 p-1.5" onKeyDown={e => e.stopPropagation()}>
-                      <input
-                        type="text"
-                        placeholder="Rechercher (numéro, client)..."
-                        value={proformaSearch}
-                        onChange={e => setProformaSearch(e.target.value)}
-                        onClick={e => e.stopPropagation()}
-                        className="w-full px-2 h-8 text-sm border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#d61353]"
-                      />
+                {afficherCarteProforma ? (
+                  <div className="flex items-center justify-between gap-3 px-3 h-auto py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700/50">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">
+                        {linkedProforma!.numero || linkedProforma!.id}
+                      </p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                        {linkedProforma!.client?.nom ? `${linkedProforma!.client.nom} — ` : ""}
+                        {typeof linkedProforma!.totalTTC === "number"
+                          ? new Intl.NumberFormat("fr-FR", { style: "currency", currency: linkedProforma!.devise || "XOF", minimumFractionDigits: 0 }).format(linkedProforma!.totalTTC)
+                          : null}
+                      </p>
                     </div>
-                    {filteredProformas.length === 0 && (
-                      <div className="px-2 py-2 text-xs text-gray-400">Aucun résultat</div>
+                    <button
+                      type="button"
+                      title="Détacher cette proforma"
+                      onClick={() => formik.setFieldValue("id_proforma", "")}
+                      className="shrink-0 w-7 h-7 flex items-center justify-center rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <Select value={formik.values.id_proforma} onValueChange={v => formik.setFieldValue("id_proforma", v)}>
+                      <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder={proformasError ? "Indisponible" : "Sélectionner"} /></SelectTrigger>
+                      <SelectContent>
+                        <div className="sticky top-0 z-10 bg-white dark:bg-gray-800 p-1.5" onKeyDown={e => e.stopPropagation()}>
+                          <input
+                            type="text"
+                            placeholder="Rechercher (numéro, client)..."
+                            value={proformaSearch}
+                            onChange={e => setProformaSearch(e.target.value)}
+                            onClick={e => e.stopPropagation()}
+                            className="w-full px-2 h-8 text-sm border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#d61353]"
+                          />
+                        </div>
+                        {filteredProformas.length === 0 && (
+                          <div className="px-2 py-2 text-xs text-gray-400">Aucun résultat</div>
+                        )}
+                        {filteredProformas.map(p => <SelectItem key={p.id} value={p.id}>{p.numero || p.id}{p.client?.nom ? ` — ${p.client.nom}` : ""}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    {proformasError && <p className={errCls}>Impossible de charger les proformas (app proforma indisponible).</p>}
+                    {linkedProformaIntrouvable && (
+                      <p className={errCls}>La proforma précédemment liée est introuvable (peut-être supprimée côté app Finance) — sélectionnez-en une nouvelle si besoin.</p>
                     )}
-                    {filteredProformas.map(p => <SelectItem key={p.id} value={p.id}>{p.numero || p.id}{p.client?.nom ? ` — ${p.client.nom}` : ""}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-                {proformasError && <p className={errCls}>Impossible de charger les proformas (app proforma indisponible).</p>}
+                  </>
+                )}
               </div>
 
               <div>

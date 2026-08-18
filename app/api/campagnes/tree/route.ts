@@ -44,6 +44,7 @@ export async function GET(request: NextRequest) {
         status: true,
         date_creation: true,
         id_campagne_parent: true,
+        id_proforma: true,
         client: { select: { id_client: true, nom: true, prenom: true, entreprise: true } },
         service: { select: { id_service: true, nom: true } },
         lieu: { select: { id_lieu: true, nom: true, ville: true } },
