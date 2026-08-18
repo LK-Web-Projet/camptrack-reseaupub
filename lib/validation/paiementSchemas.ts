@@ -70,6 +70,7 @@ export interface TransactionCreate {
   moyen_paiement?: string
   reference?: string
   note?: string
+  cashRegisterId: number
 }
 
 // Schéma pour créer une transaction
@@ -81,7 +82,11 @@ export const transactionCreateSchema = Joi.object({
   }),
   moyen_paiement: Joi.string().optional().allow(''),
   reference: Joi.string().optional().allow(''),
-  note: Joi.string().optional().allow('')
+  note: Joi.string().optional().allow(''),
+  cashRegisterId: Joi.number().integer().required().messages({
+    'number.base': 'Choisissez une caisse',
+    'any.required': 'Choisissez une caisse'
+  })
 })
 
 export { validateData }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
 import { X, Save, DollarSign } from "lucide-react";
@@ -12,6 +12,11 @@ interface TransactionModalProps {
     paiementId: string;
     onSuccess: () => void;
     resteAPayer: number;
+}
+
+interface CashRegister {
+    id: number;
+    name: string;
 }
 
 export default function TransactionModal({
@@ -26,7 +31,26 @@ export default function TransactionModal({
     const [moyenPaiement, setMoyenPaiement] = useState("");
     const [reference, setReference] = useState("");
     const [note, setNote] = useState("");
+    const [cashRegisterId, setCashRegisterId] = useState("");
+    const [cashRegisters, setCashRegisters] = useState<CashRegister[]>([]);
+    const [loadingCashRegisters, setLoadingCashRegisters] = useState(false);
     const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        (async () => {
+            try {
+                setLoadingCashRegisters(true);
+                const res = await apiClient("/api/paiements/cash-registers");
+                const data = await res.json();
+                setCashRegisters(data.cashRegisters || []);
+            } catch {
+                toast.error("Impossible de charger la liste des caisses");
+            } finally {
+                setLoadingCashRegisters(false);
+            }
+        })();
+    }, [isOpen, apiClient]);
 
     if (!isOpen) return null;
 
@@ -43,12 +67,13 @@ export default function TransactionModal({
                     moyen_paiement: moyenPaiement,
                     reference,
                     note,
+                    cashRegisterId: parseInt(cashRegisterId, 10),
                 }),
             });
 
             if (!res.ok) {
                 const err = await res.json();
-                throw new Error(err.message || "Erreur lors de l'ajout de la transaction");
+                throw new Error(err.error || err.message || "Erreur lors de l'ajout de la transaction");
             }
 
             toast.success("Transaction ajoutée avec succès");
@@ -89,6 +114,23 @@ export default function TransactionModal({
                             className="w-full"
                         />
                         <p className="text-xs text-gray-500 mt-1">Reste à payer : {resteAPayer} FCFA</p>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium mb-1">Caisse</label>
+                        <select
+                            value={cashRegisterId}
+                            onChange={(e) => setCashRegisterId(e.target.value)}
+                            required
+                            disabled={loadingCashRegisters}
+                            className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 focus:ring-[#d61353]"
+                        >
+                            <option value="">{loadingCashRegisters ? "Chargement..." : "Sélectionner une caisse..."}</option>
+                            {cashRegisters.map((cr) => (
+                                <option key={cr.id} value={cr.id}>{cr.name}</option>
+                            ))}
+                        </select>
+                        <p className="text-xs text-gray-500 mt-1">Cette transaction sera enregistrée comme dépense dans cette caisse.</p>
                     </div>
 
                     <div>
