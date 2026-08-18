@@ -8,6 +8,7 @@ import {
     type TransactionCreate,
 } from "@/lib/validation/paiementSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { createCashJournalDepense } from "@/lib/integrations/proformaClient";
 
 // POST /api/paiements/[id]/transactions - Ajouter une transaction
 export async function POST(
@@ -27,13 +28,21 @@ export async function POST(
             throw new AppError(validation.error, 400);
         }
 
-        const { montant, moyen_paiement, reference, note } = validation.data as TransactionCreate;
+        const { montant, moyen_paiement, reference, note, cashRegisterId } = validation.data as TransactionCreate;
 
-        // 1. Récupérer le paiement
+        // 1. Récupérer le paiement (avec de quoi construire le libellé de la dépense de caisse :
+        // nom du prestataire + campagne, via l'affectation — PaiementPrestataire n'a pas de relation
+        // directe vers campagne/prestataire, contrairement à MaterielsCase)
         const paiement = await prisma.paiementPrestataire.findUnique({
             where: { id_paiement: id },
             include: {
                 transactions: true,
+                affectation: {
+                    include: {
+                        campagne: { select: { nom_campagne: true, id_proforma: true } },
+                        prestataire: { select: { nom: true, prenom: true } },
+                    },
+                },
             },
         });
 
@@ -41,7 +50,20 @@ export async function POST(
             throw new AppError("Paiement non trouvé", 404);
         }
 
-        // 2. Créer la transaction
+        // 2. Enregistrer la dépense dans le journal de caisse de l'app Finance AVANT toute écriture
+        // locale — cet appel externe n'est pas annulable une fois accepté, donc on ne crée la
+        // Transaction locale que si celui-ci a réussi (pas de paiement camptrack sans son pendant
+        // en caisse).
+        const { nom, prenom } = paiement.affectation.prestataire;
+        const libelle = `Paiement prestataire ${nom} ${prenom} — campagne ${paiement.affectation.campagne.nom_campagne}`;
+        const depense = await createCashJournalDepense({
+            cashRegisterId,
+            montant,
+            libelle,
+            proformaId: paiement.affectation.campagne.id_proforma ?? undefined,
+        });
+
+        // 3. Créer la transaction
         const transaction = await prisma.transaction.create({
             data: {
                 id_paiement: id,
@@ -50,10 +72,12 @@ export async function POST(
                 reference,
                 note,
                 created_by: authCheck.user?.id_user,
+                cash_register_id: cashRegisterId,
+                cash_journal_entry_id: String(depense.cashJournalEntry.id),
             },
         });
 
-        // 3. Calculer le nouveau statut
+        // 4. Calculer le nouveau statut
         const totalTransactions = paiement.transactions.reduce(
             (acc, t) => acc + t.montant,
             0
@@ -66,7 +90,7 @@ export async function POST(
             statut = "PARTIEL";
         }
 
-        // 4. Mettre à jour le paiement
+        // 5. Mettre à jour le paiement
         const updatedPaiement = await prisma.paiementPrestataire.update({
             where: { id_paiement: id },
             data: {

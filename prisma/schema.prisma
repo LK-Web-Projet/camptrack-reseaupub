@@ -269,16 +269,18 @@ model PaiementPrestataire {
 }
 
 model Transaction {
-  id_transaction   String              @id @default(cuid())
-  id_paiement      String
-  montant          Float
-  date_transaction DateTime            @default(now())
-  moyen_paiement   String?
-  reference        String?
-  note             String?
-  created_at       DateTime            @default(now())
-  created_by       String?
-  paiement         PaiementPrestataire @relation(fields: [id_paiement], references: [id_paiement], onDelete: Cascade)
+  id_transaction        String              @id @default(cuid())
+  id_paiement           String
+  montant               Float
+  date_transaction      DateTime            @default(now())
+  moyen_paiement        String?
+  reference              String?
+  note                    String?
+  created_at             DateTime            @default(now())
+  created_by             String?
+  cash_register_id       Int?
+  cash_journal_entry_id  String?
+  paiement                PaiementPrestataire @relation(fields: [id_paiement], references: [id_paiement], onDelete: Cascade)
 
   @@index([id_paiement])
   @@map("transactions")

@@ -5,7 +5,74 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
-## 2026-08-16 — Caméra directe par ligne, suppression de la carte "Preuves Photo" partagée en mode checklist - Redeploy
+## 2026-08-18 — Fix : proforma liée invisible à la modification d'une campagne + carte de détachement explicite
+
+**Pourquoi :** signalement utilisateur — sur le formulaire de modification d'une campagne, le champ
+"Proforma liée" paraissait toujours vide, comme si aucune proforma n'était associée, alors qu'une l'était
+réellement (visible dans `DetailCampagne.tsx`). **Deux causes distinctes, cumulées** :
+1. La modification s'ouvre depuis les listes (`CampagneTreeTable.tsx`/`CampagneTable.tsx`), pas depuis
+   `DetailCampagne.tsx` — et `GET /api/campagnes/tree` (utilisé par `CampagneTreeTable`, le tableau
+   actuellement affiché) ne sélectionnait pas `id_proforma` du tout. La campagne passée à
+   `EditCampagneModal` n'avait donc jamais cette info, quel que soit l'état du formulaire — même bug de
+   fond que le `lieu` non pré-rempli corrigé le 2026-08-13 sur cette même route. `GET /api/campagnes`
+   (utilisé par `CampagneTable`) sélectionnait déjà `id_proforma` correctement, donc seul le chemin
+   "tree" était affecté.
+2. Même quand `id_proforma` est bien reçu, le `<select>` n'était peuplé qu'avec les proformas
+   "disponibles" côté app Finance (statuts `Valider`/`Payer`/`Solde`) — si la proforma déjà liée était
+   passée à un autre statut depuis (`Archiver`, `Annuler`...), elle disparaissait de la liste et le champ
+   semblait vide quand même.
+
+L'utilisateur a explicitement demandé une UX plus sûre qu'un simple ré-affichage dans le select : la
+proforma liée doit être visible dans une carte dédiée, avec un détachement explicite (❌) obligatoire
+avant de pouvoir en choisir une nouvelle — pour ne jamais remplacer par mégarde le lien vers une facture
+existante (ce lien conditionne aussi l'intégration caisse du 2026-08-18 ci-dessous, via `proformaId`).
+
+**Ce qui a changé :**
+- `app/api/campagnes/tree/route.ts` : `id_proforma: true` ajouté au `select` — cause racine du "toujours
+  vide" côté tableau tree.
+- `components/campagnes/EditCampagne.tsx` : à l'ouverture, la proforma réellement liée à la campagne est
+  en plus récupérée par id (`GET /api/proformas/{id}`, sans filtre de statut), indépendamment de la liste
+  des proformas "disponibles" utilisée par le select — couvre le cas où son statut a changé depuis.
+- Tant que le champ pointe vers cette proforma, une carte horizontale s'affiche (numéro, client, montant
+  TTC) à la place du `<select>`, avec un bouton ❌ pour la détacher — le `<select>` de recherche ne
+  réapparaît qu'après ce geste explicite (ou s'il n'y avait aucune proforma liée au départ).
+- Si la proforma liée est introuvable (supprimée côté app Finance), message d'avertissement explicite au
+  lieu d'un champ silencieusement vide.
+
+---
+## 2026-08-18 — Chaque transaction de paiement prestataire enregistrée dans le journal de caisse (app Finance/Proforma)
+
+**Pourquoi :** demande utilisateur — faciliter le suivi côté finance en poussant automatiquement chaque
+paiement prestataire enregistré dans camptrack vers le journal de caisse de l'app Finance/Proforma
+(nouvelle route d'intégration serveur-à-serveur `POST /api/integration/cash-journal/depenses`), avec un
+libellé construit à partir du nom du prestataire et de la campagne. Point d'accroche unique et
+volontaire : `POST /api/paiements/detail/[id]/transactions` (flux réellement utilisé aujourd'hui pour
+saisir un paiement, partiel ou total) — pas la bascule `statut_paiement` en masse (legacy), ni la
+création d'un paiement déjà payé à la volée, tous deux non branchés sur ce chantier.
+
+**Ce qui a changé :**
+- `lib/integrations/proformaClient.ts` : deux nouvelles fonctions (`listCashRegisters`,
+  `createCashJournalDepense`), même convention que le reste du fichier (`fetch` natif, `AppError`,
+  `PROFORMA_API_URL`/`PROFORMA_API_KEY`).
+- `prisma/schema.prisma` (`Transaction`) : `cash_register_id`, `cash_journal_entry_id` (nullables,
+  purement informatifs) pour tracer l'écriture de caisse correspondant à chaque transaction. Migration
+  préparée dans `prisma/migrations/add_transaction_cash_journal.sql`, pas exécutée.
+- `app/api/paiements/detail/[id]/transactions/route.ts` : appelle désormais l'app Finance **avant**
+  toute écriture locale (dépense non annulable une fois acceptée côté externe) — en cas d'échec (solde
+  de caisse insuffisant, caisse invalide, app indisponible), la requête échoue entièrement et **aucune**
+  `Transaction`/mise à jour de statut n'a lieu en local, pour ne jamais désynchroniser les deux systèmes.
+  `proformaId` envoyé quand la campagne a un `id_proforma` (rattachement automatique à la facture côté
+  app Finance), omis sinon (simple dépense de caisse).
+- Nouvelle route `GET /api/paiements/cash-registers` (proxy vers `listCashRegisters`) — la clé
+  `PROFORMA_API_KEY` reste strictement côté serveur, jamais exposée au navigateur.
+- `components/paiements/TransactionModal.tsx` : nouveau champ obligatoire "Caisse" (chargé en direct
+  depuis l'app Finance, jamais codé en dur) ; le message d'erreur affiché à l'échec est désormais celui
+  renvoyé par le serveur (`err.error`, ex. "solde de caisse insuffisant") au lieu d'un message générique.
+- `.env.exemple` : ajout de `PROFORMA_API_URL`/`PROFORMA_API_KEY` (déjà utilisées en prod pour les
+  proformas, mais absentes de ce fichier par oubli — corrigé au passage puisque ce chantier en dépend).
+
+---
+## 2026-08-16 — Caméra directe par ligne, suppression de la carte "Preuves Photo" partagée en mode checklist
 
 **Pourquoi :** demande utilisateur, suite de l'entrée précédente — la grande carte "Preuves Photo"
 partagée n'a plus de sens en mode checklist puisque chaque ligne gère déjà sa propre photo ; par

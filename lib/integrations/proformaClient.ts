@@ -48,3 +48,41 @@ export async function getProforma(id: string) {
   }
   return res.json();
 }
+
+export async function listCashRegisters() {
+  const res = await fetch(`${baseUrl()}/api/integration/cash-journal/registers`, {
+    headers: baseHeaders(),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new AppError("Impossible de récupérer la liste des caisses (app Finance indisponible ou clé invalide)", 502);
+  }
+  return res.json() as Promise<{ id: number; name: string }[]>;
+}
+
+export async function createCashJournalDepense(payload: {
+  cashRegisterId: number;
+  montant: number;
+  libelle: string;
+  proformaId?: string;
+}) {
+  const res = await fetch(`${baseUrl()}/api/integration/cash-journal/depenses`, {
+    method: "POST",
+    headers: baseHeaders(),
+    cache: "no-store",
+    body: JSON.stringify(payload),
+  });
+  if (res.status === 400 || res.status === 404) {
+    // Message explicite renvoyé par l'app Finance (ex: solde insuffisant, caisse introuvable) —
+    // on le propage tel quel plutôt qu'un message générique.
+    const data = await res.json().catch(() => ({}) as { error?: string });
+    throw new AppError(data.error || "Dépense refusée par l'app Finance", res.status);
+  }
+  if (!res.ok) {
+    throw new AppError("Impossible d'enregistrer la dépense dans le journal de caisse", 502);
+  }
+  return res.json() as Promise<{
+    cashJournalEntry: { id: number | string; montant: number; solde: number };
+    paiement?: { id: string; invoiceId: string };
+  }>;
+}
