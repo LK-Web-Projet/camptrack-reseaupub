@@ -161,6 +161,7 @@ export default function DetailCampagne({ id }: { id: string }) {
   const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
   const [selectedPrestataireForPhoto, setSelectedPrestataireForPhoto] = useState<{ id: string; photo_url: string | null } | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [lightboxPrestataireId, setLightboxPrestataireId] = useState<string | null>(null);
 
   const [fileType, setFileType] = useState("");
   const [fileUpload, setFileUpload] = useState<File | null>(null);
@@ -720,7 +721,7 @@ export default function DetailCampagne({ id }: { id: string }) {
 
                       <td className="px-4 py-3">
                         {a.image_affiche ? (
-                          <button type="button" onClick={() => setLightboxUrl(a.image_affiche!)} className="group relative h-10 w-10 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-600 cursor-zoom-in">
+                          <button type="button" onClick={() => { setLightboxUrl(a.image_affiche!); setLightboxPrestataireId(a.prestataire.id_prestataire); }} className="group relative h-10 w-10 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-600 cursor-zoom-in">
                             <img src={a.image_affiche} alt="Affiche" className="h-full w-full object-cover group-hover:opacity-70 transition" />
                           </button>
                         ) : (
@@ -1034,8 +1035,25 @@ export default function DetailCampagne({ id }: { id: string }) {
 
       {/* Lightbox */}
       {lightboxUrl && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/85 backdrop-blur-sm" onClick={() => setLightboxUrl(null)}>
-          <button onClick={() => setLightboxUrl(null)} className="absolute top-4 right-4 w-10 h-10 flex items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/85 backdrop-blur-sm" onClick={() => { setLightboxUrl(null); setLightboxPrestataireId(null); }}>
+          {isAdmin && lightboxPrestataireId && (
+            <button
+              type="button"
+              onClick={e => {
+                e.stopPropagation();
+                setSelectedPrestataireForPhoto({ id: lightboxPrestataireId, photo_url: lightboxUrl });
+                setIsPhotoModalOpen(true);
+                setLightboxUrl(null);
+                setLightboxPrestataireId(null);
+              }}
+              className="absolute top-4 left-4 flex items-center gap-2 px-3 h-10 rounded-full bg-white/10 text-white text-sm font-medium hover:bg-white/20 transition"
+              title="Remplacer cette photo (en cas d'erreur d'assignation)"
+            >
+              <Camera className="w-4 h-4" />
+              Remplacer la photo
+            </button>
+          )}
+          <button onClick={() => { setLightboxUrl(null); setLightboxPrestataireId(null); }} className="absolute top-4 right-4 w-10 h-10 flex items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition">
             <X className="w-5 h-5" />
           </button>
           <div className="relative max-w-[90vw] max-h-[90vh]" onClick={e => e.stopPropagation()}>
