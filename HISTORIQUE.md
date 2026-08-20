@@ -5,6 +5,25 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-20 — Ajout : modification directe du statut d'affectation depuis le tableau des prestataires
+
+**Pourquoi :** demande utilisateur — dans le tableau des prestataires d'une campagne
+(`DetailCampagne.tsx`), le statut d'affectation (colonne "Statut") était un badge en lecture seule ; pour
+le changer il fallait passer par des actions indirectes (désinstallation, etc.). L'utilisateur veut pouvoir
+le modifier directement via un select, **y compris quand la ligne est grisée** (statut `INACTIF` — la
+ligne entière passe en `opacity-50`), pour pouvoir corriger une désactivation faite par erreur.
+
+**Ce qui a changé :**
+- `components/campagnes/DetailCampagne.tsx` : la colonne "Statut" affiche un `<select>` (ACTIF / INACTIF /
+  TERMINE / ANNULE) pour les utilisateurs `canWrite` (ADMIN/SUPERVISEUR_CAMPAGNE) — inchangé (badge en
+  lecture seule) pour les autres rôles. Le `<select>` reste pleinement interactif même sur une ligne
+  `INACTIF` : le grisé de la ligne n'est qu'un `opacity-50` CSS, aucun `disabled`/`pointer-events-none`
+  n'est appliqué à l'élément. Un nouveau `handleStatusChange` appelle le `PUT
+  /api/campagnes/{id}/prestataires/{prestataireId}` existant (déjà capable d'accepter `status`, sans
+  changement backend nécessaire) puis rafraîchit la campagne. Le rôle `canWrite` correspond exactement à
+  `ROLES.prestataires.ecriture` (ADMIN + SUPERVISEUR_CAMPAGNE) côté API, donc pas de 403 silencieux.
+
+---
 ## 2026-08-20 — Fix : proforma liée non reportée lors du renouvellement d'une campagne
 
 **Pourquoi :** signalement utilisateur — au renouvellement d'une campagne, `id_proforma` de la campagne
