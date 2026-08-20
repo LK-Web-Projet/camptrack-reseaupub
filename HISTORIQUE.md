@@ -5,6 +5,24 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-20 — Ajout : remplacement de la photo affiche depuis l'aperçu (correction d'erreur d'assignation)
+
+**Pourquoi :** demande utilisateur — dans la liste des prestataires d'une campagne
+(`DetailCampagne.tsx`), le bouton "Ajouter photo" ne s'affichait que tant qu'aucune photo n'était encore
+enregistrée (`!a.image_affiche`). Une fois une photo affiche présente, il n'y avait aucun moyen de la
+corriger depuis l'interface si elle avait été mal assignée (mauvaise photo au mauvais prestataire) — il
+fallait repasser par la désinstallation/réassignation. L'utilisateur veut pouvoir revoir la photo en grand
+et, si son rôle est ADMIN, la remplacer directement depuis cet aperçu.
+
+**Ce qui a changé :**
+- `components/campagnes/DetailCampagne.tsx` : la lightbox de prévisualisation (`lightboxUrl`) retient
+  désormais aussi l'id du prestataire concerné (`lightboxPrestataireId`). Un bouton "Remplacer la photo",
+  visible uniquement si `isAdmin`, apparaît en haut à gauche de l'aperçu ; il ouvre la modale existante
+  `UpdateCampaignPhotoModal` (déjà utilisée pour l'ajout initial) pré-remplie avec la photo actuelle,
+  réutilisant le flux d'upload (`POST /api/campagnes/upload`) et de mise à jour (`PUT
+  /api/campagnes/{id}/prestataires/{prestataireId}`) déjà en place. Aucune nouvelle route ni modale créée.
+
+---
 ## 2026-08-18 — Fix : proforma liée invisible à la modification d'une campagne + carte de détachement explicite
 
 **Pourquoi :** signalement utilisateur — sur le formulaire de modification d'une campagne, le champ
