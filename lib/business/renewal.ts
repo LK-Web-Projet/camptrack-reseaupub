@@ -201,6 +201,7 @@ export async function renewCampaign(
                 id_service: campagneOriginale.id_service,
                 id_gestionnaire: campagneOriginale.id_gestionnaire,
                 id_superviseur: campagneOriginale.id_superviseur,
+                id_proforma: campagneOriginale.id_proforma,
                 numero_campagne,
                 nom_campagne,
                 description: campagneOriginale.description,

@@ -5,6 +5,21 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-20 — Fix : proforma liée non reportée lors du renouvellement d'une campagne
+
+**Pourquoi :** signalement utilisateur — au renouvellement d'une campagne, `id_proforma` de la campagne
+mère doit être repris tel quel par la campagne renouvelée (même logique de continuité que les autres
+champs copiés : client, lieu, service, gestionnaire...). Or `lib/business/renewal.ts` lisait bien
+`campagneOriginale.id_proforma` (champ scalaire renvoyé par défaut par Prisma) mais ne le passait jamais
+dans le `data` du `tx.campagne.create` de la nouvelle campagne — la campagne renouvelée se retrouvait donc
+systématiquement sans proforma liée, même si la mère en avait une.
+
+**Ce qui a changé :**
+- `lib/business/renewal.ts` : ajout de `id_proforma: campagneOriginale.id_proforma` dans les données de
+  création de la nouvelle campagne (`renewCampaign`), aux côtés des autres champs déjà repris de la
+  campagne mère.
+
+---
 ## 2026-08-20 — Ajout : remplacement de la photo affiche depuis l'aperçu (correction d'erreur d'assignation)
 
 **Pourquoi :** demande utilisateur — dans la liste des prestataires d'une campagne
