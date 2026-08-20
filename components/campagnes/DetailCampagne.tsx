@@ -162,6 +162,7 @@ export default function DetailCampagne({ id }: { id: string }) {
   const [selectedPrestataireForPhoto, setSelectedPrestataireForPhoto] = useState<{ id: string; photo_url: string | null } | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [lightboxPrestataireId, setLightboxPrestataireId] = useState<string | null>(null);
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
 
   const [fileType, setFileType] = useState("");
   const [fileUpload, setFileUpload] = useState<File | null>(null);
@@ -241,6 +242,27 @@ export default function DetailCampagne({ id }: { id: string }) {
       setCampagne(prev => prev ? { ...prev, fichiers: [body.fichier, ...(prev.fichiers || [])] } : null);
       setFileUpload(null); setFileType(""); setIsUploadDialogOpen(false);
     } catch (err) { toast.error(err instanceof Error ? err.message : "Erreur upload"); }
+  };
+
+  // Changement direct du statut d'une affectation depuis le tableau (select) — reste accessible même
+  // quand la ligne est grisée (statut INACTIF), pour permettre de corriger une désactivation par erreur.
+  const handleStatusChange = async (prestataireId: string, newStatus: string) => {
+    setUpdatingStatusId(prestataireId);
+    try {
+      const res = await apiClient(`/api/campagnes/${id}/prestataires/${prestataireId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Erreur lors du changement de statut");
+      toast.success("Statut mis à jour");
+      fetchCampagne();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erreur lors du changement de statut");
+    } finally {
+      setUpdatingStatusId(null);
+    }
   };
 
   // Avant d'assigner, avertit si un des prestataires sélectionnés a un incident GRAVE en cours —
@@ -738,7 +760,31 @@ export default function DetailCampagne({ id }: { id: string }) {
                         {a.date_fin ? new Date(a.date_fin).toLocaleDateString("fr-FR") : "—"}
                       </td>
                       <td className="px-4 py-3">
-                        {a.status ? (
+                        {canWrite ? (
+                          <select
+                            value={a.status ?? ""}
+                            disabled={updatingStatusId === a.prestataire.id_prestataire}
+                            onClick={e => e.stopPropagation()}
+                            onChange={e => handleStatusChange(a.prestataire.id_prestataire, e.target.value)}
+                            title="Modifier le statut de cette affectation"
+                            className={`text-xs font-medium rounded-full px-2 py-1 border-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#d61353]/40 disabled:opacity-50 disabled:cursor-wait ${
+                              a.status === "ACTIF"
+                                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 ring-1 ring-emerald-200 dark:ring-emerald-800"
+                                : a.status === "INACTIF"
+                                ? "bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400 ring-1 ring-gray-200 dark:ring-gray-600"
+                                : a.status === "TERMINE"
+                                ? "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 ring-1 ring-blue-200 dark:ring-blue-800"
+                                : a.status === "ANNULE"
+                                ? "bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400 ring-1 ring-red-200 dark:ring-red-800"
+                                : "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300"
+                            }`}
+                          >
+                            <option value="ACTIF">Actif</option>
+                            <option value="INACTIF">Inactif</option>
+                            <option value="TERMINE">Terminé</option>
+                            <option value="ANNULE">Annulé</option>
+                          </select>
+                        ) : a.status ? (
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
                             a.status === "ACTIF"
                               ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 ring-1 ring-emerald-200 dark:ring-emerald-800"
