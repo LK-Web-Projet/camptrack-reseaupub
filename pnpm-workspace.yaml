@@ -1,14 +1,12 @@
-ignoredBuiltDependencies:
-  - '@prisma/client'
-
-onlyBuiltDependencies:
-  - '@prisma/engines'
-  - '@scarf/scarf'
-  - '@tree-sitter-grammars/tree-sitter-yaml'
-  - core-js-pure
-  - esbuild
-  - prisma
-  - sharp
-  - tree-sitter
-  - tree-sitter-json
-  - unrs-resolver
+allowBuilds:
+  '@prisma/client': true
+  '@prisma/engines': true
+  '@scarf/scarf': false
+  '@tree-sitter-grammars/tree-sitter-yaml': false
+  core-js-pure: false
+  esbuild: false
+  prisma: true
+  sharp: true
+  tree-sitter: false
+  tree-sitter-json: false
+  unrs-resolver: false
