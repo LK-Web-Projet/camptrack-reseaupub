@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { useAuth } from "@/app/context/AuthContext"
 import { ThemeToggleButton } from "@/components/common/ThemeToggleButton"
 import { Logo } from "@/components/ui/logo"
-import { Eye, EyeOff } from "lucide-react"
+import { Eye, EyeOff, Megaphone } from "lucide-react"
 import { toast, ToastContainer } from "react-toastify"
 import "react-toastify/dist/ReactToastify.css"
 
@@ -69,7 +69,14 @@ export default function LoginPage() {
       </div>
 
       {/* Partie droite : formulaire */}
-      <div className="md:w-1/2 w-full flex flex-1 justify-center items-center bg-white dark:bg-gray-900">
+      <div className="md:w-1/2 w-full flex flex-1 justify-center items-center bg-white dark:bg-gray-900 relative">
+        {/* Badge de marque — mobile uniquement, le panneau de gauche étant caché en dessous de md */}
+        <div className="md:hidden absolute top-4 left-4 flex items-center gap-2">
+          <div className="w-8 h-8 rounded-lg bg-[#d61353] flex items-center justify-center shadow-md shadow-[#d61353]/30 shrink-0">
+            <Megaphone className="w-4 h-4 text-white" />
+          </div>
+          <span className="text-sm font-bold tracking-tight text-gray-900 dark:text-white">CampTrack</span>
+        </div>
         <div className="absolute top-4 right-4 cursor-pointer">
           <ThemeToggleButton />
         </div>
