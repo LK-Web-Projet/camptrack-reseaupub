@@ -208,7 +208,7 @@ export default function PhotoTerrainHistorique() {
               const isAdmin = user?.type_user === "ADMIN"
               const canEdit = isAdmin || (isEquipe && saisie.auteur.id_user === user?.id_user)
               return (
-                <div key={saisie.id_saisie} className="flex gap-3 p-4 hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
+                <div key={saisie.id_saisie} className="flex flex-col sm:flex-row gap-3 p-4 hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
                   {/* Vignettes */}
                   <div className="flex gap-1.5 shrink-0">
                     {urls.slice(0, 2).map((url, i) => (
@@ -242,7 +242,7 @@ export default function PhotoTerrainHistorique() {
                         {saisie.objet && (
                           <p className="text-xs text-gray-400 italic truncate">{saisie.objet}</p>
                         )}
-                        <div className="flex items-center gap-3 text-xs text-gray-400 pt-0.5">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400 pt-0.5">
                           <span className="flex items-center gap-1">
                             <User className="w-3 h-3" />{saisie.auteur.prenom} {saisie.auteur.nom}
                           </span>

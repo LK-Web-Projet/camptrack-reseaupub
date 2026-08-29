@@ -409,10 +409,10 @@ export default function CampagneTreeTable() {
           <ChevronLeft className="w-4 h-4" />
         </button>
 
-        <div ref={filterScrollRef} className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-1 flex-1">
+        <div ref={filterScrollRef} className="flex items-center gap-3 sm:gap-2 overflow-x-auto scrollbar-hide pb-1 flex-1">
           <button
             onClick={onSelectRecent}
-            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
+            className={`shrink-0 inline-flex items-center justify-center gap-1.5 min-w-[42vw] sm:min-w-0 px-4 py-2 sm:px-3 sm:py-1.5 rounded-full text-sm sm:text-xs font-medium whitespace-nowrap transition ${
               viewFromUrl === 'recent' && !serviceFromUrl
                 ? 'bg-[#d61353] text-white shadow-sm'
                 : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50'
@@ -423,7 +423,7 @@ export default function CampagneTreeTable() {
           </button>
           <button
             onClick={onSelectAll}
-            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
+            className={`shrink-0 inline-flex items-center justify-center gap-1.5 min-w-[42vw] sm:min-w-0 px-4 py-2 sm:px-3 sm:py-1.5 rounded-full text-sm sm:text-xs font-medium whitespace-nowrap transition ${
               viewFromUrl === 'all' && !serviceFromUrl
                 ? 'bg-[#d61353] text-white shadow-sm'
                 : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50'
@@ -442,7 +442,7 @@ export default function CampagneTreeTable() {
               key={s.id_service}
               onClick={() => onSelectService(s.id_service)}
               title={s.nom}
-              className={`shrink-0 inline-flex items-center px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
+              className={`shrink-0 inline-flex items-center justify-center min-w-[42vw] sm:min-w-0 px-4 py-2 sm:px-3 sm:py-1.5 rounded-full text-sm sm:text-xs font-medium whitespace-nowrap transition ${
                 serviceFromUrl === s.id_service
                   ? 'bg-[#d61353] text-white shadow-sm'
                   : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50'
