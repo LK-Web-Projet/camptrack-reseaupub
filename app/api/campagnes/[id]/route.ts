@@ -7,6 +7,7 @@ import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { UserType } from "@prisma/client";
 import { getProforma } from "@/lib/integrations/proformaClient";
 import { genererNumeroRenouvellement } from "@/lib/business/numeroCampagne";
+import { syncEquitrackEquipementStatus } from "@/lib/business/equitrackSync";
 
 // GET /api/campagnes/[id] - Récupérer une campagne spécifique
 export async function GET(
@@ -134,7 +135,18 @@ export async function GET(
             date_fin: true,
             status: true,
             image_affiche: true,
-            date_desinstallation: true
+            date_desinstallation: true,
+            equipements: {
+              select: {
+                id_equipement: true,
+                equitrack_equipment_id: true,
+                equitrack_equipment_nom: true,
+                equitrack_loan_id: true,
+                returned_at: true,
+                return_condition: true
+              },
+              orderBy: { created_at: "desc" }
+            }
           }
         },
         fichiers: {
@@ -183,9 +195,22 @@ export async function GET(
       prochain_renouvellement_label = `${mot} ${index}`;
     }
 
+    // Synchronise le statut de retour du matériel EquiTrack directement depuis EquiTrack (source de
+    // vérité) à chaque consultation — best-effort, voir syncEquitrackEquipementStatus.
+    const allEquipements = campagne.affectations.flatMap((a) => a.equipements);
+    const syncedEquipements = allEquipements.length > 0
+      ? await syncEquitrackEquipementStatus(allEquipements)
+      : allEquipements;
+    const syncedById = new Map(syncedEquipements.map((eq) => [eq.id_equipement, eq]));
+    const affectations = campagne.affectations.map((a) => ({
+      ...a,
+      equipements: a.equipements.map((eq) => syncedById.get(eq.id_equipement) ?? eq),
+    }));
+
     // Map `lien_canva_drive` to `url` for frontend compatibility
     const responseCampagne = {
       ...campagne,
+      affectations,
       prochain_renouvellement_label,
       fichiers: campagne.fichiers.map(({ lien_canva_drive, ...rest }) => ({
         ...rest,

@@ -5,6 +5,7 @@ import {
   ClipboardList, Users, Paperclip, PlusCircle, Search, RefreshCw,
   Link as LinkIcon, Camera, X, ChevronDown, Upload, FileText,
   CheckCircle, Eye, Trash2, ImageIcon, PackageOpen,CircleCheckBig, AlertTriangle,
+  PackagePlus,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, useCallback } from "react";
@@ -25,6 +26,7 @@ import CampagnePhotosTerrain from "@/components/campagnes/CampagnePhotosTerrain"
 import CampagneRapportsJournaliers from "@/components/campagnes/CampagneRapportsJournaliers";
 import EndAssignmentModal from "@/components/campagnes/EndAssignmentModal";
 import PrestataireMaterielsModal from "@/components/paiements/PrestataireMaterielsModal";
+import AssignEquitrackEquipementModal from "@/components/campagnes/AssignEquitrackEquipementModal";
 import { ROLES } from "@/lib/permissions";
 
 interface Client { id_client?: string; nom?: string; prenom?: string; entreprise?: string | null; contact?: string | null; mail?: string | null; }
@@ -39,6 +41,14 @@ interface Affectation {
   status?: string;
   image_affiche?: string | null;
   date_desinstallation?: string | null;
+  equipements?: Array<{
+    id_equipement: string;
+    equitrack_equipment_id: string;
+    equitrack_equipment_nom: string;
+    equitrack_loan_id: string;
+    returned_at?: string | null;
+    return_condition?: string | null;
+  }> | null;
 }
 interface Fichier { id_fichier: string; nom_fichier?: string; url?: string; description?: string | null; type_fichier?: string | null; date_creation?: string; }
 interface PrestataireListItem {
@@ -163,6 +173,9 @@ export default function DetailCampagne({ id }: { id: string }) {
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [lightboxPrestataireId, setLightboxPrestataireId] = useState<string | null>(null);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
+
+  const [isAssignEquipementModalOpen, setIsAssignEquipementModalOpen] = useState(false);
+  const [selectedAffectationForEquipement, setSelectedAffectationForEquipement] = useState<{ id: string; nom: string; prenom: string } | null>(null);
 
   const [fileType, setFileType] = useState("");
   const [fileUpload, setFileUpload] = useState<File | null>(null);
@@ -682,7 +695,7 @@ export default function DetailCampagne({ id }: { id: string }) {
             <table className="min-w-full">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
-                  {["Prestataire", "Photo", "Assigné le", "Fin", "Statut", "À payer", "Pénalité", "Payé", "Date paiement", "Reste", "Actions"].map(h => (
+                  {["Prestataire", "Photo", "Matériel EquiTrack", "Assigné le", "Fin", "Statut", "À payer", "Pénalité", "Payé", "Date paiement", "Reste", "Actions"].map(h => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
@@ -751,6 +764,35 @@ export default function DetailCampagne({ id }: { id: string }) {
                             <ImageIcon className="w-4 h-4 text-gray-300 dark:text-gray-500" />
                           </div>
                         )}
+                      </td>
+
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-1 max-w-[180px]">
+                          {(a.equipements ?? []).map(eq => (
+                            <span
+                              key={eq.id_equipement}
+                              title={eq.returned_at ? `Retourné le ${new Date(eq.returned_at).toLocaleDateString("fr-FR")}` : "Non retourné"}
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium ${
+                                eq.returned_at
+                                  ? "bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400"
+                                  : "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
+                              }`}
+                            >
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${eq.returned_at ? "bg-gray-400" : "bg-emerald-500"}`} />
+                              {eq.equitrack_equipment_nom}
+                            </span>
+                          ))}
+                          {canWrite && a.status !== "INACTIF" && (
+                            <button
+                              type="button"
+                              title="Attribuer du matériel EquiTrack"
+                              onClick={() => { setSelectedAffectationForEquipement({ id: a.prestataire.id_prestataire, nom: a.prestataire.nom || "", prenom: a.prestataire.prenom || "" }); setIsAssignEquipementModalOpen(true); }}
+                              className="p-1 rounded-full bg-sky-50 dark:bg-sky-900/20 text-sky-600 dark:text-sky-400 hover:bg-sky-100 dark:hover:bg-sky-900/40 transition"
+                            >
+                              <PackagePlus className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
                       </td>
 
                       <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
@@ -1137,6 +1179,17 @@ export default function DetailCampagne({ id }: { id: string }) {
           prestataireId={selectedPrestataireForPhoto.id}
           initialPhotoUrl={selectedPrestataireForPhoto.photo_url}
           onPhotoUpdated={() => { fetchCampagne(); toast.success("Photo mise à jour"); }}
+        />
+      )}
+
+      {selectedAffectationForEquipement && (
+        <AssignEquitrackEquipementModal
+          isOpen={isAssignEquipementModalOpen}
+          onClose={() => { setIsAssignEquipementModalOpen(false); setSelectedAffectationForEquipement(null); }}
+          campagneId={id}
+          prestataireId={selectedAffectationForEquipement.id}
+          prestataireNom={`${selectedAffectationForEquipement.nom} ${selectedAffectationForEquipement.prenom}`.trim()}
+          onAssigned={() => { fetchCampagne(); toast.success("Matériel attribué"); }}
         />
       )}
 
