@@ -7,15 +7,22 @@ import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 import { saveAs } from "file-saver"
 import {
-  Plus, BarChart3, MapPin, Clock, User, Loader2, Trash2, ImageIcon, Route, FileText, Pencil,
+  Plus, BarChart3, MapPin, Clock, User, Loader2, Trash2, ImageIcon, Route, FileText, Pencil, Video as VideoIcon,
 } from "lucide-react"
 import RapportJournalierForm from "@/components/rapports-journaliers/RapportJournalierForm"
+import AjouterVideoRapportModal from "@/components/rapports-journaliers/AjouterVideoRapportModal"
 import type { ServiceChampRapport } from "@/components/services/ServiceChampRapportFormModal"
 import type { RapportFinalData, RapportFinalJour, RapportFinalChamp } from "@/components/rapports-journaliers/RapportFinalPDF"
 import ReportCustomizationModal, { type ReportCustomization } from "@/components/reports/ReportCustomizationModal"
 import { prechargerImagesRapportFinal } from "@/lib/pdf-image-loader"
 
 interface Arret { id_arret: string; lieu_nom: string; urls: string[] }
+interface RapportVideo {
+  id_video: string
+  contexte: "ARRET" | "JOURNEE" | "ITINERAIRE"
+  nom_fichier: string | null
+  statut_analyse: "EN_ATTENTE" | "EN_COURS" | "TERMINEE" | "ECHEC"
+}
 interface RapportJournalier {
   id_rapport_journalier: string
   date_rapport: string
@@ -25,7 +32,15 @@ interface RapportJournalier {
   donnees: Record<string, unknown> | null
   commentaire: string | null
   arrets: Arret[]
+  videos: RapportVideo[]
   auteur: { id_user: string; nom: string; prenom: string }
+}
+
+const STATUT_ANALYSE_LABEL: Record<RapportVideo["statut_analyse"], string> = {
+  EN_ATTENTE: "En attente d'analyse",
+  EN_COURS: "Analyse en cours",
+  TERMINEE: "Analysée",
+  ECHEC: "Échec de l'analyse",
 }
 
 function dureeHeures(debut: string | null, fin: string | null): number | null {
@@ -52,6 +67,7 @@ export default function CampagneRapportsJournaliers({
   const [customizingJour, setCustomizingJour] = useState<RapportJournalier | null>(null)
   const [deleteModal, setDeleteModal] = useState<RapportJournalier | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [videoModalRapport, setVideoModalRapport] = useState<RapportJournalier | null>(null)
 
   const fetchAll = useCallback(async () => {
     setLoading(true)
@@ -249,8 +265,18 @@ export default function CampagneRapportsJournaliers({
                     )}
                     <span className="flex items-center gap-1"><User className="w-3 h-3" />{rapport.auteur.prenom} {rapport.auteur.nom}</span>
                     <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{rapport.arrets.length} arrêt(s) · {totalPhotos} photo(s)</span>
+                    {rapport.videos.length > 0 && (
+                      <span className="flex items-center gap-1"><VideoIcon className="w-3 h-3" />{rapport.videos.length} vidéo(s)</span>
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => setVideoModalRapport(rapport)}
+                      title="Ajouter une vidéo"
+                      className="p-1.5 rounded-lg bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 transition"
+                    >
+                      <VideoIcon className="w-3.5 h-3.5" />
+                    </button>
                     <button
                       onClick={() => setCustomizingJour(rapport)}
                       disabled={generatingJourId === rapport.id_rapport_journalier}
@@ -311,10 +337,42 @@ export default function CampagneRapportsJournaliers({
                     ))}
                   </div>
                 )}
+
+                {rapport.videos.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mt-3">
+                    {rapport.videos.map((v) => (
+                      <span
+                        key={v.id_video}
+                        title={STATUT_ANALYSE_LABEL[v.statut_analyse]}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                          v.statut_analyse === "TERMINEE"
+                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
+                            : v.statut_analyse === "ECHEC"
+                            ? "bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400"
+                            : "bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400"
+                        }`}
+                      >
+                        <VideoIcon className="w-3 h-3" />
+                        {v.nom_fichier || "Vidéo"}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             )
           })}
         </div>
+      )}
+
+      {videoModalRapport && (
+        <AjouterVideoRapportModal
+          isOpen={!!videoModalRapport}
+          onClose={() => setVideoModalRapport(null)}
+          campagneId={campagneId}
+          rapportId={videoModalRapport.id_rapport_journalier}
+          arrets={videoModalRapport.arrets}
+          onAdded={() => { setVideoModalRapport(null); fetchAll() }}
+        />
       )}
 
       {showCustomization && (

@@ -23,6 +23,7 @@ function combinerDateHeure(dateISO: string, heure: string | null | undefined, le
 const INCLUDE_DEFAULT = {
   rapport_journalier_arrets: { orderBy: { ordre: "asc" as const } },
   users: { select: { id_user: true, nom: true, prenom: true } },
+  videos: { orderBy: { created_at: "desc" as const } },
 };
 
 // Le frontend attend `arrets`/`auteur` (contrat API existant) alors que les relations Prisma
