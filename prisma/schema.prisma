@@ -238,6 +238,7 @@ model PrestataireCampagne {
   date_desinstallation DateTime?
   status               AffectationStatus?
   paiement             PaiementPrestataire[]
+  equipements          PrestataireCampagneEquipement[]
   campagne             Campagne              @relation(fields: [id_campagne], references: [id_campagne])
   prestataire          Prestataire           @relation(fields: [id_prestataire], references: [id_prestataire])
 
@@ -246,6 +247,26 @@ model PrestataireCampagne {
   @@index([id_prestataire, status])
   @@index([date_fin])
   @@map("prestataires_campagne")
+}
+
+// Équipement EquiTrack (ex. un vélo publicitaire précis) remis à un prestataire pour la durée d'une
+// campagne. EquiTrack reste la source de vérité sur l'équipement (statut, état, historique) — cette
+// table ne fait que tracer QUEL équipement a été remis à QUI, sur QUELLE campagne. Pas de FK Prisma
+// possible vers equitrack_equipment_id/equitrack_loan_id : ils vivent dans la base d'EquiTrack.
+model PrestataireCampagneEquipement {
+  id_equipement            String              @id @default(cuid())
+  id_campagne              String
+  id_prestataire           String
+  equitrack_equipment_id   String
+  equitrack_equipment_nom  String
+  equitrack_loan_id        String
+  returned_at              DateTime?
+  return_condition         String?
+  created_at               DateTime            @default(now())
+  affectation              PrestataireCampagne @relation(fields: [id_campagne, id_prestataire], references: [id_campagne, id_prestataire])
+
+  @@index([id_campagne, id_prestataire])
+  @@map("prestataire_campagne_equipements")
 }
 
 model PaiementPrestataire {
