@@ -94,7 +94,8 @@ model Service {
   description             String?
   created_at              DateTime                @default(now())
   mode_rapport            ModeRapportService      @default(INSTALLATION_SIMPLE)
-  // Mot utilisé dans le nom d'une campagne renouvelée pour ce service (ex. "Renouvellement", "Jours") ;
+  mot_renouvellement      String?
+  necessite_vehicule      Boolean                 @default(tru  // Mot utilisé dans le nom d'une campagne renouvelée pour ce service (ex. "Renouvellement", "Jours") ;
   // repli sur "Renouvellement" côté code si vide/non configuré.
   mot_renouvellement      String?
   // Contrôle l'affichage/obligation des champs véhicule fixes du prestataire (type_panneau, couleur,
@@ -582,69 +583,11 @@ model rapports_journaliers {
   updated_at                DateTime                    @updatedAt
   rapport_journalier_arrets rapport_journalier_arrets[]
   users                     User                        @relation(fields: [id_auteur], references: [id_user])
-  campagnes                 Campagne                    @relation(fields: [id_campagne], references: [id_campagne])
+  campagnes                 Campagne                    @relation(fields: [id_campagne]k, references: [id_campagne])
 
   @@index([id_auteur])
   @@index([id_campagne, date_rapport])
-}
-
-enum UserType {
-  ADMIN
-  SUPERVISEUR_CAMPAGNE
-  CONTROLEUR
-  OPERATIONNEL
-  EQUIPE
-  COMPTABLE
-}
-
-enum ClientType {
-  EXTERNE
-  INTERNE
-}
-
-enum TypeCampagne {
-  MASSE
-  PROXIMITE
-}
-
-enum CampagneStatus {
-  PLANIFIEE
-  EN_COURS
-  TERMINEE
-  ANNULEE
-}
-
-enum TypePanneau {
-  PETIT
-  GRAND
-}
-
-enum EtatMateriel {
-  BON
-  MOYEN
-  MAUVAIS
-}
-
-enum TypeFichier {
-  RAPPORT_JOURNALIER
-  RAPPORT_FINAL
-  PIGE
-}
-
-enum NotificationType {
-  CAMPAIGN_EXPIRING
-  ASSIGNMENT_WEEK_BEFORE
-  ASSIGNMENT_2DAYS_BEFORE
-}
-
-enum TypePaiement {
-  INSTALLATION
-  DESINSTALLATION
-  AUTRE
-  RENOUVELLEMENT
-}
-
-enum NotificationPriority {
+ NotificationPriority {
   LOW
   MEDIUM
   HIGH

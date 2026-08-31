@@ -179,7 +179,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
           <form onSubmit={formik.handleSubmit} className="flex flex-col flex-1 overflow-hidden">
             <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Nom *</label>
                   <input type="text" name="nom_campagne" value={formik.values.nom_campagne} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
@@ -195,7 +195,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Client *</label>
                   <Select value={formik.values.id_client} onValueChange={v => formik.setFieldValue("id_client", v)}>
@@ -218,7 +218,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Lieu *</label>
                   <Select value={formik.values.id_lieu} onValueChange={v => formik.setFieldValue("id_lieu", v)}>
@@ -300,7 +300,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
                 <textarea name="objectif" value={formik.values.objectif} onChange={formik.handleChange} rows={2} className={`${inputCls} h-auto py-2 resize-none`} />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Date début *</label>
                   <input type="date" name="date_debut" value={formik.values.date_debut} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
@@ -313,7 +313,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Quantité de service</label>
                   <input type="number" name="quantite_service" value={formik.values.quantite_service} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
