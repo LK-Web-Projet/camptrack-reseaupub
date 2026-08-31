@@ -94,8 +94,7 @@ model Service {
   description             String?
   created_at              DateTime                @default(now())
   mode_rapport            ModeRapportService      @default(INSTALLATION_SIMPLE)
-  mot_renouvellement      String?
-  necessite_vehicule      Boolean                 @default(tru  // Mot utilisé dans le nom d'une campagne renouvelée pour ce service (ex. "Renouvellement", "Jours") ;
+  // Mot utilisé dans le nom d'une campagne renouvelée pour ce service (ex. "Renouvellement", "Jours") ;
   // repli sur "Renouvellement" côté code si vide/non configuré.
   mot_renouvellement      String?
   // Contrôle l'affichage/obligation des champs véhicule fixes du prestataire (type_panneau, couleur,
@@ -586,6 +585,7 @@ model rapport_journalier_arrets {
   created_at            DateTime             @default(now())
   updated_at            DateTime             @updatedAt
   rapports_journaliers  rapports_journaliers @relation(fields: [id_rapport_journalier], references: [id_rapport_journalier], onDelete: Cascade)
+  videos                Video[]
 
   @@index([id_rapport_journalier, ordre])
 }
@@ -603,12 +603,148 @@ model rapports_journaliers {
   created_at                DateTime                    @default(now())
   updated_at                DateTime                    @updatedAt
   rapport_journalier_arrets rapport_journalier_arrets[]
+  videos                    Video[]
   users                     User                        @relation(fields: [id_auteur], references: [id_user])
-  campagnes                 Campagne                    @relation(fields: [id_campagne]k, references: [id_campagne])
+  campagnes                 Campagne                    @relation(fields: [id_campagne], references: [id_campagne])
 
   @@index([id_auteur])
   @@index([id_campagne, date_rapport])
- NotificationPriority {
+}
+
+// Vidéos terrain (services à déploiement multi-jours, ex. "Vélo publicitaire") rattachées à un rapport
+// journalier et optionnellement à un arrêt précis, analysées par un service IA externe (comptage de
+// personnes/véhicules) qui pousse ses résultats via POST /api/integration/videos/[id]/analyse.
+enum VideoContexte {
+  ARRET       // liée à un arrêt précis (id_arret renseigné)
+  JOURNEE     // vidéo générale du rapport, aucun arrêt précis
+  ITINERAIRE  // prise pendant un trajet entre deux arrêts
+}
+
+enum StatutAnalyseVideo {
+  EN_ATTENTE
+  EN_COURS
+  TERMINEE
+  ECHEC
+}
+
+model Video {
+  id_video              String              @id @default(cuid())
+  id_rapport_journalier String
+  id_arret               String?
+  contexte                VideoContexte      @default(ARRET)
+  url_cloudinary          String
+  nom_fichier             String?
+  duree_secondes          Int?
+  taille_octets           Int?
+  date_capture            DateTime?
+  statut_analyse          StatutAnalyseVideo @default(EN_ATTENTE)
+  // Référence simple à User.id_user, pas de relation Prisma — même convention que
+  // Transaction.created_by / AuditLog.user_id (évite de toucher au modèle User).
+  id_uploader             String?
+  created_at              DateTime           @default(now())
+  updated_at              DateTime           @updatedAt
+
+  rapport_journalier      rapports_journaliers       @relation(fields: [id_rapport_journalier], references: [id_rapport_journalier], onDelete: Cascade)
+  arret                   rapport_journalier_arrets? @relation(fields: [id_arret], references: [id_arret], onDelete: SetNull)
+  analyses                AnalyseVideo[]
+
+  @@index([id_rapport_journalier])
+  @@index([id_arret])
+  @@index([statut_analyse])
+  @@map("videos")
+}
+
+model AnalyseVideo {
+  id_analyse         String             @id @default(cuid())
+  id_video           String
+  statut             StatutAnalyseVideo @default(EN_ATTENTE)
+  modele             String?            // ex. "yolov8"
+  version_modele     String?
+  date_debut         DateTime?
+  date_fin           DateTime?
+  resume             Json?              // totaux par catégorie, ex. {"moto":120,"voiture":400,"pieton":900}
+  precision_estimee  Float?
+  erreur             String?            // message d'erreur si statut = ECHEC
+  created_at         DateTime           @default(now())
+
+  video              Video              @relation(fields: [id_video], references: [id_video], onDelete: Cascade)
+  statistiques       StatistiqueVideo[]
+
+  @@index([id_video])
+  @@map("analyses_video")
+}
+
+model StatistiqueVideo {
+  id_statistique String       @id @default(cuid())
+  id_analyse     String
+  periode_debut  DateTime
+  periode_fin    DateTime
+  details        Json         // comptage par catégorie sur cette fenêtre temporelle, même forme que `resume`
+  created_at     DateTime     @default(now())
+
+  analyse        AnalyseVideo @relation(fields: [id_analyse], references: [id_analyse], onDelete: Cascade)
+
+  @@index([id_analyse, periode_debut])
+  @@map("statistiques_video")
+}
+
+enum UserType {
+  ADMIN
+  SUPERVISEUR_CAMPAGNE
+  CONTROLEUR
+  OPERATIONNEL
+  EQUIPE
+  COMPTABLE
+}
+
+enum ClientType {
+  EXTERNE
+  INTERNE
+}
+
+enum TypeCampagne {
+  MASSE
+  PROXIMITE
+}
+
+enum CampagneStatus {
+  PLANIFIEE
+  EN_COURS
+  TERMINEE
+  ANNULEE
+}
+
+enum TypePanneau {
+  PETIT
+  GRAND
+}
+
+enum EtatMateriel {
+  BON
+  MOYEN
+  MAUVAIS
+}
+
+enum TypeFichier {
+  RAPPORT_JOURNALIER
+  RAPPORT_FINAL
+  PIGE
+}
+
+enum NotificationType {
+  CAMPAIGN_EXPIRING
+  ASSIGNMENT_WEEK_BEFORE
+  ASSIGNMENT_2DAYS_BEFORE
+}
+
+enum TypePaiement {
+  INSTALLATION
+  DESINSTALLATION
+  AUTRE
+  RENOUVELLEMENT
+}
+
+enum NotificationPriority {
   LOW
   MEDIUM
   HIGH

@@ -1,0 +1,90 @@
+import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { verifyIntegrationKey } from "@/lib/integrationAuth";
+import { validateStrict } from "@/lib/validation/schemas";
+import { analyseVideoResultSchema } from "@/lib/validation/videoSchemas";
+
+interface StatistiqueInput {
+  periode_debut: string;
+  periode_fin: string;
+  details: Prisma.InputJsonValue;
+}
+
+interface AnalyseResultInput {
+  statut: "TERMINEE" | "ECHEC";
+  modele?: string | null;
+  version_modele?: string | null;
+  date_debut?: string | null;
+  date_fin?: string | null;
+  resume?: Prisma.InputJsonValue | null;
+  precision_estimee?: number | null;
+  erreur?: string | null;
+  statistiques: StatistiqueInput[];
+}
+
+// POST /api/integration/videos/[id]/analyse — le service IA externe pousse le résultat d'une analyse
+// (comptage par catégorie, TERMINEE ou ECHEC). Crée l'historique AnalyseVideo(+StatistiqueVideo) et met
+// à jour Video.statut_analyse en conséquence.
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const authError = verifyIntegrationKey(request, "CAMPTRACK_VIDEO_INTEGRATION_API_KEY");
+  if (authError) return authError;
+
+  const { id } = await params;
+
+  try {
+    const video = await prisma.video.findUnique({ where: { id_video: id } });
+    if (!video) {
+      return NextResponse.json({ error: "Vidéo non trouvée" }, { status: 404 });
+    }
+
+    const body = await request.json();
+    const v = validateStrict(analyseVideoResultSchema, body);
+    if (!v.success) {
+      return NextResponse.json({ error: v.error }, { status: 400 });
+    }
+    const { statut, modele, version_modele, date_debut, date_fin, resume, precision_estimee, erreur, statistiques } = v.data as AnalyseResultInput;
+
+    const analyse = await prisma.$transaction(async (tx) => {
+      const nouvelleAnalyse = await tx.analyseVideo.create({
+        data: {
+          id_video: id,
+          statut,
+          modele: modele || null,
+          version_modele: version_modele || null,
+          date_debut: date_debut ? new Date(date_debut) : null,
+          date_fin: date_fin ? new Date(date_fin) : null,
+          resume: resume ?? undefined,
+          precision_estimee: precision_estimee ?? null,
+          erreur: erreur || null,
+        },
+      });
+
+      if (statistiques.length > 0) {
+        await tx.statistiqueVideo.createMany({
+          data: statistiques.map((s) => ({
+            id_analyse: nouvelleAnalyse.id_analyse,
+            periode_debut: new Date(s.periode_debut),
+            periode_fin: new Date(s.periode_fin),
+            details: s.details,
+          })),
+        });
+      }
+
+      await tx.video.update({
+        where: { id_video: id },
+        data: { statut_analyse: statut },
+      });
+
+      return nouvelleAnalyse;
+    });
+
+    return NextResponse.json({ data: analyse }, { status: 201 });
+  } catch (error) {
+    console.error("Erreur API intégration - résultat analyse vidéo:", error);
+    return NextResponse.json({ error: "Erreur interne du serveur" }, { status: 500 });
+  }
+}

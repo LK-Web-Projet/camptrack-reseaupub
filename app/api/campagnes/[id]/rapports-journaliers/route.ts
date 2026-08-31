@@ -51,6 +51,7 @@ export async function GET(
         include: {
           rapport_journalier_arrets: { orderBy: { ordre: "asc" } },
           users: { select: { id_user: true, nom: true, prenom: true } },
+          videos: { orderBy: { created_at: "desc" } },
         },
         orderBy: { date_rapport: "desc" },
         skip,

@@ -5,6 +5,98 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-08-31 — Ajout : UI d'upload de vidéos terrain (bouton "+ Vidéo" sur les rapports journaliers)
+
+**Pourquoi :** les fondations backend (schéma, upload, routes d'intégration) étaient en place mais rien
+ne permettait encore de collecter réellement des vidéos terrain. Objectif : débloquer la collecte de
+données dès maintenant, sans attendre une refonte du formulaire de création de rapport. Approche
+délibérément découplée du formulaire `RapportJournalierForm.tsx` (photos par arrêt obligatoires, flux
+stable) — proposée et validée avec l'utilisateur plutôt que d'intégrer la vidéo dans ce même formulaire,
+qui aurait nécessité de restructurer la séquence de soumission (le rapport et ses arrêts doivent exister
+côté serveur, avec de vrais ids, avant de pouvoir y rattacher une vidéo).
+
+**Ce qui a changé :**
+- `components/rapports-journaliers/AjouterVideoRapportModal.tsx` (nouveau) : modale de sélection du
+  contexte (Arrêt précis / Journée générale / Itinéraire — l'option "Arrêt précis" est proposée par
+  défaut et présélectionnée dès que le rapport a au moins un arrêt), sélection du fichier vidéo (caméra
+  ou galerie, `accept="video/*"`, 100 Mo max côté client — même plafond que la route d'upload), aperçu
+  `<video>` avant envoi. Soumission en deux temps : upload vers `/api/rapports-journaliers/upload-video`
+  puis création de la ligne via `POST .../rapports-journaliers/[rapportId]/videos`.
+- `components/campagnes/CampagneRapportsJournaliers.tsx` : nouveau bouton "+ Vidéo" sur chaque carte de
+  rapport (à côté du bouton PDF), compteur "X vidéo(s)" dans la ligne de résumé, et badges par vidéo
+  (nom + statut d'analyse : en attente / en cours / analysée / échec) sous la bande de photos d'arrêts.
+
+**Comportement à noter :** si le rapport n'a encore aucun arrêt enregistré, l'option "Arrêt précis"
+n'apparaît pas dans la modale (rien à sélectionner) — la vidéo part alors en "Journée générale" par
+défaut. Ce n'est pas un choix silencieux du système une fois des arrêts présents : dès qu'il y en a au
+moins un, "Arrêt précis" reste l'option par défaut et il faut un choix explicite de l'utilisateur pour
+en sortir.
+
+---
+## 2026-08-31 — Ajout : fondations vidéos terrain + analyse IA (comptage personnes/véhicules)
+
+**Pourquoi :** pour les services à déploiement multi-jours (ex. "Vélo publicitaire"), pouvoir attacher des
+vidéos terrain à un rapport journalier (et optionnellement à un arrêt précis), puis les faire analyser par
+un service IA externe (YOLO, comptage par catégorie) qui écrit ses résultats dans CampTrack. Décisions
+actées avec l'utilisateur : s'ancrer sur `rapports_journaliers`/`rapport_journalier_arrets` existants
+plutôt que dupliquer (`rapport_journalier_arrets.urls` n'est qu'un tableau de photos non typé,
+insuffisant pour porter durée/statut d'analyse) ; comptages en `Json` flexible par catégorie (même
+principe que `champs_rapport`/`donnees`) plutôt que des colonnes fixes ; le service IA est externe et
+rappelle CampTrack (même famille de pattern que Proforma/EquiTrack) ; `PhotoTerrain` reste un mécanisme
+séparé, inchangé. Portée de cette passe : schéma + migration + chemin d'upload minimal + contrat entrant
+pour le service IA — pas de dashboard ni d'appel sortant CampTrack → service IA (contrat pas encore
+spécifié côté service IA).
+
+**Ce qui a changé :**
+- 2 nouveaux enums (`VideoContexte`, `StatutAnalyseVideo`) et 3 nouveaux modèles (`Video`,
+  `AnalyseVideo`, `StatistiqueVideo`) dans `prisma/schema.prisma`, ajoutés en base via SQL ciblé
+  (`prisma/migrations/add_video_analyse.sql`, `prisma db execute`) plutôt qu'un `db push`/`migrate dev`.
+  `Video` est rattaché obligatoirement à un `rapport_journalier` (cascade) et optionnellement à un
+  `rapport_journalier_arret` (`SetNull` si l'arrêt est supprimé, pour ne jamais perdre une vidéo déjà
+  analysée). `AnalyseVideo` historise chaque analyse (ré-analyse possible) ; `StatistiqueVideo` porte le
+  découpage temporel. `id_uploader` est une simple chaîne (comme `Transaction.created_by`), pas de
+  relation Prisma vers `User`.
+- `lib/validation/videoSchemas.ts` (Joi) : validation de la création d'une vidéo (`id_arret` requis
+  uniquement si `contexte = ARRET`) et du résultat poussé par le service IA (`erreur` requis si
+  `statut = ECHEC`).
+- `POST /api/rapports-journaliers/upload-video` (nouveau) : upload vidéo vers Cloudinary
+  (`resource_type: 'video'`, plafond 100 Mo), mirroring `.../upload` (photos).
+- `POST /api/campagnes/[id]/rapports-journaliers/[rapportId]/videos` (nouveau) : crée la ligne `Video`,
+  même garde d'autorisation (auteur du rapport ou admin) que `.../arrets`.
+- `GET /api/campagnes/[id]/rapports-journaliers` et `.../[rapportId]` (modifiés) : incluent désormais
+  `videos` dans la réponse.
+- `lib/integrationAuth.ts` : `verifyIntegrationKey` généralisée pour accepter un nom de variable d'env
+  optionnel (défaut inchangé pour les appelants existants), afin que le service IA utilise sa propre clé
+  dédiée `CAMPTRACK_VIDEO_INTEGRATION_API_KEY` (révocable indépendamment des autres intégrations).
+- `GET /api/integration/videos?statut=EN_ATTENTE` (nouveau) : le service IA (pas encore construit)
+  découvre les vidéos à traiter — pas d'appel sortant CampTrack → service IA dans cette passe.
+- `POST /api/integration/videos/[id]/analyse` (nouveau) : le service IA pousse son résultat
+  (`AnalyseVideo` + `StatistiqueVideo[]` créés en transaction, `Video.statut_analyse` mis à jour).
+
+**Hors scope (à traiter plus tard) :** UI d'upload/affichage des vidéos et dashboard des statistiques ;
+appel sortant CampTrack → service IA pour déclencher l'analyse (dépend du contrat du service IA, pas
+encore spécifié) ; normalisation `id_lieu` sur `rapport_journalier_arrets` (décision explicite : reportée).
+
+---
+## 2026-08-31 — Fix : schema.prisma corrompu (merge `feature/apiEquitrack`) — projet ne buildait plus
+
+**Pourquoi :** suite au merge de la branche `feature/apiEquitrack` (implémentation indépendante du prêt
+de matériel EquiTrack, en parallèle de ce qui avait été construit dans cette session), `prisma/schema.prisma`
+s'est retrouvé corrompu : `prisma validate` remontait 24 erreurs. Trois corruptions distinctes : (1)
+modèle `Service` — champ `necessite_vehicule` tronqué en plein milieu (`@default(tru`) fusionné avec un
+commentaire, `mot_renouvellement`/`necessite_vehicule` déclarés deux fois ; (2) modèle
+`rapports_journaliers` — caractère `k` parasite dans une relation (`[id_campagne]k`), et le modèle ne se
+refermait jamais (un fragment d'enum `NotificationPriority` collé au milieu sans son mot-clé `enum` ni
+accolade fermante) ; (3) un bloc entier de 9 enums disparu (`UserType`, `ClientType`, `TypeCampagne`,
+`CampagneStatus`, `TypePanneau`, `EtatMateriel`, `TypeFichier`, `NotificationType`, `TypePaiement`),
+utilisés partout dans le schéma mais plus déclarés nulle part — bloquant `prisma generate`/`prisma db
+execute`/`next build` pour quiconque sur cette branche.
+
+**Ce qui a changé :** `prisma/schema.prisma` réparé (contenu restauré à l'identique de la version connue
+avant corruption, aucune logique métier modifiée) — seul fichier touché. Vérifié : `prisma validate`,
+`prisma generate`, `tsc --noEmit`, `next build` complet, tous OK.
+
+---
 ## 2026-08-27 — Retrait de la saisie de retour EquiTrack côté CampTrack (synchronisation automatique)
 
 **Pourquoi :** EquiTrack a depuis mis en place sa propre checklist d'inspection par catégorie (état par
