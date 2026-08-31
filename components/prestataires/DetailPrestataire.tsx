@@ -155,34 +155,41 @@ export default function DetailPrestataire({ id }: { id: string }) {
 
       {/* Header */}
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
-        <div className="flex items-center gap-3">
-          <Link href="/prestataires" className="flex items-center justify-center w-9 h-9 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0">
-            <ArrowLeft className="w-4 h-4" />
-          </Link>
-          <div className="w-12 h-12 rounded-full bg-[#d61353]/10 flex items-center justify-center shrink-0 text-[#d61353] font-bold text-base">
-            {prestataire.nom[0]?.toUpperCase()}{prestataire.prenom[0]?.toUpperCase()}
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-base font-bold text-gray-900 dark:text-white">{prestataire.nom} {prestataire.prenom}</h1>
-              <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ring-1 ${prestataire.disponible ? "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400 dark:ring-emerald-800" : "bg-gray-100 text-gray-600 ring-gray-200 dark:bg-gray-700 dark:text-gray-400 dark:ring-gray-600"}`}>
-                {prestataire.disponible ? <CheckCircle className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
-                {prestataire.disponible ? "Disponible" : "Indisponible"}
-              </span>
-              {prestataire.contrat_valide && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 ring-1 ring-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:ring-blue-800">
-                  <ShieldCheck className="w-3 h-3" /> Contrat valide
-                </span>
-              )}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link href="/prestataires" className="flex items-center justify-center w-9 h-9 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0">
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+            <div className="w-12 h-12 rounded-full bg-[#d61353]/10 flex items-center justify-center shrink-0 text-[#d61353] font-bold text-base">
+              {prestataire.nom[0]?.toUpperCase()}{prestataire.prenom[0]?.toUpperCase()}
             </div>
-            <p className="text-xs text-gray-400 mt-0.5">{prestataire.service?.nom ?? "Service non défini"} · {prestataire.contact}</p>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-base font-bold text-gray-900 dark:text-white">{prestataire.nom} {prestataire.prenom}</h1>
+                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ring-1 ${prestataire.disponible ? "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400 dark:ring-emerald-800" : "bg-gray-100 text-gray-600 ring-gray-200 dark:bg-gray-700 dark:text-gray-400 dark:ring-gray-600"}`}>
+                  {prestataire.disponible ? <CheckCircle className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
+                  {prestataire.disponible ? "Disponible" : "Indisponible"}
+                </span>
+                {prestataire.contrat_valide && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 ring-1 ring-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:ring-blue-800">
+                    <ShieldCheck className="w-3 h-3" /> Contrat valide
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+                <span className="text-xs text-gray-400 truncate">{prestataire.service?.nom ?? "Service non défini"}</span>
+                <span className="text-xs text-gray-400 shrink-0">·</span>
+                <span className="text-xs text-gray-400 shrink-0">{prestataire.contact}</span>
+              </div>
+            </div>
           </div>
-          <div className="shrink-0">
+          <div className="shrink-0 sm:ml-auto">
             <DownloadHistoryButton
               prestataireId={id}
               prestataireNom={prestataire.nom}
               prestatairePrenom={prestataire.prenom}
               apiClient={apiClient}
+              className="w-full sm:w-auto"
             />
           </div>
         </div>

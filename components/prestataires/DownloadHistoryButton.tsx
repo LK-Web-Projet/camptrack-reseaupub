@@ -7,12 +7,14 @@ import { Button } from "@/components/ui/button";
 import ProviderHistoryReport from "@/components/prestataires/ProviderHistoryReport";
 import { prechargerImagesPrestataireHistorique } from "@/lib/pdf-image-loader";
 import { toast } from "react-toastify";
+import { cn } from "@/lib/utils";
 
 interface DownloadHistoryButtonProps {
   prestataireId: string;
   prestataireNom: string;
   prestatairePrenom: string;
   apiClient: (url: string, options?: RequestInit) => Promise<Response>;
+  className?: string;
 }
 
 export default function DownloadHistoryButton({
@@ -20,6 +22,7 @@ export default function DownloadHistoryButton({
   prestataireNom,
   prestatairePrenom,
   apiClient,
+  className,
 }: DownloadHistoryButtonProps) {
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -69,7 +72,7 @@ export default function DownloadHistoryButton({
       onClick={handleDownload}
       disabled={isGenerating}
       variant="outline"
-      className="flex items-center gap-2 border-[#d61353] text-[#d61353] hover:bg-[#d61353]/10 hover:text-[#d61353]"
+      className={cn("flex items-center justify-center gap-2 border-[#d61353] text-[#d61353] hover:bg-[#d61353]/10 hover:text-[#d61353]", className)}
       id="download-history-btn"
     >
       {isGenerating ? (

@@ -447,7 +447,7 @@ export default function AddMaterielCaseModal({
                                             const etatMateriel = checklist[materiel.id_materiel_service] ?? "BON";
                                             const photo = checklistPhotos[materiel.id_materiel_service];
                                             return (
-                                                <div key={materiel.id_materiel_service} className="flex items-center justify-between gap-3 border rounded-lg p-2.5 bg-white">
+                                                <div key={materiel.id_materiel_service} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 border rounded-lg p-2.5 bg-white">
                                                     <div className="flex items-center gap-2 min-w-0">
                                                         {photo ? (
                                                             <div className="relative w-10 h-10 rounded-lg overflow-hidden border shrink-0 group">
@@ -483,13 +483,13 @@ export default function AddMaterielCaseModal({
                                                         )}
                                                         <span className="text-sm font-medium text-gray-800 truncate">{materiel.nom_materiel}</span>
                                                     </div>
-                                                    <div className="grid grid-cols-3 gap-1.5 shrink-0">
+                                                    <div className="grid grid-cols-3 gap-2 sm:gap-1.5 sm:shrink-0">
                                                         {(["BON", "MOYEN", "MAUVAIS"] as const).map((e) => (
                                                             <button
                                                                 key={e}
                                                                 type="button"
                                                                 onClick={() => setChecklist(prev => ({ ...prev, [materiel.id_materiel_service]: e }))}
-                                                                className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-all ${etatMateriel === e
+                                                                className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-medium border transition-all ${etatMateriel === e
                                                                     ? (e === 'BON' ? 'bg-green-100 border-green-300 text-green-800 ring-2 ring-green-500' :
                                                                         e === 'MOYEN' ? 'bg-yellow-100 border-yellow-300 text-yellow-800 ring-2 ring-yellow-500' :
                                                                             'bg-red-100 border-red-300 text-red-800 ring-2 ring-red-500')
