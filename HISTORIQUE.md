@@ -5,6 +5,7 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+Rebuild 
 ## 2026-08-31 — Ajout : UI d'upload de vidéos terrain (bouton "+ Vidéo" sur les rapports journaliers)
 
 **Pourquoi :** les fondations backend (schéma, upload, routes d'intégration) étaient en place mais rien
