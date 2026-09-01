@@ -42,14 +42,32 @@ export const photoTerrainFilterSchema = Joi.object({
 })
 
 export const photoTerrainRapportSchema = Joi.object({
-  type: Joi.string().valid('journalier', 'hebdomadaire', 'mensuel', 'campagne').required(),
+  type: Joi.string().valid('journalier', 'hebdomadaire', 'mensuel', 'campagne', 'personnalise', 'duree').required(),
+  // date_reference n'a de sens que pour les types calculés sur un jour/semaine/mois "glissant".
+  date_reference: Joi.string().isoDate().when('type', {
+    is: Joi.valid('journalier', 'hebdomadaire', 'mensuel'),
+    then: Joi.required(),
+    otherwise: Joi.optional(),
+  }),
+  // Type "personnalise" : période bornée par deux dates explicites.
+  // Type "duree" : période bornée par une date de début + un nombre de jours.
+  date_debut: Joi.string().isoDate().when('type', {
+    is: Joi.valid('personnalise', 'duree'),
+    then: Joi.required().messages({ 'any.required': 'La date de début est requise' }),
+    otherwise: Joi.optional(),
+  }),
+  date_fin: Joi.string().isoDate().when('type', {
+    is: 'personnalise',
+    then: Joi.required().messages({ 'any.required': 'La date de fin est requise' }),
+    otherwise: Joi.optional(),
+  }),
+  duree_jours: Joi.number().integer().min(1).when('type', {
+    is: 'duree',
+    then: Joi.required().messages({ 'any.required': 'La durée en jours est requise' }),
+    otherwise: Joi.optional(),
+  }),
   // Le type "campagne" prend tout l'historique de la campagne — pas de date de référence à fournir,
   // mais id_campagne devient obligatoire (le rapport n'a de sens que pour une campagne précise).
-  date_reference: Joi.string().isoDate().when('type', {
-    is: 'campagne',
-    then: Joi.optional(),
-    otherwise: Joi.required(),
-  }),
   id_campagne: Joi.string().when('type', {
     is: 'campagne',
     then: Joi.required().messages({ 'any.required': 'La campagne est requise pour un rapport global' }),

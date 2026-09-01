@@ -4,15 +4,26 @@ import { requireRoles } from '@/lib/middleware/authMiddleware'
 import { handleApiError } from '@/lib/utils/errorHandler'
 import { ROLES } from '@/lib/permissions'
 import { photoTerrainRapportSchema } from '@/lib/validation/photoTerrainSchemas'
-import { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from 'date-fns'
+import { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, addMonths, addDays, subDays, differenceInCalendarMonths } from 'date-fns'
 
 export const dynamic = 'force-dynamic'
 
-function getDateRange(type: string, dateRef: Date) {
+// Fenêtre "mensuelle" alignée sur le jour de départ de `anchor` (ex. la date de début d'une
+// campagne démarrée le 24 juillet -> périodes 24/07→24/08, 24/08→24/09, ...) plutôt que sur le
+// mois calendaire, pour que le rapport suive le rythme réel de la campagne et non le calendrier.
+function getAnchoredMonthRange(dateRef: Date, anchor: Date) {
+  const diff = differenceInCalendarMonths(dateRef, anchor)
+  let debut = addMonths(anchor, diff)
+  if (debut > dateRef) debut = addMonths(anchor, diff - 1)
+  const finExclusive = addMonths(debut, 1)
+  return { debut: startOfDay(debut), fin: endOfDay(subDays(finExclusive, 1)) }
+}
+
+function getDateRange(type: string, dateRef: Date, anchor?: Date) {
   switch (type) {
     case 'journalier':   return { debut: startOfDay(dateRef),   fin: endOfDay(dateRef) }
     case 'hebdomadaire': return { debut: startOfWeek(dateRef, { weekStartsOn: 1 }), fin: endOfWeek(dateRef, { weekStartsOn: 1 }) }
-    case 'mensuel':      return { debut: startOfMonth(dateRef), fin: endOfMonth(dateRef) }
+    case 'mensuel':      return anchor ? getAnchoredMonthRange(dateRef, anchor) : { debut: startOfMonth(dateRef), fin: endOfMonth(dateRef) }
     default:             return { debut: startOfDay(dateRef),   fin: endOfDay(dateRef) }
   }
 }
@@ -26,13 +37,16 @@ export async function GET(req: Request) {
     const { error, value } = photoTerrainRapportSchema.validate({
       type:           searchParams.get('type'),
       date_reference: searchParams.get('date_reference') ?? undefined,
+      date_debut:     searchParams.get('date_debut')     ?? undefined,
+      date_fin:       searchParams.get('date_fin')       ?? undefined,
+      duree_jours:    searchParams.get('duree_jours')    ?? undefined,
       id_campagne:    searchParams.get('id_campagne')    ?? undefined,
       lieu_nom:       searchParams.get('lieu_nom')       ?? undefined,
     }, { abortEarly: false })
 
     if (error) return NextResponse.json({ message: error.details.map((d: any) => d.message).join(', ') }, { status: 400 })
 
-    const { type, date_reference, id_campagne, lieu_nom } = value
+    const { type, date_reference, date_debut, date_fin, duree_jours, id_campagne, lieu_nom } = value
 
     // Le type "campagne" ignore toute fenêtre de date — on prend l'historique complet de la
     // campagne (id_campagne obligatoire, imposé par le schéma) et la période affichée devient
@@ -49,15 +63,34 @@ export async function GET(req: Request) {
       debut = campagne.date_debut
       fin = campagne.date_fin
       serviceNom = campagne.service?.nom ?? undefined
+    } else if (type === 'personnalise') {
+      debut = startOfDay(new Date(date_debut))
+      fin = endOfDay(new Date(date_fin))
+      if (fin < debut) return NextResponse.json({ message: 'La date de fin doit être postérieure à la date de début' }, { status: 400 })
+    } else if (type === 'duree') {
+      debut = startOfDay(new Date(date_debut))
+      fin = endOfDay(subDays(addDays(debut, duree_jours), 1))
     } else {
-      ;({ debut, fin } = getDateRange(type, new Date(date_reference)))
+      // journalier / hebdomadaire / mensuel : si une campagne est sélectionnée, sa date de
+      // début sert d'ancre pour aligner le "mois" (voir getAnchoredMonthRange).
+      let anchor: Date | undefined
       if (id_campagne) {
         const campagne = await prisma.campagne.findUnique({
           where: { id_campagne },
-          select: { service: { select: { nom: true } } },
+          select: { date_debut: true, service: { select: { nom: true } } },
         })
+        anchor = campagne?.date_debut
         serviceNom = campagne?.service?.nom ?? undefined
       }
+      ;({ debut, fin } = getDateRange(type, new Date(date_reference), anchor))
+    }
+
+    if (id_campagne && (type === 'personnalise' || type === 'duree')) {
+      const campagne = await prisma.campagne.findUnique({
+        where: { id_campagne },
+        select: { service: { select: { nom: true } } },
+      })
+      serviceNom = campagne?.service?.nom ?? undefined
     }
 
     const where: Record<string, unknown> = type === 'campagne' ? {} : { date_prise: { gte: debut, lte: fin } }

@@ -26,6 +26,8 @@ const TYPE_FR: Record<string, string> = {
   hebdomadaire: "HEBDOMADAIRE",
   mensuel:      "MENSUEL",
   campagne:     "GLOBAL CAMPAGNE",
+  personnalise: "PERSONNALISÉ",
+  duree:        "PAR DURÉE",
 }
 
 const S = StyleSheet.create({
