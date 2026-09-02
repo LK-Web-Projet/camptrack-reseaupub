@@ -14,6 +14,7 @@ interface Campagne { id_campagne: string; nom_campagne: string; id_campagne_pare
 
 const TYPE_LABELS: Record<string, string> = {
   journalier: "Journalier", hebdomadaire: "Hebdomadaire", mensuel: "Mensuel", campagne: "Global",
+  personnalise: "Personnalisé", duree: "Par durée",
 }
 
 export default function PhotoTerrainRapport() {
@@ -25,6 +26,9 @@ export default function PhotoTerrainRapport() {
 
   const [type,           setType]           = useState("journalier")
   const [dateRef,        setDateRef]        = useState(format(new Date(), "yyyy-MM-dd"))
+  const [dateDebut,      setDateDebut]      = useState(format(new Date(), "yyyy-MM-dd"))
+  const [dateFin,        setDateFin]        = useState(format(new Date(), "yyyy-MM-dd"))
+  const [dureeJours,     setDureeJours]     = useState(30)
   const [filterCampagne, setFilterCampagne] = useState("")
 
   useEffect(() => {
@@ -37,14 +41,24 @@ export default function PhotoTerrainRapport() {
       toast.error("Sélectionnez une campagne pour un rapport global")
       return
     }
-    if (type !== "campagne" && !dateRef) {
+    if (["journalier", "hebdomadaire", "mensuel"].includes(type) && !dateRef) {
       toast.error("Veuillez sélectionner une date de référence")
       return
+    }
+    if (type === "personnalise") {
+      if (!dateDebut || !dateFin) { toast.error("Veuillez sélectionner les dates de début et de fin"); return }
+      if (dateFin < dateDebut) { toast.error("La date de fin doit être après la date de début"); return }
+    }
+    if (type === "duree") {
+      if (!dateDebut) { toast.error("Veuillez sélectionner la date de début"); return }
+      if (!dureeJours || dureeJours < 1) { toast.error("Veuillez indiquer une durée en jours valide"); return }
     }
     setLoading(true); setRapport(null)
     try {
       const params = new URLSearchParams({ type })
-      if (type !== "campagne") params.set("date_reference", dateRef)
+      if (["journalier", "hebdomadaire", "mensuel"].includes(type)) params.set("date_reference", dateRef)
+      if (type === "personnalise") { params.set("date_debut", dateDebut); params.set("date_fin", dateFin) }
+      if (type === "duree") { params.set("date_debut", dateDebut); params.set("duree_jours", String(dureeJours)) }
       if (filterCampagne) params.set("id_campagne", filterCampagne)
       params.set("t", Date.now().toString())
 
@@ -110,6 +124,8 @@ export default function PhotoTerrainRapport() {
               <option value="journalier">Journalier</option>
               <option value="hebdomadaire">Hebdomadaire</option>
               <option value="mensuel">Mensuel</option>
+              <option value="personnalise">Personnalisé (dates précises)</option>
+              <option value="duree">Par durée (nombre de jours)</option>
               <option value="campagne">Global (toute une campagne)</option>
             </select>
           </div>
@@ -117,6 +133,32 @@ export default function PhotoTerrainRapport() {
             <div>
               <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">&nbsp;</label>
               <p className="text-xs text-gray-400 mt-2.5">Toutes les photos de la campagne choisie ci-contre, sans filtre de date.</p>
+            </div>
+          ) : type === "personnalise" ? (
+            <div className="flex gap-2">
+              <div className="flex-1">
+                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Du</label>
+                <input type="date" value={dateDebut} onChange={e => setDateDebut(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30" />
+              </div>
+              <div className="flex-1">
+                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Au</label>
+                <input type="date" value={dateFin} onChange={e => setDateFin(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30" />
+              </div>
+            </div>
+          ) : type === "duree" ? (
+            <div className="flex gap-2">
+              <div className="flex-1">
+                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Date de début</label>
+                <input type="date" value={dateDebut} onChange={e => setDateDebut(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30" />
+              </div>
+              <div className="w-28">
+                <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">Jours</label>
+                <input type="number" min={1} value={dureeJours} onChange={e => setDureeJours(Number(e.target.value))}
+                  className="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30" />
+              </div>
             </div>
           ) : (
             <div>
@@ -126,7 +168,9 @@ export default function PhotoTerrainRapport() {
               <p className="text-xs text-gray-400 mt-1">
                 {type === "journalier"   && "Photos du jour sélectionné"}
                 {type === "hebdomadaire" && "Photos de la semaine contenant cette date"}
-                {type === "mensuel"      && "Photos du mois de cette date"}
+                {type === "mensuel"      && (filterCampagne
+                  ? "Photos du «mois» aligné sur la date de début de la campagne (ex. campagne démarrée le 24 → périodes du 24 au 24)"
+                  : "Photos du mois calendaire de cette date (sélectionnez une campagne pour aligner sur sa date de début)")}
               </p>
             </div>
           )}
@@ -141,7 +185,12 @@ export default function PhotoTerrainRapport() {
             </select>
           </div>
         </div>
-        <button onClick={genererRapport} disabled={loading || exporting || (type === "campagne" && !filterCampagne)}
+        <button onClick={genererRapport} disabled={
+          loading || exporting ||
+          (type === "campagne" && !filterCampagne) ||
+          (type === "personnalise" && (!dateDebut || !dateFin)) ||
+          (type === "duree" && (!dateDebut || !dureeJours || dureeJours < 1))
+        }
           className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-60 text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm">
           {loading
             ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Génération…</>
