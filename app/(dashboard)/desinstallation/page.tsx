@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
-import { CheckCircle, AlertCircle, Calendar, Archive, Users, DollarSign, Search, X, ChevronDown, ChevronUp } from "lucide-react";
+import { CheckCircle, AlertCircle, Calendar, Archive, Users, DollarSign, Search, X, ChevronDown, ChevronUp, Download } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import ManualCampaignModal from "@/components/desinstallation/ManualCampaignModal";
@@ -55,6 +55,7 @@ export default function DesinstallationPage() {
         prenom: string;
     } | null>(null);
     const [expandedCampaigns, setExpandedCampaigns] = useState<Set<string>>(new Set());
+    const [exportingId, setExportingId] = useState<string | null>(null);
 
     const toggleCampaign = (id: string) => {
         setExpandedCampaigns((prev) => {
@@ -103,6 +104,45 @@ export default function DesinstallationPage() {
         setIsEndAssignmentModalOpen(true);
     };
 
+    // Exporte en Excel les prestataires en attente de désinstallation.
+    // Sans id_campagne : toutes les campagnes (filtrées par la recherche en cours).
+    // Avec id_campagne : uniquement cette campagne.
+    const handleExport = async (id_campagne?: string) => {
+        const key = id_campagne ?? "all";
+        setExportingId(key);
+        try {
+            const params = new URLSearchParams();
+            if (searchQuery.trim()) params.append("search", searchQuery.trim());
+            if (id_campagne) params.append("id_campagne", id_campagne);
+
+            const res = await apiClient(`/api/campagnes/desinstallation/export?${params.toString()}`);
+            if (!res.ok) {
+                if (res.status === 404) {
+                    toast.info("Aucun prestataire en attente de désinstallation pour ces critères");
+                    return;
+                }
+                throw new Error("Erreur lors de l'export");
+            }
+
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            const today = new Date().toISOString().slice(0, 10);
+            a.href = url;
+            a.download = `desinstallation_en_attente_${today}.xlsx`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            toast.success("Export téléchargé avec succès !");
+        } catch (error) {
+            console.error("Erreur export désinstallation:", error);
+            toast.error("Impossible de générer l'export");
+        } finally {
+            setExportingId(null);
+        }
+    };
+
     if (loading) {
         return (
             <div className="flex flex-col items-center justify-center py-24 gap-3">
@@ -132,12 +172,22 @@ export default function DesinstallationPage() {
                             </p>
                         </div>
                     </div>
-                    <button
-                        onClick={() => setIsManualModalOpen(true)}
-                        className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm whitespace-nowrap"
-                    >
-                        <span>+ Campagne manuelle</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => handleExport()}
+                            disabled={exportingId === "all"}
+                            className="flex items-center gap-2 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 px-4 h-9 rounded-lg transition text-sm font-medium whitespace-nowrap disabled:opacity-50"
+                        >
+                            <Download className="w-4 h-4" />
+                            <span>{exportingId === "all" ? "Export..." : "Exporter (.xlsx)"}</span>
+                        </button>
+                        <button
+                            onClick={() => setIsManualModalOpen(true)}
+                            className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm whitespace-nowrap"
+                        >
+                            <span>+ Campagne manuelle</span>
+                        </button>
+                    </div>
                 </div>
 
                 {/* Stats + Recherche */}
@@ -210,10 +260,14 @@ export default function DesinstallationPage() {
                         return (
                             <div key={campagne.id_campagne} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
                                 {/* Accordion header */}
-                                <button
-                                    type="button"
-                                    className="w-full flex items-center justify-between gap-4 p-4 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition text-left"
+                                <div
+                                    role="button"
+                                    tabIndex={0}
+                                    className="w-full flex items-center justify-between gap-4 p-4 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition text-left cursor-pointer"
                                     onClick={() => toggleCampaign(campagne.id_campagne)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter" || e.key === " ") toggleCampaign(campagne.id_campagne);
+                                    }}
                                 >
                                     <div className="flex items-center gap-3 min-w-0">
                                         <div className={`w-2 h-8 rounded-full shrink-0 ${allDone ? "bg-emerald-500" : "bg-amber-400"}`} />
@@ -236,9 +290,23 @@ export default function DesinstallationPage() {
                                                 <div className={`h-full rounded-full ${allDone ? "bg-emerald-500" : "bg-amber-400"}`} style={{ width: `${total > 0 ? (done / total) * 100 : 0}%` }} />
                                             </div>
                                         </div>
+                                        {!allDone && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleExport(campagne.id_campagne);
+                                                }}
+                                                disabled={exportingId === campagne.id_campagne}
+                                                title="Exporter les prestataires en attente de cette campagne"
+                                                className="p-1.5 rounded-lg text-gray-400 hover:text-[#d61353] hover:bg-[#d61353]/10 transition disabled:opacity-50"
+                                            >
+                                                <Download className="w-4 h-4" />
+                                            </button>
+                                        )}
                                         {isExpanded ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
                                     </div>
-                                </button>
+                                </div>
 
                                 {/* Accordion content */}
                                 {isExpanded && (
