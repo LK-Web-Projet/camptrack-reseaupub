@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/utils/errorHandler";
 import { Campagne } from "@prisma/client";
-import { genererNumeroRenouvellement } from "@/lib/business/numeroCampagne";
+import { genererNumeroRenouvellement, creerAvecNumeroUnique } from "@/lib/business/numeroCampagne";
 
 /**
  * Paramètres pour le renouvellement d'une campagne
@@ -161,8 +161,8 @@ export async function renewCampaign(
         prestataireValides.push(p.id_prestataire);
     }
 
-    // 4. TRANSACTION : CRÉATION CAMPAGNE + AFFECTATIONS
-    const result = await prisma.$transaction(async (tx) => {
+    // 4. TRANSACTION : CRÉATION CAMPAGNE + AFFECTATIONS (+ retry si collision sur numero_campagne)
+    const result = await creerAvecNumeroUnique(() => prisma.$transaction(async (tx) => {
         // 4.1 Créer la nouvelle campagne
         // Mot configurable par service (ex. "Renouvellement", "Jours"), repli "Renouvellement" si non
         // configuré.
@@ -237,7 +237,7 @@ export async function renewCampaign(
         }
 
         return { nouvelleCampagne, nb_affectes: prestataireValides.length };
-    });
+    }));
 
     return {
         nouvelle_campagne: result.nouvelleCampagne,
