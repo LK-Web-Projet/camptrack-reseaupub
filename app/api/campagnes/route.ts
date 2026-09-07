@@ -6,7 +6,7 @@ import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { UserType } from "@prisma/client";
 import { ROLES } from "@/lib/permissions";
 import { getProforma } from "@/lib/integrations/proformaClient";
-import { genererNumeroMere } from "@/lib/business/numeroCampagne";
+import { genererNumeroMere, creerAvecNumeroUnique } from "@/lib/business/numeroCampagne";
 
 // GET /api/campagnes - Lister toutes les campagnes
 export async function GET(request: NextRequest) {
@@ -201,8 +201,8 @@ export async function POST(request: NextRequest) {
       await getProforma(id_proforma);
     }
 
-    // Créer la campagne (transaction pour limiter le risque de course sur la séquence du numéro)
-    const campagne = await prisma.$transaction(async (tx) => {
+    // Créer la campagne (transaction + retry pour limiter le risque de course sur la séquence du numéro)
+    const campagne = await creerAvecNumeroUnique(() => prisma.$transaction(async (tx) => {
       const numero_campagne = await genererNumeroMere(tx, new Date());
 
       return tx.campagne.create({
@@ -264,7 +264,7 @@ export async function POST(request: NextRequest) {
           }
         }
       });
-    });
+    }));
 
     return NextResponse.json({
       message: "Campagne créée avec succès",
