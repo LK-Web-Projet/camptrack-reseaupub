@@ -13,8 +13,12 @@ export async function GET(request: NextRequest) {
   if (authError) return authError;
 
   try {
-    const campagnes = await prisma.campagne.findMany({
+    // Uniquement les campagnes mères (pas de campagne parent) : les renouvellements
+    // (cf. lib/business/renewal.ts) sont de simples prolongations de la même
+    // campagne, pas des campagnes distinctes du point de vue de FlyTrack.
+    const racines = await prisma.campagne.findMany({
       where: {
+        id_campagne_parent: null,
         service: { nom: { in: SERVICES_FLYTRACK, mode: "insensitive" } },
       },
       select: {
@@ -31,8 +35,28 @@ export async function GET(request: NextRequest) {
       orderBy: { date_debut: "desc" },
     });
 
+    // Un renouvellement peut lui-même être renouvelé (chaîne à plusieurs niveaux,
+    // pas seulement des enfants directs de la mère — voir app/api/campagnes/tree
+    // qui gère le même cas). On récupère donc tous les id_campagne_parent du même
+    // service pour compter récursivement toute la descendance de chaque racine.
+    const toutes = await prisma.campagne.findMany({
+      where: { service: { nom: { in: SERVICES_FLYTRACK, mode: "insensitive" } } },
+      select: { id_campagne: true, id_campagne_parent: true },
+    });
+    const enfantsParParent = new Map<string, string[]>();
+    for (const c of toutes) {
+      if (!c.id_campagne_parent) continue;
+      const liste = enfantsParParent.get(c.id_campagne_parent) ?? [];
+      liste.push(c.id_campagne);
+      enfantsParParent.set(c.id_campagne_parent, liste);
+    }
+    function compterDescendants(id: string): number {
+      const enfants = enfantsParParent.get(id) ?? [];
+      return enfants.reduce((total, enfantId) => total + 1 + compterDescendants(enfantId), 0);
+    }
+
     return NextResponse.json(
-      campagnes.map((c) => ({
+      racines.map((c) => ({
         id: c.id_campagne,
         nom: c.nom_campagne,
         numero: c.numero_campagne,
@@ -42,6 +66,8 @@ export async function GET(request: NextRequest) {
         service: c.service.nom,
         lieu: { nom: c.lieu.nom, ville: c.lieu.ville },
         client: c.client.entreprise,
+        // Campagne mère + tous ses renouvellements = nombre de jours réalisés.
+        joursRealises: 1 + compterDescendants(c.id_campagne),
       }))
     );
   } catch (error) {
