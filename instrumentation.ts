@@ -5,5 +5,10 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { backfillLieuxDepuisArrets } = await import("@/lib/business/backfillLieuxDepuisArrets");
     await backfillLieuxDepuisArrets();
+
+    // Dépend du backfill ci-dessus (a besoin de rapport_journalier_arrets.id_lieu déjà rempli) —
+    // toujours après, jamais avant.
+    const { backfillVideoCampagneLieu } = await import("@/lib/business/backfillVideoCampagneLieu");
+    await backfillVideoCampagneLieu();
   }
 }

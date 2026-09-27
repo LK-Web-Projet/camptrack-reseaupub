@@ -5,6 +5,33 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-09-27 — Dénormalisation Video.id_campagne/id_lieu (préparation stats par campagne/lieu)
+
+**Pourquoi :** en vue des futurs dashboards de statistiques vidéo (comptage IA agrégé par campagne et
+par lieu), la chaîne `StatistiqueVideo → AnalyseVideo → Video → rapport_journalier/arrêt → Campagne/Lieu`
+demandait 2-3 jointures à chaque requête d'agrégation, et rendait les vidéos de contexte
+JOURNEE/ITINERAIRE totalement invisibles pour toute stat par lieu (pas d'arrêt = pas de lieu). Décision :
+dénormaliser `id_campagne`/`id_lieu` directement sur `Video`, comme déjà fait ailleurs dans ce schéma
+(ex. `campagne_nom` sur les tables EquiTrack) — chaque requête de stats devient un simple `GROUP BY`.
+
+**Ce qui a changé :**
+- `Video` gagne `id_campagne` (toujours renseigné en pratique) et `id_lieu` (renseigné seulement pour les
+  vidéos de contexte ARRET dont l'arrêt a un lieu — reste `null` sinon, choix assumé). Migration additive
+  `prisma/migrations/add_video_campagne_lieu.sql` (`prisma db execute`, comme toujours sur ce projet).
+- `app/api/campagnes/[id]/rapports-journaliers/[rapportId]/videos/route.ts` : remplit les deux champs à
+  la création (le rapport connaît déjà sa campagne ; l'arrêt, si fourni, connaît son lieu).
+- `lib/business/backfillVideoCampagneLieu.ts` (nouveau) + `instrumentation.ts` : rétro-remplissage
+  automatique des vidéos déjà existantes au démarrage, même principe idempotent que
+  `backfillLieuxDepuisArrets` (doit s'exécuter après lui, car il dépend de `rapport_journalier_arrets.id_lieu`
+  déjà rempli).
+- Document `camptrack-schema-video-lieu.md` produit (scratchpad, pas commité) résumant le schéma
+  vidéo/lieu/campagne et le contrat d'intégration IA, pour partage avec l'outil externe qui développe le
+  service d'analyse vidéo.
+
+**Rappel déploiement :** `add_video_campagne_lieu.sql` à rejouer manuellement sur le VPS après
+déploiement, comme pour toutes les migrations additives de ce projet.
+
+---
 ## 2026-09-27 — v2.0.0 — Itinéraires/arrêts reliés à la table Lieu (+ type de lieu)
 
 **Pourquoi :** l'itinéraire d'un rapport journalier et le nom de chaque arrêt étaient du texte libre
