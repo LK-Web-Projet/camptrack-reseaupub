@@ -5,6 +5,44 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-09-27 — v2.0.0 — Itinéraires/arrêts reliés à la table Lieu (+ type de lieu)
+
+**Pourquoi :** l'itinéraire d'un rapport journalier et le nom de chaque arrêt étaient du texte libre
+retapé à chaque fois, sans lien avec la table `Lieu` (qui ne servait qu'au lieu principal d'une
+campagne). L'utilisateur veut désormais construire l'itinéraire d'une tournée comme une liste ordonnée
+de lieux choisis à l'avance, puis que chaque arrêt se contente de piocher dedans (avec présélection
+automatique du prochain lieu non utilisé à chaque clic sur "Nouvel arrêt"), plutôt que de retaper un nom.
+Bump de version **majeur (1.0.0 → 2.0.0)**, décision explicite de l'utilisateur vu l'ampleur du
+changement.
+
+**Ce qui a changé :**
+- `Lieu` gagne un `type` (texte validé côté code via `lib/constants/lieuTypes.ts` — ex. "CARREFOUR" —
+  pas un enum Postgres, pour pouvoir en ajouter un plus tard sans migration). `rapport_journalier_arrets`
+  gagne un `id_lieu` nullable (FK → `Lieu`, `SetNull`) ; `lieu_nom` reste inchangé (toujours la valeur lue
+  par les PDF/agrégations existants), désormais auto-rempli depuis le lieu choisi. Nouveau modèle
+  `RapportJournalierItineraireLieu` (liste ordonnée de lieux par rapport journalier — le "plan" de la
+  tournée, distinct des arrêts qui sont ce qui a été réellement enregistré). Migration additive
+  `prisma/migrations/add_lieu_type_itineraire.sql` (`prisma db execute`, comme d'habitude sur ce projet).
+- **Backfill automatique au démarrage** plutôt qu'un script manuel : nouveau `instrumentation.ts` +
+  `lib/business/backfillLieuxDepuisArrets.ts` — crée un `Lieu` (type CARREFOUR, ville Cotonou par défaut)
+  pour chaque nom d'arrêt existant sans lieu correspondant, puis relie tous les arrêts existants à leur
+  lieu. Idempotent (ne fait plus rien dès que tout est déjà relié) — testé en local : 8 lieux créés / 11
+  arrêts reliés au premier démarrage, puis confirmé no-op au redémarrage suivant. Ne nécessite aucun accès
+  shell au VPS ; s'exécute aussi bien en local qu'en prod au prochain déploiement.
+- `components/lieux/AddLieu.tsx`/`EditLieu.tsx`/`LieuTable.tsx` : ajout du champ `type`.
+- `components/rapports-journaliers/RapportJournalierForm.tsx` : le champ "Itinéraire" texte libre devient
+  un picker de lieux ordonné (ajout/retrait/réordonnancement) ; chaque arrêt propose un `<select>` sur les
+  lieux de l'itinéraire (avec repli "Autre (saisie libre)" si besoin), présélectionné automatiquement sur
+  le prochain lieu non utilisé à l'ajout d'un nouvel arrêt.
+- `package.json` (`2.0.0`) et `app/api/docs/route.ts` (version OpenAPI, à bumper manuellement, non liée
+  automatiquement à `package.json`).
+
+**Rappel déploiement (comme pour l'incident P2021 déjà rencontré) :** `add_lieu_type_itineraire.sql` doit
+être rejoué manuellement sur le VPS après déploiement :
+`docker exec rp-camptrack node node_modules/prisma/build/index.js db execute --file prisma/migrations/add_lieu_type_itineraire.sql --schema prisma/schema.prisma`.
+Le backfill de données, lui, n'a besoin d'aucune action manuelle (auto-exécuté par `instrumentation.ts`).
+
+---
 ## 2026-08-31 — Ajout : UI d'upload de vidéos terrain (bouton "+ Vidéo" sur les rapports journaliers)
 
 **Pourquoi :** les fondations backend (schéma, upload, routes d'intégration) étaient en place mais rien

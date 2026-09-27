@@ -1,18 +1,24 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
 import { format } from "date-fns"
-import { Plus, Trash2, MapPin, Clock, CalendarDays, X } from "lucide-react"
+import { Plus, Trash2, MapPin, Clock, CalendarDays, X, ArrowUp, ArrowDown, Route } from "lucide-react"
 import PhotoZone, { type PhotoPreview, compressImage } from "@/components/shared/PhotoZone"
 import type { ServiceChampRapport } from "@/components/services/ServiceChampRapportFormModal"
+
+interface LieuOption { id_lieu: string; nom: string; ville: string }
 
 interface ArretDraft {
   key: string
   /** Présent uniquement en édition, pour un arrêt déjà enregistré côté serveur. */
   id_arret?: string
   lieu_nom: string
+  /** Lieu choisi dans l'itinéraire — null si saisie libre (lieu absent de l'itinéraire). */
+  id_lieu: string | null
+  /** true = afficher un champ texte libre au lieu du sélecteur (lieu hors itinéraire). */
+  manuel: boolean
   /** Photos déjà en ligne (édition) — conservées telles quelles sauf suppression explicite. */
   existingUrls: string[]
   /** Nouvelles photos ajoutées localement, à uploader lors de l'enregistrement. */
@@ -25,9 +31,10 @@ export interface RapportJournalierExistant {
   heure_debut: string | null
   heure_fin: string | null
   itineraire: string | null
+  itineraire_lieux?: Array<{ id_lieu: string; ordre: number; nom: string; ville: string }>
   donnees: Record<string, unknown> | null
   commentaire: string | null
-  arrets: Array<{ id_arret: string; lieu_nom: string; urls: string[] }>
+  arrets: Array<{ id_arret: string; lieu_nom: string; id_lieu?: string | null; urls: string[] }>
 }
 
 interface RapportJournalierFormProps {
@@ -44,8 +51,15 @@ const INPUT_CLASS =
 const LABEL_CLASS =
   "block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5"
 
-function nouvelArret(): ArretDraft {
-  return { key: `${Date.now()}-${Math.random()}`, lieu_nom: "", existingUrls: [], previews: [] }
+function nouvelArret(lieuDefaut?: LieuOption): ArretDraft {
+  return {
+    key: `${Date.now()}-${Math.random()}`,
+    lieu_nom: lieuDefaut?.nom ?? "",
+    id_lieu: lieuDefaut?.id_lieu ?? null,
+    manuel: !lieuDefaut,
+    existingUrls: [],
+    previews: [],
+  }
 }
 
 // Les heures sont stockées comme un DateTime dont l'heure UTC porte directement la valeur
@@ -100,9 +114,19 @@ function arretsDepuisExistant(rapport?: RapportJournalierExistant): ArretDraft[]
     key: a.id_arret,
     id_arret: a.id_arret,
     lieu_nom: a.lieu_nom,
+    id_lieu: a.id_lieu ?? null,
+    manuel: !a.id_lieu,
     existingUrls: a.urls,
     previews: [],
   }))
+}
+
+function itineraireLieuxDepuisExistant(rapport?: RapportJournalierExistant): LieuOption[] {
+  if (!rapport?.itineraire_lieux) return []
+  return rapport.itineraire_lieux
+    .slice()
+    .sort((a, b) => a.ordre - b.ordre)
+    .map((l) => ({ id_lieu: l.id_lieu, nom: l.nom, ville: l.ville }))
 }
 
 export default function RapportJournalierForm({ campagneId, champsRapport, rapportExistant, onSuccess, onCancel }: RapportJournalierFormProps) {
@@ -115,7 +139,6 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
   )
   const [heureDebut, setHeureDebut] = useState(heureDepuisISO(rapportExistant?.heure_debut ?? null))
   const [heureFin, setHeureFin] = useState(heureDepuisISO(rapportExistant?.heure_fin ?? null))
-  const [itineraire, setItineraire] = useState(rapportExistant?.itineraire ?? "")
   const [commentaire, setCommentaire] = useState(rapportExistant?.commentaire ?? "")
   const [donnees, setDonnees] = useState<Record<string, string | boolean>>(
     (rapportExistant?.donnees as Record<string, string | boolean>) ?? {}
@@ -123,12 +146,58 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
   const [arrets, setArrets] = useState<ArretDraft[]>(arretsDepuisExistant(rapportExistant))
   const [submitting, setSubmitting] = useState(false)
 
+  // Itinéraire = liste ordonnée de lieux choisis à l'avance ; chaque arrêt pioche ensuite dedans
+  // (voir addArret) au lieu de retaper un nom à chaque fois. `itineraire` (texte, envoyé à l'API pour
+  // rester compatible avec les PDF existants) est dérivé de cette liste, plus tapé à la main.
+  const [itineraireLieux, setItineraireLieux] = useState<LieuOption[]>(itineraireLieuxDepuisExistant(rapportExistant))
+  const [tousLesLieux, setTousLesLieux] = useState<LieuOption[]>([])
+  const [lieuAAjouter, setLieuAAjouter] = useState("")
+
+  useEffect(() => {
+    let annule = false
+    apiClient("/api/lieux?limit=500")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!annule && data?.lieux) {
+          setTousLesLieux(data.lieux.map((l: LieuOption) => ({ id_lieu: l.id_lieu, nom: l.nom, ville: l.ville })))
+        }
+      })
+      .catch(() => {})
+    return () => { annule = true }
+  }, [apiClient])
+
   function setDonnee(cle: string, valeur: string | boolean) {
     setDonnees((prev) => ({ ...prev, [cle]: valeur }))
   }
 
+  function ajouterLieuItineraire() {
+    const lieu = tousLesLieux.find((l) => l.id_lieu === lieuAAjouter)
+    if (!lieu) return
+    setItineraireLieux((prev) => [...prev, lieu])
+    setLieuAAjouter("")
+  }
+  function retirerLieuItineraire(index: number) {
+    setItineraireLieux((prev) => prev.filter((_, i) => i !== index))
+  }
+  function deplacerLieuItineraire(index: number, direction: -1 | 1) {
+    setItineraireLieux((prev) => {
+      const cible = index + direction
+      if (cible < 0 || cible >= prev.length) return prev
+      const copie = [...prev]
+      ;[copie[index], copie[cible]] = [copie[cible], copie[index]]
+      return copie
+    })
+  }
+
   function addArret() {
-    setArrets((prev) => [...prev, nouvelArret()])
+    setArrets((prev) => {
+      // Présélectionne le premier lieu de l'itinéraire pas encore utilisé par un arrêt du brouillon
+      // courant — recalculé à chaque ajout (pas un simple index) pour rester correct même si des
+      // arrêts ont été retirés ou réordonnés entre-temps.
+      const idsUtilises = new Set(prev.filter((a) => a.id_lieu).map((a) => a.id_lieu))
+      const prochainLieu = itineraireLieux.find((l) => !idsUtilises.has(l.id_lieu))
+      return [...prev, nouvelArret(prochainLieu)]
+    })
   }
   function removeArret(key: string) {
     setArrets((prev) => {
@@ -197,7 +266,7 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
     for (let i = 0; i < arretsRemplis.length; i++) {
       const a = arretsRemplis[i]
       const urls = await uploadNouvellesPhotos(a.previews, `Envoi des photos de l'arrêt "${a.lieu_nom.trim()}"`)
-      arretsPayload.push({ ordre: i, lieu_nom: a.lieu_nom.trim(), urls })
+      arretsPayload.push({ ordre: i, lieu_nom: a.lieu_nom.trim(), id_lieu: a.id_lieu || undefined, urls })
     }
 
     const res = await appelApi(apiClient, `/api/campagnes/${campagneId}/rapports-journaliers`, {
@@ -208,7 +277,8 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
         heure_debut: heureDebut || undefined,
         heure_fin: heureFin || undefined,
         commentaire: commentaire.trim() || undefined,
-        itineraire: itineraire.trim() || undefined,
+        itineraire: itineraireLieux.map((l) => l.nom).join(" → ") || undefined,
+        itineraire_lieux: itineraireLieux.map((l) => l.id_lieu),
         donnees: buildDonneesPayload(),
         arrets: arretsPayload,
       }),
@@ -228,7 +298,8 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
         heure_debut: heureDebut || null,
         heure_fin: heureFin || null,
         commentaire: commentaire.trim() || "",
-        itineraire: itineraire.trim() || "",
+        itineraire: itineraireLieux.map((l) => l.nom).join(" → ") || "",
+        itineraire_lieux: itineraireLieux.map((l) => l.id_lieu),
         donnees: buildDonneesPayload(),
       }),
     }, "Modification du rapport")
@@ -255,7 +326,7 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
         const patchArretRes = await appelApi(apiClient, `${base}/arrets/${a.id_arret}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ lieu_nom: nom, urls, ordre: i }),
+          body: JSON.stringify({ lieu_nom: nom, id_lieu: a.id_lieu, urls, ordre: i }),
         }, contexte)
         if (!patchArretRes.ok) throw new Error(`${contexte} : ${await lireErreurReponse(patchArretRes)}`)
       } else {
@@ -263,7 +334,7 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
         const postArretRes = await appelApi(apiClient, `${base}/arrets`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ lieu_nom: nom, urls, ordre: i }),
+          body: JSON.stringify({ lieu_nom: nom, id_lieu: a.id_lieu || undefined, urls, ordre: i }),
         }, contexte)
         if (!postArretRes.ok) throw new Error(`${contexte} : ${await lireErreurReponse(postArretRes)}`)
       }
@@ -363,10 +434,48 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
         </div>
       )}
 
-      <div>
-        <label className={LABEL_CLASS}>Itinéraire de la journée (optionnel)</label>
-        <input type="text" placeholder="Ex: Akwa → Bonanjo → Deido — laisser vide si distribution sur un lieu fixe"
-          value={itineraire} onChange={(e) => setItineraire(e.target.value)} className={INPUT_CLASS} />
+      <div className="space-y-2">
+        <label className={`${LABEL_CLASS} flex items-center gap-1`}><Route className="w-3.5 h-3.5" />Itinéraire de la journée (optionnel)</label>
+        <p className="text-xs text-gray-400 -mt-1">
+          Choisissez les lieux de la tournée dans l&apos;ordre — chaque arrêt pourra ensuite piocher
+          directement dedans.
+        </p>
+        {itineraireLieux.length > 0 && (
+          <ol className="space-y-1.5">
+            {itineraireLieux.map((l, i) => (
+              <li key={`${l.id_lieu}-${i}`} className="flex items-center gap-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 text-sm">
+                <span className="w-5 h-5 rounded-full bg-[#d61353]/10 text-[#d61353] text-xs font-bold flex items-center justify-center shrink-0">{i + 1}</span>
+                <span className="flex-1 truncate text-gray-800 dark:text-gray-100">{l.nom}{l.ville ? ` (${l.ville})` : ""}</span>
+                <button type="button" onClick={() => deplacerLieuItineraire(i, -1)} disabled={i === 0} className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-30 transition">
+                  <ArrowUp className="w-3.5 h-3.5" />
+                </button>
+                <button type="button" onClick={() => deplacerLieuItineraire(i, 1)} disabled={i === itineraireLieux.length - 1} className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-30 transition">
+                  <ArrowDown className="w-3.5 h-3.5" />
+                </button>
+                <button type="button" onClick={() => retirerLieuItineraire(i)} className="text-red-500 hover:text-red-700 transition">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+        <div className="flex gap-2">
+          <select value={lieuAAjouter} onChange={(e) => setLieuAAjouter(e.target.value)} className={INPUT_CLASS}>
+            <option value="">Sélectionner un lieu à ajouter…</option>
+            {tousLesLieux.map((l) => (
+              <option key={l.id_lieu} value={l.id_lieu}>{l.nom}{l.ville ? ` (${l.ville})` : ""}</option>
+            ))}
+          </select>
+          <button type="button" onClick={ajouterLieuItineraire} disabled={!lieuAAjouter}
+            className="shrink-0 px-3 h-[42px] rounded-lg text-sm font-medium text-[#d61353] border border-[#d61353]/30 hover:bg-[#d61353]/5 disabled:opacity-40 transition">
+            Ajouter
+          </button>
+        </div>
+        {tousLesLieux.length === 0 && (
+          <p className="text-xs text-gray-400">
+            Aucun lieu disponible — ajoutez-en un dans la page Lieux avant de construire l&apos;itinéraire.
+          </p>
+        )}
       </div>
 
       <div>
@@ -395,8 +504,37 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
                 </button>
               )}
             </div>
-            <input type="text" placeholder="Nom du lieu"
-              value={arret.lieu_nom} onChange={(e) => updateArret(arret.key, { lieu_nom: e.target.value })} className={INPUT_CLASS} />
+            {itineraireLieux.length > 0 && !arret.manuel ? (
+              <select
+                value={arret.id_lieu ?? ""}
+                onChange={(e) => {
+                  const v = e.target.value
+                  if (v === "__manuel__") {
+                    updateArret(arret.key, { manuel: true, id_lieu: null })
+                  } else {
+                    const lieu = itineraireLieux.find((l) => l.id_lieu === v)
+                    updateArret(arret.key, { id_lieu: v, lieu_nom: lieu?.nom ?? "" })
+                  }
+                }}
+                className={INPUT_CLASS}
+              >
+                <option value="" disabled>Choisir un lieu de l&apos;itinéraire</option>
+                {itineraireLieux.map((l) => (
+                  <option key={l.id_lieu} value={l.id_lieu}>{l.nom}</option>
+                ))}
+                <option value="__manuel__">Autre (saisie libre)</option>
+              </select>
+            ) : (
+              <div className="space-y-1">
+                <input type="text" placeholder="Nom du lieu"
+                  value={arret.lieu_nom} onChange={(e) => updateArret(arret.key, { lieu_nom: e.target.value, id_lieu: null })} className={INPUT_CLASS} />
+                {itineraireLieux.length > 0 && (
+                  <button type="button" onClick={() => updateArret(arret.key, { manuel: false })} className="text-xs text-[#d61353] hover:underline">
+                    ← Choisir depuis l&apos;itinéraire
+                  </button>
+                )}
+              </div>
+            )}
 
             {arret.existingUrls.length > 0 && (
               <div>

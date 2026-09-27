@@ -50,6 +50,7 @@ export async function GET(
         where,
         include: {
           rapport_journalier_arrets: { orderBy: { ordre: "asc" } },
+          itineraire_lieux: { orderBy: { ordre: "asc" }, include: { lieu: { select: { id_lieu: true, nom: true, ville: true } } } },
           users: { select: { id_user: true, nom: true, prenom: true } },
           videos: { orderBy: { created_at: "desc" } },
         },
@@ -62,10 +63,11 @@ export async function GET(
 
     // Le frontend attend `arrets`/`auteur` (contrat API existant) alors que les relations
     // Prisma s'appellent `rapport_journalier_arrets`/`users` — on renomme à la sortie.
-    const rapports = rapportsBruts.map(({ rapport_journalier_arrets, users, ...rest }) => ({
+    const rapports = rapportsBruts.map(({ rapport_journalier_arrets, users, itineraire_lieux, ...rest }) => ({
       ...rest,
       arrets: rapport_journalier_arrets,
       auteur: users,
+      itineraire_lieux: itineraire_lieux.map((il) => ({ id_lieu: il.id_lieu, ordre: il.ordre, nom: il.lieu.nom, ville: il.lieu.ville })),
     }));
 
     return NextResponse.json({ rapports, total, page, totalPages: Math.ceil(total / limit) });
@@ -107,10 +109,11 @@ export async function POST(
       heure_fin?: string | null;
       commentaire?: string | null;
       itineraire?: string | null;
+      itineraire_lieux?: string[];
       donnees?: Record<string, unknown> | null;
-      arrets: Array<{ ordre?: number; lieu_nom: string; urls: string[] }>;
+      arrets: Array<{ ordre?: number; lieu_nom: string; id_lieu?: string | null; urls: string[] }>;
     }
-    const { date_rapport, heure_debut, heure_fin, commentaire, itineraire, donnees, arrets } = v.data as PostData;
+    const { date_rapport, heure_debut, heure_fin, commentaire, itineraire, itineraire_lieux, donnees, arrets } = v.data as PostData;
 
     // Déploiement de nuit : une heure de fin plus petite que l'heure de début (ex. 22:00 → 01:00)
     // signifie qu'elle tombe le lendemain, pas une erreur de saisie.
@@ -138,18 +141,31 @@ export async function POST(
           create: arrets.map((a, index) => ({
             ordre: a.ordre ?? index,
             lieu_nom: a.lieu_nom,
+            id_lieu: a.id_lieu || null,
             urls: a.urls,
+          })),
+        },
+        itineraire_lieux: {
+          create: (itineraire_lieux ?? []).map((idLieu, index) => ({
+            id_lieu: idLieu,
+            ordre: index,
           })),
         },
       },
       include: {
         rapport_journalier_arrets: { orderBy: { ordre: "asc" } },
+        itineraire_lieux: { orderBy: { ordre: "asc" }, include: { lieu: { select: { id_lieu: true, nom: true, ville: true } } } },
         users: { select: { id_user: true, nom: true, prenom: true } },
       },
     });
 
-    const { rapport_journalier_arrets, users, ...rest } = rapportBrut;
-    const rapport = { ...rest, arrets: rapport_journalier_arrets, auteur: users };
+    const { rapport_journalier_arrets, users, itineraire_lieux: itineraireLieuxRows, ...rest } = rapportBrut;
+    const rapport = {
+      ...rest,
+      arrets: rapport_journalier_arrets,
+      auteur: users,
+      itineraire_lieux: itineraireLieuxRows.map((il) => ({ id_lieu: il.id_lieu, ordre: il.ordre, nom: il.lieu.nom, ville: il.lieu.ville })),
+    };
 
     return NextResponse.json({ message: "Rapport journalier créé avec succès", rapport }, { status: 201 });
   } catch (error) {
