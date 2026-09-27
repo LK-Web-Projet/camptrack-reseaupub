@@ -151,7 +151,7 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
   // rester compatible avec les PDF existants) est dérivé de cette liste, plus tapé à la main.
   const [itineraireLieux, setItineraireLieux] = useState<LieuOption[]>(itineraireLieuxDepuisExistant(rapportExistant))
   const [tousLesLieux, setTousLesLieux] = useState<LieuOption[]>([])
-  const [lieuAAjouter, setLieuAAjouter] = useState("")
+  const [rechercheLieu, setRechercheLieu] = useState("")
 
   useEffect(() => {
     let annule = false
@@ -170,11 +170,9 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
     setDonnees((prev) => ({ ...prev, [cle]: valeur }))
   }
 
-  function ajouterLieuItineraire() {
-    const lieu = tousLesLieux.find((l) => l.id_lieu === lieuAAjouter)
-    if (!lieu) return
+  function ajouterLieuItineraire(lieu: LieuOption) {
     setItineraireLieux((prev) => [...prev, lieu])
-    setLieuAAjouter("")
+    setRechercheLieu("")
   }
   function retirerLieuItineraire(index: number) {
     setItineraireLieux((prev) => prev.filter((_, i) => i !== index))
@@ -459,17 +457,28 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
             ))}
           </ol>
         )}
-        <div className="flex gap-2">
-          <select value={lieuAAjouter} onChange={(e) => setLieuAAjouter(e.target.value)} className={INPUT_CLASS}>
-            <option value="">Sélectionner un lieu à ajouter…</option>
-            {tousLesLieux.map((l) => (
-              <option key={l.id_lieu} value={l.id_lieu}>{l.nom}{l.ville ? ` (${l.ville})` : ""}</option>
-            ))}
-          </select>
-          <button type="button" onClick={ajouterLieuItineraire} disabled={!lieuAAjouter}
-            className="shrink-0 px-3 h-[42px] rounded-lg text-sm font-medium text-[#d61353] border border-[#d61353]/30 hover:bg-[#d61353]/5 disabled:opacity-40 transition">
-            Ajouter
-          </button>
+        <div className="relative">
+          <input type="text" placeholder="Rechercher un lieu à ajouter…"
+            value={rechercheLieu} onChange={(e) => setRechercheLieu(e.target.value)} className={INPUT_CLASS} />
+          {rechercheLieu.trim() && (() => {
+            const q = rechercheLieu.trim().toLowerCase()
+            const resultats = tousLesLieux.filter((l) => l.nom.toLowerCase().includes(q) || l.ville?.toLowerCase().includes(q))
+            return (
+              <div className="absolute z-10 mt-1 w-full max-h-48 overflow-y-auto bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg divide-y divide-gray-50 dark:divide-gray-700">
+                {resultats.length === 0 ? (
+                  <p className="text-xs text-gray-400 text-center py-3">Aucun lieu trouvé</p>
+                ) : (
+                  resultats.slice(0, 20).map((l) => (
+                    <button type="button" key={l.id_lieu} onClick={() => ajouterLieuItineraire(l)}
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2 text-sm text-left hover:bg-gray-50 dark:hover:bg-gray-700/50 transition">
+                      <span className="truncate text-gray-800 dark:text-gray-100">{l.nom}{l.ville ? ` (${l.ville})` : ""}</span>
+                      <Plus className="w-3.5 h-3.5 text-[#d61353] shrink-0" />
+                    </button>
+                  ))
+                )}
+              </div>
+            )
+          })()}
         </div>
         {tousLesLieux.length === 0 && (
           <p className="text-xs text-gray-400">
