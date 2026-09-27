@@ -42,17 +42,23 @@ export async function POST(
     }
     const { contexte, id_arret, url_cloudinary, nom_fichier, duree_secondes, taille_octets, date_capture } = v.data as PostData;
 
+    // Dénormalisé sur Video pour les stats par lieu (voir Video.id_lieu) — seulement connu quand un
+    // arrêt précis est choisi, sinon reste null (vidéo JOURNEE/ITINERAIRE, non rattachable à un lieu).
+    let idLieu: string | null = null;
     if (id_arret) {
       const arret = await prisma.rapport_journalier_arrets.findUnique({ where: { id_arret } });
       if (!arret || arret.id_rapport_journalier !== rapportId) {
         throw new AppError("Arrêt non trouvé pour ce rapport", 404);
       }
+      idLieu = arret.id_lieu;
     }
 
     const video = await prisma.video.create({
       data: {
         id_rapport_journalier: rapportId,
         id_arret: id_arret || null,
+        id_campagne: rapport.id_campagne,
+        id_lieu: idLieu,
         contexte,
         url_cloudinary,
         nom_fichier: nom_fichier || null,
