@@ -79,11 +79,16 @@ model Client {
 }
 
 model Lieu {
-  id_lieu    String     @id @default(cuid())
-  nom        String
-  ville      String
-  created_at DateTime   @default(now())
-  campagnes  Campagne[]
+  id_lieu         String                            @id @default(cuid())
+  nom             String
+  ville           String
+  // Catégorie du lieu (ex. "CARREFOUR") — validée côté code contre lib/constants/lieuTypes.ts, pas un
+  // enum Postgres, pour pouvoir ajouter un type plus tard sans migration.
+  type            String?
+  created_at      DateTime                          @default(now())
+  campagnes       Campagne[]
+  arrets          rapport_journalier_arrets[]
+  itineraire_lieux RapportJournalierItineraireLieu[]
 
   @@map("lieux")
 }
@@ -581,13 +586,18 @@ model rapport_journalier_arrets {
   id_rapport_journalier String
   ordre                 Int                  @default(0)
   lieu_nom              String
+  // Lien optionnel vers le lieu choisi dans l'itinéraire — lieu_nom reste la valeur affichée partout
+  // (PDF, agrégation) et est désormais auto-rempli depuis ce lieu plutôt que tapé à la main.
+  id_lieu               String?
   urls                  Json
   created_at            DateTime             @default(now())
   updated_at            DateTime             @updatedAt
   rapports_journaliers  rapports_journaliers @relation(fields: [id_rapport_journalier], references: [id_rapport_journalier], onDelete: Cascade)
+  lieu                  Lieu?                @relation(fields: [id_lieu], references: [id_lieu], onDelete: SetNull)
   videos                Video[]
 
   @@index([id_rapport_journalier, ordre])
+  @@index([id_lieu])
 }
 
 model rapports_journaliers {
@@ -603,12 +613,29 @@ model rapports_journaliers {
   created_at                DateTime                    @default(now())
   updated_at                DateTime                    @updatedAt
   rapport_journalier_arrets rapport_journalier_arrets[]
+  itineraire_lieux          RapportJournalierItineraireLieu[]
   videos                    Video[]
   users                     User                        @relation(fields: [id_auteur], references: [id_user])
   campagnes                 Campagne                    @relation(fields: [id_campagne], references: [id_campagne])
 
   @@index([id_auteur])
   @@index([id_campagne, date_rapport])
+}
+
+// Liste ordonnée de lieux planifiés pour la tournée d'un rapport journalier — construite à l'avance,
+// puis utilisée pour présélectionner le lieu de chaque arrêt au fil de leur création (voir
+// RapportJournalierForm.tsx). Distincte des arrêts eux-mêmes : l'itinéraire est le plan, les arrêts
+// sont ce qui a réellement été enregistré (avec photos/vidéos).
+model RapportJournalierItineraireLieu {
+  id_itineraire_lieu    String               @id @default(cuid())
+  id_rapport_journalier String
+  id_lieu               String
+  ordre                 Int
+  rapport_journalier    rapports_journaliers @relation(fields: [id_rapport_journalier], references: [id_rapport_journalier], onDelete: Cascade)
+  lieu                  Lieu                 @relation(fields: [id_lieu], references: [id_lieu])
+
+  @@index([id_rapport_journalier, ordre])
+  @@map("rapport_journalier_itineraire_lieux")
 }
 
 // Vidéos terrain (services à déploiement multi-jours, ex. "Vélo publicitaire") rattachées à un rapport

@@ -23,6 +23,7 @@ export async function GET(
         id_lieu: true,
         nom: true,
         ville: true,
+        type: true,
         created_at: true,
         campagnes: {
           select: {
@@ -83,7 +84,8 @@ export async function PUT(
     }
 
     const updateData = { ...validation.data };
-    
+    if (updateData.type === "") updateData.type = null;
+
     // Si le nom ou la ville est modifié, vérifier qu'il n'existe pas déjà
     if ((updateData.nom && updateData.nom !== existingLieu.nom) || 
         (updateData.ville && updateData.ville !== existingLieu.ville)) {
@@ -114,6 +116,7 @@ export async function PUT(
         id_lieu: true,
         nom: true,
         ville: true,
+        type: true,
         created_at: true
       }
     });

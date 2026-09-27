@@ -10,11 +10,13 @@ import { toast } from "react-toastify";
 import { Paginate } from "../Paginate";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { Input } from "@/components/ui/input"
+import { lieuTypeLabel } from "@/lib/constants/lieuTypes";
 
 export type Lieu = {
   id_lieu: string;
   nom: string;
   ville: string;
+  type?: string | null;
   created_at: string;
   _count?: { campagnes: number };
 };
@@ -137,7 +139,7 @@ export default function LieuTable() {
             <table className="min-w-full">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
-                  {["Lieu", "Ville", "Campagnes", "Créé le", "Actions"].map(h => (
+                  {["Lieu", "Ville", "Type", "Campagnes", "Créé le", "Actions"].map(h => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{h}</th>
                   ))}
                 </tr>
@@ -154,6 +156,13 @@ export default function LieuTable() {
                       </div>
                     </td>
                     <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{lieu.ville}</td>
+                    <td className="px-4 py-3.5">
+                      {lieu.type ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
+                          {lieuTypeLabel(lieu.type)}
+                        </span>
+                      ) : <span className="text-xs text-gray-300">—</span>}
+                    </td>
                     <td className="px-4 py-3.5">
                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400">
                         {lieu._count?.campagnes ?? 0}

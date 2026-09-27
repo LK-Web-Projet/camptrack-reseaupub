@@ -4,7 +4,7 @@ const openApi = {
   openapi: "3.0.0",
   info: {
     title: "CampTrack API - RéseauPub",
-    version: "1.0.0",
+    version: "2.0.0",
     description: "API pour la gestion des campagnes publicitaires sur tricycles",
     contact: {
       name: "Support CampTrack",

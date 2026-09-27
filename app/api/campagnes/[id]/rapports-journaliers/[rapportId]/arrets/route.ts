@@ -36,15 +36,17 @@ export async function POST(
     interface PostData {
       ordre?: number;
       lieu_nom: string;
+      id_lieu?: string | null;
       urls: string[];
     }
-    const { ordre, lieu_nom, urls } = v.data as PostData;
+    const { ordre, lieu_nom, id_lieu, urls } = v.data as PostData;
 
     const arret = await prisma.rapport_journalier_arrets.create({
       data: {
         id_rapport_journalier: rapportId,
         ordre: ordre ?? rapport._count.rapport_journalier_arrets,
         lieu_nom,
+        id_lieu: id_lieu || null,
         urls,
       },
     });
