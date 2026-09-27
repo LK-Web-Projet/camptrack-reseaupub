@@ -89,6 +89,7 @@ model Lieu {
   campagnes       Campagne[]
   arrets          rapport_journalier_arrets[]
   itineraire_lieux RapportJournalierItineraireLieu[]
+  videos          Video[]
 
   @@map("lieux")
 }
@@ -226,6 +227,7 @@ model Campagne {
   photos_terrain       PhotoTerrain[]
   affectations         PrestataireCampagne[]
   rapports_journaliers rapports_journaliers[]
+  videos               Video[]
 
   @@index([status])
   @@index([date_fin])
@@ -658,6 +660,13 @@ model Video {
   id_video              String              @id @default(cuid())
   id_rapport_journalier String
   id_arret               String?
+  // Dénormalisés depuis rapport_journalier/arret pour permettre des requêtes de stats par campagne
+  // et par lieu en un seul GROUP BY, sans traverser 2-3 tables à chaque fois. Remplis à l'écriture
+  // (voir la route de création de vidéo) et rétro-remplis pour les lignes existantes par
+  // backfillVideoCampagneLieu (voir instrumentation.ts). id_lieu reste null pour les vidéos de
+  // contexte JOURNEE/ITINERAIRE (pas d'arrêt précis, donc pas de lieu).
+  id_campagne             String?
+  id_lieu                 String?
   contexte                VideoContexte      @default(ARRET)
   url_cloudinary          String
   nom_fichier             String?
@@ -673,10 +682,14 @@ model Video {
 
   rapport_journalier      rapports_journaliers       @relation(fields: [id_rapport_journalier], references: [id_rapport_journalier], onDelete: Cascade)
   arret                   rapport_journalier_arrets? @relation(fields: [id_arret], references: [id_arret], onDelete: SetNull)
+  campagne                Campagne?                  @relation(fields: [id_campagne], references: [id_campagne], onDelete: SetNull)
+  lieu                    Lieu?                      @relation(fields: [id_lieu], references: [id_lieu], onDelete: SetNull)
   analyses                AnalyseVideo[]
 
   @@index([id_rapport_journalier])
   @@index([id_arret])
+  @@index([id_campagne])
+  @@index([id_lieu])
   @@index([statut_analyse])
   @@map("videos")
 }
