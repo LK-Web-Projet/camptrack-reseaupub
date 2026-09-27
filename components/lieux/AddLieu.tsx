@@ -5,8 +5,9 @@ import * as Yup from "yup";
 import { X, MapPin } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
+import { LIEU_TYPES } from "@/lib/constants/lieuTypes";
 
-export type Lieu = { id_lieu: string; nom: string; ville: string; created_at: string };
+export type Lieu = { id_lieu: string; nom: string; ville: string; type?: string | null; created_at: string };
 interface AddLieuProps { isOpen: boolean; onClose: () => void; onLieuUpdated: () => void }
 
 const inputCls = "w-full px-3 h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 focus:border-[#d61353] transition"
@@ -15,8 +16,8 @@ const labelCls = "block text-xs font-medium text-gray-500 dark:text-gray-400 upp
 export default function AddLieu({ isOpen, onClose, onLieuUpdated }: AddLieuProps) {
   const { apiClient } = useAuth();
   const formik = useFormik({
-    initialValues: { nom: "", ville: "" },
-    validationSchema: Yup.object({ nom: Yup.string().required("Nom requis"), ville: Yup.string().required("Ville requise") }),
+    initialValues: { nom: "", ville: "", type: "" },
+    validationSchema: Yup.object({ nom: Yup.string().required("Nom requis"), ville: Yup.string().required("Ville requise"), type: Yup.string().optional() }),
     onSubmit: async (values, { resetForm }) => {
       try {
         const res = await apiClient("/api/lieux/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
@@ -52,6 +53,13 @@ export default function AddLieu({ isOpen, onClose, onLieuUpdated }: AddLieuProps
               <label className={labelCls}>Ville *</label>
               <input type="text" name="ville" value={formik.values.ville} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
               {formik.touched.ville && formik.errors.ville && <p className="text-red-500 text-xs mt-1">{formik.errors.ville}</p>}
+            </div>
+            <div>
+              <label className={labelCls}>Type</label>
+              <select name="type" value={formik.values.type} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls}>
+                <option value="">Aucun</option>
+                {LIEU_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </select>
             </div>
           </div>
           <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50">

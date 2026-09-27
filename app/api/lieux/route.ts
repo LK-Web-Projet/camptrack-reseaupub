@@ -37,6 +37,7 @@ export async function GET(request: NextRequest) {
           id_lieu: true,
           nom: true,
           ville: true,
+          type: true,
           created_at: true,
           _count: {
             select: {
@@ -78,7 +79,7 @@ export async function POST(request: NextRequest) {
       throw new AppError(validation.error, 400);
     }
 
-    const { nom, ville } = validation.data;
+    const { nom, ville, type } = validation.data;
 
     // Vérifier si un lieu avec le même nom et ville existe déjà
     const existingLieu = await prisma.lieu.findFirst({
@@ -101,12 +102,14 @@ export async function POST(request: NextRequest) {
     const lieu = await prisma.lieu.create({
       data: {
         nom,
-        ville
+        ville,
+        type: type || null
       },
       select: {
         id_lieu: true,
         nom: true,
         ville: true,
+        type: true,
         created_at: true
       }
     });

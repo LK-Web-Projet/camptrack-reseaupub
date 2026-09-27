@@ -45,15 +45,17 @@ export async function PATCH(
     interface PatchData {
       ordre?: number;
       lieu_nom?: string;
+      id_lieu?: string | null;
       urls?: string[];
     }
-    const { ordre, lieu_nom, urls } = v.data as PatchData;
+    const { ordre, lieu_nom, id_lieu, urls } = v.data as PatchData;
 
     const updated = await prisma.rapport_journalier_arrets.update({
       where: { id_arret: arretId },
       data: {
         ...(ordre !== undefined ? { ordre } : {}),
         ...(lieu_nom !== undefined ? { lieu_nom } : {}),
+        ...(id_lieu !== undefined ? { id_lieu: id_lieu || null } : {}),
         ...(urls !== undefined ? { urls } : {}),
       },
     });

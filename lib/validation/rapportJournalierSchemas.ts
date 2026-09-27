@@ -8,6 +8,9 @@ export const arretCreateSchema = Joi.object({
   lieu_nom: Joi.string().trim().min(1).required().messages({
     'any.required': 'Le nom du lieu est requis',
   }),
+  // Lien optionnel vers le lieu choisi dans l'itinéraire (voir RapportJournalierItineraireLieu) —
+  // lieu_nom reste la valeur affichée, auto-remplie côté front depuis ce lieu.
+  id_lieu: Joi.string().trim().optional().allow(null),
   urls: Joi.array().items(Joi.string()).min(1).required().messages({
     'any.required': 'Au moins une photo est requise',
     'array.min': 'Au moins une photo est requise',
@@ -17,6 +20,7 @@ export const arretCreateSchema = Joi.object({
 export const arretUpdateSchema = Joi.object({
   ordre: Joi.number().integer().min(0).optional(),
   lieu_nom: Joi.string().trim().min(1).optional(),
+  id_lieu: Joi.string().trim().optional().allow(null),
   urls: Joi.array().items(Joi.string()).min(1).optional(),
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification',
@@ -37,6 +41,10 @@ export const rapportJournalierCreateSchema = Joi.object({
   }),
   commentaire: Joi.string().trim().optional().allow('', null),
   itineraire: Joi.string().trim().optional().allow('', null),
+  // Liste ordonnée d'id_lieu choisis pour la tournée — calculée côté front à partir du picker de
+  // lieux (voir RapportJournalierForm.tsx). `itineraire` (texte) est dérivé des mêmes lieux et envoyé
+  // en plus, pour ne rien changer côté PDF/agrégation qui ne lisent que ce champ texte.
+  itineraire_lieux: Joi.array().items(Joi.string().trim().min(1)).optional().default([]),
   donnees: Joi.object().optional().allow(null),
   arrets: Joi.array().items(arretCreateSchema).optional().default([]),
 })
@@ -51,6 +59,7 @@ export const rapportJournalierUpdateSchema = Joi.object({
   }),
   commentaire: Joi.string().trim().optional().allow('', null),
   itineraire: Joi.string().trim().optional().allow('', null),
+  itineraire_lieux: Joi.array().items(Joi.string().trim().min(1)).optional(),
   donnees: Joi.object().optional().allow(null),
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification',

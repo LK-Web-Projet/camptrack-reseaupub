@@ -22,17 +22,26 @@ function combinerDateHeure(dateISO: string, heure: string | null | undefined, le
 
 const INCLUDE_DEFAULT = {
   rapport_journalier_arrets: { orderBy: { ordre: "asc" as const } },
+  itineraire_lieux: { orderBy: { ordre: "asc" as const }, include: { lieu: { select: { id_lieu: true, nom: true, ville: true } } } },
   users: { select: { id_user: true, nom: true, prenom: true } },
   videos: { orderBy: { created_at: "desc" as const } },
 };
 
+type ItineraireLieuRow = { id_lieu: string; ordre: number; lieu: { id_lieu: string; nom: string; ville: string } };
+
 // Le frontend attend `arrets`/`auteur` (contrat API existant) alors que les relations Prisma
-// s'appellent `rapport_journalier_arrets`/`users` — on renomme à la sortie.
-function serializeRapport<T extends { rapport_journalier_arrets: unknown; users: unknown }>(
+// s'appellent `rapport_journalier_arrets`/`users` — on renomme à la sortie. `itineraire_lieux` est
+// aplati (id_lieu/ordre/nom/ville) plutôt que la forme imbriquée `{lieu: {...}}` de Prisma.
+function serializeRapport<T extends { rapport_journalier_arrets: unknown; users: unknown; itineraire_lieux: ItineraireLieuRow[] }>(
   rapport: T
 ) {
-  const { rapport_journalier_arrets, users, ...rest } = rapport;
-  return { ...rest, arrets: rapport_journalier_arrets, auteur: users };
+  const { rapport_journalier_arrets, users, itineraire_lieux, ...rest } = rapport;
+  return {
+    ...rest,
+    arrets: rapport_journalier_arrets,
+    auteur: users,
+    itineraire_lieux: itineraire_lieux.map((il) => ({ id_lieu: il.id_lieu, ordre: il.ordre, nom: il.lieu.nom, ville: il.lieu.ville })),
+  };
 }
 
 // GET /api/campagnes/[id]/rapports-journaliers/[rapportId] - Détail d'un rapport journalier
@@ -91,9 +100,10 @@ export async function PATCH(
       heure_fin?: string | null;
       commentaire?: string | null;
       itineraire?: string | null;
+      itineraire_lieux?: string[];
       donnees?: Record<string, unknown> | null;
     }
-    const { date_rapport, heure_debut, heure_fin, commentaire, itineraire, donnees } = v.data as PatchData;
+    const { date_rapport, heure_debut, heure_fin, commentaire, itineraire, itineraire_lieux, donnees } = v.data as PatchData;
 
     const baseDateISO = date_rapport ?? existing.date_rapport.toISOString();
 
@@ -120,17 +130,32 @@ export async function PATCH(
       donneesFinal = donneesValidation.data;
     }
 
-    const updated = await prisma.rapports_journaliers.update({
-      where: { id_rapport_journalier: rapportId },
-      data: {
-        ...(date_rapport !== undefined ? { date_rapport: new Date(`${isoJour(date_rapport)}T00:00:00.000Z`) } : {}),
-        ...(heureDebut !== undefined ? { heure_debut: heureDebut } : {}),
-        ...(heureFin !== undefined ? { heure_fin: heureFin } : {}),
-        ...(commentaire !== undefined ? { commentaire: commentaire || null } : {}),
-        ...(itineraire !== undefined ? { itineraire: itineraire || null } : {}),
-        ...(donneesFinal !== undefined ? { donnees: donneesFinal as Prisma.InputJsonValue } : {}),
-      },
-      include: INCLUDE_DEFAULT,
+    const updated = await prisma.$transaction(async (tx) => {
+      if (itineraire_lieux !== undefined) {
+        await tx.rapportJournalierItineraireLieu.deleteMany({ where: { id_rapport_journalier: rapportId } });
+        if (itineraire_lieux.length > 0) {
+          await tx.rapportJournalierItineraireLieu.createMany({
+            data: itineraire_lieux.map((idLieu, index) => ({
+              id_rapport_journalier: rapportId,
+              id_lieu: idLieu,
+              ordre: index,
+            })),
+          });
+        }
+      }
+
+      return tx.rapports_journaliers.update({
+        where: { id_rapport_journalier: rapportId },
+        data: {
+          ...(date_rapport !== undefined ? { date_rapport: new Date(`${isoJour(date_rapport)}T00:00:00.000Z`) } : {}),
+          ...(heureDebut !== undefined ? { heure_debut: heureDebut } : {}),
+          ...(heureFin !== undefined ? { heure_fin: heureFin } : {}),
+          ...(commentaire !== undefined ? { commentaire: commentaire || null } : {}),
+          ...(itineraire !== undefined ? { itineraire: itineraire || null } : {}),
+          ...(donneesFinal !== undefined ? { donnees: donneesFinal as Prisma.InputJsonValue } : {}),
+        },
+        include: INCLUDE_DEFAULT,
+      });
     });
 
     return NextResponse.json({ message: "Rapport modifié avec succès", rapport: serializeRapport(updated) });
