@@ -4,6 +4,7 @@ import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions"; 
 import { lieuUpdateSchema, validateData } from "@/lib/validation/lieuSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { toTitleCase } from "@/lib/utils/itineraireFormat";
 
 // GET /api/lieux/[id] - Récupérer un lieu spécifique
 export async function GET(
@@ -85,6 +86,8 @@ export async function PUT(
 
     const updateData = { ...validation.data };
     if (updateData.type === "") updateData.type = null;
+    if (updateData.nom) updateData.nom = toTitleCase(updateData.nom);
+    if (updateData.ville) updateData.ville = toTitleCase(updateData.ville);
 
     // Si le nom ou la ville est modifié, vérifier qu'il n'existe pas déjà
     if ((updateData.nom && updateData.nom !== existingLieu.nom) || 

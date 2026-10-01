@@ -5,6 +5,36 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-10-01 — Format des itinéraires (📍 → 🚩, Casse de Titre) + correctif rendu PDF
+
+**Pourquoi :** l'itinéraire texte libre (`rapports_journaliers.itineraire`) mélangeait virgules et
+apostrophes typographiques comme séparateurs et une casse incohérente entre les lieux. Demande : un format
+uniforme `📍 Lieu1 → Lieu2 → ... → LieuN 🚩` partout, une casse uniforme (Casse de Titre) appliquée dès
+l'enregistrement des lieux, et un rattrapage automatique des données existantes (y compris les anciens
+itinéraires texte libre) — même mécanisme auto-run-once-au-boot déjà établi pour les backfills précédents.
+
+**Ce qui a changé :**
+- `lib/utils/itineraireFormat.ts` (nouveau) : `toTitleCase()` (conscient des accents français),
+  `formatItineraire()` (📍 ... → ... 🚩), `reformaterItineraireLibre()` (découpage best-effort des anciens
+  itinéraires texte libre sur `,`/`’`/`‘`/`'`).
+- `app/api/lieux/route.ts` + `[id]/route.ts` : `nom`/`ville` normalisés en Casse de Titre à l'écriture.
+- `RapportJournalierForm.tsx` : les deux points de construction de l'itinéraire utilisent `formatItineraire()`.
+- `lib/business/normaliserCasseLieuxEtItineraires.ts` (nouveau backfill idempotent, branché dans
+  `instrumentation.ts` entre `backfillLieuxDepuisArrets` et `backfillVideoCampagneLieu`) : normalise les
+  `Lieu.nom`/`ville` et `rapport_journalier_arrets.lieu_nom` existants, reformate les anciens itinéraires.
+  Testé en local (redémarrage x2) : premier boot → 6 lieux/6 arrêts normalisés, 5 itinéraires reformatés ;
+  second boot → aucun changement (confirmant l'idempotence).
+- **Correctif découvert en relisant le rapport final (PDF)** : `RapportFinalPDF.tsx`/`RapportJournalierPDF.tsx`
+  (`@react-pdf/renderer`) n'utilisent que la police standard `Helvetica`/`WinAnsiEncoding`, qui ne supporte
+  pas les caractères hors Latin-1 — en particulier, la flèche `→` (U+2192) y est silencieusement corrompue
+  en `’` (confirmé en inspectant le flux PDF généré en octets), et les émojis 📍/🚩 produisent des codes de
+  glyphe invalides. Ajout de `toItinerairePdfSafe()` (retire 📍/🚩, remplace `→` par `-`) appliqué uniquement
+  côté PDF (`jour.itineraire` dans les deux fichiers) ; l'affichage web (HTML) garde `formatItineraire()`
+  intact puisque le navigateur affiche les émojis correctement. Vérifié en générant un PDF de test et en
+  décodant son flux de contenu : rendu correct avant/après le correctif.
+- Aucune migration de schéma, aucune action VPS nécessaire au-delà du déploiement normal.
+
+---
 ## 2026-10-01 — Extension des types de lieu (texte libre, aucune migration nécessaire)
 
 **Pourquoi :** demande d'ajouter de nouveaux types de lieu (École, Hôpital, Quartier, Restaurant, Hôtel,
