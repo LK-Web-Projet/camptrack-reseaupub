@@ -1,11 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import { useFormik } from "formik";
 import * as Yup from "yup";
 import { X, MapPin } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
 import { LIEU_TYPES } from "@/lib/constants/lieuTypes";
+
+const TYPE_LIBRE = "__AUTRE__"
 
 export type Lieu = { id_lieu: string; nom: string; ville: string; type?: string | null; created_at: string };
 interface AddLieuProps { isOpen: boolean; onClose: () => void; onLieuUpdated: () => void }
@@ -15,6 +18,7 @@ const labelCls = "block text-xs font-medium text-gray-500 dark:text-gray-400 upp
 
 export default function AddLieu({ isOpen, onClose, onLieuUpdated }: AddLieuProps) {
   const { apiClient } = useAuth();
+  const [typeLibre, setTypeLibre] = useState(false);
   const formik = useFormik({
     initialValues: { nom: "", ville: "", type: "" },
     validationSchema: Yup.object({ nom: Yup.string().required("Nom requis"), ville: Yup.string().required("Ville requise"), type: Yup.string().optional() }),
@@ -23,7 +27,7 @@ export default function AddLieu({ isOpen, onClose, onLieuUpdated }: AddLieuProps
         const res = await apiClient("/api/lieux/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
         if (!res.ok) throw new Error("Erreur lors de l'ajout");
         toast.success("Lieu ajouté avec succès");
-        onLieuUpdated(); resetForm(); onClose();
+        onLieuUpdated(); resetForm(); setTypeLibre(false); onClose();
       } catch { toast.error("Erreur lors de l'ajout du lieu"); }
     },
   });
@@ -56,10 +60,24 @@ export default function AddLieu({ isOpen, onClose, onLieuUpdated }: AddLieuProps
             </div>
             <div>
               <label className={labelCls}>Type</label>
-              <select name="type" value={formik.values.type} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls}>
+              <select
+                value={typeLibre ? TYPE_LIBRE : formik.values.type}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === TYPE_LIBRE) { setTypeLibre(true); formik.setFieldValue("type", ""); }
+                  else { setTypeLibre(false); formik.setFieldValue("type", v); }
+                }}
+                onBlur={formik.handleBlur}
+                className={inputCls}
+              >
                 <option value="">Aucun</option>
                 {LIEU_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                <option value={TYPE_LIBRE}>Autre (préciser)</option>
               </select>
+              {typeLibre && (
+                <input type="text" placeholder="Précisez le type" value={formik.values.type}
+                  onChange={(e) => formik.setFieldValue("type", e.target.value)} className={`${inputCls} mt-2`} />
+              )}
             </div>
           </div>
           <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50">

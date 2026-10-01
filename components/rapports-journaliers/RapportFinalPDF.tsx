@@ -5,6 +5,7 @@ import { Document, Page, Text, View, StyleSheet, Image, Svg, Path, Rect, Circle,
 import { IMG_LOGO_MIXTE } from "@/lib/pdf-assets"
 import { getServiceCoverImage } from "@/lib/pdf-service-map"
 import { deriveReportPalette, hexToRgb } from "@/lib/pdf-color"
+import { toItinerairePdfSafe } from "@/lib/utils/itineraireFormat"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 
@@ -363,7 +364,7 @@ const JourStatsPage = ({
             {jour.itineraire && (
               <>
                 <Text style={S.jourItinLbl}>Itinéraire</Text>
-                <Text style={S.jourItinVal}>{jour.itineraire}</Text>
+                <Text style={S.jourItinVal}>{toItinerairePdfSafe(jour.itineraire)}</Text>
               </>
             )}
 
@@ -437,7 +438,7 @@ const JourPhotosPages = ({ jour, jourIndex, footerLabel }: { jour: RapportFinalJ
     <>
       {pages.map((page, pi) => (
         <Page key={pi} size="A4" orientation="landscape" style={S.page}>
-          <Header title={jour.itineraire ? `JOUR ${jourIndex} - ${jour.itineraire}` : `JOUR ${jourIndex}`} />
+          <Header title={jour.itineraire ? `JOUR ${jourIndex} - ${toItinerairePdfSafe(jour.itineraire)}` : `JOUR ${jourIndex}`} />
           <View style={S.photosPageBody} wrap={false}>
             <Text style={S.lieuTitle}>{page.lieu_nom}</Text>
             <View style={S.photoGrid} wrap={false}>
