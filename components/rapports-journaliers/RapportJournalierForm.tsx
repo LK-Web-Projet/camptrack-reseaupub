@@ -7,6 +7,7 @@ import { format } from "date-fns"
 import { Plus, Trash2, MapPin, Clock, CalendarDays, X, ArrowUp, ArrowDown, Route } from "lucide-react"
 import PhotoZone, { type PhotoPreview, compressImage } from "@/components/shared/PhotoZone"
 import type { ServiceChampRapport } from "@/components/services/ServiceChampRapportFormModal"
+import { formatItineraire } from "@/lib/utils/itineraireFormat"
 
 interface LieuOption { id_lieu: string; nom: string; ville: string }
 
@@ -275,7 +276,7 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
         heure_debut: heureDebut || undefined,
         heure_fin: heureFin || undefined,
         commentaire: commentaire.trim() || undefined,
-        itineraire: itineraireLieux.map((l) => l.nom).join(" → ") || undefined,
+        itineraire: formatItineraire(itineraireLieux.map((l) => l.nom)) || undefined,
         itineraire_lieux: itineraireLieux.map((l) => l.id_lieu),
         donnees: buildDonneesPayload(),
         arrets: arretsPayload,
@@ -296,7 +297,7 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
         heure_debut: heureDebut || null,
         heure_fin: heureFin || null,
         commentaire: commentaire.trim() || "",
-        itineraire: itineraireLieux.map((l) => l.nom).join(" → ") || "",
+        itineraire: formatItineraire(itineraireLieux.map((l) => l.nom)) || "",
         itineraire_lieux: itineraireLieux.map((l) => l.id_lieu),
         donnees: buildDonneesPayload(),
       }),

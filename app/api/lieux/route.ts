@@ -4,6 +4,7 @@ import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { lieuCreateSchema, validateData } from "@/lib/validation/lieuSchemas";
 import { handleApiError, parsePagination, AppError } from "@/lib/utils/errorHandler";
 import { ROLES } from "@/lib/permissions";
+import { toTitleCase } from "@/lib/utils/itineraireFormat";
 
 // GET /api/lieux - Lister tous les lieux
 export async function GET(request: NextRequest) {
@@ -79,7 +80,9 @@ export async function POST(request: NextRequest) {
       throw new AppError(validation.error, 400);
     }
 
-    const { nom, ville, type } = validation.data;
+    const nom = toTitleCase(validation.data.nom);
+    const ville = toTitleCase(validation.data.ville);
+    const { type } = validation.data;
 
     // Vérifier si un lieu avec le même nom et ville existe déjà
     const existingLieu = await prisma.lieu.findFirst({
