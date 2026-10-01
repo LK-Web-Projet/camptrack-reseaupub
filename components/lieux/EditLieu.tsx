@@ -1,11 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import { useFormik } from "formik";
 import * as Yup from "yup";
 import { X, Pencil } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
-import { LIEU_TYPES } from "@/lib/constants/lieuTypes";
+import { LIEU_TYPES, LIEU_TYPE_VALUES } from "@/lib/constants/lieuTypes";
+
+const TYPE_LIBRE = "__AUTRE__"
 
 export type Lieu = { id_lieu: string; nom: string; ville: string; type?: string | null; created_at: string };
 interface EditLieuProps { isOpen: boolean; onClose: () => void; lieu: Lieu | null; onLieuUpdated: () => void }
@@ -15,6 +18,11 @@ const labelCls = "block text-xs font-medium text-gray-500 dark:text-gray-400 upp
 
 export default function EditLieu({ isOpen, onClose, lieu, onLieuUpdated }: EditLieuProps) {
   const { apiClient } = useAuth();
+  // true si le lieu chargé a un type qui ne correspond à aucun preset connu (saisi librement
+  // auparavant). Calculé une fois à l'initialisation : ce composant n'est monté par le parent que
+  // pendant l'édition (voir lieuToEdit && <EditLieuModal .../> dans LieuTable.tsx), donc chaque édition
+  // est un montage frais — pas besoin d'effet pour le resynchroniser.
+  const [typeLibre, setTypeLibre] = useState(() => !!lieu?.type && !(LIEU_TYPE_VALUES as readonly string[]).includes(lieu.type));
   const formik = useFormik({
     enableReinitialize: true,
     initialValues: { nom: lieu?.nom || "", ville: lieu?.ville || "", type: lieu?.type || "" },
@@ -59,10 +67,24 @@ export default function EditLieu({ isOpen, onClose, lieu, onLieuUpdated }: EditL
             </div>
             <div>
               <label className={labelCls}>Type</label>
-              <select name="type" value={formik.values.type} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls}>
+              <select
+                value={typeLibre ? TYPE_LIBRE : formik.values.type}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === TYPE_LIBRE) { setTypeLibre(true); formik.setFieldValue("type", ""); }
+                  else { setTypeLibre(false); formik.setFieldValue("type", v); }
+                }}
+                onBlur={formik.handleBlur}
+                className={inputCls}
+              >
                 <option value="">Aucun</option>
                 {LIEU_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                <option value={TYPE_LIBRE}>Autre (préciser)</option>
               </select>
+              {typeLibre && (
+                <input type="text" placeholder="Précisez le type" value={formik.values.type}
+                  onChange={(e) => formik.setFieldValue("type", e.target.value)} className={`${inputCls} mt-2`} />
+              )}
             </div>
           </div>
           <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50">

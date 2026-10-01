@@ -5,6 +5,30 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-10-01 — Extension des types de lieu (texte libre, aucune migration nécessaire)
+
+**Pourquoi :** demande d'ajouter de nouveaux types de lieu (École, Hôpital, Quartier, Restaurant, Hôtel,
+Marché), avec la possibilité de préciser librement un type pour "Autre" sans bloquer la saisie. Première
+implémentation testée : un champ séparé `Lieu.type_autre` — **abandonnée en cours de route** sur remarque
+de l'utilisateur : `Lieu.type` n'a jamais eu de contrainte en base (ni enum Postgres, ni CHECK, validé
+uniquement côté code) — un second champ était donc inutile. `type` accepte déjà n'importe quelle chaîne ;
+seule l'UI doit permettre de taper un type personnalisé.
+
+**Ce qui a changé :**
+- `lib/constants/lieuTypes.ts` : `LIEU_TYPES` étendu (École, Hôpital, Quartier, Restaurant, Hôtel,
+  Marché, en plus de Carrefour) — liste purement indicative pour le `<select>`, toujours sans contrainte
+  DB. `lieuTypeLabel()` gère déjà nativement l'affichage d'une valeur hors liste (type personnalisé) en
+  la retournant telle quelle.
+- `lib/validation/lieuSchemas.ts` : `type` redevient un simple texte libre (`Joi.string().trim().max(50)`),
+  plus de restriction `.valid(...)` — cohérent avec l'absence de contrainte en base.
+- `components/lieux/AddLieu.tsx`/`EditLieu.tsx` : le `<select>` type gagne une option "Autre (préciser)"
+  qui bascule vers un champ texte libre ; la valeur tapée devient directement `type` (pas de champ séparé).
+  En édition, le mode "texte libre" est détecté automatiquement si le type déjà enregistré ne correspond
+  à aucun des presets (lieu avec un type personnalisé déjà existant).
+- **Aucune migration de schéma, aucune action sur le VPS nécessaire** pour ce changement — contrairement
+  à toutes les passes précédentes sur `Lieu`/`rapports_journaliers`.
+
+---
 ## 2026-09-27 — Dénormalisation Video.id_campagne/id_lieu (préparation stats par campagne/lieu)
 
 **Pourquoi :** en vue des futurs dashboards de statistiques vidéo (comptage IA agrégé par campagne et
