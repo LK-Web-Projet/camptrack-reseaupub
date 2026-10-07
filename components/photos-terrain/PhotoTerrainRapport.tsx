@@ -9,6 +9,7 @@ import { fr } from "date-fns/locale"
 import { saveAs } from "file-saver"
 import type { RapportTerrainData, Saisie } from "./PhotoTerrainRapportPDF"
 import { prechargerImagesTerrainRapport } from "@/lib/pdf-image-loader"
+import ReportCustomizationModal, { type ReportCustomization } from "@/components/reports/ReportCustomizationModal"
 
 interface Campagne { id_campagne: string; nom_campagne: string; id_campagne_parent?: string | null; service?: { nom: string } }
 
@@ -23,6 +24,7 @@ export default function PhotoTerrainRapport() {
   const [loading,   setLoading]   = useState(false)
   const [exporting, setExporting] = useState(false)
   const [rapport,   setRapport]   = useState<RapportTerrainData | null>(null)
+  const [showCustomization, setShowCustomization] = useState(false)
 
   const [type,           setType]           = useState("journalier")
   const [dateRef,        setDateRef]        = useState(format(new Date(), "yyyy-MM-dd"))
@@ -80,7 +82,8 @@ export default function PhotoTerrainRapport() {
     finally { setLoading(false) }
   }
 
-  async function exporterPDF() {
+  async function exporterPDF(customization: ReportCustomization) {
+    setShowCustomization(false)
     if (!rapport) return
     setExporting(true)
     try {
@@ -93,7 +96,13 @@ export default function PhotoTerrainRapport() {
 
       const { pdf }                 = await import("@react-pdf/renderer")
       const { default: RapportPDF } = await import("./PhotoTerrainRapportPDF")
-      const blob = await pdf(<RapportPDF data={rapportAvecImages} />).toBlob()
+      const blob = await pdf(
+        <RapportPDF
+          data={rapportAvecImages}
+          coverImageOverride={customization.coverImageDataUrl}
+          accentColor={customization.accentColor}
+        />
+      ).toBlob()
 
       const nomCampagne = filterCampagne
         ? (campagnes.find(c => c.id_campagne === filterCampagne)?.nom_campagne ?? "")
@@ -217,7 +226,7 @@ export default function PhotoTerrainRapport() {
                 <span className="font-medium text-[#d61353]">{rapport.totalPhotos}</span> photo(s)
               </p>
             </div>
-            <button onClick={exporterPDF} disabled={loading || exporting}
+            <button onClick={() => setShowCustomization(true)} disabled={loading || exporting}
               className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-xs font-medium bg-[#d61353] text-white hover:bg-[#b01044] disabled:opacity-60 transition shadow-sm">
               {exporting ? (
                 <>
@@ -281,6 +290,13 @@ export default function PhotoTerrainRapport() {
             </div>
           )}
         </div>
+      )}
+
+      {showCustomization && (
+        <ReportCustomizationModal
+          onCancel={() => setShowCustomization(false)}
+          onConfirm={exporterPDF}
+        />
       )}
     </div>
   )

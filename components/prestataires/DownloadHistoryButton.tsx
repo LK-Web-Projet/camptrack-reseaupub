@@ -5,6 +5,7 @@ import { pdf } from "@react-pdf/renderer";
 import { FileDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ProviderHistoryReport from "@/components/prestataires/ProviderHistoryReport";
+import ReportCustomizationModal, { type ReportCustomization } from "@/components/reports/ReportCustomizationModal";
 import { prechargerImagesPrestataireHistorique } from "@/lib/pdf-image-loader";
 import { toast } from "react-toastify";
 import { cn } from "@/lib/utils";
@@ -25,8 +26,10 @@ export default function DownloadHistoryButton({
   className,
 }: DownloadHistoryButtonProps) {
   const [isGenerating, setIsGenerating] = useState(false);
+  const [showCustomization, setShowCustomization] = useState(false);
 
-  const handleDownload = async () => {
+  const handleDownload = async (customization: ReportCustomization) => {
+    setShowCustomization(false);
     setIsGenerating(true);
     try {
       // 1. Récupérer l'historique complet depuis notre nouvel endpoint API
@@ -45,7 +48,13 @@ export default function DownloadHistoryButton({
       const prestataireAvecImages = await prechargerImagesPrestataireHistorique(prestataire);
 
       // 3. Générer le PDF en mémoire (Blob) côté client avec React-PDF
-      const blob = await pdf(<ProviderHistoryReport data={prestataireAvecImages} />).toBlob();
+      const blob = await pdf(
+        <ProviderHistoryReport
+          data={prestataireAvecImages}
+          coverImageOverride={customization.coverImageDataUrl}
+          accentColor={customization.accentColor}
+        />
+      ).toBlob();
 
       // 4. Déclencher le téléchargement du fichier PDF
       const url = URL.createObjectURL(blob);
@@ -68,8 +77,9 @@ export default function DownloadHistoryButton({
   };
 
   return (
+    <>
     <Button
-      onClick={handleDownload}
+      onClick={() => setShowCustomization(true)}
       disabled={isGenerating}
       variant="outline"
       className={cn("flex items-center justify-center gap-2 border-[#d61353] text-[#d61353] hover:bg-[#d61353]/10 hover:text-[#d61353]", className)}
@@ -87,5 +97,12 @@ export default function DownloadHistoryButton({
         </>
       )}
     </Button>
+    {showCustomization && (
+      <ReportCustomizationModal
+        onCancel={() => setShowCustomization(false)}
+        onConfirm={handleDownload}
+      />
+    )}
+    </>
   );
 }

@@ -9,6 +9,7 @@ import { fr } from "date-fns/locale"
 import { saveAs } from "file-saver"
 import type { RapportTerrainData } from "@/components/photos-terrain/PhotoTerrainRapportPDF"
 import { prechargerImagesTerrainRapport } from "@/lib/pdf-image-loader"
+import ReportCustomizationModal, { type ReportCustomization } from "@/components/reports/ReportCustomizationModal"
 
 interface Campagne { id_campagne: string; nom_campagne: string; id_campagne_parent?: string | null }
 
@@ -39,6 +40,7 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
   const [rapportType,  setRapportType]  = useState("mensuel")
   const [rapportDate,  setRapportDate]  = useState(format(new Date(), "yyyy-MM-dd"))
   const [generating,   setGenerating]   = useState(false)
+  const [showCustomization, setShowCustomization] = useState(false)
 
   // États pour la suppression (admin seulement)
   const [deleteModal,  setDeleteModal]  = useState<Saisie | null>(null)
@@ -78,7 +80,8 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
     finally { setDeleting(false) }
   }
 
-  async function genererPDF() {
+  async function genererPDF(customization: ReportCustomization) {
+    setShowCustomization(false)
     setGenerating(true)
     try {
       const params = new URLSearchParams({ type: rapportType, id_campagne: campagneId })
@@ -100,7 +103,13 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
 
       const { pdf }                 = await import("@react-pdf/renderer")
       const { default: RapportPDF } = await import("@/components/photos-terrain/PhotoTerrainRapportPDF")
-      const blob = await pdf(<RapportPDF data={dataAvecImages} />).toBlob()
+      const blob = await pdf(
+        <RapportPDF
+          data={dataAvecImages}
+          coverImageOverride={customization.coverImageDataUrl}
+          accentColor={customization.accentColor}
+        />
+      ).toBlob()
       const slug = rapportType === "campagne" ? "Global" : TYPE_LABELS[rapportType]
       const titre = `Rapport_PhotosTerrain_${slug}_${format(new Date(data.periode.debut), "dd-MM-yyyy")}`
       saveAs(blob, `${titre}.pdf`)
@@ -160,7 +169,7 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
               </div>
             )}
           </div>
-          <button onClick={genererPDF} disabled={generating}
+          <button onClick={() => setShowCustomization(true)} disabled={generating}
             className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-60 text-white px-4 h-8 rounded-lg text-xs font-semibold transition shadow-sm">
             {generating
               ? <><div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Génération…</>
@@ -262,6 +271,13 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
             </div>
           </div>
         </div>
+      )}
+
+      {showCustomization && (
+        <ReportCustomizationModal
+          onCancel={() => setShowCustomization(false)}
+          onConfirm={genererPDF}
+        />
       )}
 
       {/* Modale de confirmation de suppression */}

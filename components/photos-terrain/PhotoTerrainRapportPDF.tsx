@@ -3,6 +3,7 @@
 import { Document, Page, Text, View, StyleSheet, Image } from "@react-pdf/renderer"
 import { IMG_LOGO_MIXTE } from "@/lib/pdf-assets"
 import { getServiceCoverImage } from "@/lib/pdf-service-map"
+import { deriveReportPalette } from "@/lib/pdf-color"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 
@@ -181,15 +182,22 @@ const Footer = () => (
 )
 
 // ── 1. Couverture ─────────────────────────────────────────────────────────
-const Cover = ({ data }: { data: RapportTerrainData }) => {
+const Cover = ({
+  data, coverImageOverride, accentColor,
+}: {
+  data: RapportTerrainData
+  coverImageOverride?: string
+  accentColor?: string
+}) => {
   const debut    = fmt(data.periode.debut)
   const fin      = fmt(data.periode.fin)
   const isJour   = data.type === "journalier"
-  const coverImg = getServiceCoverImage(data.serviceNom ?? "")
+  const coverImg = coverImageOverride || getServiceCoverImage(data.serviceNom ?? "")
+  const palette  = accentColor ? deriveReportPalette(accentColor) : null
   return (
     <Page size="A4" orientation="landscape" style={S.page}>
-      <View style={S.cover}>
-        <View style={S.coverAccent} />
+      <View style={palette ? [S.cover, { backgroundColor: palette.ink }] : S.cover}>
+        <View style={palette ? [S.coverAccent, { backgroundColor: palette.accent }] : S.coverAccent} />
         <Image src={coverImg} style={S.coverTricycle} />
         <View style={S.coverContent}>
           <View><Image src={IMG_LOGO_MIXTE} style={S.coverLogo} /></View>
@@ -217,7 +225,7 @@ const Cover = ({ data }: { data: RapportTerrainData }) => {
 }
 
 // ── 2. Statistiques ───────────────────────────────────────────────────────
-const Stats = ({ data }: { data: RapportTerrainData }) => {
+const Stats = ({ data, accentColor }: { data: RapportTerrainData; accentColor?: string }) => {
   const campagnesSet = new Set(data.saisies.map(s => s.campagne.nom_campagne))
   const lieuxSet     = new Set(data.saisies.map(s => s.lieu_nom))
   const moy = data.totalSaisies > 0 ? (data.totalPhotos / data.totalSaisies).toFixed(1) : "0"
@@ -226,7 +234,7 @@ const Stats = ({ data }: { data: RapportTerrainData }) => {
     <Page size="A4" orientation="landscape" style={S.page}>
       <Header title="SYNTHÈSE" />
       <View style={S.body}>
-        <Text style={S.sectionTitle}>INDICATEURS</Text>
+        <Text style={accentColor ? [S.sectionTitle, { borderBottomColor: accentColor }] : S.sectionTitle}>INDICATEURS</Text>
         <View style={S.statsRow}>
           {[
             { lbl: "Saisies",            val: String(data.totalSaisies), accent: false },
@@ -237,7 +245,7 @@ const Stats = ({ data }: { data: RapportTerrainData }) => {
           ].map(({ lbl, val, accent }) => (
             <View key={lbl} style={S.statCard}>
               <Text style={S.statLbl}>{lbl}</Text>
-              <Text style={accent ? [S.statVal, S.statValRed] : S.statVal}>{val}</Text>
+              <Text style={accent ? [S.statVal, S.statValRed, accentColor ? { color: accentColor } : {}] : S.statVal}>{val}</Text>
             </View>
           ))}
         </View>
@@ -248,9 +256,9 @@ const Stats = ({ data }: { data: RapportTerrainData }) => {
 }
 
 // ── 3. Intercalaire ───────────────────────────────────────────────────────
-const Divider = () => (
+const Divider = ({ accentColor }: { accentColor?: string }) => (
   <Page size="A4" orientation="landscape" style={S.page}>
-    <View style={S.divider}>
+    <View style={accentColor ? [S.divider, { backgroundColor: deriveReportPalette(accentColor).ink }] : S.divider}>
       <Text style={S.dividerTitle}>ALBUM{'\n'}PHOTOS</Text>
       <Text style={S.dividerSub}>Documentation photographique des saisies terrain</Text>
     </View>
@@ -305,8 +313,9 @@ const PhotoPagesClassic = ({ saisies }: { saisies: Saisie[] }) => {
 }
 
 // ── 4b. Fiche présentation AFFICHE_INDOOR ─────────────────────────────────
-const IndoorFichePage = ({ saisie }: { saisie: Saisie }) => {
+const IndoorFichePage = ({ saisie, accentColor }: { saisie: Saisie; accentColor?: string }) => {
   const lieuLocalisation = saisie.lieu_ville ?? ""
+  const cardStyle = accentColor ? [S.indoorCard, { backgroundColor: accentColor }] : S.indoorCard
   return (
     <Page size="A4" orientation="landscape" style={S.page}>
       <Header title="AFFICHAGE INDOOR" />
@@ -319,11 +328,11 @@ const IndoorFichePage = ({ saisie }: { saisie: Saisie }) => {
 
             {/* Ligne 1 : Typologie + Nb panneaux */}
             <View style={S.indoorCardsRow}>
-              <View style={S.indoorCard}>
+              <View style={cardStyle}>
                 <Text style={S.indoorCardLbl}>Typologie</Text>
                 <Text style={S.indoorCardVal}>{saisie.typologie ?? "—"}</Text>
               </View>
-              <View style={S.indoorCard}>
+              <View style={cardStyle}>
                 <Text style={S.indoorCardLbl}>Nombre de panneaux</Text>
                 <Text style={S.indoorCardVal}>{saisie.nombre_panneaux ?? "—"}</Text>
               </View>
@@ -331,11 +340,11 @@ const IndoorFichePage = ({ saisie }: { saisie: Saisie }) => {
 
             {/* Ligne 2 : Ville + Localisation */}
             <View style={[S.indoorCardsRow, { marginBottom: 20 }]}>
-              <View style={S.indoorCard}>
+              <View style={cardStyle}>
                 <Text style={S.indoorCardLbl}>Ville</Text>
                 <Text style={S.indoorCardVal}>{saisie.lieu_ville ?? "—"}</Text>
               </View>
-              <View style={S.indoorCard}>
+              <View style={cardStyle}>
                 <Text style={S.indoorCardLbl}>Localisation</Text>
                 <Text style={S.indoorCardVal}>{saisie.lieu_nom}</Text>
               </View>
@@ -344,7 +353,7 @@ const IndoorFichePage = ({ saisie }: { saisie: Saisie }) => {
             {/* Public cible */}
             {saisie.public_cible ? (
               <View>
-                <Text style={S.indoorPublicLabel}>PUBLIC CIBLE</Text>
+                <Text style={accentColor ? [S.indoorPublicLabel, { color: accentColor }] : S.indoorPublicLabel}>PUBLIC CIBLE</Text>
                 <Text style={S.indoorPublicText}>{saisie.public_cible}</Text>
               </View>
             ) : null}
@@ -413,11 +422,11 @@ const IndoorPanneauxPages = ({ saisie }: { saisie: Saisie }) => {
 }
 
 // ── 4d. Album AFFICHE_INDOOR (fiche + panneaux par lieu) ──────────────────
-const IndoorAlbum = ({ saisies }: { saisies: Saisie[] }) => (
+const IndoorAlbum = ({ saisies, accentColor }: { saisies: Saisie[]; accentColor?: string }) => (
   <>
     {saisies.map(saisie => (
       <React.Fragment key={saisie.id_saisie}>
-        <IndoorFichePage saisie={saisie} />
+        <IndoorFichePage saisie={saisie} accentColor={accentColor} />
         <IndoorPanneauxPages saisie={saisie} />
       </React.Fragment>
     ))}
@@ -425,10 +434,12 @@ const IndoorAlbum = ({ saisies }: { saisies: Saisie[] }) => (
 )
 
 // ── 5. Conclusion ─────────────────────────────────────────────────────────
-const Conclusion = () => (
+const Conclusion = ({ accentColor }: { accentColor?: string }) => {
+  const palette = accentColor ? deriveReportPalette(accentColor) : null
+  return (
   <Page size="A4" orientation="landscape" style={S.page}>
     <View style={S.concluPage}>
-      <View style={S.concluLeft}>
+      <View style={palette ? [S.concluLeft, { backgroundColor: palette.ink }] : S.concluLeft}>
         <Text style={S.concluTitle}>MERCI POUR{'\n'}VOTRE CONFIANCE</Text>
         <Text style={S.concluText}>
           Ce rapport de terrain illustre le suivi rigoureux de nos équipes sur le terrain.
@@ -436,7 +447,7 @@ const Conclusion = () => (
         </Text>
         <Image src={IMG_LOGO_MIXTE} style={{ width: 90, height: 28, objectFit: "contain", marginTop: 24 }} />
       </View>
-      <View style={S.concluRight}>
+      <View style={palette ? [S.concluRight, { backgroundColor: palette.accent }] : S.concluRight}>
         <Text style={S.contactLbl}>TÉLÉPHONE</Text>
         <Text style={S.contactVal}>+229 01 69 81 30 30</Text>
         <Text style={S.contactLbl}>EMAIL</Text>
@@ -446,28 +457,37 @@ const Conclusion = () => (
       </View>
     </View>
   </Page>
-)
+  )
+}
 
 // ── Composant principal ───────────────────────────────────────────────────
 import React from "react"
 
-export default function PhotoTerrainRapportPDF({ data }: { data: RapportTerrainData }) {
+export interface PhotoTerrainRapportPDFProps {
+  data: RapportTerrainData
+  /** Image de couverture téléversée pour cette génération uniquement (non persistée). */
+  coverImageOverride?: string
+  /** Couleur d'accent choisie pour cette génération uniquement (non persistée). */
+  accentColor?: string
+}
+
+export default function PhotoTerrainRapportPDF({ data, coverImageOverride, accentColor }: PhotoTerrainRapportPDFProps) {
   const titre    = `RAPPORT_TERRAIN_${TYPE_FR[data.type] ?? data.type}`
   const indoor   = isIndoor(data.serviceNom)
 
   return (
     <Document title={titre} author="RESEAUPUB">
-      <Cover data={data} />
-      <Stats data={data} />
-      {data.totalPhotos > 0 && <Divider />}
+      <Cover data={data} coverImageOverride={coverImageOverride} accentColor={accentColor} />
+      <Stats data={data} accentColor={accentColor} />
+      {data.totalPhotos > 0 && <Divider accentColor={accentColor} />}
 
       {indoor ? (
-        <IndoorAlbum saisies={data.saisies} />
+        <IndoorAlbum saisies={data.saisies} accentColor={accentColor} />
       ) : (
         <PhotoPagesClassic saisies={data.saisies} />
       )}
 
-      <Conclusion />
+      <Conclusion accentColor={accentColor} />
     </Document>
   )
 }

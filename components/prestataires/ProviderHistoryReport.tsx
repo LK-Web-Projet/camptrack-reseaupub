@@ -9,6 +9,7 @@ import {
   Image,
 } from "@react-pdf/renderer";
 import { IMG_LOGO_MIXTE } from "@/lib/pdf-assets";
+import { deriveReportPalette } from "@/lib/pdf-color";
 
 // ============================================================
 // DESIGN SYSTEM - Couleurs et Typographies
@@ -125,6 +126,15 @@ const S = StyleSheet.create({
     width: "40%",
     backgroundColor: C.red,
     opacity: 0.05,
+  },
+  coverImage: {
+    position: "absolute",
+    bottom: 0,
+    right: 0,
+    width: "55%",
+    height: "100%",
+    objectFit: "cover",
+    opacity: 0.15,
   },
   coverContent: {
     flex: 1,
@@ -454,9 +464,19 @@ export interface ProviderHistoryReportProps {
       duree_minutes?: number | null;
     }[];
   };
+  /** Image de couverture téléversée pour cette génération uniquement (non persistée). */
+  coverImageOverride?: string;
+  /** Couleur d'accent choisie pour cette génération uniquement (non persistée). */
+  accentColor?: string;
 }
 
-export default function ProviderHistoryReport({ data }: ProviderHistoryReportProps) {
+export default function ProviderHistoryReport({ data, coverImageOverride, accentColor }: ProviderHistoryReportProps) {
+  // Personnalisation : seuls les éléments décoratifs suivent la couleur d'accent —
+  // les couleurs sémantiques (pénalités en rouge, payé en vert, badges) restent fixes.
+  const palette = accentColor ? deriveReportPalette(accentColor) : null;
+  const sectionTitle = [S.sectionTitle, palette ? { borderBottomColor: palette.accent } : {}];
+  const tableHeader = [S.tableHeader, palette ? { backgroundColor: palette.ink } : {}];
+
   // Calculs statistiques
   const nbCampagnes = data.affectations?.length ?? 0;
   const nbIncidents = data.incidents?.length ?? 0;
@@ -481,15 +501,16 @@ export default function ProviderHistoryReport({ data }: ProviderHistoryReportPro
     <Document>
       {/* 1. PAGE DE COUVERTURE */}
       <Page size="A4" orientation="landscape" style={S.page}>
-        <View style={S.coverPage}>
-          <View style={S.coverBackground} />
+        <View style={palette ? [S.coverPage, { backgroundColor: palette.ink }] : S.coverPage}>
+          <View style={palette ? [S.coverBackground, { backgroundColor: palette.accent }] : S.coverBackground} />
+          {coverImageOverride && <Image src={coverImageOverride} style={S.coverImage} />}
           <View style={S.coverContent}>
             <View>
               <Image src={IMG_LOGO_MIXTE} style={S.coverLogo} />
             </View>
             <View>
               <Text style={S.coverMainTitle}>DOSSIER HISTORIQUE COMPLET</Text>
-              <Text style={S.coverSubTitle}>
+              <Text style={palette ? [S.coverSubTitle, { color: palette.accent }] : S.coverSubTitle}>
                 {data.nom.toUpperCase()} {data.prenom}
               </Text>
               <Text style={S.coverDetails}>
@@ -532,7 +553,7 @@ export default function ProviderHistoryReport({ data }: ProviderHistoryReportPro
       <Page size="A4" orientation="landscape" style={S.page}>
         <Header title="FICHE DE SYNTHÈSE & STATISTIQUES" />
         <View style={S.body}>
-          <Text style={S.sectionTitle}>Profil du Prestataire</Text>
+          <Text style={sectionTitle}>Profil du Prestataire</Text>
 
           <View style={S.infoGrid}>
             <View style={S.infoGridItem}>
@@ -575,7 +596,7 @@ export default function ProviderHistoryReport({ data }: ProviderHistoryReportPro
             </View>
           </View>
 
-          <Text style={S.sectionTitle}>{"Indicateurs Clés d'Activité"}</Text>
+          <Text style={sectionTitle}>{"Indicateurs Clés d'Activité"}</Text>
           <View style={S.kpiContainer}>
             <View style={S.kpiCard}>
               <Text style={S.kpiLabel}>Campagnes</Text>
@@ -606,11 +627,11 @@ export default function ProviderHistoryReport({ data }: ProviderHistoryReportPro
       <Page size="A4" orientation="landscape" style={S.page}>
         <Header title="AFFECTATIONS EN CAMPAGNES" />
         <View style={S.body}>
-          <Text style={S.sectionTitle}>Historique des campagnes</Text>
+          <Text style={sectionTitle}>Historique des campagnes</Text>
           {data.affectations && data.affectations.length > 0 ? (
             <View style={S.table}>
               {/* Header */}
-              <View style={S.tableHeader}>
+              <View style={tableHeader}>
                 <Text style={[S.tableHeaderCol, { width: "35%" }]}>Campagne</Text>
                 <Text style={[S.tableHeaderCol, { width: "15%" }]}>Début</Text>
                 <Text style={[S.tableHeaderCol, { width: "15%" }]}>Fin</Text>
@@ -665,11 +686,11 @@ export default function ProviderHistoryReport({ data }: ProviderHistoryReportPro
       <Page size="A4" orientation="landscape" style={S.page}>
         <Header title="COMPTABILITÉ & PAIEMENTS" />
         <View style={S.body}>
-          <Text style={S.sectionTitle}>Paiements par Campagne</Text>
+          <Text style={sectionTitle}>Paiements par Campagne</Text>
           {data.affectations && data.affectations.some((a) => a.paiement && a.paiement.length > 0) ? (
             <View style={S.table}>
               {/* Header */}
-              <View style={S.tableHeader}>
+              <View style={tableHeader}>
                 <Text style={[S.tableHeaderCol, { width: "30%" }]}>Campagne</Text>
                 <Text style={[S.tableHeaderCol, { width: "15%" }]}>Tarif de Base</Text>
                 <Text style={[S.tableHeaderCol, { width: "15%" }]}>Sanction/Pénalité</Text>
@@ -721,9 +742,9 @@ export default function ProviderHistoryReport({ data }: ProviderHistoryReportPro
           {data.affectations &&
           data.affectations.some((a) => a.paiement?.some((p) => p.transactions && p.transactions.length > 0)) && (
             <>
-              <Text style={[S.sectionTitle, { marginTop: 15 }]}>Détails des Transactions</Text>
+              <Text style={[...sectionTitle,{ marginTop: 15 }]}>Détails des Transactions</Text>
               <View style={S.table}>
-                <View style={S.tableHeader}>
+                <View style={tableHeader}>
                   <Text style={[S.tableHeaderCol, { width: "30%" }]}>Campagne</Text>
                   <Text style={[S.tableHeaderCol, { width: "20%" }]}>Date Transaction</Text>
                   <Text style={[S.tableHeaderCol, { width: "25%" }]}>Moyen / Réf</Text>
@@ -756,11 +777,11 @@ export default function ProviderHistoryReport({ data }: ProviderHistoryReportPro
       <Page size="A4" orientation="landscape" style={S.page}>
         <Header title="INCIDENTS ET SIGNALEMENTS" />
         <View style={S.body}>
-          <Text style={S.sectionTitle}>Historique des incidents</Text>
+          <Text style={sectionTitle}>Historique des incidents</Text>
           {data.incidents && data.incidents.length > 0 ? (
             <View style={{ gap: 10 }}>
               {data.incidents.map((inc, idx) => (
-                <View key={idx} style={S.eventCard}>
+                <View key={idx} style={palette ? [S.eventCard, { borderLeftColor: palette.accent }] : S.eventCard}>
                   <View style={S.eventHeader}>
                     <Text style={S.eventTitle}>{inc.type_incident.nom}</Text>
                     <Text style={S.eventDate}>{fmtDate(inc.date_incident)}</Text>
@@ -789,7 +810,7 @@ export default function ProviderHistoryReport({ data }: ProviderHistoryReportPro
       <Page size="A4" orientation="landscape" style={S.page}>
         <Header title="DOMMAGES & CAS MATÉRIELS" />
         <View style={S.body}>
-          <Text style={S.sectionTitle}>Suivi des dommages</Text>
+          <Text style={sectionTitle}>Suivi des dommages</Text>
           {data.dommages && data.dommages.length > 0 ? (
             <View style={{ gap: 10 }}>
               {data.dommages.map((dmg, idx) => {
@@ -848,11 +869,11 @@ export default function ProviderHistoryReport({ data }: ProviderHistoryReportPro
       <Page size="A4" orientation="landscape" style={S.page}>
         <Header title="APPELS & INTERACTIONS" />
         <View style={S.body}>
-          <Text style={S.sectionTitle}>Historique des appels</Text>
+          <Text style={sectionTitle}>Historique des appels</Text>
           {data.appels && data.appels.length > 0 ? (
             <View style={S.table}>
               {/* Header */}
-              <View style={S.tableHeader}>
+              <View style={tableHeader}>
                 <Text style={[S.tableHeaderCol, { width: "15%" }]}>Date</Text>
                 <Text style={[S.tableHeaderCol, { width: "15%" }]}>Sens</Text>
                 <Text style={[S.tableHeaderCol, { width: "25%" }]}>Motif</Text>
@@ -899,7 +920,7 @@ export default function ProviderHistoryReport({ data }: ProviderHistoryReportPro
         <View style={S.body}>
           {data.photos && data.photos.length > 0 && (
             <>
-              <Text style={S.sectionTitle}>Album Photos du Prestataire / Véhicule</Text>
+              <Text style={sectionTitle}>Album Photos du Prestataire / Véhicule</Text>
               <View style={S.photoGrid}>
                 {data.photos.map((p, i) => (
                   <View key={i} style={S.photoContainer}>
@@ -912,11 +933,11 @@ export default function ProviderHistoryReport({ data }: ProviderHistoryReportPro
 
           {data.fichiers && data.fichiers.length > 0 && (
             <>
-              <Text style={[S.sectionTitle, { marginTop: data.photos && data.photos.length > 0 ? 10 : 0 }]}>
+              <Text style={[...sectionTitle,{ marginTop: data.photos && data.photos.length > 0 ? 10 : 0 }]}>
                 Documents Administratifs
               </Text>
               <View style={S.table}>
-                <View style={S.tableHeader}>
+                <View style={tableHeader}>
                   <Text style={[S.tableHeaderCol, { width: "40%" }]}>Nom du fichier</Text>
                   <Text style={[S.tableHeaderCol, { width: "30%" }]}>Type de document</Text>
                   <Text style={[S.tableHeaderCol, { width: "30%" }]}>Ajouté le</Text>
