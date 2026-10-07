@@ -360,6 +360,8 @@ model FichierCampagne {
   description      String?
   lien_canva_drive String
   type_fichier     TypeFichier
+  // Libellé libre saisi par l'utilisateur, renseigné uniquement quand type_fichier = AUTRE
+  type_autre       String?
   date_creation    DateTime    @default(now())
   campagne         Campagne    @relation(fields: [id_campagne], references: [id_campagne])
 
@@ -769,6 +771,10 @@ enum TypeFichier {
   RAPPORT_JOURNALIER
   RAPPORT_FINAL
   PIGE
+  RAPPORT
+  FACTURE
+  BRIEF_CAMPAGNE
+  AUTRE
 }
 
 enum NotificationType {

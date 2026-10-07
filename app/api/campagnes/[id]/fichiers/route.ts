@@ -1,9 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
+import { v4 as uuidv4 } from "uuid";
+import path from "path";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { uploadToCloudinary } from "@/lib/cloudinary";
+import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { Prisma, TypeFichier } from "@prisma/client";
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 Mo
+const MAX_TYPE_AUTRE_LENGTH = 60;
+
+const FICHIER_SELECT = {
+  id_fichier: true,
+  nom_fichier: true,
+  description: true,
+  type_fichier: true,
+  type_autre: true,
+  lien_canva_drive: true,
+  date_creation: true
+} satisfies Prisma.FichierCampagneSelect;
 
 // GET /api/campagnes/[id]/fichiers - Lister les fichiers d'une campagne
 export async function GET(
@@ -41,14 +57,7 @@ export async function GET(
 
     const fichiers = await prisma.fichierCampagne.findMany({
       where,
-      select: {
-        id_fichier: true,
-        nom_fichier: true,
-        description: true,
-        type_fichier: true,
-        lien_canva_drive: true,
-        date_creation: true
-      },
+      select: FICHIER_SELECT,
       orderBy: { date_creation: 'desc' }
     });
 
@@ -71,6 +80,9 @@ export async function GET(
 }
 
 // POST /api/campagnes/[id]/fichiers - Ajouter un fichier à une campagne
+// Deux formats acceptés :
+//  - multipart/form-data : `file` (téléversé sur Cloudinary) + `type_fichier` (+ `type_autre`, `description`)
+//  - application/json    : `nom_fichier` + `lien_canva_drive` (fichier déjà hébergé) + `type_fichier` (+ `type_autre`, `description`)
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -82,12 +94,59 @@ export async function POST(
     const { id } = await params;
     const campagneId = id;
 
-    const body = await request.json();
+    const isMultipart = (request.headers.get("content-type") || "").includes("multipart/form-data");
 
-    const { nom_fichier, description, lien_canva_drive, type_fichier } = body;
+    let file: File | null = null;
+    let nom_fichier: string | null = null;
+    let lien_canva_drive: string | null = null;
+    let description: string | null = null;
+    let type_fichier: string | null = null;
+    let type_autre: string | null = null;
 
-    if (!nom_fichier || !lien_canva_drive || !type_fichier) {
-      throw new AppError("Nom, lien et type de fichier sont requis", 400);
+    if (isMultipart) {
+      const formData = await request.formData();
+      const fileEntry = formData.get("file");
+      file = fileEntry instanceof File ? fileEntry : null;
+      nom_fichier = file?.name ?? null;
+      description = (formData.get("description") as string | null) || null;
+      type_fichier = formData.get("type_fichier") as string | null;
+      type_autre = formData.get("type_autre") as string | null;
+
+      if (!file || !type_fichier) {
+        throw new AppError("Fichier et type de fichier sont requis", 400);
+      }
+      if (file.size === 0) {
+        throw new AppError("Le fichier est vide", 400);
+      }
+      if (file.size > MAX_FILE_SIZE) {
+        throw new AppError(`Le fichier dépasse la taille maximale de 10 Mo (taille actuelle : ${(file.size / 1024 / 1024).toFixed(1)} Mo)`, 400);
+      }
+    } else {
+      const body = await request.json();
+      ({ nom_fichier, lien_canva_drive, type_fichier } = body);
+      description = body.description || null;
+      type_autre = body.type_autre ?? null;
+
+      if (!nom_fichier || !lien_canva_drive || !type_fichier) {
+        throw new AppError("Nom, lien et type de fichier sont requis", 400);
+      }
+    }
+
+    // Vérifier que le type de fichier est valide
+    if (!Object.values(TypeFichier).includes(type_fichier as TypeFichier)) {
+      throw new AppError("Type de fichier invalide", 400);
+    }
+
+    // Le libellé libre n'a de sens (et n'est obligatoire) que pour le type "Autre"
+    let typeAutre: string | null = null;
+    if (type_fichier === TypeFichier.AUTRE) {
+      typeAutre = typeof type_autre === "string" ? type_autre.trim() : "";
+      if (!typeAutre) {
+        throw new AppError("Veuillez préciser le type de fichier", 400);
+      }
+      if (typeAutre.length > MAX_TYPE_AUTRE_LENGTH) {
+        throw new AppError(`Le type de fichier ne doit pas dépasser ${MAX_TYPE_AUTRE_LENGTH} caractères`, 400);
+      }
     }
 
     // Vérifier que la campagne existe
@@ -99,42 +158,33 @@ export async function POST(
       throw new AppError("Campagne non trouvée", 404);
     }
 
-    // Vérifier que le type de fichier est valide
-    const typesValides = ['RAPPORT_JOURNALIER', 'RAPPORT_FINAL', 'PIGE'];
-    if (!typesValides.includes(type_fichier)) {
-      throw new AppError("Type de fichier invalide", 400);
+    if (file) {
+      // Les fichiers non-image (PDF, DOCX…) sont uploadés en "raw" : on garde l'extension dans
+      // le public_id, sinon l'URL n'en a pas et le fichier ne s'ouvre pas correctement.
+      const isImage = file.type.startsWith("image/");
+      const ext = path.extname(file.name).toLowerCase();
+      const publicId = isImage ? uuidv4() : `${uuidv4()}${ext}`;
+      const buffer = Buffer.from(await file.arrayBuffer());
+      lien_canva_drive = await uploadToCloudinary(buffer, "campagnes/fichiers", publicId, isImage ? "image" : "raw");
     }
 
     const fichier = await prisma.fichierCampagne.create({
       data: {
         id_campagne: campagneId,
-        nom_fichier,
-        description: description || null,
-        lien_canva_drive,
-        type_fichier
+        nom_fichier: nom_fichier!,
+        description,
+        lien_canva_drive: lien_canva_drive!,
+        type_fichier: type_fichier as TypeFichier,
+        type_autre: typeAutre
       },
-      select: {
-        id_fichier: true,
-        nom_fichier: true,
-        description: true,
-        type_fichier: true,
-        lien_canva_drive: true,
-        date_creation: true
-      }
+      select: FICHIER_SELECT
     });
 
-    const responseFichier = {
-      id_fichier: fichier.id_fichier,
-      nom_fichier: fichier.nom_fichier,
-      description: fichier.description,
-      type_fichier: fichier.type_fichier,
-      url: fichier.lien_canva_drive,
-      date_creation: fichier.date_creation
-    };
+    const { lien_canva_drive: url, ...rest } = fichier;
 
     return NextResponse.json({
       message: "Fichier ajouté à la campagne avec succès",
-      fichier: responseFichier
+      fichier: { ...rest, url }
     }, { status: 201 });
 
   } catch (error) {

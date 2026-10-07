@@ -156,6 +156,7 @@ export async function GET(
             lien_canva_drive: true,
             description: true,
             type_fichier: true,
+            type_autre: true,
             date_creation: true
           },
           orderBy: { date_creation: 'desc' }

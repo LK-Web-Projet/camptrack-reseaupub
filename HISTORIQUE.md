@@ -5,6 +5,31 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-10-07 — Section Fichiers du détail campagne : upload réparé + nouveaux types
+
+**Pourquoi :** l'ajout de fichier depuis le détail campagne échouait systématiquement — la page envoyait
+le fichier en `multipart/form-data` alors que `POST /api/campagnes/[id]/fichiers` n'acceptait que du JSON
+avec un lien déjà hébergé (`lien_canva_drive`). Demande en plus : des types Rapport / Facture / Brief
+campagne, et un type « Autre » avec libellé saisi librement.
+
+**Ce qui a changé :**
+- `app/api/campagnes/[id]/fichiers/route.ts` : le POST accepte maintenant un fichier téléversé (Cloudinary,
+  dossier `campagnes/fichiers`, 10 Mo max) ; le format JSON avec lien reste accepté. Les fichiers non-image
+  sont envoyés en `raw` avec l'extension dans le `public_id`, sinon l'URL n'a pas d'extension.
+- Enum `TypeFichier` : ajout de `RAPPORT`, `FACTURE`, `BRIEF_CAMPAGNE`, `AUTRE`. Les anciennes valeurs
+  (`RAPPORT_JOURNALIER`, `RAPPORT_FINAL`, `PIGE`) restent pour les fichiers existants mais ne sont plus
+  proposées à l'ajout. Nouvelle colonne nullable `fichiers_campagne.type_autre` (obligatoire côté API
+  uniquement quand le type est `AUTRE`, 60 caractères max).
+- `DetailCampagne.tsx` : champ « Préciser le type » quand « Autre » est choisi, bouton de suppression d'un
+  fichier (l'API DELETE existait mais n'était pas branchée), compteur mis à jour après ajout/suppression.
+- `fichiers/[fichierId]/route.ts` : la suppression retire aussi le fichier de Cloudinary (erreurs de
+  stockage ignorées ; les liens externes ne sont pas touchés).
+- **Migration** : `prisma/migrations/add_type_autre_fichiers_campagne.sql` (additive, idempotente), à
+  appliquer via `prisma db execute --file ... --schema prisma/schema.prisma` — pas de `db push`.
+  Attention : un code déployé avec l'ancien client Prisma plante en lisant un fichier dont le type est une
+  des nouvelles valeurs d'enum — déployer cette version avant d'ajouter des fichiers avec les nouveaux types.
+
+---
 ## 2026-10-07 — Personnalisation des rapports PDF étendue à tous les rapports
 
 **Pourquoi :** la modale « Personnaliser le rapport » (image de couverture + couleur d'accent, non

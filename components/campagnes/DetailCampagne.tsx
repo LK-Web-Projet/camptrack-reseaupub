@@ -50,7 +50,7 @@ interface Affectation {
     return_condition?: string | null;
   }> | null;
 }
-interface Fichier { id_fichier: string; nom_fichier?: string; url?: string; description?: string | null; type_fichier?: string | null; date_creation?: string; }
+interface Fichier { id_fichier: string; nom_fichier?: string; url?: string; description?: string | null; type_fichier?: string | null; type_autre?: string | null; date_creation?: string; }
 interface PrestataireListItem {
   id_prestataire: string; nom?: string; prenom?: string; contact?: string | null;
   service?: { nom?: string } | null; disponible?: boolean; plaque?: string | null;
@@ -84,10 +84,17 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
 };
 
 const FILE_TYPE_LABELS: Record<string, string> = {
+  RAPPORT: "Rapport",
+  FACTURE: "Facture",
+  BRIEF_CAMPAGNE: "Brief campagne",
+  AUTRE: "Autre",
+  // Anciens types : plus proposés à l'ajout, conservés pour l'affichage des fichiers existants
   RAPPORT_JOURNALIER: "Rapport journalier",
   RAPPORT_FINAL: "Rapport final",
   PIGE: "Pigé",
 };
+const fileTypeLabel = (f: Fichier) =>
+  f.type_fichier === "AUTRE" && f.type_autre ? f.type_autre : FILE_TYPE_LABELS[f.type_fichier ?? ""] ?? f.type_fichier;
 
 const fmt = (n: number) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "XOF", minimumFractionDigits: 0 }).format(n);
 
@@ -178,6 +185,9 @@ export default function DetailCampagne({ id }: { id: string }) {
   const [selectedAffectationForEquipement, setSelectedAffectationForEquipement] = useState<{ id: string; nom: string; prenom: string } | null>(null);
 
   const [fileType, setFileType] = useState("");
+  const [fileTypeAutre, setFileTypeAutre] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
+  const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
   const [fileUpload, setFileUpload] = useState<File | null>(null);
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
 
@@ -191,7 +201,7 @@ export default function DetailCampagne({ id }: { id: string }) {
   const [isDesinstallModalOpen, setIsDesinstallModalOpen] = useState(false);
   const [selectedPrestataireForDesinstall, setSelectedPrestataireForDesinstall] = useState<{ id: string; nom: string; prenom: string } | null>(null);
 
-  const fileTypes = ["RAPPORT_JOURNALIER", "RAPPORT_FINAL", "PIGE"];
+  const fileTypes = ["RAPPORT", "FACTURE", "BRIEF_CAMPAGNE", "AUTRE"];
 
   const fetchCampagne = useCallback(async () => {
     if (!id) return;
@@ -244,17 +254,46 @@ export default function DetailCampagne({ id }: { id: string }) {
 
   const handleFileUpload = async () => {
     if (!fileUpload || !fileType) { toast.error("Veuillez sélectionner un fichier et un type"); return; }
+    if (fileType === "AUTRE" && !fileTypeAutre.trim()) { toast.error("Veuillez préciser le type de fichier"); return; }
+    setIsUploading(true);
     try {
       const formData = new FormData();
       formData.append("file", fileUpload);
       formData.append("type_fichier", fileType);
+      if (fileType === "AUTRE") formData.append("type_autre", fileTypeAutre.trim());
       const res = await apiClient(`/api/campagnes/${id}/fichiers`, { method: "POST", body: formData });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || "Erreur upload fichier");
       toast.success("Fichier téléchargé avec succès");
-      setCampagne(prev => prev ? { ...prev, fichiers: [body.fichier, ...(prev.fichiers || [])] } : null);
-      setFileUpload(null); setFileType(""); setIsUploadDialogOpen(false);
+      setCampagne(prev => prev ? {
+        ...prev,
+        fichiers: [body.fichier, ...(prev.fichiers || [])],
+        _count: { ...prev._count, fichiers: (prev._count?.fichiers ?? 0) + 1 },
+      } : null);
+      closeUploadDialog();
     } catch (err) { toast.error(err instanceof Error ? err.message : "Erreur upload"); }
+    finally { setIsUploading(false); }
+  };
+
+  const closeUploadDialog = () => {
+    setFileUpload(null); setFileType(""); setFileTypeAutre(""); setIsUploadDialogOpen(false);
+  };
+
+  const handleFileDelete = async (fichier: Fichier) => {
+    if (!window.confirm(`Supprimer définitivement le fichier « ${fichier.nom_fichier ?? "Fichier"} » ?`)) return;
+    setDeletingFileId(fichier.id_fichier);
+    try {
+      const res = await apiClient(`/api/campagnes/${id}/fichiers/${fichier.id_fichier}`, { method: "DELETE" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Erreur lors de la suppression du fichier");
+      toast.success("Fichier supprimé");
+      setCampagne(prev => prev ? {
+        ...prev,
+        fichiers: (prev.fichiers || []).filter(f => f.id_fichier !== fichier.id_fichier),
+        _count: { ...prev._count, fichiers: Math.max(0, (prev._count?.fichiers ?? 1) - 1) },
+      } : null);
+    } catch (err) { toast.error(err instanceof Error ? err.message : "Erreur suppression"); }
+    finally { setDeletingFileId(null); }
   };
 
   // Changement direct du statut d'une affectation depuis le tableau (select) — reste accessible même
@@ -540,13 +579,19 @@ export default function DetailCampagne({ id }: { id: string }) {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-gray-800 dark:text-gray-100 truncate">{f.nom_fichier ?? "Fichier"}</p>
-                    <p className="text-xs text-gray-400 mt-0.5">{FILE_TYPE_LABELS[f.type_fichier ?? ""] ?? f.type_fichier}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">{fileTypeLabel(f)}</p>
                   </div>
                   <span className="text-xs text-gray-400 shrink-0">{f.date_creation ? new Date(f.date_creation).toLocaleDateString("fr-FR") : ""}</span>
                   {f.url && (
                     <a href={f.url} target="_blank" rel="noreferrer" className="p-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0">
                       <Eye className="w-3.5 h-3.5" />
                     </a>
+                  )}
+                  {canWrite && (
+                    <button onClick={() => handleFileDelete(f)} disabled={deletingFileId === f.id_fichier} title="Supprimer le fichier"
+                      className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 hover:bg-red-100 dark:hover:bg-red-900/40 disabled:opacity-50 transition shrink-0">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   )}
                 </div>
               ))}
@@ -944,7 +989,7 @@ export default function DetailCampagne({ id }: { id: string }) {
       {/* Modal Upload Fichier */}
       {isUploadDialogOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setIsUploadDialogOpen(false)} />
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={closeUploadDialog} />
           <div className="relative z-10 w-full max-w-sm bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
               <div className="flex items-center gap-3">
@@ -953,7 +998,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                 </div>
                 <h2 className="text-base font-bold text-gray-900 dark:text-white">Ajouter un fichier</h2>
               </div>
-              <button onClick={() => setIsUploadDialogOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+              <button onClick={closeUploadDialog} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -969,19 +1014,28 @@ export default function DetailCampagne({ id }: { id: string }) {
                   </SelectContent>
                 </Select>
               </div>
+              {fileType === "AUTRE" && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-gray-600 dark:text-gray-300">Préciser le type</label>
+                  <input type="text" value={fileTypeAutre} onChange={e => setFileTypeAutre(e.target.value)} maxLength={60}
+                    placeholder="Ex. Bon de commande"
+                    className="w-full h-9 px-3 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+                  />
+                </div>
+              )}
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-gray-600 dark:text-gray-300">Fichier</label>
+                <label className="text-xs font-medium text-gray-600 dark:text-gray-300">Fichier (10 Mo max)</label>
                 <input type="file" onChange={e => setFileUpload(e.target.files?.[0] || null)}
                   className="w-full text-sm text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-2 bg-gray-50 dark:bg-gray-700 file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-[#d61353]/10 file:text-[#d61353] hover:file:bg-[#d61353]/20"
                 />
               </div>
             </div>
             <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50">
-              <button onClick={() => setIsUploadDialogOpen(false)} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition">
+              <button onClick={closeUploadDialog} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition">
                 Annuler
               </button>
-              <button onClick={handleFileUpload} disabled={!fileUpload || !fileType} className="px-5 h-9 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg shadow-sm transition">
-                Uploader
+              <button onClick={handleFileUpload} disabled={!fileUpload || !fileType || (fileType === "AUTRE" && !fileTypeAutre.trim()) || isUploading} className="px-5 h-9 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg shadow-sm transition">
+                {isUploading ? "Envoi…" : "Uploader"}
               </button>
             </div>
           </div>
