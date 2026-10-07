@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { X, RotateCcw } from "lucide-react"
 import PhotoZone, { type PhotoPreview } from "@/components/shared/PhotoZone"
+import { isValidHexColor } from "@/lib/pdf-color"
 
 export interface ReportCustomization {
   /** Data URI (base64) de l'image de couverture choisie — jamais envoyée/stockée côté serveur. */
@@ -51,7 +52,8 @@ export default function ReportCustomizationModal({
     const coverImageDataUrl = preview ? await fileToDataUrl(preview.file) : undefined
     onConfirm({
       coverImageDataUrl,
-      accentColor: accentColor !== defaultAccentColor ? accentColor : undefined,
+      // Une saisie manuelle invalide retombe sur la couleur par défaut
+      accentColor: accentColor !== defaultAccentColor && isValidHexColor(accentColor) ? accentColor.trim() : undefined,
     })
   }
 
@@ -70,7 +72,7 @@ export default function ReportCustomizationModal({
           </button>
         </div>
         <p className="text-sm text-gray-500 dark:text-gray-400 -mt-3">
-          Ces réglages s&apos;appliquent uniquement à ce PDF — rien n&apos;est enregistré sur la campagne.
+          Ces réglages s&apos;appliquent uniquement à ce PDF — rien n&apos;est enregistré.
         </p>
 
         <PhotoZone
@@ -80,7 +82,7 @@ export default function ReportCustomizationModal({
           onAdd={handleAddPhoto}
           onRemove={handleRemovePhoto}
           onClear={handleRemovePhoto}
-          hint="Remplace l'image par défaut du service, pour cette génération uniquement."
+          hint="Remplace l'image par défaut de la page de garde, pour cette génération uniquement."
         />
 
         <div>

@@ -5,6 +5,28 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-10-07 — Personnalisation des rapports PDF étendue à tous les rapports
+
+**Pourquoi :** la modale « Personnaliser le rapport » (image de couverture + couleur d'accent, non
+persistées) n'existait que pour le rapport client et les rapports journaliers/global de la page détail
+campagne. Demande : la proposer partout où un rapport PDF est généré, pour ne plus avoir de rapports
+« plats » limités au style par défaut.
+
+**Ce qui a changé :**
+- `PhotoTerrainRapportPDF.tsx` : accepte `coverImageOverride` / `accentColor` (couverture, indicateurs,
+  intercalaire, fiches indoor, conclusion). Branché aux deux points de génération :
+  `PhotoTerrainRapport.tsx` (page Photos terrain) et `CampagnePhotosTerrain.tsx` (détail campagne).
+- `ProviderHistoryReport.tsx` + `DownloadHistoryButton.tsx` (historique prestataire) : mêmes props. Seuls
+  les éléments décoratifs suivent la couleur d'accent — les couleurs sémantiques (pénalités en rouge, payé
+  en vert, badges de statut) restent fixes pour ne pas fausser la lecture. Ce rapport n'a pas d'image de
+  couverture par défaut : elle n'apparaît que si l'utilisateur en téléverse une.
+- `ReportCustomizationModal.tsx` : textes rendus génériques (plus de mention « campagne »), et une couleur
+  saisie à la main invalide retombe sur la couleur par défaut au lieu de produire une palette cassée.
+- Non concernés : les exports Excel (pas de mise en page à personnaliser) et `PhotoRapportPDF.tsx`
+  (composant qui n'est importé nulle part).
+- Aucune migration de schéma, aucun changement d'API.
+
+---
 ## 2026-10-01 — Format des itinéraires (📍 → 🚩, Casse de Titre) + correctif rendu PDF
 
 **Pourquoi :** l'itinéraire texte libre (`rapports_journaliers.itineraire`) mélangeait virgules et
