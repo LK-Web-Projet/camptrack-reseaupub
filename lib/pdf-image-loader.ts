@@ -69,7 +69,8 @@ async function imgToBase64ViaProxy(url: string): Promise<string> {
   try {
     if (!url || url.startsWith('data:')) return url
     const proxyUrl = `/api/image-proxy?url=${encodeURIComponent(url)}`
-    const response = await fetch(proxyUrl)
+    // Délai max : sans lui, une seule requête qui ne répond jamais fige toute la génération du PDF.
+    const response = await fetch(proxyUrl, { signal: AbortSignal.timeout(20000) })
     if (!response.ok) {
       console.warn(`[pdf-image-loader] Échec proxy pour: ${url} (${response.status})`)
       return url

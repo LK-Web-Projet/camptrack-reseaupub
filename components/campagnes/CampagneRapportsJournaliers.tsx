@@ -15,6 +15,7 @@ import type { ServiceChampRapport } from "@/components/services/ServiceChampRapp
 import type { RapportFinalData, RapportFinalJour, RapportFinalChamp } from "@/components/rapports-journaliers/RapportFinalPDF"
 import ReportCustomizationModal, { type ReportCustomization } from "@/components/reports/ReportCustomizationModal"
 import { prechargerImagesRapportFinal } from "@/lib/pdf-image-loader"
+import { fmtPlageHoraire } from "@/lib/utils/plageHoraire"
 
 interface Arret { id_arret: string; lieu_nom: string; urls: string[] }
 interface RapportVideo {
@@ -261,7 +262,10 @@ export default function CampagneRapportsJournaliers({
                       {format(new Date(rapport.date_rapport), "EEEE dd MMMM yyyy", { locale: fr })}
                     </span>
                     {duree !== null && (
-                      <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{duree}h</span>
+                      <span className="flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        {fmtPlageHoraire({ heure_debut: rapport.heure_debut, heure_fin: rapport.heure_fin, duree_heures: duree })}
+                      </span>
                     )}
                     <span className="flex items-center gap-1"><User className="w-3 h-3" />{rapport.auteur.prenom} {rapport.auteur.nom}</span>
                     <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{rapport.arrets.length} arrêt(s) · {totalPhotos} photo(s)</span>

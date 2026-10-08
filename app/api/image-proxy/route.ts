@@ -27,6 +27,8 @@ export async function GET(request: NextRequest) {
       headers: {
         'User-Agent': 'Mozilla/5.0 (compatible; CampTrack/1.0)',
       },
+      // Sans délai max, une image distante qui ne répond pas bloque la génération du PDF indéfiniment.
+      signal: AbortSignal.timeout(15000),
     })
 
     if (!imageResponse.ok) {

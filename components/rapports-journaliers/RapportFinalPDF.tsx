@@ -6,6 +6,7 @@ import { IMG_LOGO_MIXTE } from "@/lib/pdf-assets"
 import { getServiceCoverImage } from "@/lib/pdf-service-map"
 import { deriveReportPalette, hexToRgb } from "@/lib/pdf-color"
 import { toItinerairePdfSafe } from "@/lib/utils/itineraireFormat"
+import { fmtPlageHoraire } from "@/lib/utils/plageHoraire"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 
@@ -144,7 +145,6 @@ export interface RapportFinalData {
 const fmt = (d: string) => { try { return format(new Date(d), "dd MMMM yyyy", { locale: fr }) } catch { return d } }
 const fmtShort = (d: string) => { try { return format(new Date(d), "dd/MM/yyyy") } catch { return d } }
 const tint = (hex: string, alpha: number) => { const [r, g, b] = hexToRgb(hex); return `rgba(${r}, ${g}, ${b}, ${alpha})` }
-
 // Borne la longueur du résumé affiché sur sa page dédiée (centrée sur les deux axes) : un bloc
 // centré doit tenir sur une seule page pour rester sûr, voir le commentaire sur `resumeBody`.
 function truncateResume(texte: string, max = 600): { texte: string; tronque: boolean } {
@@ -357,7 +357,14 @@ const JourStatsPage = ({
         <View style={S.jourCard} wrap={false}>
           <View style={[S.jourCardHeader, { backgroundColor: color }]}>
             <Text style={S.jourBigTitle}>{`Jour ${jourIndex}`}</Text>
-            <Text style={S.jourDateSub}>{fmt(jour.date_rapport)}</Text>
+            {/* Horaires sur la même ligne que la date : la carte est en wrap={false}, toute ligne
+                ajoutée en plus peut la rendre plus haute que la page et faire boucler react-pdf. */}
+            <Text style={S.jourDateSub}>
+              {fmt(jour.date_rapport)}
+              {jour.heure_debut && jour.heure_fin && (
+                <Text style={{ textTransform: "none" }}>{` · ${fmtPlageHoraire(jour)}`}</Text>
+              )}
+            </Text>
           </View>
 
           <View style={S.jourCardBodyTop}>

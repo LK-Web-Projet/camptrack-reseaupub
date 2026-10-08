@@ -5,6 +5,30 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-10-08 — Rapports journaliers PDF : heures réelles de début et de fin
+
+**Pourquoi :** le PDF n'affichait que la durée calculée (ex. « 5h »), sans les heures saisies. Demande :
+afficher la plage réelle, au format « 10h00 - 15h00 (5 heures) ».
+
+Seuls les rapports journaliers ont des heures de début/fin en base : les rapports qui en affichent
+sont donc le rapport d'un jour, le rapport global, et la liste des rapports de la page campagne.
+
+**Ce qui a changé :**
+- `lib/utils/plageHoraire.ts` (nouveau) : `fmtPlageHoraire` lit l'heure UTC, comme le formulaire. Fichier
+  séparé pour que la liste puisse l'importer sans embarquer `@react-pdf/renderer`. Si une des deux
+  heures manque, on affiche la durée seule comme avant.
+- `RapportFinalPDF.tsx` : les horaires sont ajoutés sur la ligne de la date, dans le bandeau de la page
+  du jour (rapport journalier et chaque jour du rapport global). Volontairement pas sur une ligne à part :
+  la carte est en `wrap={false}` et dépasse déjà la hauteur de page quand le service a beaucoup de
+  champs personnalisés (react-pdf l'avertit, ce n'est pas nouveau).
+- `RapportJournalierPDF.tsx` : sur la couverture, « DURÉE » devient « HORAIRES » avec la plage complète.
+- `CampagneRapportsJournaliers.tsx` : la liste affiche la plage au lieu de « 5h ».
+- **Génération qui tourne sans fin** : ni `lib/pdf-image-loader.ts` (navigateur → proxy) ni
+  `app/api/image-proxy/route.ts` (proxy → Cloudinary) n'avaient de délai max, donc une seule photo qui
+  ne répond pas bloquait tout. Ajout de `AbortSignal.timeout` (20 s et 15 s) : en cas d'échec, le
+  chargeur retombe sur l'URL d'origine comme pour les autres erreurs. Cause probable, non reproduite en local.
+
+---
 ## 2026-10-07 — Section Fichiers du détail campagne : upload réparé + nouveaux types
 
 **Pourquoi :** l'ajout de fichier depuis le détail campagne échouait systématiquement — la page envoyait

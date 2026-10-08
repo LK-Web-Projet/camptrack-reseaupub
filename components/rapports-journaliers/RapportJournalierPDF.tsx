@@ -5,6 +5,7 @@ import { Document } from "@react-pdf/renderer"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 import { Cover, JourPage, type RapportFinalJour, type RapportFinalChamp } from "@/components/rapports-journaliers/RapportFinalPDF"
+import { fmtPlageHoraire } from "@/lib/utils/plageHoraire"
 import { toItinerairePdfSafe } from "@/lib/utils/itineraireFormat"
 
 // ── Rapport journalier individuel ────────────────────────────────────────────
@@ -43,8 +44,8 @@ export default function RapportJournalierPDF({
         nomService={nomService}
         descText={`Rapport du ${format(new Date(jour.date_rapport), "dd MMMM yyyy", { locale: fr })} — ${nomService}${jour.itineraire ? `, ${toItinerairePdfSafe(jour.itineraire)}` : ""}.`}
         periodText={fmtShort(jour.date_rapport)}
-        activityLabel="DURÉE"
-        activityValue={`${jour.duree_heures}h`}
+        activityLabel="HORAIRES"
+        activityValue={fmtPlageHoraire(jour)}
         coverImageOverride={coverImageOverride}
         accentColor={accentColor}
       />
