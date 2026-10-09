@@ -2,15 +2,41 @@
 
 import { useState, useEffect, useRef } from "react"
 import { Camera, Upload, X, ImageIcon } from "lucide-react"
+import { toast } from "react-toastify"
 
 export interface PhotoPreview { file: File; preview: string }
 
 const LABEL_CLASS =
   "block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5"
 
+// Photos iPhone au format HEIC/HEIF : illisibles par Chrome/Edge/Firefox (seul Safari les décode),
+// et souvent sans type MIME sous Windows (file.type === "") — on se fie donc aussi à l'extension.
+export function estHeic(file: File): boolean {
+  return /image\/hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name)
+}
+
+// Convertit un HEIC en JPEG. heic2any est chargé à la demande pour ne pas alourdir le bundle
+// des pages qui n'en ont jamais besoin.
+async function convertirHeicEnJpeg(file: File): Promise<File> {
+  const { default: heic2any } = await import('heic2any')
+  const resultat = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.85 })
+  const blob = Array.isArray(resultat) ? resultat[0] : resultat
+  return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' })
+}
+
 // Compression client-side des images pour réduire la taille transférée (utile sur mobile).
 // Sur mobile : qualité réduite + dimensions réduites pour éviter les timeouts.
+// Lève une erreur si un HEIC ne peut pas être converti — envoyer l'original échouerait plus loin.
 export async function compressImage(file: File, maxDim = 1200, quality = 0.6): Promise<File> {
+  if (estHeic(file)) {
+    try {
+      file = await convertirHeicEnJpeg(file)
+    } catch (e) {
+      console.error('Conversion HEIC échouée:', e)
+      throw new Error(`Impossible de convertir la photo iPhone "${file.name}" (format HEIC). Réglez l'iPhone sur Réglages → Appareil photo → Formats → « Le plus compatible », ou envoyez la photo en JPEG.`)
+    }
+  }
+
   try {
     if (!file.type.startsWith('image/')) return file;
 
@@ -124,7 +150,14 @@ export default function PhotoZone({ label, required, multiple = true, previews, 
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? [])
-    if (files.length) onAdd(multiple ? files : [files[0]])
+    if (files.length) {
+      // onAdd compresse/convertit les photos et peut échouer (ex. HEIC non convertible) — sans ce
+      // catch l'erreur serait avalée et la photo ne s'afficherait simplement jamais.
+      Promise.resolve(onAdd(multiple ? files : [files[0]])).catch((err) => {
+        console.error("[PhotoZone] Ajout de photo échoué", err)
+        toast.error(err instanceof Error ? err.message : "Impossible d'ajouter cette photo")
+      })
+    }
     e.target.value = ""
   }
 

@@ -211,10 +211,15 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
   async function addArretPhotos(key: string, files: File[]) {
     // Compression séquentielle (évite les pics mémoire sur mobile) — corrige les échecs d'upload
     // observés avec plusieurs photos haute résolution envoyées telles quelles.
+    // Une photo inconvertible (ex. HEIC) est ignorée avec un message, sans faire perdre les autres.
     const processed: PhotoPreview[] = []
     for (const f of files) {
-      const compressed = await compressImage(f, 1600, 0.7)
-      processed.push({ file: compressed, preview: URL.createObjectURL(compressed) })
+      try {
+        const compressed = await compressImage(f, 1600, 0.7)
+        processed.push({ file: compressed, preview: URL.createObjectURL(compressed) })
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : `Impossible d'ajouter la photo "${f.name}"`)
+      }
     }
     setArrets((prev) => prev.map((a) => (a.key === key ? { ...a, previews: [...a.previews, ...processed] } : a)))
   }
@@ -251,13 +256,19 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
   }
 
   async function uploadNouvellesPhotos(previews: PhotoPreview[], contexte: string): Promise<string[]> {
-    if (previews.length === 0) return []
-    const formData = new FormData()
-    previews.forEach((p) => formData.append("files", p.file))
-    const uploadRes = await appelApi(apiClient, "/api/rapports-journaliers/upload", { method: "POST", body: formData }, contexte)
-    if (!uploadRes.ok) throw new Error(`${contexte} : ${await lireErreurReponse(uploadRes)}`)
-    const { urls } = await uploadRes.json()
-    return urls as string[]
+    // Une requête par photo : chaque envoi reste petit (sous la limite de taille du proxy/serveur)
+    // et une connexion lente ne fait échouer qu'une photo à la fois.
+    const urls: string[] = []
+    for (let i = 0; i < previews.length; i++) {
+      const formData = new FormData()
+      formData.append("files", previews[i].file)
+      const ctx = previews.length > 1 ? `${contexte} (photo ${i + 1}/${previews.length})` : contexte
+      const uploadRes = await appelApi(apiClient, "/api/rapports-journaliers/upload", { method: "POST", body: formData }, ctx)
+      if (!uploadRes.ok) throw new Error(`${ctx} : ${await lireErreurReponse(uploadRes)}`)
+      const data = await uploadRes.json()
+      urls.push(...(data.urls as string[]))
+    }
+    return urls
   }
 
   async function handleSubmitCreation(arretsRemplis: ArretDraft[]) {
@@ -343,6 +354,14 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!dateRapport) { toast.error("La date du rapport est requise"); return }
+
+    // Un arrêt avec des photos mais sans lieu était auparavant écarté en silence : le rapport
+    // s'enregistrait "avec succès" sans le nouvel arrêt. On bloque désormais avec un message.
+    const sansLieu = arrets.findIndex((a) => !a.lieu_nom.trim() && (a.previews.length > 0 || a.existingUrls.length > 0))
+    if (sansLieu !== -1) {
+      toast.error(`Indiquez le lieu de l'arrêt ${sansLieu + 1}`)
+      return
+    }
 
     const arretsRemplis = arrets.filter((a) => a.lieu_nom.trim())
     for (const a of arretsRemplis) {

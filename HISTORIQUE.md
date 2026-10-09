@@ -5,6 +5,28 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-10-09 — Rapports journaliers : photos iPhone (HEIC) et arrêts ignorés
+
+**Pourquoi :** impossible d'ajouter un arrêt à un rapport avec des photos prises à l'iPhone. L'iPhone
+enregistre en HEIC, que Chrome/Edge/Firefox ne savent pas lire : la compression échouait en silence et
+renvoyait l'original (3-5 Mo), et sous Windows le fichier arrive souvent sans type MIME, donc la route
+d'upload le refusait (« doit être une image »). Même avec une photo JPEG (renvoyée par WhatsApp), le
+problème persistait : un arrêt sans nom de lieu était retiré en silence avant l'enregistrement, avec
+quand même le message « succès ».
+
+**Ce qui a changé :**
+- `components/shared/PhotoZone.tsx` : `compressImage` convertit les HEIC/HEIF en JPEG avec `heic2any`
+  (nouvelle dépendance, chargée seulement quand une photo HEIC est ajoutée). Si la conversion échoue, une
+  erreur explicite est levée au lieu d'envoyer l'original. `PhotoZone` affiche ces erreurs en toast.
+- `RapportJournalierForm.tsx` : une photo inconvertible est ignorée sans faire perdre les autres ; les
+  photos sont envoyées une par une (requêtes petites, sous la limite du proxy) ; un arrêt qui a des
+  photos mais pas de lieu bloque l'enregistrement avec « Indiquez le lieu de l'arrêt N ».
+- `app/api/rapports-journaliers/upload/route.ts` + `lib/cloudinary.ts` : un HEIC est reconnu aussi par
+  son extension et stocké par Cloudinary en `jpg` (filet de sécurité si la conversion navigateur n'a pas eu lieu).
+- **À vérifier sur le VPS :** aucune limite de taille de requête n'est configurée dans le dépôt. Si un
+  Nginx est devant l'app, sa limite par défaut est de 1 Mo (`client_max_body_size`).
+
+---
 ## 2026-10-08 — Rapports journaliers PDF : heures réelles de début et de fin
 
 **Pourquoi :** le PDF n'affichait que la durée calculée (ex. « 5h »), sans les heures saisies. Demande :

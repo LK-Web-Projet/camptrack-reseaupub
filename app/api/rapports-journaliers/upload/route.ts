@@ -6,8 +6,12 @@ import { ROLES } from '@/lib/permissions'
 
 const MAX_SIZE = 10 * 1024 * 1024 // 10 MB
 
+// Photos iPhone HEIC/HEIF : souvent envoyées sans type MIME depuis Windows — reconnues par l'extension.
+const HEIC_REGEX = /\.hei[cf]$/i
+
 async function uploadFile(file: File): Promise<{ url?: string; error?: string }> {
-  if (!file.type.startsWith('image/')) {
+  const estHeic = /image\/hei[cf]/i.test(file.type) || HEIC_REGEX.test(file.name)
+  if (!file.type.startsWith('image/') && !estHeic) {
     return { error: `Le fichier "${file.name}" doit être une image` }
   }
   if (file.size > MAX_SIZE) {
@@ -16,7 +20,8 @@ async function uploadFile(file: File): Promise<{ url?: string; error?: string }>
 
   const buffer = Buffer.from(await file.arrayBuffer())
   const publicId = uuidv4()
-  const url = await uploadToCloudinary(buffer, 'rapports-journaliers', publicId, 'image')
+  // HEIC converti en JPEG par Cloudinary : sinon l'URL pointe vers un .heic illisible par Chrome et par le PDF.
+  const url = await uploadToCloudinary(buffer, 'rapports-journaliers', publicId, 'image', estHeic ? 'jpg' : undefined)
   return { url }
 }
 

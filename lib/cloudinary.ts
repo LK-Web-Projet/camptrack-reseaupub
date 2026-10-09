@@ -18,7 +18,9 @@ export async function uploadToCloudinary(
   buffer: Buffer,
   folder: string,
   publicId: string,
-  resourceType: 'image' | 'raw' | 'video' = 'image'
+  resourceType: 'image' | 'raw' | 'video' = 'image',
+  // Format de stockage imposé (ex. 'jpg' pour convertir un HEIC iPhone en image lisible partout).
+  format?: string
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const uploadStream = cloudinary.uploader.upload_stream(
@@ -27,6 +29,7 @@ export async function uploadToCloudinary(
         public_id: publicId,
         resource_type: resourceType,
         overwrite: false,
+        ...(format ? { format } : {}),
       },
       (error, result) => {
         if (error || !result) {
