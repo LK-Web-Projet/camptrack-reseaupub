@@ -32,7 +32,7 @@ const S = StyleSheet.create({
     paddingHorizontal: 40, paddingVertical: 14,
     backgroundColor: C.white, borderBottomWidth: 1, borderBottomColor: C.gray100,
   },
-  headerTitle: { fontFamily: F.bold, fontSize: 11, color: C.gray600, textTransform: "uppercase", letterSpacing: 1, flexShrink: 1, maxWidth: "75%" },
+  headerTitle: { fontFamily: F.bold, fontSize: 11, color: C.gray600, textTransform: "uppercase", letterSpacing: 1, flexShrink: 1, maxWidth: "75%", maxLines: 1, textOverflow: "ellipsis" },
   headerLogo:  { width: 80, height: 24, objectFit: "contain", flexShrink: 0 },
   footer: {
     position: "absolute", bottom: 0, left: 0, right: 0, height: 28,
@@ -51,7 +51,7 @@ const S = StyleSheet.create({
   coverLogo:    { width: 110, height: 34, objectFit: "contain", backgroundColor: C.white, padding: 8, borderRadius: 4, marginBottom: 36 },
   coverTitle:   { fontFamily: F.bold, fontSize: 40, color: C.white, lineHeight: 1.15, marginBottom: 12 },
   coverSub:     { fontSize: 18, color: C.gray400, marginBottom: 10 },
-  coverDesc:    { fontSize: 11, color: C.gray400, lineHeight: 1.6, maxWidth: "65%", marginBottom: 30 },
+  coverDesc:    { fontSize: 11, color: C.gray400, lineHeight: 1.6, maxWidth: "65%", marginBottom: 30, maxLines: 4, textOverflow: "ellipsis" },
   coverMeta:    { borderTopWidth: 1, borderTopColor: C.gray600, paddingTop: 18, flexDirection: "row", gap: 28 },
   coverMetaLbl: { fontSize: 9, color: C.gray400 },
   coverMetaVal: { fontFamily: F.bold, color: C.white, fontSize: 11 },
@@ -60,8 +60,8 @@ const S = StyleSheet.create({
   statsRow:   { flexDirection: "row", gap: 16, marginTop: 20, flexWrap: "wrap", justifyContent: "center", width: "100%" },
   statCard:   { width: 130, borderWidth: 1, borderColor: C.gray200, borderRadius: 10, paddingVertical: 18, paddingHorizontal: 10, alignItems: "center" },
   statIconWrap: { width: 32, height: 32, borderRadius: 16, backgroundColor: C.offwhite, alignItems: "center", justifyContent: "center", marginBottom: 10 },
-  statLbl:    { fontSize: 8, color: C.gray400, textTransform: "uppercase", marginBottom: 6, textAlign: "center" },
-  statVal:    { fontFamily: F.bold, fontSize: 22, color: C.red, textAlign: "center" },
+  statLbl:    { fontSize: 8, color: C.gray400, textTransform: "uppercase", marginBottom: 6, textAlign: "center", maxLines: 2, textOverflow: "ellipsis" },
+  statVal:    { fontFamily: F.bold, fontSize: 22, color: C.red, textAlign: "center", maxLines: 2, textOverflow: "ellipsis" },
   statValRed: { color: C.red },
 
   sectionTitle: {
@@ -81,8 +81,8 @@ const S = StyleSheet.create({
   jourStatsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 16, justifyContent: "center" },
   jourStatCard:  { width: 108, borderWidth: 1, borderColor: C.gray200, borderRadius: 10, paddingVertical: 16, paddingHorizontal: 8, alignItems: "center", backgroundColor: C.offwhite },
   jourStatIconWrap: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", marginBottom: 10 },
-  jourStatBigVal:{ fontFamily: F.bold, fontSize: 22, color: C.red, textAlign: "center" },
-  jourStatLbl:   { fontSize: 8, color: C.gray400, textTransform: "uppercase", marginTop: 6, textAlign: "center", letterSpacing: 0.5 },
+  jourStatBigVal:{ fontFamily: F.bold, fontSize: 22, color: C.red, textAlign: "center", maxLines: 2, textOverflow: "ellipsis" },
+  jourStatLbl:   { fontSize: 8, color: C.gray400, textTransform: "uppercase", marginTop: 6, textAlign: "center", letterSpacing: 0.5, maxLines: 2, textOverflow: "ellipsis" },
 
   // Page "Résumé de l'activité" dédiée (pas une carte greffée en bas de la page stats) :
   // vraiment centrée horizontalement ET verticalement, comme une page à part entière. Le texte est
@@ -96,7 +96,7 @@ const S = StyleSheet.create({
   resumeTruncNote:{ fontSize: 8, color: C.gray400, fontFamily: F.obl, marginTop: 20, textAlign: "center" },
 
   photosPageBody: { flex: 1, paddingHorizontal: 40, paddingTop: 14, paddingBottom: 30, justifyContent: "center" },
-  lieuTitle:    { fontFamily: F.bold, fontSize: 12, color: C.ink, textAlign: "center", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 },
+  lieuTitle:    { fontFamily: F.bold, fontSize: 12, color: C.ink, textAlign: "center", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10, maxLines: 2, textOverflow: "ellipsis" },
   photoGrid:    { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center", alignContent: "center" },
   photoCard:    { width: "48.5%", height: 195, borderRadius: 10, borderWidth: 1, borderColor: C.gray200, overflow: "hidden" },
   photoImg:     { width: "100%", height: "100%", objectFit: "cover" },
@@ -301,6 +301,10 @@ const Stats = ({ data, accentColor }: { data: RapportFinalData; accentColor?: st
     val: formatValeurChamp(champ),
     Icon: IconTag,
   }))
+  // Au-delà de 2 rangées (10 cartes), cartes plus petites (6 par rangée) pour que la grille tienne
+  // sur la page au lieu de déborder sur une page suivante.
+  const allStats = [...defaultStats, ...champStats]
+  const compact = allStats.length > 10
 
   return (
     <Page size="A4" orientation="landscape" style={S.page}>
@@ -310,13 +314,13 @@ const Stats = ({ data, accentColor }: { data: RapportFinalData; accentColor?: st
           INDICATEURS CLÉS
         </Text>
         <View style={S.statsRow}>
-          {[...defaultStats, ...champStats].map(({ lbl, val, Icon }) => (
-            <View key={lbl} style={S.statCard}>
+          {allStats.map(({ lbl, val, Icon }, i) => (
+            <View key={i} style={[S.statCard, compact ? { width: 110, paddingVertical: 10 } : {}]}>
               <View style={S.statIconWrap}>
                 <Icon color={color} />
               </View>
               <Text style={S.statLbl}>{lbl}</Text>
-              <Text style={[S.statVal, { color }]}>{val}</Text>
+              <Text style={[S.statVal, { color }, compact ? { fontSize: 16 } : {}]}>{val}</Text>
             </View>
           ))}
         </View>
@@ -327,6 +331,20 @@ const Stats = ({ data, accentColor }: { data: RapportFinalData; accentColor?: st
 }
 
 // ── 3a. Page stats du jour (centrée, carte dédiée) ────────────────────────
+// La carte du jour est indivisible (wrap={false}) et ne dispose que d'environ 478pt de haut : si elle
+// dépasse, react-pdf rejette le reliquat du bloc (le padding bas, donc du vide) sur une page suivante
+// qui ne contient plus que l'en-tête et le pied de page — la "page vide" (voir HISTORIQUE.md). La
+// densité est donc choisie selon le nombre de stats pour que la carte tienne toujours : 1 rangée en
+// "normal", 2 rangées de 6 en "compact", 4 rangées de 7 en "mini" (jusqu'à 28 stats). Tous les textes
+// de la carte sont bornés en nombre de lignes (maxLines) pour la même raison.
+const JOUR_DENSITES = {
+  normal:  { cardW: 108, gap: 16, padV: 16, icon: 30, valSize: 22, lblSize: 8,   itinSize: 16, itinLines: 4 },
+  compact: { cardW: 84,  gap: 10, padV: 10, icon: 24, valSize: 15, lblSize: 7,   itinSize: 13, itinLines: 2 },
+  mini:    { cardW: 76,  gap: 8,  padV: 6,  icon: 0,  valSize: 12, lblSize: 6.5, itinSize: 13, itinLines: 2 },
+}
+const getJourDensite = (nbStats: number) =>
+  nbStats <= 4 ? JOUR_DENSITES.normal : nbStats <= 12 ? JOUR_DENSITES.compact : JOUR_DENSITES.mini
+
 const JourStatsPage = ({
   jour, jourIndex, champs, accentColor, footerLabel,
 }: {
@@ -347,6 +365,7 @@ const JourStatsPage = ({
     { lbl: "Photos", val: String(photosCount), Icon: IconCamera },
     ...donneesEntries.map(([cle, val]) => ({ lbl: champLabelByCle[cle] || cle, val: String(val), Icon: IconTag })),
   ]
+  const d = getJourDensite(stats.length)
 
   return (
     <Page size="A4" orientation="landscape" style={S.page}>
@@ -371,18 +390,22 @@ const JourStatsPage = ({
             {jour.itineraire && (
               <>
                 <Text style={S.jourItinLbl}>Itinéraire</Text>
-                <Text style={S.jourItinVal}>{toItinerairePdfSafe(jour.itineraire)}</Text>
+                <Text style={[S.jourItinVal, { fontSize: d.itinSize, maxLines: d.itinLines, textOverflow: "ellipsis" }]}>
+                  {toItinerairePdfSafe(jour.itineraire)}
+                </Text>
               </>
             )}
 
-            <View style={S.jourStatsGrid}>
-              {stats.map(({ lbl, val, Icon }) => (
-                <View key={lbl} style={S.jourStatCard}>
-                  <View style={[S.jourStatIconWrap, { backgroundColor: tint(color, 0.12) }]}>
-                    <Icon color={color} />
-                  </View>
-                  <Text style={[S.jourStatBigVal, { color }]}>{val}</Text>
-                  <Text style={S.jourStatLbl}>{lbl}</Text>
+            <View style={[S.jourStatsGrid, { gap: d.gap }]}>
+              {stats.map(({ lbl, val, Icon }, i) => (
+                <View key={i} style={[S.jourStatCard, { width: d.cardW, paddingVertical: d.padV }]}>
+                  {d.icon > 0 && (
+                    <View style={[S.jourStatIconWrap, { width: d.icon, height: d.icon, backgroundColor: tint(color, 0.12) }]}>
+                      <Icon color={color} />
+                    </View>
+                  )}
+                  <Text style={[S.jourStatBigVal, { color, fontSize: d.valSize }]}>{val}</Text>
+                  <Text style={[S.jourStatLbl, { fontSize: d.lblSize }]}>{lbl}</Text>
                 </View>
               ))}
             </View>

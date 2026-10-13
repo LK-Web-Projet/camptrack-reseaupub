@@ -5,6 +5,27 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-10-12 — Pages vides dans les PDF rapport journalier / rapport global
+
+**Pourquoi :** des pages ne contenant que l'en-tête et le pied de page apparaissaient à certains
+endroits des PDF. Cause reproduite : sur la page « Jour N », la carte des stats est indivisible
+(`wrap={false}`) et n'a qu'environ 478pt de haut. Dès que la grille passait sur 2 rangées avec un
+libellé de champ personnalisé sur 2 lignes (ex. « Flyers distribués »), la carte dépassait et react-pdf
+envoyait le reliquat du bloc (le padding bas, donc du vide) sur une page suivante. Cause secondaire :
+sur les pages photos, un itinéraire très long (≈ 20 lieux) faisait passer l'en-tête `JOUR N -
+<itinéraire>` sur plusieurs lignes, le bloc photos ne tenait plus et était repoussé de page en page.
+
+**Ce qui a changé** (`components/rapports-journaliers/RapportFinalPDF.tsx`, partagé par les deux PDF) :
+- Carte du jour : densité choisie selon le nombre de stats (`JOUR_DENSITES` : normal ≤ 4, compact ≤ 12,
+  mini jusqu'à 28) pour qu'elle tienne toujours sur la page ; itinéraire, valeurs et libellés bornés en
+  nombre de lignes (`maxLines` + ellipse).
+- En-tête de page limité à 1 ligne, nom du lieu à 2 lignes, description de couverture à 4 lignes.
+- Page Synthèse du rapport global : cartes plus petites au-delà de 10 indicateurs, valeurs et libellés
+  bornés à 2 lignes (une 3ᵉ rangée débordait sur une page de plus).
+
+**À savoir :** tout texte ajouté dans un bloc `wrap={false}` doit rester borné en hauteur, sinon les
+pages vides reviennent. Un itinéraire ou une valeur très longs sont désormais tronqués (…) dans le PDF.
+
 ## 2026-10-09 — Rapports journaliers : photos iPhone (HEIC) et arrêts ignorés
 
 **Pourquoi :** impossible d'ajouter un arrêt à un rapport avec des photos prises à l'iPhone. L'iPhone

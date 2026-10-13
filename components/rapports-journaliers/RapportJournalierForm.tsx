@@ -153,6 +153,9 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
   const [itineraireLieux, setItineraireLieux] = useState<LieuOption[]>(itineraireLieuxDepuisExistant(rapportExistant))
   const [tousLesLieux, setTousLesLieux] = useState<LieuOption[]>([])
   const [rechercheLieu, setRechercheLieu] = useState("")
+  // Un même lieu peut figurer plusieurs fois dans l'itinéraire (aller-retour) ; la liste déroulante
+  // des arrêts ne le propose qu'une fois (même valeur, et clé React unique).
+  const lieuxChoixArret = itineraireLieux.filter((l, i) => itineraireLieux.findIndex((x) => x.id_lieu === l.id_lieu) === i)
 
   useEffect(() => {
     let annule = false
@@ -548,7 +551,7 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
                 className={INPUT_CLASS}
               >
                 <option value="" disabled>Choisir un lieu de l&apos;itinéraire</option>
-                {itineraireLieux.map((l) => (
+                {lieuxChoixArret.map((l) => (
                   <option key={l.id_lieu} value={l.id_lieu}>{l.nom}</option>
                 ))}
                 <option value="__manuel__">Autre (saisie libre)</option>
