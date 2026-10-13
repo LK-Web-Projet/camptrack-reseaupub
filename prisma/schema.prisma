@@ -656,9 +656,23 @@ enum StatutAnalyseVideo {
   ECHEC
 }
 
+// Statut du transfert du fichier source vers le stockage objet (R2/S3), distinct de statut_analyse qui
+// porte sur le traitement IA. TERMINE par défaut : les vidéos créées par l'ancien circuit Cloudinary
+// (POST .../videos) sont déjà entièrement transférées dès leur création, donc déjà "terminé" sans action
+// supplémentaire. Le futur flux d'upload multipart (R2) devra passer explicitement EN_COURS à la
+// création, le temps que les morceaux arrivent.
+enum StatutUpload {
+  EN_COURS
+  TERMINE
+  ECHEC
+}
+
 model Video {
   id_video              String              @id @default(cuid())
-  id_rapport_journalier String
+  // Optionnel depuis la page dédiée vidéos (upload indépendant de la structure rapport journalier/
+  // itinéraire — juste Campagne + Lieu, Arrêt en option). Reste rempli pour les vidéos créées via
+  // l'ancien circuit, intégré au formulaire de rapport journalier.
+  id_rapport_journalier String?
   id_arret               String?
   // Dénormalisés depuis rapport_journalier/arret pour permettre des requêtes de stats par campagne
   // et par lieu en un seul GROUP BY, sans traverser 2-3 tables à chaque fois. Remplis à l'écriture
@@ -668,7 +682,20 @@ model Video {
   id_campagne             String?
   id_lieu                 String?
   contexte                VideoContexte      @default(ARRET)
-  url_cloudinary          String
+  // Optionnel depuis l'introduction du stockage objet (R2/S3) pour les nouvelles vidéos (voir
+  // cle_stockage) — les vidéos existantes/à venir via l'ancien circuit Cloudinary gardent cette valeur.
+  url_cloudinary          String?
+  // Clé dans le compartiment objet (R2/S3), ex. "videos/{id_video}/source.mp4" — rempli uniquement
+  // pour les vidéos qui passent par le nouveau circuit d'upload multipart, en alternative à
+  // url_cloudinary (les deux circuits coexistent, aucune migration rétroactive des vidéos Cloudinary).
+  cle_stockage            String?
+  statut_upload           StatutUpload       @default(TERMINE)
+  // Identifiant de l'envoi multipart en cours côté stockage objet (R2/S3) — rempli pendant la durée de
+  // l'upload, non significatif une fois statut_upload = TERMINE.
+  upload_id               String?
+  // true une fois le fichier source original supprimé du stockage après floutage validé (seul le
+  // circuit R2 supprime sa source ; les vidéos Cloudinary n'ont pas ce mécanisme, reste false).
+  source_supprimee        Boolean            @default(false)
   nom_fichier             String?
   duree_secondes          Int?
   taille_octets           Int?
@@ -680,7 +707,10 @@ model Video {
   created_at              DateTime           @default(now())
   updated_at              DateTime           @updatedAt
 
-  rapport_journalier      rapports_journaliers       @relation(fields: [id_rapport_journalier], references: [id_rapport_journalier], onDelete: Cascade)
+  // SetNull (pas Cascade) : une vidéo est maintenant un objet de premier niveau de la campagne, pas un
+  // simple appendice du rapport journalier — supprimer un rapport ne doit pas supprimer la vidéo/son
+  // analyse IA avec lui.
+  rapport_journalier      rapports_journaliers?      @relation(fields: [id_rapport_journalier], references: [id_rapport_journalier], onDelete: SetNull)
   arret                   rapport_journalier_arrets? @relation(fields: [id_arret], references: [id_arret], onDelete: SetNull)
   campagne                Campagne?                  @relation(fields: [id_campagne], references: [id_campagne], onDelete: SetNull)
   lieu                    Lieu?                      @relation(fields: [id_lieu], references: [id_lieu], onDelete: SetNull)
@@ -705,12 +735,30 @@ model AnalyseVideo {
   resume             Json?              // totaux par catégorie, ex. {"moto":120,"voiture":400,"pieton":900}
   precision_estimee  Float?
   erreur             String?            // message d'erreur si statut = ECHEC
+  // Champs de file de travaux pour le worker IA externe (réservation via SKIP LOCKED, voir
+  // GET /api/integration/jobs/next) — EN_ATTENTE/EN_COURS côté `statut` ci-dessus font déjà office de
+  // file ; ces champs ajoutent juste la progression et la détection de worker mort.
+  progression        Float              @default(0)   // 0 à 1
+  etape              String?            // "decodage", "detection", "encodage"...
+  heartbeat_at        DateTime?          // dernier signe de vie du worker ; permet de ré-attribuer un job abandonné
+  tentatives          Int                @default(0)
+  id_worker           String?            // référence simple, pas de modèle Worker dédié
+  fps_analyse         Float?
+  parametres          Json?              // seuil de confiance, résolution, ligne de comptage...
+  // Clés dans le stockage objet (R2/S3) des fichiers produits par cette analyse — voir cle_stockage sur
+  // Video pour la source. Chaque analyse a son propre dossier : une réanalyse n'écrase rien.
+  cle_video_floutee   String?
+  cle_video_annotee   String?
+  cle_detections      String?
+  cle_vignette        String?
   created_at         DateTime           @default(now())
 
   video              Video              @relation(fields: [id_video], references: [id_video], onDelete: Cascade)
   statistiques       StatistiqueVideo[]
+  comptages          ComptageVideo[]
 
   @@index([id_video])
+  @@index([statut, created_at])
   @@map("analyses_video")
 }
 
@@ -726,6 +774,46 @@ model StatistiqueVideo {
 
   @@index([id_analyse, periode_debut])
   @@map("statistiques_video")
+}
+
+// Comptage normalisé par classe/fenêtre temporelle, en complément de StatistiqueVideo.details (JSON) —
+// une table indexable permet d'agréger par lieu/heure sur des centaines de vidéos en SQL simple, plutôt
+// que de parser du JSON à chaque requête. `classe` suit la nomenclature canonique du modèle de détection
+// (pedestrian, rider, bicycle, motorcycle, tricycle, car, van, bus, truck, ad_panel), pas les libellés
+// français utilisés pour l'affichage.
+model ComptageVideo {
+  id_comptage     String       @id @default(cuid())
+  id_analyse      String
+  periode_debut   DateTime
+  periode_fin     DateTime
+  classe          String
+  nombre          Int
+  duree_moy_s     Float?       // temps de présence moyen dans la zone de comptage, en secondes
+  analyse         AnalyseVideo @relation(fields: [id_analyse], references: [id_analyse], onDelete: Cascade)
+
+  @@unique([id_analyse, periode_debut, classe])
+  @@index([classe, periode_debut])
+  @@map("comptages_video")
+}
+
+// Score d'audience agrégé par lieu et par fenêtre temporelle (recalculé à chaque nouvelle analyse
+// terminée sur le lieu, ou par un traitement planifié). Référence simple à Lieu.id_lieu, pas de relation
+// Prisma — même convention que Video.id_uploader (évite de toucher au modèle Lieu).
+model ScoreLieu {
+  id_score        String    @id @default(cuid())
+  id_lieu         String
+  periode_debut   DateTime
+  periode_fin     DateTime
+  plage           String    // "MATIN", "MIDI", "SOIR", "WEEKEND", "GLOBAL"
+  contacts_heure  Float
+  score           Float     // 0 à 100, relatif à l'ensemble des lieux
+  nb_videos       Int
+  fiabilite       String    // "FAIBLE", "MOYENNE", "BONNE"
+  version_regles  String    // version des coefficients utilisés pour ce calcul
+  calcule_le      DateTime  @default(now())
+
+  @@unique([id_lieu, periode_debut, periode_fin, plage])
+  @@map("scores_lieu")
 }
 
 enum UserType {

@@ -5,6 +5,102 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-10-06 — Page dédiée Vidéos : upload indépendant du rapport journalier + déclenchement manuel de l'analyse
+
+**Pourquoi :** demande d'une page autonome où téléverser une vidéo en choisissant juste une campagne et
+un lieu (ou un arrêt précis), consulter toutes les vidéos au même endroit (consolidation — retiré de
+l'écran rapport journalier), lancer l'analyse IA via un bouton dédié, et consulter les résultats sur une
+page séparée. Décisions actées en amont (AskUserQuestion) : vidéos indépendantes du rapport journalier,
+déclenchement d'analyse manuel (pas automatique à la fin de l'upload), circuit R2 multipart, page
+résultats construite dès maintenant (coquille branchée sur le vrai schéma, affichera "en attente" tant
+que le worker IA n'existe pas).
+
+**Ce qui a changé :**
+- **Schéma** (`add_video_independante_rapport.sql`) : `Video.id_rapport_journalier` devient optionnel
+  (`ON DELETE SET NULL` au lieu de `CASCADE` — une vidéo ne doit plus disparaître si le rapport associé
+  est supprimé, elle est maintenant un objet de premier niveau de la campagne).
+- **Nouveau flux d'upload** (`POST /api/videos/upload/init` réécrit) : ne demande plus qu'une campagne et,
+  soit un arrêt existant (lieu/rapport dérivés automatiquement de l'arrêt), soit un lieu choisi
+  directement (contexte JOURNEE, aucun rapport associé).
+- **Déclenchement manuel de l'analyse** (`POST /api/videos/[id]/analyser`, nouveau) : `upload/complete`
+  ne crée plus automatiquement l'`AnalyseVideo` — la vidéo reste "non analysée" jusqu'au clic utilisateur.
+- Nouvelles routes de lecture : `GET /api/videos` (galerie, filtrable), `GET /api/videos/[id]` (détail +
+  historique des analyses/comptages), `GET /api/campagnes/[id]/arrets` (arrêts toutes dates confondues,
+  pour le sélecteur). `lib/business/videoLecture.ts` résout l'URL de lecture quel que soit le circuit de
+  stockage (Cloudinary direct ou R2 présigné).
+- **Uppy abandonné** : la version installée de `@uppy/aws-s3` (v6) utilise une architecture différente
+  (client S3mini + callback `signRequest`, le navigateur parle direct à R2) incompatible avec les 5 routes
+  déjà construites et testées (le serveur exécute chaque opération S3, conforme au schéma de séquence du
+  document de cadrage). Plutôt que de réécrire ce qui marchait déjà, upload multipart piloté directement
+  par un hook maison (`hooks/useVideoUpload.ts`, découpage 16 Mio, 3 morceaux en parallèle, XHR pour la
+  progression).
+- **Consolidation UI** : `AjouterVideoRapportModal.tsx` et toute référence aux vidéos supprimées de
+  `CampagneRapportsJournaliers.tsx` — tout passe désormais par la nouvelle page `/dashboard/videos`
+  (+ page détail `/dashboard/videos/[id]`), ajoutée au menu latéral.
+- **Vérifié par un test de bout en bout** (script jetable, contre la vraie base + le vrai bucket R2) :
+  création Video indépendante (`id_rapport_journalier: null`) → upload multipart → finalisation →
+  déclenchement d'analyse → relecture façon API → lecture du fichier via URL présignée → nettoyage.
+  Les 8 étapes passent sans erreur. `tsc`/`next build` propres.
+- **Dette de lint pré-existante, non introduite par ce changement** : la règle
+  `react-hooks/set-state-in-effect` (nouvellement stricte dans ce projet) signale déjà
+  `components/lieux/LieuTable.tsx` (fichier existant, non touché) pour le même motif "fetch au montage" —
+  les nouveaux fichiers de cette page suivent la même convention que le reste du code pour rester
+  cohérents, plutôt que d'inventer un correctif isolé qui ne s'appliquerait qu'à eux.
+- Aucune action VPS nécessaire au-delà du déploiement normal (migration + redéploiement standard).
+
+---
+## 2026-10-02 — Module de stockage S3/R2 (`lib/storage.ts`)
+
+**Pourquoi :** étape 2 du plan de réalisation de `CAMPRACK_ANALYSE_VIDEO.md` (§13) — brique de base dont
+dépendront les futures routes d'upload multipart et d'intégration worker. Bucket Cloudflare R2, CORS
+(avec `ExposeHeaders: ETag`, indispensable à l'upload multipart) et règle de cycle de vie déjà configurés
+côté Cloudflare par l'utilisateur ; variables d'environnement (`S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`,
+`S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`) déjà en place en local, noms conformes à ce qui était prévu.
+
+**Ce qui a changé :**
+- Ajout des dépendances `@aws-sdk/client-s3` et `@aws-sdk/s3-request-presigner`.
+- `lib/storage.ts` (nouveau) : client S3 configuré pour R2 (même API que Cloudinary pour les photos,
+  mais pour les vidéos — voir `lib/cloudinary.ts`, convention de style reprise à l'identique). Fonctions
+  exportées : `createMultipartUpload`, `getPresignedPartUrl`/`getPresignedPartUrls`, `listUploadedParts`
+  (reprise d'un envoi interrompu), `completeMultipartUpload`, `abortMultipartUpload`,
+  `getPresignedReadUrl` (1h par défaut), `deleteObject`.
+- **Vérifié par un test de bout en bout contre le vrai bucket R2** (script jetable, supprimé après) :
+  ouverture d'un upload multipart, PUT d'une part de 5 Mio via l'URL présignée (ETag bien exposé par le
+  CORS), finalisation, relecture via URL présignée (contenu identique), suppression — les 6 étapes
+  passent sans erreur.
+- Aucun changement de schéma, aucune route encore branchée sur ce module (prochaine étape).
+
+---
+## 2026-10-02 — Schéma préparatoire au worker IA vidéo (upload R2/S3, file de travaux, comptages, score lieu)
+
+**Pourquoi :** `CAMPRACK_ANALYSE_VIDEO.md` (document de cadrage du volet mesure d'audience par IA)
+identifie que Cloudinary ne convient pas aux vidéos longues (plafond 100 Mo/2 Go, coût par crédits) et
+propose une architecture worker Python externe + stockage objet compatible S3 (Cloudflare R2 retenu,
+MinIO en local) avec upload multipart résumable. Cette entrée couvre uniquement l'étape 1 du plan de
+réalisation (§9 du document) : les évolutions de schéma, additives et sans impact sur les circuits
+existants — aucune route, aucun worker, aucun stockage encore branché.
+
+**Ce qui a changé (`prisma/migrations/add_video_worker_pipeline.sql`, appliqué en local) :**
+- `Video.url_cloudinary` devient optionnelle — coexistence assumée avec l'ancien circuit Cloudinary,
+  aucune migration rétroactive des vidéos existantes (décidé en discussion, §14.5 du document).
+- `Video` gagne `cle_stockage`, `statut_upload` (enum `StatutUpload`, **défaut `TERMINE`** — pas
+  `EN_COURS` comme suggéré littéralement dans le document : le circuit Cloudinary existant crée déjà des
+  vidéos entièrement transférées, donc déjà "terminé" ; seul le futur circuit d'upload multipart R2
+  devra explicitement passer `EN_COURS` à la création), `upload_id`, `source_supprimee`.
+- `AnalyseVideo` gagne les champs de file de travaux (`progression`, `etape`, `heartbeat_at`,
+  `tentatives`, `id_worker`, `fps_analyse`, `parametres`) et les clés de fichiers produits
+  (`cle_video_floutee`, `cle_video_annotee`, `cle_detections`, `cle_vignette`), + index `[statut, created_at]`.
+- Nouvelles tables `ComptageVideo` (comptage normalisé par classe/fenêtre temporelle, nomenclature
+  canonique du modèle — `pedestrian`, `rider`, `car`... — pas les libellés français utilisés à l'affichage)
+  et `ScoreLieu` (score d'audience agrégé par lieu, référence simple à `Lieu.id_lieu` sans relation Prisma,
+  même convention que `Video.id_uploader`).
+- Vérifié : migration appliquée en local, `tsc`/`eslint`/`next build` propres, requête de confirmation
+  post-migration (vidéos existantes correctement `statut_upload = TERMINE`, `source_supprimee = false`).
+
+**Reste à faire** (suite du plan, pas commencé) : bucket R2 (en cours de configuration par l'utilisateur),
+module de stockage S3 partagé, routes d'upload multipart + intégration worker, worker Python lui-même.
+
+---
 ## 2026-10-01 — Format des itinéraires (📍 → 🚩, Casse de Titre) + correctif rendu PDF
 
 **Pourquoi :** l'itinéraire texte libre (`rapports_journaliers.itineraire`) mélangeait virgules et

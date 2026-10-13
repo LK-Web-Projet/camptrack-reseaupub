@@ -1,0 +1,221 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { useAuth } from "@/app/context/AuthContext"
+import { toast } from "react-toastify"
+import Link from "next/link"
+import { format } from "date-fns"
+import { fr } from "date-fns/locale"
+import { ArrowLeft, Video as VideoIcon, Megaphone, MapPin, Sparkles, Clock } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+
+type StatutAnalyse = "EN_ATTENTE" | "EN_COURS" | "TERMINEE" | "ECHEC"
+
+interface Comptage {
+  id_comptage: string
+  periode_debut: string
+  periode_fin: string
+  classe: string
+  nombre: number
+  duree_moy_s: number | null
+}
+
+interface Analyse {
+  id_analyse: string
+  statut: StatutAnalyse
+  modele: string | null
+  version_modele: string | null
+  date_debut: string | null
+  date_fin: string | null
+  resume: Record<string, number> | null
+  precision_estimee: number | null
+  erreur: string | null
+  created_at: string
+  comptages: Comptage[]
+}
+
+interface VideoDetail {
+  id_video: string
+  nom_fichier: string | null
+  contexte: "ARRET" | "JOURNEE" | "ITINERAIRE"
+  statut_analyse: StatutAnalyse
+  duree_secondes: number | null
+  date_capture: string | null
+  url_lecture: string | null
+  campagne: { id_campagne: string; nom_campagne: string } | null
+  lieu: { id_lieu: string; nom: string; ville: string } | null
+  arret: { id_arret: string; lieu_nom: string } | null
+  analyses: Analyse[]
+}
+
+const STATUT_BADGE: Record<StatutAnalyse, { label: string; variant: "secondary" | "warning" | "success" | "destructive" }> = {
+  EN_ATTENTE: { label: "En attente d'analyse", variant: "secondary" },
+  EN_COURS: { label: "Analyse en cours", variant: "warning" },
+  TERMINEE: { label: "Analysée", variant: "success" },
+  ECHEC: { label: "Échec de l'analyse", variant: "destructive" },
+}
+
+const fmtDate = (d: string) => { try { return format(new Date(d), "dd MMMM yyyy 'à' HH:mm", { locale: fr }) } catch { return d } }
+
+export default function VideoResultats({ id_video }: { id_video: string }) {
+  const { apiClient } = useAuth()
+  const [video, setVideo] = useState<VideoDetail | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [lancement, setLancement] = useState(false)
+
+  const fetchVideo = async () => {
+    try {
+      const res = await apiClient(`/api/videos/${id_video}`)
+      if (!res.ok) throw new Error()
+      const data = await res.json()
+      setVideo(data.video)
+    } catch {
+      toast.error("Impossible de charger la vidéo")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => { fetchVideo() }, [apiClient, id_video])
+
+  async function lancerAnalyse() {
+    setLancement(true)
+    try {
+      const res = await apiClient(`/api/videos/${id_video}/analyser`, { method: "POST" })
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        throw new Error(body.message || "Erreur lors du lancement de l'analyse")
+      }
+      toast.success("Analyse mise en file d'attente")
+      fetchVideo()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erreur")
+    } finally {
+      setLancement(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex flex-col items-center justify-center gap-3">
+        <div className="w-8 h-8 border-4 border-[#d61353]/20 border-t-[#d61353] rounded-full animate-spin" />
+        <p className="text-sm text-gray-400">Chargement...</p>
+      </div>
+    )
+  }
+
+  if (!video) {
+    return (
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex flex-col items-center justify-center gap-3">
+        <p className="text-sm text-gray-500 dark:text-gray-400">Vidéo non trouvée</p>
+        <Link href="/dashboard/videos"><Button variant="outline">Retour aux vidéos</Button></Link>
+      </div>
+    )
+  }
+
+  const badge = STATUT_BADGE[video.statut_analyse]
+
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6">
+      <Link href="/dashboard/videos" className="inline-flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 mb-4">
+        <ArrowLeft className="w-3.5 h-3.5" /> Retour aux vidéos
+      </Link>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2 space-y-4">
+          <div className="bg-black rounded-xl overflow-hidden aspect-video flex items-center justify-center">
+            {video.url_lecture ? (
+              <video src={video.url_lecture} className="w-full h-full" controls />
+            ) : (
+              <VideoIcon className="w-10 h-10 text-gray-600" />
+            )}
+          </div>
+
+          <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
+            <div className="flex items-start justify-between gap-2 mb-3">
+              <h1 className="text-base font-bold text-gray-900 dark:text-white">{video.nom_fichier || "Vidéo sans nom"}</h1>
+              <Badge variant={badge.variant}>{badge.label}</Badge>
+            </div>
+            <div className="flex flex-col gap-1.5 text-sm text-gray-500 dark:text-gray-400">
+              {video.campagne && <span className="flex items-center gap-1.5"><Megaphone className="w-4 h-4" /> {video.campagne.nom_campagne}</span>}
+              {(video.arret || video.lieu) && (
+                <span className="flex items-center gap-1.5"><MapPin className="w-4 h-4" /> {video.arret?.lieu_nom || `${video.lieu?.nom} (${video.lieu?.ville})`}</span>
+              )}
+              {video.duree_secondes && <span className="flex items-center gap-1.5"><Clock className="w-4 h-4" /> {Math.round(video.duree_secondes / 60)} min</span>}
+            </div>
+            <Button
+              className="mt-4 bg-[#d61353] hover:bg-[#b01044] gap-2"
+              disabled={lancement}
+              onClick={lancerAnalyse}
+            >
+              <Sparkles className="w-4 h-4" /> {video.analyses.length > 0 ? "Relancer l'analyse" : "Lancer l'analyse"}
+            </Button>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Historique des analyses</h2>
+          {video.analyses.length === 0 ? (
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
+              <p className="text-xs text-gray-400">Aucune analyse n&apos;a encore été lancée pour cette vidéo.</p>
+            </div>
+          ) : (
+            video.analyses.map((a) => {
+              const b = STATUT_BADGE[a.statut]
+              return (
+                <div key={a.id_analyse} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-gray-400">{fmtDate(a.created_at)}</span>
+                    <Badge variant={b.variant}>{b.label}</Badge>
+                  </div>
+                  {a.modele && (
+                    <p className="text-xs text-gray-500 dark:text-gray-400">Modèle : {a.modele}{a.version_modele ? ` (${a.version_modele})` : ""}</p>
+                  )}
+                  {a.erreur && <p className="text-xs text-red-500">{a.erreur}</p>}
+                  {a.resume && Object.keys(a.resume).length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {Object.entries(a.resume).map(([categorie, nombre]) => (
+                        <span key={categorie} className="text-xs bg-gray-50 dark:bg-gray-700 border border-gray-100 dark:border-gray-600 px-2 py-0.5 rounded-full text-gray-600 dark:text-gray-300">
+                          {categorie}: <strong>{nombre}</strong>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {a.statut === "EN_ATTENTE" && (
+                    <p className="text-xs text-gray-400 italic">En attente du worker IA.</p>
+                  )}
+                  {a.statut === "EN_COURS" && (
+                    <p className="text-xs text-gray-400 italic">Traitement en cours...</p>
+                  )}
+                  {a.comptages.length > 0 && (
+                    <div className="overflow-x-auto mt-2">
+                      <table className="min-w-full text-xs">
+                        <thead>
+                          <tr className="text-gray-400">
+                            <th className="text-left font-medium pr-3 py-1">Période</th>
+                            <th className="text-left font-medium pr-3 py-1">Catégorie</th>
+                            <th className="text-left font-medium py-1">Nombre</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-50 dark:divide-gray-700">
+                          {a.comptages.map((c) => (
+                            <tr key={c.id_comptage} className="text-gray-600 dark:text-gray-300">
+                              <td className="pr-3 py-1">{format(new Date(c.periode_debut), "HH:mm")}–{format(new Date(c.periode_fin), "HH:mm")}</td>
+                              <td className="pr-3 py-1">{c.classe}</td>
+                              <td className="py-1">{c.nombre}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -20,7 +20,9 @@
       "Bash(node -e \"console.log\\(require\\('crypto'\\).randomBytes\\(32\\).toString\\('hex'\\)\\)\")",
       "Bash(node -e \"const k=require\\('crypto'\\).randomBytes\\(32\\).toString\\('hex'\\); console.log\\(k\\); console.log\\(k.length\\)\")",
       "Bash(npx tsx *)",
-      "Bash(node -e \"console.log\\(require.resolve\\('@prisma/client'\\)\\)\")"
+      "Bash(node -e \"console.log\\(require.resolve\\('@prisma/client'\\)\\)\")",
+      "Bash(pnpm remove *)",
+      "Bash(node -e ' *)"
     ],
     "additionalDirectories": [
       "\\tmp"
