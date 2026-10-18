@@ -15,6 +15,10 @@ export async function backfillVideoCampagneLieu(): Promise<void> {
 
     let miseAJour = 0;
     for (const v of videosSansCampagne) {
+      // Les vidéos indépendantes (page dédiée) ont toujours id_campagne rempli dès la création, donc ne
+      // peuvent pas apparaître ici — garde défensive pour le typage (id_rapport_journalier optionnel).
+      if (!v.id_rapport_journalier) continue;
+
       const rapport = await prisma.rapports_journaliers.findUnique({
         where: { id_rapport_journalier: v.id_rapport_journalier },
         select: { id_campagne: true },

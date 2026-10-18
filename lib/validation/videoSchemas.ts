@@ -1,8 +1,8 @@
 import Joi from 'joi'
 
-// id_arret requis uniquement quand contexte === 'ARRET' — sinon la vidéo est générale au rapport
-// (JOURNEE) ou prise en déplacement (ITINERAIRE), sans arrêt précis à référencer.
-export const videoCreateSchema = Joi.object({
+// Schéma partagé pour le couple contexte/id_arret, identique dans videoCreateSchema (ancien circuit
+// Cloudinary) et uploadInitSchema (nouveau circuit R2 multipart) — même règle métier dans les deux cas.
+const contexteEtArretSchema = {
   contexte: Joi.string().valid('ARRET', 'JOURNEE', 'ITINERAIRE').required().messages({
     'any.required': 'Le contexte de la vidéo est requis',
     'any.only': 'Contexte invalide (attendu: ARRET, JOURNEE ou ITINERAIRE)',
@@ -12,6 +12,12 @@ export const videoCreateSchema = Joi.object({
     then: Joi.required().messages({ 'any.required': "L'arrêt est requis pour une vidéo de contexte ARRET" }),
     otherwise: Joi.optional().allow(null),
   }),
+}
+
+// id_arret requis uniquement quand contexte === 'ARRET' — sinon la vidéo est générale au rapport
+// (JOURNEE) ou prise en déplacement (ITINERAIRE), sans arrêt précis à référencer.
+export const videoCreateSchema = Joi.object({
+  ...contexteEtArretSchema,
   url_cloudinary: Joi.string().uri().required().messages({
     'any.required': "L'URL de la vidéo est requise",
     'string.uri': "L'URL de la vidéo est invalide",
@@ -48,4 +54,52 @@ export const analyseVideoResultSchema = Joi.object({
       details: Joi.object().required(),
     })
   ).optional().default([]),
+})
+
+// POST /api/videos/upload/init — nouveau circuit R2 (upload multipart résumable), page dédiée vidéos.
+// Indépendant du rapport journalier : juste une campagne, et soit un arrêt précis (id_lieu/contexte
+// dérivés de l'arrêt) soit un lieu choisi directement (contexte JOURNEE, pas d'arrêt/rapport associé).
+// Coexiste avec videoCreateSchema (ancien circuit Cloudinary, intégré au formulaire de rapport
+// journalier, upload déjà terminé avant l'appel).
+export const uploadInitSchema = Joi.object({
+  id_campagne: Joi.string().trim().min(1).required().messages({
+    'any.required': 'La campagne est requise',
+  }),
+  id_arret: Joi.string().trim().min(1).optional().allow('', null),
+  id_lieu: Joi.string().trim().min(1).when('id_arret', {
+    is: Joi.string().trim().min(1).required(),
+    then: Joi.optional().allow('', null),
+    otherwise: Joi.required().messages({ 'any.required': "Le lieu est requis si aucun arrêt n'est choisi" }),
+  }),
+  nom_fichier: Joi.string().trim().optional().allow('', null),
+  taille_octets: Joi.number().integer().min(0).optional().allow(null),
+  content_type: Joi.string().trim().optional().default('video/mp4'),
+  date_capture: Joi.string().isoDate().optional().allow(null),
+})
+
+const partieSchema = Joi.object({
+  numero: Joi.number().integer().min(1).max(10000).required(),
+})
+
+export const uploadPartsRequestSchema = Joi.object({
+  id_video: Joi.string().trim().min(1).required(),
+  numeros_parties: Joi.array().items(Joi.number().integer().min(1).max(10000)).min(1).required().messages({
+    'any.required': 'La liste des numéros de parties est requise',
+    'array.min': 'Au moins un numéro de partie est requis',
+  }),
+})
+
+export const uploadCompleteSchema = Joi.object({
+  id_video: Joi.string().trim().min(1).required(),
+  parties: Joi.array().items(
+    partieSchema.keys({ etag: Joi.string().trim().required() })
+  ).min(1).required().messages({
+    'any.required': 'La liste des parties envoyées est requise',
+    'array.min': 'Au moins une partie est requise pour finaliser l\'envoi',
+  }),
+  taille_octets: Joi.number().integer().min(0).optional().allow(null),
+})
+
+export const uploadAbortSchema = Joi.object({
+  id_video: Joi.string().trim().min(1).required(),
 })
