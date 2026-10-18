@@ -22,7 +22,8 @@
       "Bash(npx tsx *)",
       "Bash(node -e \"console.log\\(require.resolve\\('@prisma/client'\\)\\)\")",
       "Bash(pnpm remove *)",
-      "Bash(node -e ' *)"
+      "Bash(node -e ' *)",
+      "Bash(pnpm --version)"
     ],
     "additionalDirectories": [
       "\\tmp"
