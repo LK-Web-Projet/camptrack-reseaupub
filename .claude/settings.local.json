@@ -23,7 +23,8 @@
       "Bash(node -e \"console.log\\(require.resolve\\('@prisma/client'\\)\\)\")",
       "Bash(pnpm remove *)",
       "Bash(node -e ' *)",
-      "Bash(pnpm --version)"
+      "Bash(pnpm --version)",
+      "PowerShell(cd \"E:\\\\Developer\\\\En cours\\\\reseaupub\\\\camptrack-reseaupub\"; \\(Get-Item videotest.mp4\\).Length / 1MB)"
     ],
     "additionalDirectories": [
       "\\tmp"
