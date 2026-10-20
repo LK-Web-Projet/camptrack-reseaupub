@@ -49,24 +49,35 @@ export async function POST(
     const { statut, modele, version_modele, date_debut, date_fin, resume, precision_estimee, erreur, statistiques } = v.data as AnalyseResultInput;
 
     const analyse = await prisma.$transaction(async (tx) => {
-      const nouvelleAnalyse = await tx.analyseVideo.create({
-        data: {
-          id_video: id,
-          statut,
-          modele: modele || null,
-          version_modele: version_modele || null,
-          date_debut: date_debut ? new Date(date_debut) : null,
-          date_fin: date_fin ? new Date(date_fin) : null,
-          resume: resume ?? undefined,
-          precision_estimee: precision_estimee ?? null,
-          erreur: erreur || null,
-        },
+      // Complète en place l'analyse EN_ATTENTE/EN_COURS déjà créée par le clic "Analyser"
+      // (POST /api/videos/[id]/analyser) plutôt que d'en créer une nouvelle — sinon cette dernière reste
+      // orpheline, bloquée à EN_ATTENTE pour toujours, pendant qu'une analyse TERMINEE séparée apparaît.
+      // Filet de sécurité : si aucune analyse en attente n'existe (ex. résultat poussé sans déclenchement
+      // préalable via l'UI), on en crée une directement.
+      const analyseEnAttente = await tx.analyseVideo.findFirst({
+        where: { id_video: id, statut: { in: ["EN_ATTENTE", "EN_COURS"] } },
+        orderBy: { created_at: "desc" },
       });
+
+      const donnees = {
+        statut,
+        modele: modele || null,
+        version_modele: version_modele || null,
+        date_debut: date_debut ? new Date(date_debut) : null,
+        date_fin: date_fin ? new Date(date_fin) : null,
+        resume: resume ?? undefined,
+        precision_estimee: precision_estimee ?? null,
+        erreur: erreur || null,
+      };
+
+      const analyseFinale = analyseEnAttente
+        ? await tx.analyseVideo.update({ where: { id_analyse: analyseEnAttente.id_analyse }, data: donnees })
+        : await tx.analyseVideo.create({ data: { id_video: id, ...donnees } });
 
       if (statistiques.length > 0) {
         await tx.statistiqueVideo.createMany({
           data: statistiques.map((s) => ({
-            id_analyse: nouvelleAnalyse.id_analyse,
+            id_analyse: analyseFinale.id_analyse,
             periode_debut: new Date(s.periode_debut),
             periode_fin: new Date(s.periode_fin),
             details: s.details,
@@ -79,7 +90,7 @@ export async function POST(
         data: { statut_analyse: statut },
       });
 
-      return nouvelleAnalyse;
+      return analyseFinale;
     });
 
     return NextResponse.json({ data: analyse }, { status: 201 });

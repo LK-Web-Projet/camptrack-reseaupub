@@ -16,6 +16,7 @@ import {
   BookOpen,
   Camera,
   Wallet,
+  Video as VideoIcon,
 } from "lucide-react"
 
 import {
@@ -76,6 +77,12 @@ const NAV_ITEMS: NavItem[] = [
     icon: MapPin,
     url: "/dashboard/lieux",
     roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL"],
+  },
+  {
+    title: "Vidéos",
+    icon: VideoIcon,
+    url: "/dashboard/videos",
+    roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "EQUIPE"],
   },
   {
     title: "Prestataires",

@@ -20,7 +20,11 @@
       "Bash(node -e \"console.log\\(require\\('crypto'\\).randomBytes\\(32\\).toString\\('hex'\\)\\)\")",
       "Bash(node -e \"const k=require\\('crypto'\\).randomBytes\\(32\\).toString\\('hex'\\); console.log\\(k\\); console.log\\(k.length\\)\")",
       "Bash(npx tsx *)",
-      "Bash(node -e \"console.log\\(require.resolve\\('@prisma/client'\\)\\)\")"
+      "Bash(node -e \"console.log\\(require.resolve\\('@prisma/client'\\)\\)\")",
+      "Bash(pnpm remove *)",
+      "Bash(node -e ' *)",
+      "Bash(pnpm --version)",
+      "PowerShell(cd \"E:\\\\Developer\\\\En cours\\\\reseaupub\\\\camptrack-reseaupub\"; \\(Get-Item videotest.mp4\\).Length / 1MB)"
     ],
     "additionalDirectories": [
       "\\tmp"
