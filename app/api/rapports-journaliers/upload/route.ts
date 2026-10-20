@@ -3,25 +3,25 @@ import { v4 as uuidv4 } from 'uuid'
 import { uploadToCloudinary } from '@/lib/cloudinary'
 import { requireRoles } from '@/lib/middleware/authMiddleware'
 import { ROLES } from '@/lib/permissions'
+import { formatAccepte, FORMATS_IMAGE } from '@/lib/utils/uploadValidation'
 
 const MAX_SIZE = 10 * 1024 * 1024 // 10 MB
 
-// Photos iPhone HEIC/HEIF : souvent envoyées sans type MIME depuis Windows — reconnues par l'extension.
-const HEIC_REGEX = /\.hei[cf]$/i
-
 async function uploadFile(file: File): Promise<{ url?: string; error?: string }> {
-  const estHeic = /image\/hei[cf]/i.test(file.type) || HEIC_REGEX.test(file.name)
-  if (!file.type.startsWith('image/') && !estHeic) {
-    return { error: `Le fichier "${file.name}" doit être une image` }
-  }
   if (file.size > MAX_SIZE) {
     return { error: `Le fichier "${file.name}" dépasse la taille maximale de 10 Mo` }
   }
 
+  // Format reconnu sur le contenu réel : couvre les photos iPhone HEIC/HEIF, souvent envoyées sans
+  // type MIME depuis Windows, et refuse un SVG ou un HTML annoncé comme image.
   const buffer = Buffer.from(await file.arrayBuffer())
+  const format = formatAccepte(buffer, FORMATS_IMAGE)
+  if (!format) {
+    return { error: `Le fichier "${file.name}" doit être une image (JPEG, PNG, WebP, GIF ou HEIC)` }
+  }
   const publicId = uuidv4()
   // HEIC converti en JPEG par Cloudinary : sinon l'URL pointe vers un .heic illisible par Chrome et par le PDF.
-  const url = await uploadToCloudinary(buffer, 'rapports-journaliers', publicId, 'image', estHeic ? 'jpg' : undefined)
+  const url = await uploadToCloudinary(buffer, 'rapports-journaliers', publicId, 'image', format === 'heic' ? 'jpg' : undefined)
   return { url }
 }
 

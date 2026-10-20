@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { cloudinary } from "@/lib/cloudinary";
-import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles, requireCampagneEcriture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 
@@ -65,10 +65,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; fichierId: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.campagnes.modification);
+    const { id, fichierId } = await params;
+    const authCheck = await requireCampagneEcriture(request, id, ROLES.campagnes.modification);
     if (!authCheck.ok) return authCheck.response;
-
-    const { id, fichierId } = await params; 
 
     const fichier = await prisma.fichierCampagne.findUnique({
       where: { 

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireAdmin, requireRoles, requireCampagneEcriture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { campagneUpdateSchema, validateData } from "@/lib/validation/campagneSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
@@ -38,6 +38,7 @@ export async function GET(
         updated_at: true,
         id_proforma: true,
         numero_campagne: true,
+        id_superviseur: true,
         client: {
           select: {
             id_client: true,
@@ -232,10 +233,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.campagnes.modification);
-    if (!authCheck.ok) return authCheck.response;
-
     const { id } = await params;
+    const authCheck = await requireCampagneEcriture(request, id, ROLES.campagnes.modification);
+    if (!authCheck.ok) return authCheck.response;
     const campagneId = id;
 
     const body = await request.json();
@@ -251,6 +251,15 @@ export async function PUT(
 
     if (!existingCampagne) {
       throw new AppError("Campagne non trouvée", 404);
+    }
+
+    // Seul l'ADMIN réaffecte une campagne : un superviseur pourrait sinon la céder ou se l'attribuer.
+    if (
+      authCheck.user.type_user !== UserType.ADMIN &&
+      validation.data.id_superviseur !== undefined &&
+      validation.data.id_superviseur !== existingCampagne.id_superviseur
+    ) {
+      throw new AppError("Seul un administrateur peut changer le superviseur d'une campagne", 403);
     }
 
     // Vérifier le superviseur si fourni dans la mise à jour

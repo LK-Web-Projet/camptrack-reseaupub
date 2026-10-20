@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useAuth } from "@/app/context/AuthContext";
 
 interface NotificationItem {
   id_notification: string;
@@ -12,6 +13,7 @@ interface NotificationItem {
 }
 
 export default function NotificationsPage() {
+  const { apiClient } = useAuth();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +22,7 @@ export default function NotificationsPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/notifications?limit=100', { credentials: 'include' });
+      const res = await apiClient('/api/notifications?limit=100');
       if (!res.ok) throw new Error(`Erreur ${res.status}`);
       const body = await res.json();
       setNotifications(body.notifications || []);
@@ -33,7 +35,7 @@ export default function NotificationsPage() {
 
   const markAsRead = async (id: string) => {
     try {
-      const res = await fetch(`/api/notifications/${id}/read`, { method: 'PUT', credentials: 'include' });
+      const res = await apiClient(`/api/notifications/${id}/read`, { method: 'PUT' });
       if (!res.ok) throw new Error('Erreur');
       setNotifications(prev => prev.map(n => n.id_notification === id ? { ...n, is_read: true } : n));
     } catch (e) { /* ignore */ }
@@ -41,7 +43,7 @@ export default function NotificationsPage() {
 
   const remove = async (id: string) => {
     try {
-      const res = await fetch(`/api/notifications/${id}`, { method: 'DELETE', credentials: 'include' });
+      const res = await apiClient(`/api/notifications/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Erreur');
       setNotifications(prev => prev.filter(n => n.id_notification !== id));
     } catch (e) { /* ignore */ }

@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import { requireAuth } from "@/lib/middleware/authMiddleware";
+import { formatAccepte, FORMATS_IMAGE, FORMATS_DOCUMENT } from "@/lib/utils/uploadValidation";
+
+const MAX_SIZE = 10 * 1024 * 1024; // 10 Mo
 
 export async function POST(request: NextRequest) {
     try {
@@ -15,31 +18,29 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ message: "Aucun fichier n'a été fourni" }, { status: 400 });
         }
 
-        // Validation du type MIME
-        const allowedTypes = [
-            "image/jpeg", "image/png", "image/webp", "image/gif",
-            "application/pdf",
-            "application/msword",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document", // .docx
-            "application/vnd.ms-excel",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" // .xlsx
-        ];
+        if (file.size > MAX_SIZE) {
+            return NextResponse.json({ message: "Le fichier ne doit pas dépasser 10 Mo" }, { status: 400 });
+        }
 
-        if (!allowedTypes.includes(file.type) && !file.type.startsWith("image/")) {
+        // Type vérifié sur le contenu réel et non sur file.type (déclaré par le client) : l'ancien
+        // test `file.type.startsWith("image/")` laissait passer un SVG contenant du script.
+        const buffer = Buffer.from(await file.arrayBuffer());
+        const format = formatAccepte(buffer, [...FORMATS_IMAGE, ...FORMATS_DOCUMENT]);
+        if (!format) {
             return NextResponse.json({
-                message: "Type de fichier non supporté. Sont acceptés : Images, PDF, Word, Excel"
+                message: "Type de fichier non supporté. Sont acceptés : Images (JPEG, PNG, WebP, GIF, HEIC), PDF, Word, Excel"
             }, { status: 400 });
         }
 
         // Définir le sous-dossier selon le type
-        const isImage = file.type.startsWith("image/");
+        const isImage = FORMATS_IMAGE.includes(format);
         const folder = isImage ? "prestataires/photos" : "prestataires/files";
         // Les documents non-image sont uploadés en tant que "raw" sur Cloudinary
         const resourceType = isImage ? "image" : "raw";
 
         const publicId = uuidv4();
-        const buffer = Buffer.from(await file.arrayBuffer());
-        const url = await uploadToCloudinary(buffer, folder, publicId, resourceType);
+        // HEIC converti en JPEG par Cloudinary : sinon l'URL pointe vers un .heic illisible par Chrome et par le PDF.
+        const url = await uploadToCloudinary(buffer, folder, publicId, resourceType, format === "heic" ? "jpg" : undefined);
 
         return NextResponse.json({
             message: "Fichier uploadé avec succès",

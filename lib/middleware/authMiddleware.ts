@@ -108,6 +108,43 @@ export async function requireAdmin(req: Request): Promise<AuthResult> {
   return authResult;
 }
 
+/**
+ * Écriture sur une campagne précise : en plus du rôle, un SUPERVISEUR_CAMPAGNE ne peut agir que sur
+ * les campagnes dont il est le superviseur assigné. L'ADMIN garde l'accès à toutes.
+ */
+export async function requireCampagneEcriture(
+  req: Request,
+  campagneId: string,
+  allowedRoles: readonly string[]
+): Promise<AuthResult> {
+  const authResult = await requireRoles(req, allowedRoles);
+
+  if (!authResult.ok || authResult.user?.type_user === "ADMIN") {
+    return authResult;
+  }
+
+  const campagne = await prisma.campagne.findUnique({
+    where: { id_campagne: campagneId },
+    select: { id_superviseur: true }
+  });
+
+  if (!campagne) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Campagne non trouvée" }, { status: 404 })
+    };
+  }
+
+  if (authResult.user?.type_user === "SUPERVISEUR_CAMPAGNE" && campagne.id_superviseur !== authResult.user.id_user) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Accès refusé - Vous n'êtes pas le superviseur de cette campagne" }, { status: 403 })
+    };
+  }
+
+  return authResult;
+}
+
 export async function requireRoles(req: Request, allowedRoles: readonly string[]): Promise<AuthResult> {
   const authResult = await requireAuth(req);
 

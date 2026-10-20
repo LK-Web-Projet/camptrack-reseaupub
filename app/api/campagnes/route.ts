@@ -64,6 +64,7 @@ export async function GET(request: NextRequest) {
           date_creation: true,
           id_proforma: true,
           numero_campagne: true,
+          id_superviseur: true,
           client: {
             select: {
               id_client: true,
@@ -237,6 +238,7 @@ export async function POST(request: NextRequest) {
           date_creation: true,
           id_proforma: true,
           numero_campagne: true,
+          id_superviseur: true,
           client: {
             select: {
               nom: true,

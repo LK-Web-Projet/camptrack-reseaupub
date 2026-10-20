@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
 import { X, Save, DollarSign } from "lucide-react";
@@ -35,6 +35,9 @@ export default function TransactionModal({
     const [cashRegisters, setCashRegisters] = useState<CashRegister[]>([]);
     const [loadingCashRegisters, setLoadingCashRegisters] = useState(false);
     const [loading, setLoading] = useState(false);
+    // Garde synchrone contre le double-clic : `loading` n'est pris en compte qu'au rendu suivant, et
+    // chaque envoi crée une dépense non annulable dans la caisse de l'app Finance.
+    const envoiEnCours = useRef(false);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -56,6 +59,8 @@ export default function TransactionModal({
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (envoiEnCours.current) return;
+        envoiEnCours.current = true;
         setLoading(true);
 
         try {
@@ -83,6 +88,7 @@ export default function TransactionModal({
             console.error(err);
             toast.error(err instanceof Error ? err.message : "Erreur inconnue");
         } finally {
+            envoiEnCours.current = false;
             setLoading(false);
         }
     };

@@ -4,6 +4,7 @@ import { comparePassword, hashPassword } from "@/lib/auth/hash";
 import { signAccessToken, signRefreshToken, verifyRefreshToken, TokenPayload } from "@/lib/auth/jwt";
 import { loginSchema, validateData } from "@/lib/validation/schemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { ipDuClient, verifierBlocage, enregistrerEchec, enregistrerSucces } from "@/lib/auth/loginRateLimit";
 
 
 type LoginData = { email: string; password: string };
@@ -20,6 +21,17 @@ export async function POST(req: Request) {
 
     const { email, password } = validation.data;
 
+    // Anti brute-force : vérifié avant toute lecture en base et avant bcrypt
+    const ip = ipDuClient(req);
+    const attente = verifierBlocage(ip, email);
+    if (attente !== null) {
+      const minutes = Math.ceil(attente / 60);
+      return NextResponse.json(
+        { error: `Trop de tentatives de connexion. Réessayez dans ${minutes} minute${minutes > 1 ? "s" : ""}.` },
+        { status: 429, headers: { "Retry-After": String(attente) } }
+      );
+    }
+
     // Recherche utilisateur
     const user = await prisma.user.findFirst({
       where: { email, is_active: true },
@@ -35,14 +47,17 @@ export async function POST(req: Request) {
     });
 
     if (!user) {
+      enregistrerEchec(ip, email);
       throw new AppError("Email ou mot de passe incorrect", 401);
     }
 
     // Vérification mot de passe
     const passwordValid = await comparePassword(password, user.password);
     if (!passwordValid) {
+      enregistrerEchec(ip, email);
       throw new AppError("Email ou mot de passe incorrect", 401);
     }
+    enregistrerSucces(ip, email);
 
     // Génération des tokens
     const tokenPayload = {

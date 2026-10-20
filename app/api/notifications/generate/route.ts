@@ -6,28 +6,13 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { notificationService } from '@/lib/services/notificationService';
+import { verifyIntegrationKey } from '@/lib/integrationAuth';
 
 export async function GET(request: NextRequest) {
     try {
-        // Vérification du secret pour le cron job
-        const authHeader = request.headers.get('authorization');
-        const cronSecret = process.env.CRON_SECRET;
-
-        if (!cronSecret) {
-            console.error('❌ CRON_SECRET non configuré');
-            return NextResponse.json(
-                { error: 'Configuration serveur invalide' },
-                { status: 500 }
-            );
-        }
-
-        if (!authHeader || authHeader !== `Bearer ${cronSecret}`) {
-            console.error('❌ Tentative d\'accès non autorisée au cron de génération');
-            return NextResponse.json(
-                { error: 'Non autorisé' },
-                { status: 401 }
-            );
-        }
+        // Vérification du secret pour le cron job (comparaison timing-safe)
+        const refus = verifyIntegrationKey(request, 'CRON_SECRET');
+        if (refus) return refus;
 
         // console.log('🚀 Démarrage de la génération des notifications...');
         const startTime = Date.now();
@@ -53,12 +38,6 @@ export async function GET(request: NextRequest) {
 
     } catch (error) {
         console.error('❌ Erreur lors de la génération des notifications:', error);
-        return NextResponse.json(
-            {
-                error: 'Erreur serveur',
-                message: error instanceof Error ? error.message : 'Unknown error'
-            },
-            { status: 500 }
-        );
+        return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 });
     }
 }

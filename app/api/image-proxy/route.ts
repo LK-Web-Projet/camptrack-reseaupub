@@ -2,6 +2,17 @@ import { NextRequest, NextResponse } from 'next/server'
 
 export const dynamic = 'force-dynamic'
 
+// Taille max d'une image relayée : au-delà, ce n'est pas une photo de rapport.
+const MAX_IMAGE_SIZE = 15 * 1024 * 1024
+
+// Seuls les hébergeurs d'images de l'app sont relayés (mêmes hôtes que images.remotePatterns
+// dans next.config.ts). Sans cette liste, la route était un proxy ouvert (SSRF) : n'importe qui
+// pouvait faire lire au serveur une URL interne (réseau Docker du VPS, services locaux...).
+function isHoteAutorise(url: URL): boolean {
+  if (url.protocol !== 'https:') return false
+  return url.hostname === 'res.cloudinary.com' || url.hostname.endsWith('.public.blob.vercel-storage.com')
+}
+
 /**
  * GET /api/image-proxy?url=<encoded_url>
  * Proxy serveur pour récupérer des images depuis des URLs externes et les servir
@@ -15,35 +26,51 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'URL manquante' }, { status: 400 })
   }
 
+  let cible: URL
   try {
-    const decodedUrl = decodeURIComponent(imageUrl)
+    cible = new URL(imageUrl)
+  } catch {
+    return NextResponse.json({ error: 'URL non valide' }, { status: 400 })
+  }
 
-    // Vérification basique de sécurité - seulement URLs HTTP(S)
-    if (!decodedUrl.startsWith('http://') && !decodedUrl.startsWith('https://')) {
-      return NextResponse.json({ error: 'URL non valide' }, { status: 400 })
-    }
+  if (!isHoteAutorise(cible)) {
+    return NextResponse.json({ error: 'Hôte non autorisé' }, { status: 400 })
+  }
 
-    const imageResponse = await fetch(decodedUrl, {
+  try {
+    const imageResponse = await fetch(cible, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (compatible; CampTrack/1.0)',
       },
+      // Une redirection pourrait renvoyer vers un hôte hors liste : on la refuse.
+      redirect: 'error',
       // Sans délai max, une image distante qui ne répond pas bloque la génération du PDF indéfiniment.
       signal: AbortSignal.timeout(15000),
     })
 
     if (!imageResponse.ok) {
-      console.error(`[image-proxy] Erreur HTTP ${imageResponse.status} pour: ${decodedUrl}`)
+      console.error(`[image-proxy] Erreur HTTP ${imageResponse.status} pour: ${cible}`)
       return NextResponse.json(
         { error: `Impossible de récupérer l'image (${imageResponse.status})` },
         { status: 502 }
       )
     }
 
-    const contentType = imageResponse.headers.get('content-type') || 'image/jpeg'
-    const arrayBuffer = await imageResponse.arrayBuffer()
-    const buffer = Buffer.from(arrayBuffer)
+    const contentType = imageResponse.headers.get('content-type') || ''
+    if (!contentType.startsWith('image/')) {
+      return NextResponse.json({ error: "La ressource n'est pas une image" }, { status: 415 })
+    }
 
-    // console.log(`[image-proxy] OK: ${decodedUrl.slice(0, 80)}... (${buffer.length} bytes, ${contentType})`)
+    const contentLength = Number(imageResponse.headers.get('content-length') || 0)
+    if (contentLength > MAX_IMAGE_SIZE) {
+      return NextResponse.json({ error: 'Image trop volumineuse' }, { status: 413 })
+    }
+
+    const arrayBuffer = await imageResponse.arrayBuffer()
+    if (arrayBuffer.byteLength > MAX_IMAGE_SIZE) {
+      return NextResponse.json({ error: 'Image trop volumineuse' }, { status: 413 })
+    }
+    const buffer = Buffer.from(arrayBuffer)
 
     return new NextResponse(buffer, {
       status: 200,
@@ -51,7 +78,7 @@ export async function GET(request: NextRequest) {
         'Content-Type': contentType,
         'Content-Length': buffer.length.toString(),
         'Cache-Control': 'public, max-age=3600',
-        'Access-Control-Allow-Origin': '*',
+        'X-Content-Type-Options': 'nosniff',
       },
     })
   } catch (error) {

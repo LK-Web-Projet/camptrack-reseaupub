@@ -20,6 +20,26 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: false,
   },
   serverExternalPackages: ["mammoth"],
+
+  // Ne pas annoncer la stack (X-Powered-By: Next.js).
+  poweredByHeader: false,
+
+  // En-têtes de sécurité sur toutes les réponses. Pas de Permissions-Policy : la caméra sert aux
+  // photos terrain et une politique trop stricte la bloquerait. CSP à ajouter d'abord en
+  // Content-Security-Policy-Report-Only pour repérer ce qu'elle casserait.
+  async headers() {
+    const securite = [
+      // Anti-clickjacking : seule l'app elle-même peut s'afficher dans une iframe.
+      { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+    ];
+    if (process.env.NODE_ENV === "production") {
+      // Ignoré par les navigateurs tant que le site n'est pas servi en HTTPS.
+      securite.push({ key: "Strict-Transport-Security", value: "max-age=31536000" });
+    }
+    return [{ source: "/:path*", headers: securite }];
+  },
   images: {
     remotePatterns: [
       {

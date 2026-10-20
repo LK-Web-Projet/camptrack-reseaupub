@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireCampagneEcriture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { campagneStatusSchema, validateData } from "@/lib/validation/campagneSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
@@ -12,10 +12,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.campagnes.modification);
+    const { id } = await params;
+    const authCheck = await requireCampagneEcriture(request, id, ROLES.campagnes.modification);
     if (!authCheck.ok) return authCheck.response;
-
-    const { id } = await params; 
     const campagneId = id;
 
     const body = await request.json();

@@ -46,8 +46,9 @@ export default function LoginPage() {
         } else {
           toast.error("Identifiants incorrects")
         }
-      } catch {
-        toast.error("Erreur lors de la connexion")
+      } catch (err) {
+        // login() lève une erreur avec un message affichable quand les tentatives sont bloquées (429)
+        toast.error(err instanceof Error && err.message ? err.message : "Erreur lors de la connexion")
       } finally {
         setIsLoading(false)
       }

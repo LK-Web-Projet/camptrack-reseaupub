@@ -1,12 +1,17 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { UserType } from '@prisma/client';
+import { requireAdmin } from '@/lib/middleware/authMiddleware';
 
+// Réservé à l'ADMIN : un superviseur ne doit pas pouvoir se réaffecter une campagne.
 export async function PATCH(
     request: Request,
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
+        const authCheck = await requireAdmin(request);
+        if (!authCheck.ok) return authCheck.response;
+
         const { id } = await params;
         const id_campagne = id;
 

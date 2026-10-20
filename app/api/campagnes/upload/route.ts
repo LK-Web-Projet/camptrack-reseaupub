@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from "uuid";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import { requireAuth } from "@/lib/middleware/authMiddleware";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { formatAccepte, FORMATS_IMAGE_WEB } from "@/lib/utils/uploadValidation";
 
 /**
  * POST /api/campagnes/upload
@@ -34,6 +35,10 @@ export async function POST(request: NextRequest) {
         }
 
         const buffer = Buffer.from(await file.arrayBuffer());
+        // Le type MIME est déclaré par le client : on vérifie aussi le contenu réel.
+        if (!formatAccepte(buffer, FORMATS_IMAGE_WEB)) {
+            throw new AppError("Le contenu du fichier n'est pas une image valide", 400);
+        }
         const publicId = uuidv4();
         const url = await uploadToCloudinary(buffer, 'campagnes', publicId, 'image');
 

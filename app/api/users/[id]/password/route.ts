@@ -37,18 +37,26 @@ export async function PUT(
 
     const hashedPassword = await hashPassword(newPassword);
 
-    const updatedUser = await prisma.user.update({
-      where: { id_user: userId },
-      data: { password: hashedPassword },
-      select: {
-        id_user: true,
-        email: true,
-        nom: true,
-        prenom: true,
-        type_user: true,
-        updated_at: true
-      }
-    });
+    // Le changement de mot de passe ferme toutes les sessions de l'utilisateur : une session volée
+    // resterait sinon valide jusqu'à 7 jours (durée du refresh token).
+    const [updatedUser] = await prisma.$transaction([
+      prisma.user.update({
+        where: { id_user: userId },
+        data: { password: hashedPassword },
+        select: {
+          id_user: true,
+          email: true,
+          nom: true,
+          prenom: true,
+          type_user: true,
+          updated_at: true
+        }
+      }),
+      prisma.refreshToken.updateMany({
+        where: { userId, revoked: false },
+        data: { revoked: true }
+      })
+    ]);
 
     return NextResponse.json({
       message: "Mot de passe modifié avec succès",

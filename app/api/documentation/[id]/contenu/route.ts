@@ -3,6 +3,7 @@ import mammoth from "mammoth"
 import { prisma } from "@/lib/prisma"
 import { requireAuth } from "@/lib/middleware/authMiddleware"
 import { handleApiError, AppError } from "@/lib/utils/errorHandler"
+import { sanitizeDocumentHtml } from "@/lib/utils/sanitizeDocumentHtml"
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -29,7 +30,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (document.type_fichier === "DOCX" || document.type_fichier === "DOC") {
       const buffer = Buffer.from(await response.arrayBuffer())
       const result = await mammoth.convertToHtml({ buffer })
-      return NextResponse.json({ type: "HTML", content: result.value })
+      // Nettoyé avant envoi : DocumentViewer l'injecte tel quel dans la page
+      return NextResponse.json({ type: "HTML", content: sanitizeDocumentHtml(result.value) })
     }
 
     // TXT / MD — retourner le texte brut

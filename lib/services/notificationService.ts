@@ -324,14 +324,16 @@ export class NotificationService {
     /**
      * Marque une notification comme lue
      */
-    async markAsRead(notificationId: string): Promise<void> {
-        await prisma.notification.update({
-            where: { id_notification: notificationId },
+    async markAsRead(notificationId: string, userId: string): Promise<boolean> {
+        // Filtré par user_id : un utilisateur ne peut pas toucher aux notifications d'un autre
+        const result = await prisma.notification.updateMany({
+            where: { id_notification: notificationId, user_id: userId },
             data: {
                 is_read: true,
                 read_at: new Date()
             }
         });
+        return result.count > 0;
     }
 
     /**
@@ -355,10 +357,12 @@ export class NotificationService {
     /**
      * Supprime une notification
      */
-    async deleteNotification(notificationId: string): Promise<void> {
-        await prisma.notification.delete({
-            where: { id_notification: notificationId }
+    async deleteNotification(notificationId: string, userId: string): Promise<boolean> {
+        // Filtré par user_id : un utilisateur ne peut pas supprimer les notifications d'un autre
+        const result = await prisma.notification.deleteMany({
+            where: { id_notification: notificationId, user_id: userId }
         });
+        return result.count > 0;
     }
 
     /**

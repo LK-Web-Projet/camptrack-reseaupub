@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireCampagneEcriture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { equitrackEquipementAssignSchema } from "@/lib/validation/equitrackSchemas";
 import { validateData } from "@/lib/validation/schemas";
@@ -14,10 +14,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string; prestataireId: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.prestataires.ecriture);
-    if (!authCheck.ok) return authCheck.response;
-
     const { id, prestataireId } = await params;
+    const authCheck = await requireCampagneEcriture(request, id, ROLES.prestataires.ecriture);
+    if (!authCheck.ok) return authCheck.response;
     const body = await request.json();
 
     const validation = validateData(equitrackEquipementAssignSchema, body);

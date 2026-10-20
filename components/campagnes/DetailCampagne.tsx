@@ -72,6 +72,7 @@ interface Campagne {
   campagne_parent?: { id_campagne: string; nom_campagne: string } | null;
   id_proforma?: string | null;
   numero_campagne?: string | null;
+  id_superviseur?: string | null;
   /** Aperçu du libellé qu'aurait le prochain renouvellement (ex. "Jours 4"), calculé côté API. */
   prochain_renouvellement_label?: string | null;
 }
@@ -156,9 +157,11 @@ function CollapsibleSection({ icon, iconBg, title, badge, action, children }: {
 export default function DetailCampagne({ id }: { id: string }) {
   const { apiClient, user } = useAuth();
   const isAdmin = user?.type_user === "ADMIN";
-  const canWrite = isAdmin || user?.type_user === "SUPERVISEUR_CAMPAGNE";
-
   const [campagne, setCampagne] = useState<Campagne | null>(null);
+  // Un superviseur ne modifie que les campagnes dont il est le superviseur assigné (contrôlé aussi côté API).
+  const canWrite = isAdmin || (
+    user?.type_user === "SUPERVISEUR_CAMPAGNE" && !!campagne && campagne.id_superviseur === user.id_user
+  );
   const [loading, setLoading] = useState(true);
 
   const [isUnassignModalOpen, setIsUnassignModalOpen] = useState(false);
@@ -488,7 +491,8 @@ export default function DetailCampagne({ id }: { id: string }) {
             <DownloadPhotosButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
             <DownloadExcelButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
             <DownloadReportButton campagneId={id} campagneName={campagne.nom_campagne || "campagne"} apiClient={apiClient} />
-            {["TERMINEE", "EN_COURS", "PLANIFIEE"].includes(campagne.status || "") && canWrite && (
+            {/* Renouvellement réservé à l'ADMIN (POST /api/campagnes/[id]/renew → requireAdmin) */}
+            {["TERMINEE", "EN_COURS", "PLANIFIEE"].includes(campagne.status || "") && isAdmin && (
               <button onClick={() => setIsRenewModalOpen(true)} className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-4 h-9 rounded-lg text-sm font-medium transition shadow-sm">
                 <RefreshCw className="w-4 h-4" />
                 Renouveler

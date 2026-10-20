@@ -4,6 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { hashPassword, comparePassword } from "@/lib/auth/hash";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 
+// Délai pendant lequel un refresh token qui vient d'être remplacé reste accepté (onglets simultanés).
+const FENETRE_ONGLETS_MS = 30 * 1000;
+
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
@@ -48,7 +51,7 @@ export async function POST(req: Request) {
       where: { jti: payload.jti }
     });
 
-    if (!tokenRecord || tokenRecord.revoked || tokenRecord.expires_at < new Date()) {
+    if (!tokenRecord || tokenRecord.expires_at < new Date()) {
       throw new AppError("Refresh token révoqué ou expiré", 401);
     }
 
@@ -58,11 +61,51 @@ export async function POST(req: Request) {
       throw new AppError("Refresh token invalide", 401);
     }
 
-    // Révoquer l'ancien token
-    await prisma.refreshToken.update({
-      where: { id: tokenRecord.id },
-      data: { revoked: true }
-    });
+    if (tokenRecord.revoked) {
+      // Token fermé par une déconnexion (logout l'inscrit dans RevokedToken, pas la rotation) :
+      // simple refus, sans tolérance multi-onglets ni fermeture des autres sessions.
+      const fermeParLogout = await prisma.revokedToken.findFirst({ where: { jti: payload.jti } });
+      if (fermeParLogout) {
+        throw new AppError("Refresh token révoqué ou expiré", 401);
+      }
+
+      // Token déjà utilisé. Si un nouveau token vient d'être émis pour cet utilisateur, c'est un
+      // second onglet qui a lancé son refresh en même temps (même cookie) : on lui donne aussi une
+      // nouvelle paire, sinon il se déconnecte et sa déconnexion révoque le token de l'autre onglet.
+      const successeur = await prisma.refreshToken.findFirst({
+        where: {
+          userId: tokenRecord.userId,
+          id: { not: tokenRecord.id },
+          created_at: { gte: new Date(Date.now() - FENETRE_ONGLETS_MS) }
+        },
+        select: { id: true }
+      });
+
+      if (!successeur) {
+        // Sinon, réutilisation d'un token ancien : signe de vol (le voleur ou la victime a déjà
+        // fait tourner ce token). On ferme toutes les sessions de l'utilisateur.
+        await prisma.refreshToken.updateMany({
+          where: { userId: tokenRecord.userId, revoked: false },
+          data: { revoked: true }
+        });
+        await prisma.auditLog.create({
+          data: {
+            user_id: tokenRecord.userId,
+            action: "REFRESH_TOKEN_REUTILISE",
+            ressource: "AUTH",
+            details: { jti: payload.jti, timestamp: new Date().toISOString() },
+            ip_address: req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "unknown"
+          }
+        });
+        throw new AppError("Refresh token révoqué ou expiré", 401);
+      }
+    } else {
+      // Révoquer l'ancien token
+      await prisma.refreshToken.update({
+        where: { id: tokenRecord.id },
+        data: { revoked: true }
+      });
+    }
 
     // Vérifier l'utilisateur
     const user = await prisma.user.findFirst({

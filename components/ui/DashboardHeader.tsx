@@ -16,20 +16,6 @@ const ROLE_LABELS: Record<string, string> = {
   EQUIPE: "Équipe",
 };
 
-async function logoutUser() {
-  try {
-    await fetch("/api/auth/logout", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-    });
-    document.cookie = "accessToken=; Max-Age=0; path=/;";
-    document.cookie = "refreshToken=; Max-Age=0; path=/;";
-    window.location.href = "/";
-  } catch (error) {
-    console.error("Erreur lors de la déconnexion :", error);
-  }
-}
-
 export default function DashboardHeader({
   onToggleSidebar,
 }: {
@@ -39,7 +25,9 @@ export default function DashboardHeader({
   const [showLogoutModal,  setShowLogoutModal]  = useState(false);
   const [loggingOut,       setLoggingOut]       = useState(false);
   const { isMobile, openMobile, setOpenMobile } = useSidebar();
-  const { user } = useAuth();
+  // logout() d'AuthContext envoie le token d'accès pour qu'il soit révoqué côté serveur
+  // (les cookies httpOnly sont effacés par la réponse de /api/auth/logout).
+  const { user, logout } = useAuth();
 
   const fullName = user ? `${user.prenom || ""} ${user.nom || ""}`.trim() || user.email : "";
   const initials = user
@@ -49,7 +37,7 @@ export default function DashboardHeader({
 
   async function handleConfirmLogout() {
     setLoggingOut(true);
-    await logoutUser();
+    await logout();
     setLoggingOut(false);
   }
 

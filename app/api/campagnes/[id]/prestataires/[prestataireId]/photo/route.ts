@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireCampagneEcriture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { unlink } from "fs/promises";
@@ -12,10 +12,9 @@ export async function DELETE(
     { params }: { params: Promise<{ id: string; prestataireId: string }> }
 ) {
     try {
-        const authCheck = await requireRoles(request, ROLES.prestataires.ecriture);
-        if (!authCheck.ok) return authCheck.response;
-
         const { id, prestataireId } = await params;
+        const authCheck = await requireCampagneEcriture(request, id, ROLES.prestataires.ecriture);
+        if (!authCheck.ok) return authCheck.response;
         const campagneId = id;
 
         // Vérifier que la campagne existe
