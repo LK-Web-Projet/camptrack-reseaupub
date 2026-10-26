@@ -10,6 +10,16 @@ jobs:
   check:
     name: Typage & tests
     runs-on: ubuntu-latest
+    # Base jetable, seulement pour rejouer les migrations (aucun lien avec Supabase ou la prod).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: shadow
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -27,6 +37,13 @@ jobs:
 
       - name: Client Prisma
         run: pnpm exec prisma generate
+
+      # Échoue si schema.prisma a changé sans migration correspondante (pnpm migration:new), ou si une
+      # migration ne passe pas sur une base vide : sinon la prod démarrerait avec des colonnes manquantes.
+      - name: Migrations à jour avec le schéma
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shadow
+        run: pnpm exec prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url postgresql://postgres:postgres@localhost:5432/shadow --exit-code
 
       - name: TypeScript
         run: pnpm exec tsc --noEmit

@@ -6,6 +6,7 @@ import { validateDonnees } from "@/lib/validation/champsDynamiquesSchemas";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { Prisma, TypePanneau } from "@prisma/client";
+import { conditionPrestataireActif, conditionPrestatairePassif, enrichirStatutActivite } from "@/lib/business/statutActivite";
 
 async function generateNextIdOp(id_service: string, tx: Prisma.TransactionClient): Promise<string> {
   const prestataires = await tx.prestataire.findMany({
@@ -117,60 +118,11 @@ export async function GET(request: NextRequest) {
       };
     }
 
+    // Règle des 3 mois (voir lib/business/statutActivite.ts)
     const statutActivite = searchParams.get("statutActivite");
-
-    // Règle des 3 mois (90 jours) pour distinguer Actif vs Passif
-    const DELAI_PASSIF_JOURS = 90;
-    const dateLimite3Mois = new Date(Date.now() - DELAI_PASSIF_JOURS * 24 * 60 * 60 * 1000);
-
-    if (statutActivite === "ACTIF") {
-      const activeCondition: Prisma.PrestataireWhereInput = {
-        OR: [
-          {
-            affectations: {
-              some: {
-                OR: [
-                  { date_fin: { gte: dateLimite3Mois } },
-                  { date_creation: { gte: dateLimite3Mois } },
-                  { campagne: { date_fin: { gte: dateLimite3Mois } } },
-                  { campagne: { status: "EN_COURS" } },
-                ]
-              }
-            }
-          },
-          {
-            AND: [
-              { affectations: { none: {} } },
-              { created_at: { gte: dateLimite3Mois } }
-            ]
-          }
-        ]
-      };
-      where.AND = Array.isArray(where.AND) ? [...where.AND, activeCondition] : [activeCondition];
-    } else if (statutActivite === "PASSIF") {
-      const passiveCondition: Prisma.PrestataireWhereInput = {
-        AND: [
-          {
-            affectations: {
-              none: {
-                OR: [
-                  { date_fin: { gte: dateLimite3Mois } },
-                  { date_creation: { gte: dateLimite3Mois } },
-                  { campagne: { date_fin: { gte: dateLimite3Mois } } },
-                  { campagne: { status: "EN_COURS" } },
-                ]
-              }
-            }
-          },
-          {
-            OR: [
-              { affectations: { some: {} } },
-              { created_at: { lt: dateLimite3Mois } }
-            ]
-          }
-        ]
-      };
-      where.AND = Array.isArray(where.AND) ? [...where.AND, passiveCondition] : [passiveCondition];
+    if (statutActivite === "ACTIF" || statutActivite === "PASSIF") {
+      const condition = statutActivite === "ACTIF" ? conditionPrestataireActif() : conditionPrestatairePassif();
+      where.AND = Array.isArray(where.AND) ? [...where.AND, condition] : where.AND ? [where.AND, condition] : [condition];
     }
 
     // Options Prisma dynamiques
@@ -274,34 +226,22 @@ export async function GET(request: NextRequest) {
       rawPrestataires = await prisma.prestataire.findMany(prismaOptions);
     }
 
-    // Enrichir chaque prestataire avec son statut d'activité dynamique (Actif vs Passif)
-    const prestataires = (rawPrestataires as any[]).map((p) => {
-      const derniereAff = p.affectations?.[0];
-      const enCampagne = derniereAff?.campagne?.status === "EN_COURS";
+    // Statut d'activité : connu d'avance si la liste est filtrée dessus, sinon une requête avec la même
+    // condition que le filtre pour que badge et filtre ne puissent pas diverger.
+    let idsActifs: Set<string>;
+    if (statutActivite === "ACTIF" || statutActivite === "PASSIF") {
+      idsActifs = new Set(statutActivite === "ACTIF" ? rawPrestataires.map((p) => p.id_prestataire) : []);
+    } else {
+      const actifs = await prisma.prestataire.findMany({
+        where: { AND: [{ id_prestataire: { in: rawPrestataires.map((p) => p.id_prestataire) } }, conditionPrestataireActif()] },
+        select: { id_prestataire: true },
+      });
+      idsActifs = new Set(actifs.map((p) => p.id_prestataire));
+    }
 
-      let dateDerniereActivite: Date;
-      if (derniereAff) {
-        dateDerniereActivite = derniereAff.date_fin
-          ? new Date(derniereAff.date_fin)
-          : derniereAff.campagne?.date_fin
-            ? new Date(derniereAff.campagne.date_fin)
-            : new Date(derniereAff.date_creation);
-      } else {
-        dateDerniereActivite = new Date(p.created_at);
-      }
-
-      const diffMs = Date.now() - dateDerniereActivite.getTime();
-      const joursInactivite = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
-      const estActif = enCampagne || joursInactivite <= DELAI_PASSIF_JOURS;
-
-      return {
-        ...p,
-        statut_activite: estActif ? "ACTIF" : "PASSIF",
-        jours_inactivite: enCampagne ? 0 : joursInactivite,
-        derniere_campagne_date: derniereAff?.campagne?.date_fin || derniereAff?.date_creation || null,
-        derniere_campagne_nom: derniereAff?.campagne?.nom_campagne || null,
-      };
-    });
+    const prestataires = (rawPrestataires as any[]).map((p) =>
+      enrichirStatutActivite(p, idsActifs.has(p.id_prestataire))
+    );
 
     return NextResponse.json({
       prestataires,

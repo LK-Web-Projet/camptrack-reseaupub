@@ -4,6 +4,7 @@ node_modules
 .env*
 prisma/dev.db
 infra
+!infra/start.sh
 .github
 backups
 data

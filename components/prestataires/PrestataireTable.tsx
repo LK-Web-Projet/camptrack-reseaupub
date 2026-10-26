@@ -496,7 +496,7 @@ export default function PrestataireTable() {
                             Passif
                           </span>
                           <span className="text-[11px] text-gray-400 mt-0.5">
-                            {p.jours_inactivite ? `Inactif +${p.jours_inactivite}j` : "Inactif &gt; 3 mois"}
+                            {p.jours_inactivite ? `Inactif +${p.jours_inactivite}j` : "Inactif > 3 mois"}
                           </span>
                         </div>
                       )}

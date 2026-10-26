@@ -41,10 +41,12 @@ export async function DELETE(
             throw new AppError("Ce fichier n'appartient pas à ce prestataire", 403);
         }
 
-        // Supprimer de Cloudinary si l'URL est Cloudinary
+        // Supprimer de Cloudinary si l'URL est Cloudinary. Une image envoyée comme document est
+        // stockée en "image", les PDF/Word en "raw" : le type se lit dans l'URL.
         if (file.url && file.url.includes("cloudinary.com")) {
             try {
-                await deleteFromCloudinary(file.url, "raw");
+                const resourceType = file.url.includes("/image/upload/") ? "image" : "raw";
+                await deleteFromCloudinary(file.url, resourceType);
             } catch (cloudErr) {
                 console.warn("Échec suppression Cloudinary fichier:", cloudErr);
             }
@@ -53,8 +55,12 @@ export async function DELETE(
         // Supprimer le fichier physique si l'URL est locale
         if (file.url && file.url.startsWith("/uploads/")) {
             try {
+                // Refuse une URL du type "/uploads/../../.env" qui sortirait du dossier public/uploads.
+                const dossierUploads = path.join(process.cwd(), "public", "uploads");
                 const filePath = path.join(process.cwd(), "public", file.url);
-                await unlink(filePath);
+                if (filePath.startsWith(dossierUploads + path.sep)) {
+                    await unlink(filePath);
+                }
             } catch (fileError) {
                 console.error("Erreur lors de la suppression du fichier physique:", fileError);
             }

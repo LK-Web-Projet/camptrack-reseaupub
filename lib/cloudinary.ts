@@ -55,7 +55,11 @@ export async function deleteFromCloudinary(
 ): Promise<void> {
   // Extrait le public_id depuis l'URL Cloudinary
   // Format : https://res.cloudinary.com/<cloud>/image/upload/v<ver>/<folder>/<name>.<ext>
-  const regex = /\/upload\/(?:v\d+\/)?(.+?)(?:\.[^.]+)?$/
+  // En "raw", l'extension fait partie du public_id (ex. "prestataires/files/<uuid>.pdf") : la retirer
+  // ferait viser un fichier inexistant et la suppression échouerait sans erreur.
+  const regex = resourceType === 'raw'
+    ? /\/upload\/(?:v\d+\/)?(.+)$/
+    : /\/upload\/(?:v\d+\/)?(.+?)(?:\.[^.]+)?$/
   const match = secureUrl.match(regex)
   if (!match) throw new Error(`Impossible d'extraire le public_id depuis : ${secureUrl}`)
   const publicId = match[1]

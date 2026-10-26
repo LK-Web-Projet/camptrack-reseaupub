@@ -41,7 +41,10 @@ export default function CoverImageManager({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
+    // Windows ne donne souvent aucun type aux photos HEIC d'iPhone : on se rabat sur l'extension.
+    // Le contenu réel est de toute façon vérifié par le serveur.
+    const estImage = file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
+    if (!estImage) {
       toast.error("Veuillez sélectionner un fichier image valide (JPEG, PNG, WebP)");
       return;
     }

@@ -2,9 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import { requireAuth } from "@/lib/middleware/authMiddleware";
-import { formatAccepte, FORMATS_IMAGE, FORMATS_DOCUMENT } from "@/lib/utils/uploadValidation";
+import { formatAccepte, FORMATS_IMAGE, FORMATS_DOCUMENT, type FormatFichier } from "@/lib/utils/uploadValidation";
 
 const MAX_SIZE = 10 * 1024 * 1024; // 10 Mo
+
+const EXTENSIONS_DOCUMENT: Partial<Record<FormatFichier, string[]>> = {
+    "pdf": [".pdf"],
+    "office-ooxml": [".docx", ".xlsx", ".pptx"],
+    "office-ancien": [".doc", ".xls", ".ppt"],
+};
 
 export async function POST(request: NextRequest) {
     try {
@@ -38,14 +44,12 @@ export async function POST(request: NextRequest) {
         // Les documents non-image sont uploadés en tant que "raw" sur Cloudinary
         const resourceType = isImage ? "image" : "raw";
 
-        let extension = "";
-        if (file.name && file.name.lastIndexOf(".") !== -1) {
-            extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
-        } else if (!isImage) {
-            if (format === "pdf") extension = ".pdf";
-            else if (format === "office-ooxml") extension = ".docx";
-            else if (format === "office-ancien") extension = ".doc";
-        }
+        // L'extension du nom d'origine n'est gardée que si elle correspond au format détecté : un PDF
+        // renommé en "x.html" serait sinon servi comme page HTML. Word, Excel et PowerPoint ont la même
+        // signature, d'où plusieurs extensions admises par format (la première sert par défaut).
+        const extensionNom = file.name?.includes(".") ? file.name.slice(file.name.lastIndexOf(".")).toLowerCase() : "";
+        const admises = EXTENSIONS_DOCUMENT[format] ?? [];
+        const extension = admises.includes(extensionNom) ? extensionNom : (admises[0] ?? "");
 
         const publicId = isImage ? uuidv4() : `${uuidv4()}${extension}`;
         // HEIC converti en JPEG par Cloudinary : sinon l'URL pointe vers un .heic illisible par Chrome et par le PDF.

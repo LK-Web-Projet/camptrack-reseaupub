@@ -366,7 +366,7 @@ export default function DetailPrestataire({ id }: { id: string }) {
             <button
               type="button"
               onClick={() => setIsFileModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-750 text-white rounded-lg text-xs font-medium transition shadow-sm"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-medium transition shadow-sm"
             >
               <Plus className="w-3.5 h-3.5" /> Gérer les documents
             </button>

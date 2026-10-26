@@ -5,6 +5,35 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-10-26 — Migrations suivies et appliquées automatiquement (audit E9)
+
+**Pourquoi :** les changements de schéma étaient des `.sql` ad hoc appliqués à la main sur Supabase puis
+sur le VPS (`docker exec … db execute`). Un oubli cassait la prod (incident du 2026-10-07) et
+`image_couverture` allait refaire la même chose. `migrate deploy` tournait déjà au démarrage mais ne
+voyait aucun de ces fichiers.
+
+**Quoi :** baseline `prisma/migrations/0_init` (schéma de `main`, généré sans connexion à une base),
+puis `20261026000000_add_image_couverture` (`IF NOT EXISTS`, Supabase avait déjà les colonnes).
+`infra/start.sh` marque `0_init` appliquée sur une base qui a déjà les tables (sans exécuter son SQL),
+lance `migrate deploy`, et écrit dans les logs tout écart restant entre la base et le schéma. Anciens
+`.sql` archivés dans `prisma/migrations_archive/sql_ad_hoc_avant_baseline/`. Nouveau script
+`pnpm migration:new <nom>` (aucune connexion base) et étape CI qui échoue si le schéma change sans
+migration. Procédure : `docs/MIGRATIONS.md`. Supabase vérifiée identique au schéma avant la baseline.
+Prod VPS vérifiée (`migrate diff` en lecture seule) : aucune table ni colonne manquante, seulement 12 index
+et 3 clés étrangères aux noms donnés par les anciens `.sql` ; `20261026000001_aligner_noms_index` les
+renomme aux noms Prisma (seulement si l'ancien nom existe, donc sans effet sur Supabase).
+
+## 2026-10-26 — Corrections avant mise en prod (prestataires, couvertures)
+
+**Pourquoi / quoi :**
+- Documents prestataire jamais supprimés de Cloudinary : en `raw` l'extension fait partie du public_id
+  et `deleteFromCloudinary` la retirait ; les images envoyées comme documents étaient supprimées en `raw`.
+- L'extension des documents venait du nom de fichier envoyé (un PDF renommé `.html` restait `.html`) :
+  elle n'est gardée que si elle correspond au format détecté.
+- Actif/Passif calculé de trois façons (filtre, liste, détail) qui pouvaient se contredire : une seule
+  règle dans `lib/business/statutActivite.ts`.
+- Affichage : `&gt;` littéral, `hover:bg-violet-750` inexistant, HEIC refusé côté navigateur sous Windows.
+
 ## 2026-10-20 — Nettoyage des fichiers inutilisés
 
 **Pourquoi :** fichiers jamais importés (ni localement ni sur la branche distante au moment du nettoyage),
