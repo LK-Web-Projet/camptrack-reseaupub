@@ -63,6 +63,7 @@ export async function GET(request: NextRequest) {
           status: true,
           date_creation: true,
           id_proforma: true,
+          image_couverture: true,
           numero_campagne: true,
           id_superviseur: true,
           client: {
@@ -83,7 +84,8 @@ export async function GET(request: NextRequest) {
           service: {
             select: {
               id_service: true,
-              nom: true
+              nom: true,
+              image_couverture: true
             }
           },
           gestionnaire: {
@@ -155,7 +157,8 @@ export async function POST(request: NextRequest) {
       date_debut,
       date_fin,
       id_superviseur,
-      id_proforma
+      id_proforma,
+      image_couverture
     } = validation.data;
 
     // Vérifier que le client existe
@@ -214,6 +217,7 @@ export async function POST(request: NextRequest) {
           id_gestionnaire: authCheck.user.id_user,
           id_superviseur: id_superviseur || null,
           id_proforma: id_proforma || null,
+          image_couverture: image_couverture || null,
           numero_campagne,
           nom_campagne,
           description: description || null,
@@ -237,6 +241,7 @@ export async function POST(request: NextRequest) {
           status: true,
           date_creation: true,
           id_proforma: true,
+          image_couverture: true,
           numero_campagne: true,
           id_superviseur: true,
           client: {

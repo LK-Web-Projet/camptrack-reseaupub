@@ -108,6 +108,7 @@ model Service {
   // historique préservé pour tous les services existants. Les champs personnalisés (champs_prestataire)
   // restent disponibles indépendamment de ce réglage.
   necessite_vehicule      Boolean                 @default(true)
+  image_couverture        String?                 // URL image par défaut pour les rapports de ce service
   campagnes               Campagne[]
   champs_rapport          champs_rapport[]
   champs_prestataire      champs_prestataire[]
@@ -214,6 +215,7 @@ model Campagne {
   id_superviseur       String?
   id_campagne_parent   String?
   id_proforma          String?
+  image_couverture     String?                // URL image de couverture de la campagne (page de garde rapport)
   numero_campagne      String?                @unique
   campagne_parent      Campagne?              @relation("CampagneRenouvellement", fields: [id_campagne_parent], references: [id_campagne])
   renouvellements      Campagne[]             @relation("CampagneRenouvellement")

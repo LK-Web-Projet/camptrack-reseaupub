@@ -10,6 +10,38 @@ const photoAddSchema = Joi.object({
     photos: Joi.array().items(Joi.string().uri()).required().min(1)
 });
 
+// GET /api/prestataires/[id]/photos - Récupérer les photos d'un prestataire
+export async function GET(
+    request: NextRequest,
+    { params }: { params: Promise<{ id: string }> }
+) {
+    try {
+        const authCheck = await requireRoles(request, ROLES.prestataires.lecture);
+        if (!authCheck.ok) return authCheck.response;
+
+        const { id } = await params;
+        const prestataireId = id;
+
+        const existingPrestataire = await prisma.prestataire.findUnique({
+            where: { id_prestataire: prestataireId }
+        });
+
+        if (!existingPrestataire) {
+            throw new AppError("Prestataire non trouvé", 404);
+        }
+
+        const photos = await prisma.prestatairePhoto.findMany({
+            where: { id_prestataire: prestataireId },
+            orderBy: { created_at: "desc" }
+        });
+
+        return NextResponse.json(photos);
+
+    } catch (error) {
+        return handleApiError(error);
+    }
+}
+
 // POST /api/prestataires/[id]/photos - Ajouter des photos à un prestataire existant
 export async function POST(
     request: NextRequest,
@@ -46,7 +78,8 @@ export async function POST(
         });
 
         const updatedPhotos = await prisma.prestatairePhoto.findMany({
-            where: { id_prestataire: prestataireId }
+            where: { id_prestataire: prestataireId },
+            orderBy: { created_at: "desc" }
         });
 
         return NextResponse.json({

@@ -38,7 +38,16 @@ export async function POST(request: NextRequest) {
         // Les documents non-image sont uploadés en tant que "raw" sur Cloudinary
         const resourceType = isImage ? "image" : "raw";
 
-        const publicId = uuidv4();
+        let extension = "";
+        if (file.name && file.name.lastIndexOf(".") !== -1) {
+            extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+        } else if (!isImage) {
+            if (format === "pdf") extension = ".pdf";
+            else if (format === "office-ooxml") extension = ".docx";
+            else if (format === "office-ancien") extension = ".doc";
+        }
+
+        const publicId = isImage ? uuidv4() : `${uuidv4()}${extension}`;
         // HEIC converti en JPEG par Cloudinary : sinon l'URL pointe vers un .heic illisible par Chrome et par le PDF.
         const url = await uploadToCloudinary(buffer, folder, publicId, resourceType, format === "heic" ? "jpg" : undefined);
 

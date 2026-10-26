@@ -88,8 +88,18 @@ const SERVICE_LABELS: Record<ServiceKey, { prestataires: string; description: st
     },
 };
 
-export function getServiceCoverImage(serviceNom: string): string {
-    return COVER_IMAGES[detectServiceKey(serviceNom)];
+export function getServiceCoverImage(
+    serviceNom?: string | null,
+    customCampagneCover?: string | null,
+    customServiceCover?: string | null
+): string {
+    if (customCampagneCover && customCampagneCover.trim() !== "") {
+        return customCampagneCover;
+    }
+    if (customServiceCover && customServiceCover.trim() !== "") {
+        return customServiceCover;
+    }
+    return COVER_IMAGES[detectServiceKey(serviceNom ?? "")];
 }
 
 export function getServiceLabels(serviceNom: string): { prestataires: string; description: string } {

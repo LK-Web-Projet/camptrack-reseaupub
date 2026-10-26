@@ -3,7 +3,7 @@
 import {
   ArrowLeft, Users, User, Phone, Briefcase, Car, Palette, Fingerprint,
   ShieldCheck, Wrench, Calendar, Hash, AlertTriangle, FileText, Star,
-  TrendingUp, Camera, Image as ImageIcon, CheckCircle, XCircle, X, Eye,
+  TrendingUp, Camera, Image as ImageIcon, CheckCircle, XCircle, X, Eye, Plus,
 } from "lucide-react"
 import Link from "next/link"
 import { useState, useEffect, useCallback } from "react"
@@ -12,6 +12,8 @@ import { toast } from "react-toastify"
 import AddMaterielCaseModal from "./AddMaterielCaseModal"
 import AddIncidentModal from "./AddIncidentModal"
 import DeletePhotoModal from "./DeletePhotoModal"
+import QuickAddPhotoModal from "./QuickAddPhotoModal"
+import QuickAddFileModal from "./QuickAddFileModal"
 import DownloadHistoryButton from "./DownloadHistoryButton"
 import PrestatairesBreadcrumb from "./PrestatairesBreadcrumb"
 import GraviteBadge, { type GraviteIncident } from "./GraviteBadge"
@@ -86,6 +88,8 @@ export default function DetailPrestataire({ id }: { id: string }) {
   const [photoToDelete, setPhotoToDelete] = useState<string | null>(null)
   const [loadingDelete, setLoadingDelete] = useState(false)
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
+  const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false)
+  const [isFileModalOpen, setIsFileModalOpen] = useState(false)
 
   const fetchPrestataire = useCallback(async () => {
     if (!id) return;
@@ -267,13 +271,24 @@ export default function DetailPrestataire({ id }: { id: string }) {
       </div>
 
       {/* Photos */}
-      {prestataire.photos && prestataire.photos.length > 0 && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
-          <div className="flex items-center gap-2 mb-4">
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2">
             <Camera className="w-4 h-4 text-sky-600 dark:text-sky-400" />
             <h2 className="text-sm font-bold text-gray-800 dark:text-white">Photos du prestataire / Véhicule</h2>
-            <span className="ml-auto text-xs text-gray-400">{prestataire.photos.length} photo(s)</span>
+            <span className="text-xs text-gray-400">({prestataire.photos?.length ?? 0})</span>
           </div>
+          {canWrite && (
+            <button
+              type="button"
+              onClick={() => setIsPhotoModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#d61353] hover:bg-[#b01044] text-white rounded-lg text-xs font-medium transition shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" /> Gérer les photos
+            </button>
+          )}
+        </div>
+        {prestataire.photos && prestataire.photos.length > 0 ? (
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
             {prestataire.photos.map((photo) => (
               <div key={photo.id_photo} className="relative aspect-square group rounded-xl overflow-hidden border border-gray-100 dark:border-gray-700">
@@ -286,9 +301,13 @@ export default function DetailPrestataire({ id }: { id: string }) {
               </div>
             ))}
           </div>
-          <DeletePhotoModal isOpen={deleteModalOpen} onClose={() => { setDeleteModalOpen(false); setPhotoToDelete(null); }} onConfirm={confirmDeletePhoto} />
-        </div>
-      )}
+        ) : (
+          <div className="text-center py-6 text-xs text-gray-400 border border-dashed border-gray-100 dark:border-gray-700 rounded-xl">
+            Aucune photo enregistrée
+          </div>
+        )}
+        <DeletePhotoModal isOpen={deleteModalOpen} onClose={() => { setDeleteModalOpen(false); setPhotoToDelete(null); }} onConfirm={confirmDeletePhoto} />
+      </div>
 
       {/* Champs personnalisés du service */}
       {donneesEntries.length > 0 && (
@@ -336,12 +355,24 @@ export default function DetailPrestataire({ id }: { id: string }) {
       )}
 
       {/* Documents */}
-      {prestataire.fichiers && prestataire.fichiers.length > 0 && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
-          <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100 dark:border-gray-700">
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
+          <div className="flex items-center gap-2">
             <FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />
             <h2 className="text-sm font-bold text-gray-800 dark:text-white">Documents administratifs</h2>
+            <span className="text-xs text-gray-400">({prestataire.fichiers?.length ?? 0})</span>
           </div>
+          {canWrite && (
+            <button
+              type="button"
+              onClick={() => setIsFileModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-750 text-white rounded-lg text-xs font-medium transition shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" /> Gérer les documents
+            </button>
+          )}
+        </div>
+        {prestataire.fichiers && prestataire.fichiers.length > 0 ? (
           <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {prestataire.fichiers.map((file) => (
               <a key={file.id_fichier} href={file.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 p-3 rounded-xl border border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition">
@@ -355,8 +386,12 @@ export default function DetailPrestataire({ id }: { id: string }) {
               </a>
             ))}
           </div>
-        </div>
-      )}
+        ) : (
+          <div className="text-center py-6 text-xs text-gray-400">
+            Aucun document administratif enregistré
+          </div>
+        )}
+      </div>
 
       {/* Affectations */}
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
@@ -531,6 +566,8 @@ export default function DetailPrestataire({ id }: { id: string }) {
       {/* Modals */}
       <AddIncidentModal isOpen={isIncidentModalOpen} onClose={() => setIsIncidentModalOpen(false)} prestataireId={id} onIncidentAdded={() => { fetchPrestataire(); fetchIncidents() }} />
       <AddMaterielCaseModal isOpen={isMaterielCaseModalOpen} onClose={() => setIsMaterielCaseModalOpen(false)} prestataireId={id} idService={prestataire.service?.id_service} affectations={prestataire.affectations || []} onIncidentAdded={fetchPrestataire} />
+      <QuickAddPhotoModal isOpen={isPhotoModalOpen} onClose={() => setIsPhotoModalOpen(false)} prestataireId={id} onPhotosAdded={fetchPrestataire} />
+      <QuickAddFileModal isOpen={isFileModalOpen} onClose={() => setIsFileModalOpen(false)} prestataireId={id} onFilesAdded={fetchPrestataire} />
     </div>
   )
 }

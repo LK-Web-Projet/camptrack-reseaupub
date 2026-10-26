@@ -37,6 +37,7 @@ export async function GET(
         date_creation: true,
         updated_at: true,
         id_proforma: true,
+        image_couverture: true,
         numero_campagne: true,
         id_superviseur: true,
         client: {
@@ -61,6 +62,7 @@ export async function GET(
             id_service: true,
             nom: true,
             description: true,
+            image_couverture: true,
             mode_rapport: true,
             mot_renouvellement: true
           }
@@ -299,6 +301,7 @@ export async function PUT(
         date_creation: true,
         updated_at: true,
         id_proforma: true,
+        image_couverture: true,
         numero_campagne: true,
         client: {
           select: {

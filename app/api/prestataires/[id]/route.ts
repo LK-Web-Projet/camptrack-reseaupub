@@ -124,7 +124,32 @@ export async function GET(
       throw new AppError("Prestataire non trouvé", 404);
     }
 
-    return NextResponse.json({ prestataire });
+    const DELAI_PASSIF_JOURS = 90;
+    const derniereAff = prestataire.affectations?.[0];
+    const enCampagne = derniereAff?.campagne?.status === "EN_COURS";
+
+    let dateDerniereActivite: Date;
+    if (derniereAff) {
+      dateDerniereActivite = derniereAff.campagne?.date_fin
+        ? new Date(derniereAff.campagne.date_fin)
+        : new Date(derniereAff.date_creation);
+    } else {
+      dateDerniereActivite = new Date(prestataire.created_at);
+    }
+
+    const diffMs = Date.now() - dateDerniereActivite.getTime();
+    const joursInactivite = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+    const estActif = enCampagne || joursInactivite <= DELAI_PASSIF_JOURS;
+
+    const prestataireEnrichi = {
+      ...prestataire,
+      statut_activite: (estActif ? "ACTIF" : "PASSIF") as "ACTIF" | "PASSIF",
+      jours_inactivite: enCampagne ? 0 : joursInactivite,
+      derniere_campagne_date: derniereAff?.campagne?.date_fin || derniereAff?.date_creation || null,
+      derniere_campagne_nom: derniereAff?.campagne?.nom_campagne || null,
+    };
+
+    return NextResponse.json({ prestataire: prestataireEnrichi });
 
   } catch (error) {
     return handleApiError(error);
