@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { requireAuth, requireAdmin } from './authMiddleware';
+import { requireAuth, requireAdmin, requireCampagneEcriture } from './authMiddleware';
 import { verifyAccessToken } from '@/lib/auth/jwt';
 import { prisma } from '@/lib/prisma';
 import { NextResponse } from 'next/server';
@@ -15,6 +15,9 @@ vi.mock('@/lib/prisma', () => ({
     },
     user: {
       findFirst: vi.fn(),
+    },
+    campagne: {
+      findUnique: vi.fn(),
     },
   },
 }));
@@ -110,5 +113,78 @@ describe('authMiddleware', () => {
 
     expect(result.ok).toBe(true);
     expect(result.user.type_user).toBe('ADMIN');
+  });
+});
+
+describe('requireCampagneEcriture', () => {
+  const ROLES_ECRITURE = ['ADMIN', 'SUPERVISEUR_CAMPAGNE'];
+
+  function connecterEnTantQue(id_user: string, type_user: string) {
+    (verifyAccessToken as any).mockReturnValue({ userId: id_user });
+    (prisma.revokedToken.findFirst as any).mockResolvedValue(null);
+    (prisma.user.findFirst as any).mockResolvedValue({ id_user, type_user, is_active: true });
+    return new Request('http://localhost/api/campagnes/c1', {
+      headers: { authorization: 'Bearer token' },
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("autorise l'ADMIN sur toutes les campagnes sans lire la campagne", async () => {
+    const req = connecterEnTantQue('admin-1', 'ADMIN');
+
+    const result = await requireCampagneEcriture(req, 'c1', ROLES_ECRITURE);
+
+    expect(result.ok).toBe(true);
+    expect(prisma.campagne.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('autorise le superviseur assigné à la campagne', async () => {
+    const req = connecterEnTantQue('sup-1', 'SUPERVISEUR_CAMPAGNE');
+    (prisma.campagne.findUnique as any).mockResolvedValue({ id_superviseur: 'sup-1' });
+
+    const result = await requireCampagneEcriture(req, 'c1', ROLES_ECRITURE);
+
+    expect(result.ok).toBe(true);
+  });
+
+  it("refuse (403) un superviseur sur la campagne d'un autre superviseur", async () => {
+    const req = connecterEnTantQue('sup-1', 'SUPERVISEUR_CAMPAGNE');
+    (prisma.campagne.findUnique as any).mockResolvedValue({ id_superviseur: 'sup-2' });
+
+    const result = await requireCampagneEcriture(req, 'c1', ROLES_ECRITURE);
+
+    expect(result.ok).toBe(false);
+    expect(result.response?.status).toBe(403);
+  });
+
+  it('refuse (403) un superviseur sur une campagne sans superviseur assigné', async () => {
+    const req = connecterEnTantQue('sup-1', 'SUPERVISEUR_CAMPAGNE');
+    (prisma.campagne.findUnique as any).mockResolvedValue({ id_superviseur: null });
+
+    const result = await requireCampagneEcriture(req, 'c1', ROLES_ECRITURE);
+
+    expect(result.ok).toBe(false);
+    expect(result.response?.status).toBe(403);
+  });
+
+  it('renvoie 404 si la campagne n\'existe pas', async () => {
+    const req = connecterEnTantQue('sup-1', 'SUPERVISEUR_CAMPAGNE');
+    (prisma.campagne.findUnique as any).mockResolvedValue(null);
+
+    const result = await requireCampagneEcriture(req, 'c1', ROLES_ECRITURE);
+
+    expect(result.response?.status).toBe(404);
+  });
+
+  it("refuse (403) un rôle hors liste avant toute lecture de la campagne", async () => {
+    const req = connecterEnTantQue('op-1', 'OPERATIONNEL');
+
+    const result = await requireCampagneEcriture(req, 'c1', ROLES_ECRITURE);
+
+    expect(result.response?.status).toBe(403);
+    expect(prisma.campagne.findUnique).not.toHaveBeenCalled();
   });
 });

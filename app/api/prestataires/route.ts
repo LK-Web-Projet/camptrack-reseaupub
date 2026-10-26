@@ -6,6 +6,7 @@ import { validateDonnees } from "@/lib/validation/champsDynamiquesSchemas";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { Prisma, TypePanneau } from "@prisma/client";
+import { conditionPrestataireActif, conditionPrestatairePassif, enrichirStatutActivite } from "@/lib/business/statutActivite";
 
 async function generateNextIdOp(id_service: string, tx: Prisma.TransactionClient): Promise<string> {
   const prestataires = await tx.prestataire.findMany({
@@ -117,6 +118,13 @@ export async function GET(request: NextRequest) {
       };
     }
 
+    // Règle des 3 mois (voir lib/business/statutActivite.ts)
+    const statutActivite = searchParams.get("statutActivite");
+    if (statutActivite === "ACTIF" || statutActivite === "PASSIF") {
+      const condition = statutActivite === "ACTIF" ? conditionPrestataireActif() : conditionPrestatairePassif();
+      where.AND = Array.isArray(where.AND) ? [...where.AND, condition] : where.AND ? [where.AND, condition] : [condition];
+    }
+
     // Options Prisma dynamiques
     const prismaOptions: Prisma.PrestataireFindManyArgs = {
       where,
@@ -166,11 +174,15 @@ export async function GET(request: NextRequest) {
             date_creation: "desc",
           },
           select: {
+            date_creation: true,
+            date_fin: true,
             campagne: {
               select: {
                 id_campagne: true,
                 nom_campagne: true,
+                date_debut: true,
                 date_fin: true,
+                status: true,
               },
             },
           },
@@ -187,7 +199,7 @@ export async function GET(request: NextRequest) {
 
     // Pagination OPTIONNELLE
     let pagination = null;
-    let prestataires;
+    let rawPrestataires;
 
     if (pageParam && limitParam) {
       const page = parseInt(pageParam);
@@ -202,7 +214,7 @@ export async function GET(request: NextRequest) {
         prisma.prestataire.findMany(prismaOptions),
       ]);
 
-      prestataires = fetchedPrestataires;
+      rawPrestataires = fetchedPrestataires;
 
       pagination = {
         page,
@@ -211,8 +223,25 @@ export async function GET(request: NextRequest) {
         totalPages: Math.ceil(total / limit),
       };
     } else {
-      prestataires = await prisma.prestataire.findMany(prismaOptions);
+      rawPrestataires = await prisma.prestataire.findMany(prismaOptions);
     }
+
+    // Statut d'activité : connu d'avance si la liste est filtrée dessus, sinon une requête avec la même
+    // condition que le filtre pour que badge et filtre ne puissent pas diverger.
+    let idsActifs: Set<string>;
+    if (statutActivite === "ACTIF" || statutActivite === "PASSIF") {
+      idsActifs = new Set(statutActivite === "ACTIF" ? rawPrestataires.map((p) => p.id_prestataire) : []);
+    } else {
+      const actifs = await prisma.prestataire.findMany({
+        where: { AND: [{ id_prestataire: { in: rawPrestataires.map((p) => p.id_prestataire) } }, conditionPrestataireActif()] },
+        select: { id_prestataire: true },
+      });
+      idsActifs = new Set(actifs.map((p) => p.id_prestataire));
+    }
+
+    const prestataires = (rawPrestataires as any[]).map((p) =>
+      enrichirStatutActivite(p, idsActifs.has(p.id_prestataire))
+    );
 
     return NextResponse.json({
       prestataires,

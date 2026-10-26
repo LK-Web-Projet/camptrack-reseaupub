@@ -68,10 +68,13 @@ export default function ProfilePage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(values),
         })
-        if (!res.ok) throw new Error("Erreur lors du changement de mot de passe")
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}))
+          throw new Error(data.error || "Impossible de changer le mot de passe")
+        }
         toast.success("Mot de passe changé avec succès")
         resetForm()
-      } catch { toast.error("Impossible de changer le mot de passe") }
+      } catch (err) { toast.error(err instanceof Error ? err.message : "Impossible de changer le mot de passe") }
       finally { setLoadingPassword(false) }
     },
   })
@@ -127,7 +130,14 @@ export default function ProfilePage() {
             </div>
           </div>
 
-          {/* Email form */}
+          {/* Email : seul l'ADMIN peut le modifier (PUT /api/users/[id] → requireAdmin) */}
+          {user?.type_user !== "ADMIN" ? (
+            <div className="pt-3 border-t border-gray-100 dark:border-gray-700 space-y-1.5">
+              <label className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email</label>
+              <input type="email" value={user?.email || ""} disabled className={disabledClass} />
+              <p className="text-xs text-gray-400 dark:text-gray-500">Pour modifier votre email, contactez un administrateur.</p>
+            </div>
+          ) : (
           <div className="pt-3 border-t border-gray-100 dark:border-gray-700">
             <div className="flex items-center gap-2 mb-3">
               <Mail className="w-3.5 h-3.5 text-gray-400" />
@@ -154,6 +164,7 @@ export default function ProfilePage() {
               </button>
             </form>
           </div>
+          )}
         </div>
       </div>
 

@@ -38,7 +38,8 @@ COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 # Prisma CLI pour migrations au démarrage (deps résolues isolément, voir stage prisma-cli)
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
 COPY --from=prisma-cli --chown=nextjs:nodejs /prisma/node_modules ./node_modules
+COPY --from=builder --chown=nextjs:nodejs /app/infra/start.sh ./start.sh
 
 USER nextjs
 EXPOSE 3000
-CMD ["sh", "-c", "node node_modules/prisma/build/index.js migrate deploy && node server.js"]
+CMD ["sh", "./start.sh"]

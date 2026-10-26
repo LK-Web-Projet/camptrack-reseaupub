@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from "uuid";
 import path from "path";
 import { prisma } from "@/lib/prisma";
 import { uploadToCloudinary } from "@/lib/cloudinary";
-import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles, requireCampagneEcriture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { Prisma, TypeFichier } from "@prisma/client";
@@ -88,10 +88,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.campagnes.modification);
-    if (!authCheck.ok) return authCheck.response;
-
     const { id } = await params;
+    const authCheck = await requireCampagneEcriture(request, id, ROLES.campagnes.modification);
+    if (!authCheck.ok) return authCheck.response;
     const campagneId = id;
 
     const isMultipart = (request.headers.get("content-type") || "").includes("multipart/form-data");

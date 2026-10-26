@@ -153,13 +153,17 @@ export async function prechargerImagesTerrainRapport<
  * Retourne les données du rapport avec les URLs remplacées par des data URIs base64.
  */
 export async function prechargerImagesCampagneRapport<
-  T extends { visualEvidence: EvidenceAvecUrl[] },
+  T extends { visualEvidence: EvidenceAvecUrl[]; imageCouverture?: string | null },
 >(data: T): Promise<T> {
   const toutesLesUrls = data.visualEvidence.map((ve) => ve.url)
+  if (data.imageCouverture && !data.imageCouverture.startsWith("data:")) {
+    toutesLesUrls.push(data.imageCouverture)
+  }
   const résultats = await chargerUrlsEnBase64(toutesLesUrls)
 
   return {
     ...data,
+    imageCouverture: data.imageCouverture ? (résultats.get(data.imageCouverture) ?? data.imageCouverture) : data.imageCouverture,
     visualEvidence: data.visualEvidence.map((ve) => ({
       ...ve,
       url: résultats.get(ve.url) ?? ve.url,

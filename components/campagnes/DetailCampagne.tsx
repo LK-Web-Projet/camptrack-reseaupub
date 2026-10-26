@@ -28,10 +28,12 @@ import EndAssignmentModal from "@/components/campagnes/EndAssignmentModal";
 import PrestataireMaterielsModal from "@/components/paiements/PrestataireMaterielsModal";
 import AssignEquitrackEquipementModal from "@/components/campagnes/AssignEquitrackEquipementModal";
 import { ROLES } from "@/lib/permissions";
+import CoverImageManager from "@/components/common/CoverImageManager";
+import { getServiceCoverImage } from "@/lib/pdf-service-map";
 
 interface Client { id_client?: string; nom?: string; prenom?: string; entreprise?: string | null; contact?: string | null; mail?: string | null; }
 interface Lieu { id_lieu?: string; nom?: string; ville?: string; }
-interface Service { id_service?: string; nom?: string; description?: string | null; mode_rapport?: string | null; }
+interface Service { id_service?: string; nom?: string; description?: string | null; mode_rapport?: string | null; image_couverture?: string | null; }
 interface Gestionnaire { id_user?: string; nom?: string; prenom?: string; email?: string; }
 interface Affectation {
   prestataire: { id_prestataire: string; nom?: string; prenom?: string; contact?: string; service?: { nom?: string } | null; };
@@ -65,6 +67,7 @@ interface Campagne {
   quantite_service?: number | null; nbr_prestataire?: number | null; type_campagne?: string | null;
   date_debut?: string | null; date_fin?: string | null; status?: string | null;
   date_creation?: string | null; updated_at?: string | null;
+  image_couverture?: string | null;
   client?: Client | null; lieu?: Lieu | null; service?: Service | null; gestionnaire?: Gestionnaire | null;
   affectations?: Affectation[] | null; fichiers?: Fichier[] | null;
   _count?: { affectations?: number; fichiers?: number; dommages?: number; rapports_journaliers?: number };
@@ -72,6 +75,7 @@ interface Campagne {
   campagne_parent?: { id_campagne: string; nom_campagne: string } | null;
   id_proforma?: string | null;
   numero_campagne?: string | null;
+  id_superviseur?: string | null;
   /** Aperçu du libellé qu'aurait le prochain renouvellement (ex. "Jours 4"), calculé côté API. */
   prochain_renouvellement_label?: string | null;
 }
@@ -156,9 +160,11 @@ function CollapsibleSection({ icon, iconBg, title, badge, action, children }: {
 export default function DetailCampagne({ id }: { id: string }) {
   const { apiClient, user } = useAuth();
   const isAdmin = user?.type_user === "ADMIN";
-  const canWrite = isAdmin || user?.type_user === "SUPERVISEUR_CAMPAGNE";
-
   const [campagne, setCampagne] = useState<Campagne | null>(null);
+  // Un superviseur ne modifie que les campagnes dont il est le superviseur assigné (contrôlé aussi côté API).
+  const canWrite = isAdmin || (
+    user?.type_user === "SUPERVISEUR_CAMPAGNE" && !!campagne && campagne.id_superviseur === user.id_user
+  );
   const [loading, setLoading] = useState(true);
 
   const [isUnassignModalOpen, setIsUnassignModalOpen] = useState(false);
@@ -488,7 +494,8 @@ export default function DetailCampagne({ id }: { id: string }) {
             <DownloadPhotosButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
             <DownloadExcelButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
             <DownloadReportButton campagneId={id} campagneName={campagne.nom_campagne || "campagne"} apiClient={apiClient} />
-            {["TERMINEE", "EN_COURS", "PLANIFIEE"].includes(campagne.status || "") && canWrite && (
+            {/* Renouvellement réservé à l'ADMIN (POST /api/campagnes/[id]/renew → requireAdmin) */}
+            {["TERMINEE", "EN_COURS", "PLANIFIEE"].includes(campagne.status || "") && isAdmin && (
               <button onClick={() => setIsRenewModalOpen(true)} className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-4 h-9 rounded-lg text-sm font-medium transition shadow-sm">
                 <RefreshCw className="w-4 h-4" />
                 Renouveler
@@ -497,6 +504,19 @@ export default function DetailCampagne({ id }: { id: string }) {
           </div>
         </div>
       </div>
+
+      {/* Image de couverture du rapport de campagne */}
+      <CoverImageManager
+        title="Image de couverture du rapport"
+        description="Cette image sera utilisée en page de garde pour l'ensemble des rapports générés pour cette campagne (PDF, exports). Si aucune image n'est téléversée, l'image du service ou l'image par défaut est utilisée."
+        currentCoverUrl={campagne.image_couverture}
+        fallbackCoverUrl={campagne.service?.image_couverture || getServiceCoverImage(campagne.service?.nom)}
+        fallbackBadgeText={campagne.service?.image_couverture ? "Héritée du service" : "Image par défaut système"}
+        uploadEndpoint={`/api/campagnes/${id}/cover`}
+        deleteEndpoint={`/api/campagnes/${id}/cover`}
+        canEdit={isAdmin || (user?.type_user === "SUPERVISEUR_CAMPAGNE" && campagne.id_superviseur === user?.id_user)}
+        onCoverUpdated={(newUrl) => setCampagne((prev) => (prev ? { ...prev, image_couverture: newUrl } : null))}
+      />
 
       {/* Infos + Stats — collapsible */}
       <CollapsibleSection

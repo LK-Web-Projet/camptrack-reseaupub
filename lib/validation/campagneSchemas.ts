@@ -36,7 +36,8 @@ export const campagneCreateSchema = Joi.object({
     'any.required': 'Date de fin requise'
   }),
   id_superviseur: Joi.string().optional().allow(null),
-  id_proforma: Joi.string().optional().allow(null, '')
+  id_proforma: Joi.string().optional().allow(null, ''),
+  image_couverture: Joi.string().uri().optional().allow('', null)
 })
 
 export const campagneUpdateSchema = Joi.object({
@@ -61,7 +62,8 @@ export const campagneUpdateSchema = Joi.object({
   id_proforma: Joi.string().optional().allow(null, ''),
   id_client: Joi.string().optional(),
   id_lieu: Joi.string().optional(),
-  id_service: Joi.string().optional()
+  id_service: Joi.string().optional(),
+  image_couverture: Joi.string().uri().optional().allow('', null)
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification'
 })

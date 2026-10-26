@@ -43,6 +43,22 @@ export const updatePasswordSchema = Joi.object({
   })
 })
 
+// Changement de son propre mot de passe (page Profil) : l'ancien mot de passe est obligatoire
+export const changeOwnPasswordSchema = Joi.object({
+  currentPassword: Joi.string().required().messages({
+    'any.required': 'Mot de passe actuel requis'
+  }),
+  newPassword: Joi.string().min(6).invalid(Joi.ref('currentPassword')).required().messages({
+    'string.min': 'Le mot de passe doit contenir au moins 6 caractères',
+    'any.invalid': "Le nouveau mot de passe doit être différent de l'actuel",
+    'any.required': 'Nouveau mot de passe requis'
+  }),
+  confirmPassword: Joi.any().valid(Joi.ref('newPassword')).required().messages({
+    'any.only': 'Les mots de passe ne correspondent pas',
+    'any.required': 'Confirmation requise'
+  })
+})
+
 export const userCreateSchema = Joi.object({
   email: Joi.string().email().trim().required().messages({
     'string.email': 'Email invalide',

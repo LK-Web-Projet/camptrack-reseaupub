@@ -45,9 +45,11 @@ export default function LoginPage() {
         setError("Email ou mot de passe incorrect.");
         toast.error("Identifiants invalides !");
       }
-    } catch {
-      setError("Une erreur est survenue. Réessayez.");
-      toast.error("Erreur lors de la connexion !");
+    } catch (err) {
+      // login() lève une erreur avec un message affichable quand les tentatives sont bloquées (429)
+      const message = err instanceof Error && err.message ? err.message : "Une erreur est survenue. Réessayez.";
+      setError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }

@@ -29,6 +29,10 @@ interface Prestataire {
   service?: { nom?: string }
   disponible: boolean
   contrat_valide?: boolean | null
+  statut_activite?: "ACTIF" | "PASSIF"
+  jours_inactivite?: number
+  derniere_campagne_date?: string | null
+  derniere_campagne_nom?: string | null
 }
 
 interface Campagne {
@@ -66,6 +70,7 @@ export default function PrestataireTable() {
   const searchFromUrl = searchParam?.get("search") || "";
   const serviceFromUrl = searchParam?.get("serviceId") || "";
   const viewFromUrl = (searchParam?.get("view") || "recent") as "recent" | "all";
+  const statutFromUrl = searchParam?.get("statut") || "";
   const [totalPages, setTotalPages] = useState(1);
   const filterScrollRef = useRef<HTMLDivElement>(null);
   const scrollFilters = (direction: "left" | "right") => {
@@ -138,7 +143,8 @@ export default function PrestataireTable() {
         ...(dateDebut && { dateDebut }),
         ...(dateFin && { dateFin }),
         ...(filterContratValide && { contratValide: filterContratValide }),
-        ...(filterDisponible && { disponible: filterDisponible })
+        ...(filterDisponible && { disponible: filterDisponible }),
+        ...(statutFromUrl && { statutActivite: statutFromUrl })
       })
       const res = await apiClient(`/api/prestataires?${params.toString()}`)
       if (!res.ok) {
@@ -157,7 +163,7 @@ export default function PrestataireTable() {
     } finally {
       setLoading(false)
     }
-  }, [apiClient, page, searchFromUrl, serviceFromUrl, viewFromUrl, selectedCampagne, dateDebut, dateFin, filterContratValide, filterDisponible])
+  }, [apiClient, page, searchFromUrl, serviceFromUrl, viewFromUrl, selectedCampagne, dateDebut, dateFin, filterContratValide, filterDisponible, statutFromUrl])
 
   useEffect(() => {
     fetchPrestataires()
@@ -198,6 +204,7 @@ export default function PrestataireTable() {
     const params = new URLSearchParams(searchParam?.toString());
     params.set('view', 'recent');
     params.delete('serviceId');
+    params.delete('statut');
     params.set('page', '1');
     router.push(`${pathname}?${params.toString()}`);
   };
@@ -206,6 +213,21 @@ export default function PrestataireTable() {
     const params = new URLSearchParams(searchParam?.toString());
     params.set('view', 'all');
     params.delete('serviceId');
+    params.delete('statut');
+    params.set('page', '1');
+    router.push(`${pathname}?${params.toString()}`);
+  };
+
+  const onSelectStatut = (statut: string) => {
+    const params = new URLSearchParams(searchParam?.toString());
+    if (statutFromUrl === statut) {
+      // Désactiver le filtre si déjà actif
+      params.delete('statut');
+    } else {
+      params.set('statut', statut);
+      params.set('view', 'all');
+      params.delete('serviceId');
+    }
     params.set('page', '1');
     router.push(`${pathname}?${params.toString()}`);
   };
@@ -230,7 +252,7 @@ export default function PrestataireTable() {
     setDateFin("")
     setFilterContratValide("")
     setFilterDisponible("")
-    // Réinitialiser l'URL
+    // Réinitialiser l'URL (efface aussi statut)
     router.push(pathname);
   }
 
@@ -294,7 +316,7 @@ export default function PrestataireTable() {
           <button
             onClick={onSelectRecent}
             className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
-              viewFromUrl === 'recent' && !serviceFromUrl
+              viewFromUrl === 'recent' && !serviceFromUrl && !statutFromUrl
                 ? 'bg-[#d61353] text-white shadow-sm'
                 : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50'
             }`}
@@ -305,13 +327,40 @@ export default function PrestataireTable() {
           <button
             onClick={onSelectAll}
             className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition ${
-              viewFromUrl === 'all' && !serviceFromUrl
+              viewFromUrl === 'all' && !serviceFromUrl && !statutFromUrl
                 ? 'bg-[#d61353] text-white shadow-sm'
                 : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50'
             }`}
           >
             <LayoutGrid className="w-3.5 h-3.5" />
             Tout
+          </button>
+
+          {/* Filtres rapides d'activité (règle 3 mois) */}
+          <span className="shrink-0 w-px h-5 bg-gray-200 dark:bg-gray-700 mx-1" />
+
+          <button
+            onClick={() => onSelectStatut("ACTIF")}
+            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition ${
+              statutFromUrl === "ACTIF"
+                ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/30 ring-2 ring-emerald-400"
+                : "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100"
+            }`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full bg-emerald-500 ${statutFromUrl === "ACTIF" ? "animate-pulse" : ""}`} />
+            Actifs (&lt; 3 mois)
+          </button>
+
+          <button
+            onClick={() => onSelectStatut("PASSIF")}
+            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition ${
+              statutFromUrl === "PASSIF"
+                ? "bg-gray-700 text-white shadow-sm ring-2 ring-gray-400"
+                : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-200"
+            }`}
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
+            Passifs (≥ 3 mois)
           </button>
 
           {services.length > 0 && (
@@ -346,9 +395,10 @@ export default function PrestataireTable() {
       {/* Filtres */}
       {showFilters && (
         <div className="mb-5 p-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {[
               { label: "Campagne", value: selectedCampagne, onChange: setSelectedCampagne, options: [["", "Toutes les campagnes"], ...campagnes.map(c => [c.id_campagne, c.nom_campagne])] },
+              { label: "Activité (3 mois)", value: statutFromUrl, onChange: (v: string) => onSelectStatut(v), options: [["", "Tous les statuts"], ["ACTIF", "Actif (< 3 mois)"], ["PASSIF", "Passif (≥ 3 mois)"]] },
               { label: "Contrat validé", value: filterContratValide, onChange: setFilterContratValide, options: [["", "Tous"], ["true", "Oui"], ["false", "Non"]] },
               { label: "Disponibilité", value: filterDisponible, onChange: setFilterDisponible, options: [["", "Tous"], ["true", "Disponible"], ["false", "Indisponible"]] },
             ].map(({ label, value, onChange, options }) => (
@@ -395,7 +445,7 @@ export default function PrestataireTable() {
             <table className="min-w-full">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
-                  {["Prestataire", "Contact", "Service", "Plaque", "Contrat", "Dispo", "Actions"].map(h => (
+                  {["Prestataire", "Contact", "Service", "Plaque", "Activité", "Contrat", "Dispo", "Actions"].map(h => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{h}</th>
                   ))}
                 </tr>
@@ -426,6 +476,30 @@ export default function PrestataireTable() {
                       {p.plaque ? (
                         <span className="font-mono font-medium text-gray-700 dark:text-gray-300">{p.plaque}</span>
                       ) : "—"}
+                    </td>
+                    {/* Colonne Activité (Actif / Passif) */}
+                    <td className="px-4 py-3.5">
+                      {p.statut_activite === "ACTIF" ? (
+                        <div className="flex flex-col items-start">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 ring-1 ring-emerald-200 dark:ring-emerald-800">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            Actif
+                          </span>
+                          <span className="text-[11px] text-gray-400 mt-0.5">
+                            {p.jours_inactivite === 0 ? "En cours / Récent" : `Il y a ${p.jours_inactivite}j`}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-start">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300 ring-1 ring-gray-200 dark:ring-gray-600">
+                            <span className="w-1.5 h-1.5 rounded-full bg-gray-400" />
+                            Passif
+                          </span>
+                          <span className="text-[11px] text-gray-400 mt-0.5">
+                            {p.jours_inactivite ? `Inactif +${p.jours_inactivite}j` : "Inactif > 3 mois"}
+                          </span>
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3.5">
                       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ring-1 ${p.contrat_valide ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 ring-emerald-200 dark:ring-emerald-800" : "bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400 ring-red-200 dark:ring-red-800"}`}>
@@ -473,8 +547,22 @@ export default function PrestataireTable() {
 
       <AddPrestaireModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onAddPrestataire={handleAddPrestataire} />
       {prestaireToEdit && <EditPrestaireModal isOpen={isEditModalOpen} prestataire={prestaireToEdit as any} services={services} onClose={() => setIsEditModalOpen(false)} onEditPrestataire={handleEditPrestataire} />}
-      {prestaireForPhoto && <QuickAddPhotoModal isOpen={isPhotoModalOpen} prestataireId={prestaireForPhoto.id_prestataire} onClose={() => { setIsPhotoModalOpen(false); setPrestaireForPhoto(null); }} onPhotosAdded={() => { setIsPhotoModalOpen(false); setPrestaireForPhoto(null); }} />}
-      {prestaireForFile && <QuickAddFileModal isOpen={isFileModalOpen} prestataireId={prestaireForFile.id_prestataire} onClose={() => { setIsFileModalOpen(false); setPrestaireForFile(null); }} onFilesAdded={() => { setIsFileModalOpen(false); setPrestaireForFile(null); }} />}
+      {prestaireForPhoto && (
+        <QuickAddPhotoModal 
+          isOpen={isPhotoModalOpen} 
+          prestataireId={prestaireForPhoto.id_prestataire} 
+          onClose={() => { setIsPhotoModalOpen(false); setPrestaireForPhoto(null); }} 
+          onPhotosAdded={() => { setIsPhotoModalOpen(false); setPrestaireForPhoto(null); fetchPrestataires(); }} 
+        />
+      )}
+      {prestaireForFile && (
+        <QuickAddFileModal 
+          isOpen={isFileModalOpen} 
+          prestataireId={prestaireForFile.id_prestataire} 
+          onClose={() => { setIsFileModalOpen(false); setPrestaireForFile(null); }} 
+          onFilesAdded={() => { setIsFileModalOpen(false); setPrestaireForFile(null); fetchPrestataires(); }} 
+        />
+      )}
       <DeletePrestaireModal isOpen={isDeleteOpen} prestataire={prestaireToDelete} onClose={() => { setIsDeleteOpen(false); setPrestaireToDelete(null); }} onConfirm={handleDeletePrestataire} />
     </div>
   )

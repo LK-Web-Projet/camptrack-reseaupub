@@ -6,6 +6,7 @@ import { prestataireUpdateSchema, validateData } from "@/lib/validation/prestata
 import { validateDonnees } from "@/lib/validation/champsDynamiquesSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { Prisma, TypePanneau } from "@prisma/client";
+import { conditionPrestataireActif, enrichirStatutActivite } from "@/lib/business/statutActivite";
 
 interface PrestataireUpdateInput {
   id_service?: string;
@@ -88,6 +89,7 @@ export async function GET(
               }
             },
             date_creation: true,
+            date_fin: true,
             status: true,
             image_affiche: true
           },
@@ -124,7 +126,12 @@ export async function GET(
       throw new AppError("Prestataire non trouvé", 404);
     }
 
-    return NextResponse.json({ prestataire });
+    const estActif = (await prisma.prestataire.count({
+      where: { AND: [{ id_prestataire: prestataireId }, conditionPrestataireActif()] }
+    })) > 0;
+    const prestataireEnrichi = enrichirStatutActivite(prestataire, estActif);
+
+    return NextResponse.json({ prestataire: prestataireEnrichi });
 
   } catch (error) {
     return handleApiError(error);

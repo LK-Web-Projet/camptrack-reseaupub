@@ -495,8 +495,10 @@ export type ReportData = {
         description: string | null;
         dateDebut: string | Date | null;
         dateFin: string | Date | null;
+        imageCouverture?: string | null;
     };
     serviceNom: string;
+    imageCouverture?: string | null;
     kpis: {
         nbPrestatairesCible: number | null;
         totalPrestataires: number;
@@ -556,14 +558,16 @@ const CoverSlide = ({
     campagneNom,
     serviceNom,
     coverImageOverride,
+    customCoverImage,
     accentColor,
 }: {
     campagneNom: string;
     serviceNom: string;
     coverImageOverride?: string;
+    customCoverImage?: string | null;
     accentColor?: string;
 }) => {
-    const coverImg = coverImageOverride || getServiceCoverImage(serviceNom);
+    const coverImg = coverImageOverride || customCoverImage || getServiceCoverImage(serviceNom);
     const labels   = getServiceLabels(serviceNom);
     const palette  = accentColor ? deriveReportPalette(accentColor) : null;
     return (
@@ -904,6 +908,7 @@ export default function CampaignReport({ data, coverImageOverride, accentColor }
                 campagneNom={data.campagne.nom ?? ""}
                 serviceNom={data.serviceNom ?? ""}
                 coverImageOverride={coverImageOverride}
+                customCoverImage={data.imageCouverture || data.campagne.imageCouverture}
                 accentColor={accentColor}
             />
             <StatsSlide data={data} accentColor={accentColor} />

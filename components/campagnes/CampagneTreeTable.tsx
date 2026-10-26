@@ -16,6 +16,7 @@ interface CampagneNode {
   id_campagne: string;
   nom_campagne: string;
   numero_campagne?: string | null;
+  id_superviseur?: string | null;
   date_debut?: string;
   date_fin?: string;
   status?: string;
@@ -40,7 +41,9 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
 export default function CampagneTreeTable() {
   const { apiClient, user } = useAuth();
   const isAdmin = user?.type_user === "ADMIN";
-  const canEdit = isAdmin || user?.type_user === "SUPERVISEUR_CAMPAGNE";
+  // Un superviseur ne modifie que les campagnes dont il est le superviseur assigné (contrôlé aussi côté API).
+  const canEdit = (c: CampagneNode) =>
+    isAdmin || (user?.type_user === "SUPERVISEUR_CAMPAGNE" && c.id_superviseur === user.id_user);
 
   const [roots, setRoots] = useState<CampagneNode[]>([]);
   const [loading, setLoading] = useState(false);
@@ -262,7 +265,7 @@ export default function CampagneTreeTable() {
                   <Eye className="w-4 h-4" />
                 </button>
               </Link>
-              {canEdit && (
+              {canEdit(node) && (
                 <>
                   <button title="Modifier" onClick={() => { setCampagneToEdit(node); setIsEditModalOpen(true) }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
                     <Pencil className="w-4 h-4" />
@@ -330,7 +333,7 @@ export default function CampagneTreeTable() {
                   <Eye className="w-4 h-4" />
                 </button>
               </Link>
-              {canEdit && (
+              {canEdit(desc) && (
                 <>
                   <button title="Modifier" onClick={() => { setCampagneToEdit(desc); setIsEditModalOpen(true) }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
                     <Pencil className="w-4 h-4" />

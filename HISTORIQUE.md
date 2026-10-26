@@ -5,6 +5,244 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-10-26 — Migrations suivies et appliquées automatiquement (audit E9)
+
+**Pourquoi :** les changements de schéma étaient des `.sql` ad hoc appliqués à la main sur Supabase puis
+sur le VPS (`docker exec … db execute`). Un oubli cassait la prod (incident du 2026-10-07) et
+`image_couverture` allait refaire la même chose. `migrate deploy` tournait déjà au démarrage mais ne
+voyait aucun de ces fichiers.
+
+**Quoi :** baseline `prisma/migrations/0_init` (schéma de `main`, généré sans connexion à une base),
+puis `20261026000000_add_image_couverture` (`IF NOT EXISTS`, Supabase avait déjà les colonnes).
+`infra/start.sh` marque `0_init` appliquée sur une base qui a déjà les tables (sans exécuter son SQL),
+lance `migrate deploy`, et écrit dans les logs tout écart restant entre la base et le schéma. Anciens
+`.sql` archivés dans `prisma/migrations_archive/sql_ad_hoc_avant_baseline/`. Nouveau script
+`pnpm migration:new <nom>` (aucune connexion base) et étape CI qui échoue si le schéma change sans
+migration. Procédure : `docs/MIGRATIONS.md`. Supabase vérifiée identique au schéma avant la baseline.
+Prod VPS vérifiée (`migrate diff` en lecture seule) : aucune table ni colonne manquante, seulement 12 index
+et 3 clés étrangères aux noms donnés par les anciens `.sql` ; `20261026000001_aligner_noms_index` les
+renomme aux noms Prisma (seulement si l'ancien nom existe, donc sans effet sur Supabase).
+
+## 2026-10-26 — Corrections avant mise en prod (prestataires, couvertures)
+
+**Pourquoi / quoi :**
+- Documents prestataire jamais supprimés de Cloudinary : en `raw` l'extension fait partie du public_id
+  et `deleteFromCloudinary` la retirait ; les images envoyées comme documents étaient supprimées en `raw`.
+- L'extension des documents venait du nom de fichier envoyé (un PDF renommé `.html` restait `.html`) :
+  elle n'est gardée que si elle correspond au format détecté.
+- Actif/Passif calculé de trois façons (filtre, liste, détail) qui pouvaient se contredire : une seule
+  règle dans `lib/business/statutActivite.ts`.
+- Affichage : `&gt;` littéral, `hover:bg-violet-750` inexistant, HEIC refusé côté navigateur sous Windows.
+
+## 2026-10-20 — Nettoyage des fichiers inutilisés
+
+**Pourquoi :** fichiers jamais importés (ni localement ni sur la branche distante au moment du nettoyage),
+qui alourdissaient le projet et dont certains écrivaient en base partagée.
+
+**Supprimés :** `test-json.ts` ; composants `campagnes/CampagneTable.tsx` (remplacé par `CampagneTreeTable`),
+`campagnes/VerificationMaterielleModal.tsx`, `photos-terrain/PhotoRapportPDF.tsx`, `Layouts/DashboardLayout.tsx`,
+`search-form.tsx`, `version-switcher.tsx`, `ui/avatar|collapsible|radio-group|sonner|switch.tsx` ;
+`lib/middleware/tokenBlacklist.ts`, `lib/swagger/config.ts` ; scripts `test-export`, `test-etat-vehicule`,
+`verify-incident-crud`, `check-notifications` (ce dernier créait des utilisateurs en base). Dépendances retirées
+avec eux : `@radix-ui/react-avatar|collapsible|radio-group|switch`, `sonner`, `next-themes`, `swagger-jsdoc`,
+`@types/swagger-jsdoc`. `discord.txt` déplacé en `docs/idee-integration-discord.md`.
+
+**Conservés volontairement :** `ui/badge` (fonctionnalité vidéos), `prisma/seeds/notificationRules.ts` (règles
+de notification pour une base neuve), `scripts/export-all.ts`, `scripts/gen-pdf-assets.js` (génère
+`lib/pdf-assets.ts`), scripts de backfill/correction de données (à rejouer éventuellement sur le VPS).
+Tout fichier supprimé reste récupérable dans l'historique git.
+
+## 2026-10-20 — Uploads, refresh token multi-onglets, dépendances (audit M3, M6)
+
+**Pourquoi :**
+- Les routes d'upload se fiaient au type MIME déclaré par le navigateur ; `prestataires/upload` et
+  `photos-terrain/upload` acceptaient tout `image/*`, SVG avec script compris, et `prestataires/upload`,
+  `incidents/upload`, `materiels-cases/upload` n'avaient pas de limite de taille.
+- Refresh token : aucune détection de vol. Et avec deux onglets ouverts, si les deux renouvelaient la session
+  en même temps, l'un échouait, se déconnectait, et sa déconnexion révoquait le nouveau token de l'autre onglet
+  (cookie partagé) → les deux onglets déconnectés.
+
+**Ce qui a changé :**
+- `lib/utils/uploadValidation.ts` : format reconnu sur les premiers octets du fichier (JPEG, PNG, GIF, WebP,
+  HEIC, PDF, Office). Appliqué aux 6 routes d'upload d'images/fichiers, avec 10 Mo max. HEIC converti en JPEG
+  par Cloudinary aussi dans `prestataires/upload` et `photos-terrain/upload` (comme les rapports journaliers).
+- `api/auth/refresh` : un token déjà utilisé est accepté s'il a été remplacé il y a moins de 30 s (onglet
+  simultané) ; au-delà, réutilisation = vol présumé → toutes les sessions de l'utilisateur fermées et
+  `AuditLog` `REFRESH_TOKEN_REUTILISE`. Un token fermé par une déconnexion (présent dans `RevokedToken`) reçoit
+  un simple 401. Tests : `app/api/auth/refresh/route.test.ts`.
+- Dépendances inutilisées retirées : `swagger-ui-express`, `swagger-ui-react`, `node-fetch`, `jwt-decode`,
+  `cookie`, `@types/cookie`, `@vercel/blob`.
+
+**À savoir :** pas de colonne `revoked_at` sur `refresh_tokens` (migration reportée) : la fenêtre de 30 s est
+calculée sur la date de création du token le plus récent de l'utilisateur. Une perte réseau pendant un refresh
+(réponse perdue, ancien cookie conservé) au-delà de 30 s ferme toutes les sessions de l'utilisateur : c'est le
+prix de la détection de vol.
+
+## 2026-10-20 — Email réservé à l'ADMIN, XSS documents Word, CI avant déploiement, routes cron (audit E4, E8, M1, M2)
+
+**Pourquoi :**
+- Règle validée : l'email d'un utilisateur ne se change que par l'ADMIN ; le mot de passe par l'utilisateur
+  lui-même (page Profil) ou par l'ADMIN (gestion des utilisateurs). Le formulaire email du Profil échouait
+  pour les non-admins.
+- Le HTML produit par mammoth (.docx) était injecté tel quel : un lien `javascript:` dans un document
+  s'exécutait chez chaque lecteur.
+- Le déploiement partait en prod à chaque push sur `main` sans aucun test.
+- `/api/cron/cleanup` sans protection ; `/api/prestataires/cron` et `/api/notifications/generate`
+  comparaient le secret avec `!==` (comparaison non timing-safe).
+
+**Ce qui a changé :**
+- `components/profil/profil.tsx` : email en lecture seule (« contactez un administrateur ») sauf pour l'ADMIN.
+- `lib/utils/sanitizeDocumentHtml.ts` (dépendance `sanitize-html`) appliqué dans
+  `api/documentation/[id]/contenu` : liste blanche de balises, liens http/https/mailto/ancres seulement,
+  images en data URI conservées.
+- `.github/workflows/ci.yml` (pull requests + appelé par `deploy.yml` avant le build) : `prisma generate`,
+  `tsc --noEmit` et `pnpm test` bloquants, ESLint non bloquant. La notification Discord signale aussi un
+  échec des vérifications.
+- Les trois routes cron utilisent `verifyIntegrationKey(request, "CRON_SECRET")`.
+
+**À savoir :** ESLint deviendra bloquant en retirant `continue-on-error` dans `ci.yml` une fois ses erreurs
+existantes corrigées. Les tests Playwright ne tournent pas en CI (base de données nécessaire). Tout appelant
+externe de `/api/cron/cleanup` doit maintenant envoyer `Authorization: Bearer <CRON_SECRET>`.
+
+## 2026-10-20 — Paiements, mots de passe, déconnexion (audit E3, E6)
+
+**Pourquoi :**
+- Paiements : un double-clic (ou deux comptables en même temps) créait deux dépenses non annulables dans la
+  caisse de l'app Finance, rien n'empêchait de payer plus que le dû, et le statut était calculé sur une
+  lecture faite avant l'écriture.
+- Mots de passe : changer un mot de passe ne fermait pas les sessions ouvertes (refresh token valide 7 j).
+  La page Profil appelait `/api/auth/change-password`, route qui n'existait pas : changer son propre mot
+  de passe échouait toujours.
+- Le bouton de déconnexion du header n'envoyait pas le token d'accès : il n'était pas révoqué.
+
+**Ce qui a changé :**
+- `lib/business/paiement.ts` (fichier vide jusque-là) : `calculerStatut`, `verifierMontantTransaction`,
+  verrou en mémoire par paiement. `POST /api/paiements/detail/[id]/transactions` : 409 si une transaction est
+  déjà en cours sur ce paiement, 400 si le montant dépasse le reste à payer ou si le paiement est soldé (vérifié
+  avant l'appel Finance), transaction + statut écrits dans un `$transaction` avec total recalculé en base.
+  Si l'écriture locale échoue après l'acceptation par Finance : `AuditLog` `TRANSACTION_ORPHELINE` avec le
+  n° d'écriture de caisse, et message demandant de ne pas ressaisir. `TransactionModal` : garde `useRef`
+  contre le double-clic.
+- `PUT /api/users/[id]/password` (admin) révoque tous les refresh tokens de l'utilisateur.
+- Nouvelle route `POST /api/auth/change-password` (page Profil) : mot de passe actuel vérifié, nouveau
+  différent de l'actuel, autres sessions fermées (la session en cours est conservée).
+- `DashboardHeader` utilise `logout()` d'AuthContext.
+
+**À savoir :** le verrou des paiements est en mémoire (une seule instance, comme l'anti brute-force). Pour
+retrouver les dépenses Finance sans transaction CampTrack : `audit_logs` où `action = 'TRANSACTION_ORPHELINE'`.
+La page Profil permet aussi de changer son email via `PUT /api/users/[id]`, réservé à l'ADMIN : cela échoue
+toujours pour les autres rôles (non corrigé, décision métier en attente).
+
+## 2026-10-20 — Anti brute-force, notifications, en-têtes de sécurité, bouton Renouveler (audit E1, E2, E5)
+
+**Pourquoi :** connexions illimitées (15 échecs d'affilée sans blocage) ; n'importe quel utilisateur
+pouvait supprimer / marquer lue la notification d'un autre ; aucun en-tête de sécurité HTTP. Le bouton
+« Renouveler » était affiché aux superviseurs alors que l'API le réserve à l'ADMIN.
+
+**Ce qui a changé :**
+- `lib/auth/loginRateLimit.ts` + `api/auth/login` : 5 échecs par IP + email ou 20 par IP sur 15 min →
+  429 avec `Retry-After`. Une connexion réussie remet le compteur du compte à zéro. `login()`
+  (AuthContext) lève alors une erreur dont le message est affiché par les deux pages de connexion.
+- Notifications : les 5 routes passent par `requireAuth` (révocation et compte désactivé vérifiés,
+  401 au lieu de 500 sur token expiré, plus de message d'erreur interne renvoyé) ; lecture et
+  suppression filtrées par `user_id` (404 sinon). `useNotifications` et la page Notifications utilisent
+  `apiClient` : le hook faisait son propre `/api/auth/refresh`, qui pouvait entrer en concurrence avec
+  celui d'AuthContext et déconnecter l'utilisateur (même cause que l'audit C5).
+- `next.config.ts` : `poweredByHeader: false`, `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options`,
+  `Referrer-Policy`, HSTS en production.
+- `DetailCampagne` : bouton « Renouveler » réservé à l'ADMIN.
+
+**À savoir :** les compteurs anti brute-force sont en mémoire : ils repartent à zéro au redémarrage et ne
+fonctionnent correctement qu'avec une seule instance de l'app. Derrière le reverse proxy du VPS, l'IP lue
+est la première de `x-forwarded-for` : vérifier que le proxy écrase cet en-tête (sinon un attaquant peut le
+falsifier pour contourner le blocage par IP ; le blocage par compte reste efficace). Pas encore de CSP.
+Tout appel API côté navigateur doit passer par `apiClient`, jamais par un `fetch` qui gère lui-même le refresh.
+
+## 2026-10-20 — Un superviseur ne modifie plus que ses propres campagnes (audit C6)
+
+**Pourquoi :** tout `SUPERVISEUR_CAMPAGNE` pouvait modifier n'importe quelle campagne (infos, statut,
+fichiers, affectations de prestataires) et même changer son superviseur, alors que la règle voulue
+(`lib/permissions.ts`) est « le superviseur peut modifier la sienne ». Décision validée : seulement les
+campagnes où il est le superviseur assigné ; les campagnes sans superviseur sont réservées à l'ADMIN.
+
+**Ce qui a changé :**
+- Nouveau `requireCampagneEcriture(req, campagneId, roles)` dans `lib/middleware/authMiddleware.ts`
+  (et non dans `lib/permissions.ts`, importé côté navigateur) : ADMIN → tout ; superviseur → 403 si
+  `campagne.id_superviseur` n'est pas lui ; 404 si la campagne n'existe pas.
+- Appliqué aux écritures de `campagnes/[id]` : PUT, `status` PUT, `fichiers` POST/DELETE,
+  `prestataires` POST/PUT/DELETE, `prestataires/[prestataireId]/equipements` POST et `.../photo` DELETE.
+- `PUT /api/campagnes/[id]` : seul l'ADMIN peut changer `id_superviseur` (403 sinon).
+- `id_superviseur` renvoyé par la liste, l'arbre et le détail des campagnes ; `CampagneTable`,
+  `CampagneTreeTable` et `DetailCampagne` n'affichent les actions de modification qu'à l'ADMIN et au
+  superviseur assigné.
+- Tests : 6 cas `requireCampagneEcriture` dans `lib/middleware/authMiddleware.test.ts`.
+
+**À savoir :** une campagne créée sans superviseur n'est modifiable par aucun superviseur tant que
+l'ADMIN ne lui en assigne pas un. Toute nouvelle route d'écriture sous `campagnes/[id]` doit utiliser
+`requireCampagneEcriture` plutôt que `requireRoles`. Les rapports journaliers ne sont pas concernés
+(le superviseur n'y a pas de droit d'écriture).
+
+## 2026-10-20 — Sauvegarde SQL et export prestataires retirés de git (audit C1, étape 1)
+
+**Pourquoi :** `backups/backup-2026-06-17T10-50-21-731Z.sql` (dump complet : hashes de mots de passe,
+refresh tokens, clients, prestataires) et `data/prestataires.xlsx` étaient versionnés.
+
+**Ce qui a changé :** fichiers retirés du suivi (`git rm --cached`, toujours présents sur le disque),
+`/backups/` et `/data/` ajoutés à `.gitignore` et `.dockerignore`. Les futures sauvegardes de
+`pnpm db:backup` ne seront donc plus commitées.
+
+**Reste à faire :** les fichiers sont toujours dans l'historique git. Il faut purger l'historique
+(`git filter-repo --path backups --path data/prestataires.xlsx --invert-paths`), faire un force-push
+coordonné avec l'équipe (re-clone ensuite), puis changer `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET`
+et faire changer les mots de passe.
+
+## 2026-10-20 — Déconnexions intempestives à l'expiration du token (audit C5)
+
+**Pourquoi :** quand le token d'accès (15 min) expirait sur une page qui lance plusieurs requêtes à la
+fois (ou au chargement, avant la fin du refresh initial), chaque requête en 401 lançait son propre
+`/api/auth/refresh` avec le même refresh token. Le serveur le fait tourner (usage unique) : le premier
+refresh réussissait, les suivants recevaient 401 et `apiClient` appelait `logout()` → retour à la page de
+connexion avec « Session expirée » alors que la session était valide.
+
+**Ce qui a changé** (`app/context/AuthContext.tsx`) :
+- `checkSession` mutualise le refresh : un seul appel réseau en cours, partagé par tous les appelants.
+- Le token est gardé dans une ref (`tokenRef`) et non plus en state : `apiClient` lit toujours le token
+  courant, et une requête partie avec un ancien token réessaie avec le nouveau sans relancer de refresh.
+- `apiClient` et `logout` ont maintenant une identité stable (ils ne changent plus à chaque refresh) :
+  les `useEffect` qui en dépendent ne se relancent plus à chaque renouvellement du token.
+- Test : `app/context/AuthContext.test.tsx` (échoue sur l'ancien code, passe sur le nouveau).
+- `vitest.config.ts` : `pool: 'threads'` (le pool `forks` plantait sous Windows) et exclusion de `e2e/`.
+
+## 2026-10-20 — Fermeture de 3 routes exposées (audit C2, C3, C4)
+
+**Pourquoi :** failles reproduites par la suite Playwright : n'importe qui pouvait réaffecter le
+superviseur d'une campagne, lire la liste des campagnes à désinstaller, et utiliser `/api/image-proxy`
+pour faire lire au serveur des URL internes (SSRF).
+
+**Ce qui a changé :**
+- `PATCH /api/campagnes/[id]/superviseur` : `requireAdmin` (non utilisée par le front).
+- `GET /api/campagnes/finished` : `requireRoles(ROLES.desinstallation.lecture)` (la page passe déjà par `apiClient`).
+- `GET /api/image-proxy` : uniquement `https://res.cloudinary.com` et `*.public.blob.vercel-storage.com`,
+  réponse `image/*` obligatoire, 15 Mo max, redirections refusées. Volontairement sans auth : les 5 composants
+  PDF l'appellent par `fetch` sans token.
+
+**À savoir :** une image hébergée ailleurs ne passe plus par le proxy ; `pdf-image-loader` retombe alors sur
+l'URL d'origine (comportement déjà existant en cas d'échec). Pour un nouvel hébergeur d'images, l'ajouter
+dans `isHoteAutorise` ET dans `images.remotePatterns` de `next.config.ts`.
+
+## 2026-10-20 — Audit complet + suite Playwright de sécurité
+
+**Pourquoi :** audit demandé (failles, insuffisances, améliorations). Rapport complet et plan d'action
+dans `docs/AUDIT_2026-10-20.md`.
+
+**Ce qui a changé :** ajout de Playwright (`playwright.config.ts`, `e2e/audit-securite.spec.ts`) et du
+skill projet `.claude/skills/audit-playwright`. Les tests décrivent le comportement sécurisé attendu :
+6 sont rouges à date (routes `campagnes/[id]/superviseur` et `campagnes/finished` sans auth, SSRF
+`image-proxy`, pas d'anti brute-force, pas d'en-têtes de sécurité, `X-Powered-By`). Aucun code applicatif modifié.
+
+**À savoir :** la suite tourne contre la base du `.env` (Supabase partagée) : elle ne doit jamais écrire
+en base. `vitest` doit être lancé avec `--pool=threads` sous Windows (le pool `forks` plante).
+
 ## 2026-10-12 — Pages vides dans les PDF rapport journalier / rapport global
 
 **Pourquoi :** des pages ne contenant que l'en-tête et le pied de page apparaissaient à certains

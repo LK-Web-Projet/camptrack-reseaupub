@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { autoReleaseProviders } from "@/lib/utils/providerAutoRelease";
 import { handleApiError } from "@/lib/utils/errorHandler";
+import { verifyIntegrationKey } from "@/lib/integrationAuth";
 
 /**
  * GET /api/prestataires/cron
@@ -13,27 +14,9 @@ import { handleApiError } from "@/lib/utils/errorHandler";
  */
 export async function GET(request: NextRequest) {
     try {
-        // Vérification de la clé secrète pour sécuriser l'endpoint
-        const authHeader = request.headers.get('authorization');
-        const cronSecret = process.env.CRON_SECRET;
-
-        if (!cronSecret) {
-            console.error('[CRON-PROVIDERS] CRON_SECRET non configuré dans les variables d\'environnement');
-            return NextResponse.json(
-                { error: 'Configuration serveur manquante' },
-                { status: 500 }
-            );
-        }
-
-        // Vérifier le token d'autorisation
-        const expectedAuth = `Bearer ${cronSecret}`;
-        if (authHeader !== expectedAuth) {
-            console.warn('[CRON-PROVIDERS] Tentative d\'accès non autorisée à l\'endpoint cron');
-            return NextResponse.json(
-                { error: 'Non autorisé' },
-                { status: 401 }
-            );
-        }
+        // Vérification de la clé secrète (comparaison timing-safe)
+        const refus = verifyIntegrationKey(request, 'CRON_SECRET');
+        if (refus) return refus;
 
         // Exécuter l'auto-libération
         // console.log('[CRON-PROVIDERS] Démarrage de l\'auto-libération des prestataires...');

@@ -39,7 +39,9 @@ export async function GET(request: NextRequest) {
           id_service: true,
           nom: true,
           description: true,
+          image_couverture: true,
           mode_rapport: true,
+          necessite_vehicule: true,
           created_at: true,
           _count: {
             select: {
@@ -84,7 +86,7 @@ export async function POST(request: NextRequest) {
       throw new AppError(validation.error, 400);
     }
 
-    const { nom, description } = validation.data;
+    const { nom, description, image_couverture } = validation.data;
 
     // Vérifier si un service avec le même nom existe déjà
     const existingService = await prisma.service.findFirst({
@@ -104,12 +106,14 @@ export async function POST(request: NextRequest) {
     const service = await prisma.service.create({
       data: {
         nom,
-        description: description || null
+        description: description || null,
+        image_couverture: image_couverture || null
       },
       select: {
         id_service: true,
         nom: true,
         description: true,
+        image_couverture: true,
         created_at: true
       }
     });

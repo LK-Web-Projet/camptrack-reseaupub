@@ -11,10 +11,42 @@ const fileAddSchema = Joi.object({
         Joi.object({
             url: Joi.string().uri().required(),
             nom: Joi.string().required(),
-            type: Joi.string().optional()
+            type: Joi.string().optional().allow("", null)
         })
     ).required().min(1)
 });
+
+// GET /api/prestataires/[id]/files - Récupérer les fichiers d'un prestataire
+export async function GET(
+    request: NextRequest,
+    { params }: { params: Promise<{ id: string }> }
+) {
+    try {
+        const authCheck = await requireRoles(request, ROLES.prestataires.lecture);
+        if (!authCheck.ok) return authCheck.response;
+
+        const { id } = await params;
+        const prestataireId = id;
+
+        const existingPrestataire = await prisma.prestataire.findUnique({
+            where: { id_prestataire: prestataireId }
+        });
+
+        if (!existingPrestataire) {
+            throw new AppError("Prestataire non trouvé", 404);
+        }
+
+        const files = await prisma.prestataireFichier.findMany({
+            where: { id_prestataire: prestataireId },
+            orderBy: { created_at: "desc" }
+        });
+
+        return NextResponse.json(files);
+
+    } catch (error) {
+        return handleApiError(error);
+    }
+}
 
 // POST /api/prestataires/[id]/files - Ajouter des fichiers à un prestataire existant
 export async function POST(
@@ -54,7 +86,8 @@ export async function POST(
         });
 
         const updatedFiles = await prisma.prestataireFichier.findMany({
-            where: { id_prestataire: prestataireId }
+            where: { id_prestataire: prestataireId },
+            orderBy: { created_at: "desc" }
         });
 
         return NextResponse.json({

@@ -11,6 +11,8 @@ import ServiceChampsPrestataireManager from "@/components/services/ServiceChamps
 import type { ServiceChampPrestataire } from "@/components/services/ServiceChampPrestataireFormModal";
 import MaterielsServiceManager from "@/components/services/MaterielsServiceManager";
 import type { MaterielService } from "@/components/services/MaterielServiceFormModal";
+import CoverImageManager from "@/components/common/CoverImageManager";
+import { getServiceCoverImage } from "@/lib/pdf-service-map";
 
 type ModeRapportService = "INSTALLATION_SIMPLE" | "DEPLOIEMENT_JOURNALIER" | "VISITE_PONCTUELLE";
 
@@ -18,6 +20,7 @@ interface ServiceDetail {
   id_service: string;
   nom: string;
   description: string | null;
+  image_couverture?: string | null;
   mode_rapport: ModeRapportService;
   mot_renouvellement: string | null;
   necessite_vehicule: boolean;
@@ -171,6 +174,18 @@ export default function DetailService({ id }: { id: string }) {
           </div>
         </div>
       </div>
+
+      <CoverImageManager
+        title="Image de couverture par défaut du service"
+        description="Cette image sera utilisée en page de garde pour les rapports de campagne liés à ce service lorsqu'aucune image de couverture spécifique à la campagne n'est téléversée."
+        currentCoverUrl={service.image_couverture}
+        fallbackCoverUrl={getServiceCoverImage(service.nom)}
+        fallbackBadgeText="Image par défaut système"
+        uploadEndpoint={`/api/services/${id}/cover`}
+        deleteEndpoint={`/api/services/${id}/cover`}
+        canEdit={isAdmin}
+        onCoverUpdated={(newUrl) => setService((prev) => (prev ? { ...prev, image_couverture: newUrl } : null))}
+      />
 
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
         <div className="flex items-center gap-3 mb-4">

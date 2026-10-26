@@ -1,0 +1,60 @@
+name: CI — Camptrack
+
+# Vérifications lancées sur chaque pull request, et appelées par deploy.yml avant tout build :
+# une mise en production ne part plus si le typage ou les tests échouent.
+on:
+  pull_request:
+  workflow_call:
+
+jobs:
+  check:
+    name: Typage & tests
+    runs-on: ubuntu-latest
+    # Base jetable, seulement pour rejouer les migrations (aucun lien avec Supabase ou la prod).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: shadow
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Installation
+        run: pnpm install --frozen-lockfile
+
+      - name: Client Prisma
+        run: pnpm exec prisma generate
+
+      # Échoue si schema.prisma a changé sans migration correspondante (pnpm migration:new), ou si une
+      # migration ne passe pas sur une base vide : sinon la prod démarrerait avec des colonnes manquantes.
+      - name: Migrations à jour avec le schéma
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shadow
+        run: pnpm exec prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url postgresql://postgres:postgres@localhost:5432/shadow --exit-code
+
+      - name: TypeScript
+        run: pnpm exec tsc --noEmit
+
+      - name: Tests unitaires
+        run: pnpm test
+
+      # Informatif tant que les erreurs ESLint existantes ne sont pas corrigées (audit 2026-10-20) :
+      # retirer continue-on-error une fois `pnpm lint` à zéro erreur pour le rendre bloquant.
+      - name: ESLint (non bloquant)
+        run: pnpm lint
+        continue-on-error: true
+
+      # Les tests Playwright (e2e/) ne tournent pas ici : ils ont besoin d'une base de données.

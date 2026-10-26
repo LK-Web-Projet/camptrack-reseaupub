@@ -1,0 +1,2 @@
+# Scripts lancés par sh dans le conteneur Linux : un CRLF les ferait échouer.
+*.sh text eol=lf

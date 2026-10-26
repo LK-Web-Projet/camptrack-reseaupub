@@ -6,7 +6,8 @@ export const serviceCreateSchema = Joi.object({
     'string.min': 'Le nom doit contenir au moins 2 caractères',
     'any.required': 'Nom requis'
   }),
-  description: Joi.string().trim().optional().allow('')
+  description: Joi.string().trim().optional().allow(''),
+  image_couverture: Joi.string().uri().optional().allow('', null)
 })
 
 export const serviceUpdateSchema = Joi.object({
@@ -16,7 +17,8 @@ export const serviceUpdateSchema = Joi.object({
   description: Joi.string().trim().optional().allow(''),
   mode_rapport: Joi.string().valid('INSTALLATION_SIMPLE', 'DEPLOIEMENT_JOURNALIER', 'VISITE_PONCTUELLE').optional(),
   mot_renouvellement: Joi.string().trim().min(1).max(30).optional().allow('', null),
-  necessite_vehicule: Joi.boolean().optional()
+  necessite_vehicule: Joi.boolean().optional(),
+  image_couverture: Joi.string().uri().optional().allow('', null)
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification'
 })

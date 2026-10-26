@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '@/app/context/AuthContext';
 
 export interface Notification {
     id_notification: string;
@@ -32,24 +33,10 @@ export function useNotifications(): UseNotificationsReturn {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    // helper: fetch with credentials and retry once after refresh on 401
-    async function apiFetch(input: RequestInfo, init?: RequestInit) {
-        const opts: RequestInit = { ...(init || {}), credentials: 'include' };
-        let res = await fetch(input, opts);
-        if (res.status === 401) {
-            // try refresh token once
-            try {
-                const refreshRes = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' });
-                if (refreshRes.ok) {
-                    // retry original request
-                    res = await fetch(input, opts);
-                }
-            } catch (e) {
-                console.warn('Refresh token request failed', e);
-            }
-        }
-        return res;
-    }
+    // apiClient (AuthContext) envoie le token et partage le refresh de session avec le reste de
+    // l'app. Un refresh fait ici en parallèle consommait le refresh token (usage unique) et pouvait
+    // déconnecter l'utilisateur.
+    const { apiClient: apiFetch } = useAuth();
 
     const fetchNotifications = useCallback(async () => {
         try {
@@ -75,7 +62,7 @@ export function useNotifications(): UseNotificationsReturn {
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [apiFetch]);
 
     const markAsRead = async (id: string) => {
         try {

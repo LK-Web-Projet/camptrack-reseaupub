@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useState, ReactNode, useEffect, useCallback } from "react"
+import { createContext, useContext, useState, ReactNode, useEffect, useCallback, useRef } from "react"
 import { useRouter, usePathname } from "next/navigation"
 import { DASHBOARD_BY_ROLE } from "@/lib/permissions"
 
@@ -30,60 +30,77 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
-  const [token, setToken] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const router = useRouter()
   // const pathname = usePathname()
 
+  // Token courant, en ref et non en state : une closure capturée avant un refresh (ex: dans un
+  // useEffect) enverrait sinon l'ancien token, expiré.
+  const tokenRef = useRef<string | null>(null)
+
+  // Refresh en cours, partagé : le refresh token est à usage unique (rotation côté serveur). Si
+  // plusieurs requêtes en 401 lançaient chacune leur refresh, seule la première réussirait et les
+  // autres déconnecteraient l'utilisateur alors que sa session est valide.
+  const refreshPromiseRef = useRef<Promise<string | null> | null>(null)
+
   // Fonction pour vérifier la session (Silent Refresh)
-  const checkSession = useCallback(async (): Promise<string | null> => {
-    try {
-      const res = await fetch("/api/auth/refresh", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        // Le cookie refreshToken est envoyé automatiquement par le navigateur
-      });
+  const checkSession = useCallback((): Promise<string | null> => {
+    if (!refreshPromiseRef.current) {
+      refreshPromiseRef.current = refreshSession().finally(() => {
+        refreshPromiseRef.current = null
+      })
+    }
+    return refreshPromiseRef.current
 
-      if (res.ok) {
-        const data = await res.json();
-        setToken(data.accessToken);
-
-        // Récupérer le profil complet depuis l'API au lieu de décoder le JWT
-        const profileRes = await fetch("/api/auth/me", {
-          headers: { Authorization: `Bearer ${data.accessToken}` }
+    async function refreshSession(): Promise<string | null> {
+      try {
+        const res = await fetch("/api/auth/refresh", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          // Le cookie refreshToken est envoyé automatiquement par le navigateur
         });
-
-        if (profileRes.ok) {
-          const profileData = await profileRes.json();
-          setUser(profileData.user);
-        } else {
-          // Fallback minimal si /api/auth/me n'est pas disponible
-          const payload = JSON.parse(atob(data.accessToken.split('.')[1]));
-          setUser({
-            id_user: payload.userId,
-            email: payload.email,
-            type_user: payload.role,
-            nom: "",
-            prenom: "",
-            nom_utilisateur: "",
-            contact: ""
+  
+        if (res.ok) {
+          const data = await res.json();
+          tokenRef.current = data.accessToken;
+  
+          // Récupérer le profil complet depuis l'API au lieu de décoder le JWT
+          const profileRes = await fetch("/api/auth/me", {
+            headers: { Authorization: `Bearer ${data.accessToken}` }
           });
+  
+          if (profileRes.ok) {
+            const profileData = await profileRes.json();
+            setUser(profileData.user);
+          } else {
+            // Fallback minimal si /api/auth/me n'est pas disponible
+            const payload = JSON.parse(atob(data.accessToken.split('.')[1]));
+            setUser({
+              id_user: payload.userId,
+              email: payload.email,
+              type_user: payload.role,
+              nom: "",
+              prenom: "",
+              nom_utilisateur: "",
+              contact: ""
+            });
+          }
+          return data.accessToken;
+        } else {
+          // 400 = pas de cookie (normal après logout), 401 = token expiré/révoqué
+          // Ces cas sont attendus et ne doivent pas générer d'erreur
+          setUser(null);
+          tokenRef.current = null;
+          return null;
         }
-        return data.accessToken;
-      } else {
-        // 400 = pas de cookie (normal après logout), 401 = token expiré/révoqué
-        // Ces cas sont attendus et ne doivent pas générer d'erreur
+      } catch {
+        // Erreur réseau uniquement
         setUser(null);
-        setToken(null);
+        tokenRef.current = null;
         return null;
+      } finally {
+        setIsLoading(false);
       }
-    } catch {
-      // Erreur réseau uniquement
-      setUser(null);
-      setToken(null);
-      return null;
-    } finally {
-      setIsLoading(false);
     }
   }, []);
 
@@ -92,14 +109,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     checkSession();
   }, [checkSession]);
 
+  // Renvoie false si les identifiants sont refusés ; lève une Error (message affichable) si le
+  // serveur bloque temporairement les tentatives (429).
   const login = async (email: string, password: string): Promise<boolean> => {
+    let res: Response
     try {
-      const res = await fetch("/api/auth/login", {
+      res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       })
+    } catch {
+      return false
+    }
 
+    if (res.status === 429) {
+      const data = await res.json().catch(() => ({}))
+      throw new Error(data.error || "Trop de tentatives de connexion. Réessayez plus tard.")
+    }
+
+    try {
       if (!res.ok) {
         return false
       }
@@ -107,7 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const data = await res.json()
       // L'endpoint login renvoie { success, user, accessToken, refreshToken }
       setUser(data.user)
-      setToken(data.accessToken)
+      tokenRef.current = data.accessToken
 
       const destination = DASHBOARD_BY_ROLE[data.user.type_user] ?? "/dashboard/campagnes"
       router.push(destination)
@@ -121,22 +150,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       // On envoie le token dans l'en-tête pour permettre sa révocation côté serveur
       const headers: HeadersInit = { "Content-Type": "application/json" };
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
+      if (tokenRef.current) {
+        headers["Authorization"] = `Bearer ${tokenRef.current}`;
       }
       await fetch("/api/auth/logout", { method: "POST", headers })
     } catch (e) {
       console.error("Logout error", e)
     } finally {
       setUser(null)
-      setToken(null)
+      tokenRef.current = null
       router.push("/")
     }
-  }, [router, token])
+  }, [router])
 
   // Client API qui injecte le token et gère le refresh automatique
   const apiClient = useCallback(async (url: string, options: RequestInit = {}) => {
-    const currentToken = token;
+    const currentToken = tokenRef.current;
 
     const headers = new Headers(options.headers || {});
     if (currentToken) {
@@ -147,7 +176,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Si 401 Unauthorized, on tente un refresh
     if (response.status === 401) {
-      const newToken = await checkSession(); // checkSession now returns the new token or null
+      // Si un refresh a eu lieu pendant la requête, le nouveau token suffit : relancer un refresh
+      // consommerait inutilement le refresh token.
+      const newToken = tokenRef.current && tokenRef.current !== currentToken
+        ? tokenRef.current
+        : await checkSession();
       if (newToken) {
         // Retry avec le nouveau token
         headers.set("Authorization", `Bearer ${newToken}`);
@@ -160,7 +193,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     return response;
-  }, [token, logout, checkSession]);
+  }, [logout, checkSession]);
 
   return (
     <AuthContext.Provider value={{ user, isLoading, login, logout, checkSession, apiClient }}>

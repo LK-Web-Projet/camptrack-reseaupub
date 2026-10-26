@@ -39,6 +39,7 @@ export async function GET(
                 date_fin: true,
                 status: true,
                 date_creation: true,
+                image_couverture: true,
                 client: {
                     select: {
                         id_client: true,
@@ -52,7 +53,7 @@ export async function GET(
                     },
                 },
                 lieu: { select: { nom: true, ville: true } },
-                service: { select: { nom: true, description: true } },
+                service: { select: { nom: true, description: true, image_couverture: true } },
                 gestionnaire: { select: { nom: true, prenom: true, email: true } },
                 superviseur: { select: { nom: true, prenom: true, email: true } },
                 affectations: {
@@ -164,9 +165,13 @@ export async function GET(
                 status: campagne.status,
                 dateDebut: campagne.date_debut,
                 dateFin: campagne.date_fin,
+                imageCouverture: campagne.image_couverture || null,
                 dateGeneration: new Date().toISOString(),
             },
             serviceNom: campagne.service?.nom ?? "",
+            imageCouverture: campagne.image_couverture || campagne.service?.image_couverture || null,
+            imageCouvertureCampagne: campagne.image_couverture || null,
+            imageCouvertureService: campagne.service?.image_couverture || null,
             client: campagne.client,
             lieu: campagne.lieu,
             service: campagne.service,

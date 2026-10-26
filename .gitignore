@@ -41,3 +41,12 @@ yarn-error.log*
 next-env.d.ts
 
 /app/generated/prisma
+
+# playwright
+/test-results/
+/playwright-report/
+/playwright/.cache/
+
+# sauvegardes et exports de données (contiennent des données personnelles et des hashes)
+/backups/
+/data/

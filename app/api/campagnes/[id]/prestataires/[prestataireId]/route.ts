@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireCampagneEcriture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { Prisma } from "@prisma/client";
@@ -11,10 +11,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; prestataireId: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.prestataires.ecriture);
-    if (!authCheck.ok) return authCheck.response;
-
     const { id, prestataireId } = await params;
+    const authCheck = await requireCampagneEcriture(request, id, ROLES.prestataires.ecriture);
+    if (!authCheck.ok) return authCheck.response;
 
     // 1. Vérifier que l'affectation existe
     const affectation = await prisma.prestataireCampagne.findUnique({
@@ -94,10 +93,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string; prestataireId: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.prestataires.ecriture);
-    if (!authCheck.ok) return authCheck.response;
-
     const { id, prestataireId } = await params;
+    const authCheck = await requireCampagneEcriture(request, id, ROLES.prestataires.ecriture);
+    if (!authCheck.ok) return authCheck.response;
     const body = await request.json();
 
     // Vérifier que l'affectation existe
