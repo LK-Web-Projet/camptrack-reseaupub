@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { handleApiError } from "@/lib/utils/errorHandler";
 import { ROLES } from "@/lib/permissions";
+import { conditionPrestataireActif, conditionPrestatairePassif } from "@/lib/business/statutActivite";
 
 // GET /api/statistiques - Obtenir les statistiques globales
 export async function GET(request: NextRequest) {
@@ -21,6 +22,8 @@ export async function GET(request: NextRequest) {
             campagnesByType,
             prestatairesDisponibles,
             prestatairesIndisponibles,
+            prestatairesActifs,
+            prestatairesPassifs,
             prestatairesParService
         ] = await prisma.$transaction([
             prisma.user.count(),
@@ -48,6 +51,12 @@ export async function GET(request: NextRequest) {
             }),
             prisma.prestataire.count({
                 where: { disponible: false }
+            }),
+            prisma.prestataire.count({
+                where: conditionPrestataireActif()
+            }),
+            prisma.prestataire.count({
+                where: conditionPrestatairePassif()
             }),
             prisma.service.findMany({
                 select: {
@@ -85,6 +94,8 @@ export async function GET(request: NextRequest) {
                 total: prestatairesCount,
                 disponibles: prestatairesDisponibles,
                 indisponibles: prestatairesIndisponibles,
+                actifs: prestatairesActifs,
+                passifs: prestatairesPassifs,
                 parService: (prestatairesParService as Array<{ id_service: string; nom: string; _count: { prestataires: number } }>)
                     .map((s) => ({ id_service: s.id_service, nom: s.nom, total: s._count.prestataires }))
                     .filter((s) => s.total > 0)
