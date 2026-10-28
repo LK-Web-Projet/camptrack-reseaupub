@@ -49,6 +49,11 @@ export const ROLES = {
   prestataires: {
     lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE, UserRole.COMPTABLE],
     ecriture: [UserRole.ADMIN, UserRole.SUPERVISEUR],
+    // Export Excel de la liste complète : pas pour le terrain (EQUIPE, OPERATIONNEL), qui consulte les fiches.
+    export: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.COMPTABLE],
+    // Colonnes de paiement (numéro et nom du compte MoMo) dans l'export : seulement ceux qui paient.
+    // Une liste de comptes qui circule hors de l'appli expose les prestataires à des arnaques.
+    export_momo: [UserRole.ADMIN, UserRole.COMPTABLE],
   },
 
   // Incidents liés à un prestataire : EQUIPE peut consulter et déclarer un incident

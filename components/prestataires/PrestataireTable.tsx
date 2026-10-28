@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
-import { Pencil, Trash2, Plus, Users, Eye, Search, Filter, Camera, FileText, ChevronLeft, ChevronRight, Clock, LayoutGrid, AlertTriangle } from "lucide-react"
+import { Pencil, Trash2, Plus, Users, Eye, Search, Filter, Camera, FileText, ChevronLeft, ChevronRight, Clock, LayoutGrid, AlertTriangle, Download } from "lucide-react"
 import AddPrestaireModal from "@/components/prestataires/AddPrestataire"
 import EditPrestaireModal from "@/components/prestataires/EditPrestataire"
 import DeletePrestaireModal from "@/components/prestataires/DeletePrestataire"
@@ -10,6 +10,7 @@ import QuickAddFileModal from "@/components/prestataires/QuickAddFileModal"
 import PrestatairesBreadcrumb from "@/components/prestataires/PrestatairesBreadcrumb"
 import Link from "next/link"
 import { useAuth } from "@/app/context/AuthContext"
+import { ROLES } from "@/lib/permissions"
 import { toast } from "react-toastify"
 import { Paginate } from "../Paginate";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
@@ -55,17 +56,19 @@ export default function PrestataireTable() {
   const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [showFilters, setShowFilters] = useState(false)
+  const [isExporting, setIsExporting] = useState(false)
+
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParam = useSearchParams();
 
   // Filtres
   const [selectedCampagne, setSelectedCampagne] = useState<string>("")
   const [dateDebut, setDateDebut] = useState<string>("")
   const [dateFin, setDateFin] = useState<string>("")
   const [filterContratValide, setFilterContratValide] = useState<string>("")
-  const [filterDisponible, setFilterDisponible] = useState<string>("")
-
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParam = useSearchParams();
+  // Initialisé depuis l'URL : les liens « Disponibles / Indisponibles » du tableau de bord ouvrent la liste déjà filtrée.
+  const [filterDisponible, setFilterDisponible] = useState<string>(searchParam?.get("disponible") || "")
   const page = parseInt(searchParam?.get("page") || "1");
   const searchFromUrl = searchParam?.get("search") || "";
   const serviceFromUrl = searchParam?.get("serviceId") || "";
@@ -245,6 +248,46 @@ export default function PrestataireTable() {
     router.push(`${pathname}?${params.toString()}`);
   };
 
+  const handleExport = useCallback(async () => {
+    setIsExporting(true);
+    try {
+      const params = new URLSearchParams({
+        ...(searchFromUrl && { search: searchFromUrl }),
+        ...(serviceFromUrl && { serviceId: serviceFromUrl }),
+        ...(selectedCampagne && { campagne: selectedCampagne }),
+        ...(dateDebut && { dateDebut }),
+        ...(dateFin && { dateFin }),
+        ...(filterContratValide && { contratValide: filterContratValide }),
+        ...(filterDisponible && { disponible: filterDisponible }),
+        ...(statutFromUrl && { statutActivite: statutFromUrl }),
+      });
+
+      const res = await apiClient(`/api/prestataires/export?${params.toString()}`);
+      if (!res.ok) {
+        throw new Error("Erreur lors de la génération de l'export");
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const today = new Date().toISOString().slice(0, 10);
+      const suffix = statutFromUrl ? `_${statutFromUrl.toLowerCase()}` : "";
+      a.href = url;
+      a.download = `prestataires${suffix}_export_${today}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success("Export des prestataires téléchargé avec succès !");
+    } catch (err: unknown) {
+      console.error("Erreur export prestataires:", err);
+      const message = err instanceof Error ? err.message : "Erreur lors de l'export";
+      toast.error(message);
+    } finally {
+      setIsExporting(false);
+    }
+  }, [apiClient, searchFromUrl, serviceFromUrl, selectedCampagne, dateDebut, dateFin, filterContratValide, filterDisponible, statutFromUrl]);
+
   const handleResetFilters = () => {
     setSearchInput("")
     setSelectedCampagne("")
@@ -258,6 +301,7 @@ export default function PrestataireTable() {
 
   const { user } = useAuth()
   const canWrite = user?.type_user === "ADMIN" || user?.type_user === "SUPERVISEUR_CAMPAGNE"
+  const canExport = !!user && (ROLES.prestataires.export as readonly string[]).includes(user.type_user)
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6">
@@ -286,6 +330,27 @@ export default function PrestataireTable() {
           >
             <Filter className="w-4 h-4" /> Filtres
           </button>
+          {canExport && (
+            <button
+              onClick={handleExport}
+              disabled={isExporting}
+              className="flex items-center gap-1.5 px-3.5 h-9 rounded-lg text-sm font-medium transition border bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Exporter les prestataires selon les filtres actifs (.xlsx)"
+            >
+              {isExporting ? (
+                <>
+                  <span className="w-4 h-4 border-2 border-gray-300 border-t-[#d61353] rounded-full animate-spin" />
+                  <span className="hidden sm:inline">Export...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span className="hidden sm:inline">Exporter (.xlsx)</span>
+                  <span className="sm:hidden">Export</span>
+                </>
+              )}
+            </button>
+          )}
           <Link
             href="/prestataires/incidents"
             className="flex items-center gap-1.5 px-3 h-9 rounded-lg text-sm font-medium transition border bg-white dark:bg-gray-800 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800 hover:bg-amber-50 dark:hover:bg-amber-900/20"

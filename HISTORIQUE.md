@@ -5,6 +5,18 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-10-26 — Export Excel des prestataires : droits et traçabilité
+
+**Pourquoi :** l'export donnait à tous les rôles qui lisent les prestataires (EQUIPE, OPERATIONNEL compris)
+un fichier de tous les comptes MoMo, qui une fois téléchargé peut circuler hors de l'appli.
+
+**Quoi :** `ROLES.prestataires.export` (ADMIN, SUPERVISEUR, CONTROLEUR, COMPTABLE) pour exporter,
+`ROLES.prestataires.export_momo` (ADMIN, COMPTABLE) pour les colonnes MoMo ; bouton masqué pour les autres
+rôles ; chaque export écrit `EXPORT_PRESTATAIRES` dans `audit_logs` (utilisateur, nombre de lignes, filtres,
+MoMo ou non). Les fiches prestataire affichent toujours le MoMo comme avant. Carte « Utilisateurs » du
+tableau de bord non cliquable pour les non-admins (page réservée à l'admin). Liens « Disponibles /
+Indisponibles » du tableau de bord : la liste lit maintenant `disponible` dans l'URL.
+
 ## 2026-10-26 — Migrations suivies et appliquées automatiquement (audit E9)
 
 **Pourquoi :** les changements de schéma étaient des `.sql` ad hoc appliqués à la main sur Supabase puis
