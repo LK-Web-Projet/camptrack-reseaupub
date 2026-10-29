@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { verifyIntegrationKey } from "@/lib/integrationAuth";
 import { validateStrict } from "@/lib/validation/schemas";
 import { analyseVideoResultSchema } from "@/lib/validation/videoSchemas";
+import { objectExists } from "@/lib/storage";
 
 interface StatistiqueInput {
   periode_debut: string;
@@ -20,6 +21,7 @@ interface AnalyseResultInput {
   resume?: Prisma.InputJsonValue | null;
   precision_estimee?: number | null;
   erreur?: string | null;
+  cle_video_annotee?: string | null;
   statistiques: StatistiqueInput[];
 }
 
@@ -46,7 +48,11 @@ export async function POST(
     if (!v.success) {
       return NextResponse.json({ error: v.error }, { status: 400 });
     }
-    const { statut, modele, version_modele, date_debut, date_fin, resume, precision_estimee, erreur, statistiques } = v.data as AnalyseResultInput;
+    const { statut, modele, version_modele, date_debut, date_fin, resume, precision_estimee, erreur, cle_video_annotee, statistiques } = v.data as AnalyseResultInput;
+
+    if (cle_video_annotee && !cle_video_annotee.startsWith(`analyses/${id}/`)) {
+      return NextResponse.json({ error: "La clé de la vidéo annotée doit commencer par analyses/{id_video}/" }, { status: 400 });
+    }
 
     const analyse = await prisma.$transaction(async (tx) => {
       // Complète en place l'analyse EN_ATTENTE/EN_COURS déjà créée par le clic "Analyser"
@@ -59,6 +65,11 @@ export async function POST(
         orderBy: { created_at: "desc" },
       });
 
+      const cleValide = cle_video_annotee && cle_video_annotee.startsWith(`analyses/${id}/`) ? cle_video_annotee : null;
+      if (cle_video_annotee && !cleValide) {
+        throw new Error("cle_video_annotee invalide");
+      }
+
       const donnees = {
         statut,
         modele: modele || null,
@@ -68,11 +79,16 @@ export async function POST(
         resume: resume ?? undefined,
         precision_estimee: precision_estimee ?? null,
         erreur: erreur || null,
+        cle_video_annotee: cleValide,
       };
 
       const analyseFinale = analyseEnAttente
         ? await tx.analyseVideo.update({ where: { id_analyse: analyseEnAttente.id_analyse }, data: donnees })
         : await tx.analyseVideo.create({ data: { id_video: id, ...donnees } });
+
+      if (cleValide && !(await objectExists(cleValide))) {
+        console.warn(`[VIDEO] Analyse terminée mais la vidéo annotée n'existe pas encore dans R2: ${cleValide}`);
+      }
 
       if (statistiques.length > 0) {
         await tx.statistiqueVideo.createMany({
@@ -89,6 +105,13 @@ export async function POST(
         where: { id_video: id },
         data: { statut_analyse: statut },
       });
+
+      if (statut === "TERMINEE" && cleValide) {
+        await tx.analyseVideo.update({
+          where: { id_analyse: analyseFinale.id_analyse },
+          data: { cle_video_annotee: cleValide },
+        });
+      }
 
       return analyseFinale;
     });

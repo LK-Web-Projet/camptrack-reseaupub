@@ -59,10 +59,32 @@ const STATUT_BADGE: Record<StatutAnalyse, { label: string; variant: "secondary" 
 const fmtDate = (d: string) => { try { return format(new Date(d), "dd MMMM yyyy 'à' HH:mm", { locale: fr }) } catch { return d } }
 
 export default function VideoResultats({ id_video }: { id_video: string }) {
-  const { apiClient } = useAuth()
+  const { apiClient, user } = useAuth()
   const [video, setVideo] = useState<VideoDetail | null>(null)
+  const [lecture, setLecture] = useState<{ url: string | null; type: "annotee" | "originale" | null; message?: string | null }>({ url: null, type: null, message: null })
   const [loading, setLoading] = useState(true)
+  const [lectureLoading, setLectureLoading] = useState(true)
   const [lancement, setLancement] = useState(false)
+  const [affichageOriginal, setAffichageOriginal] = useState(false)
+
+  const fetchLecture = async (version?: "originale") => {
+    setLectureLoading(true)
+    try {
+      const res = await apiClient(version ? `/api/videos/${id_video}/lecture?version=originale` : `/api/videos/${id_video}/lecture`)
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        throw new Error(body.message || "Impossible de charger la lecture")
+      }
+      const data = await res.json()
+      setLecture({ url: data.url ?? null, type: data.type ?? null, message: data.message ?? null })
+      setAffichageOriginal(version === "originale")
+    } catch (err) {
+      setLecture({ url: null, type: null, message: err instanceof Error ? err.message : "Impossible de charger la lecture" })
+      setAffichageOriginal(false)
+    } finally {
+      setLectureLoading(false)
+    }
+  }
 
   const fetchVideo = async () => {
     try {
@@ -70,6 +92,7 @@ export default function VideoResultats({ id_video }: { id_video: string }) {
       if (!res.ok) throw new Error()
       const data = await res.json()
       setVideo(data.video)
+      await fetchLecture()
     } catch {
       toast.error("Impossible de charger la vidéo")
     } finally {
@@ -78,6 +101,10 @@ export default function VideoResultats({ id_video }: { id_video: string }) {
   }
 
   useEffect(() => { fetchVideo() }, [apiClient, id_video])
+
+  const isAdmin = user?.type_user === "ADMIN"
+  const displayUrl = lecture.url ?? video?.url_lecture ?? null
+  const canShowOriginal = isAdmin && video && (video.statut_analyse === "TERMINEE" || video.statut_analyse === "ECHEC")
 
   async function lancerAnalyse() {
     setLancement(true)
@@ -125,12 +152,43 @@ export default function VideoResultats({ id_video }: { id_video: string }) {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 space-y-4">
           <div className="bg-black rounded-xl overflow-hidden aspect-video flex items-center justify-center">
-            {video.url_lecture ? (
-              <video src={video.url_lecture} className="w-full h-full" controls />
+            {lectureLoading ? (
+              <div className="flex flex-col items-center gap-2 text-gray-300">
+                <div className="w-8 h-8 border-4 border-white/20 border-t-white rounded-full animate-spin" />
+                <span className="text-xs uppercase tracking-wide">Chargement de la lecture</span>
+              </div>
+            ) : displayUrl ? (
+              <video src={displayUrl} className="w-full h-full" controls playsInline preload="metadata" />
             ) : (
-              <VideoIcon className="w-10 h-10 text-gray-600" />
+              <div className="flex flex-col items-center gap-2 text-gray-300">
+                <VideoIcon className="w-10 h-10 text-gray-600" />
+                <span className="text-sm text-gray-400">{video.statut_analyse === "EN_ATTENTE" || video.statut_analyse === "EN_COURS" ? "Analyse en cours" : "Vidéo disponible après analyse"}</span>
+              </div>
             )}
           </div>
+
+          {lecture.type === "annotee" && (
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-[#d61353]/20 p-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#d61353]">Vidéo analysée — visages et plaques floutés</span>
+                {canShowOriginal && (
+                  <Button
+                    size="sm"
+                    variant={affichageOriginal ? "default" : "outline"}
+                    onClick={() => fetchLecture(affichageOriginal ? undefined : "originale")}
+                  >
+                    {affichageOriginal ? "Voir la version annotée" : "Voir l'originale"}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {lecture.type === "originale" && isAdmin && (
+            <div className="bg-white dark:bg-gray-800 rounded-xl border border-amber-300/30 p-3 text-xs text-amber-700 dark:text-amber-300">
+              Vous consultez la version originale non floutée.
+            </div>
+          )}
 
           <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 p-4">
             <div className="flex items-start justify-between gap-2 mb-3">
@@ -143,6 +201,25 @@ export default function VideoResultats({ id_video }: { id_video: string }) {
                 <span className="flex items-center gap-1.5"><MapPin className="w-4 h-4" /> {video.arret?.lieu_nom || `${video.lieu?.nom} (${video.lieu?.ville})`}</span>
               )}
               {video.duree_secondes && <span className="flex items-center gap-1.5"><Clock className="w-4 h-4" /> {Math.round(video.duree_secondes / 60)} min</span>}
+            </div>
+            <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] text-gray-600 dark:text-gray-300">
+              {[
+                "Piéton",
+                "Passager 2R",
+                "Moto",
+                "Voiture",
+                "Minibus",
+                "Bus",
+                "Camion",
+                "Tricycle",
+                "Vélo",
+                "Panneau pub",
+              ].map((label, index) => (
+                <div key={label} className="flex items-center gap-2 rounded-md border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 px-2 py-1.5">
+                  <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ backgroundColor: ["#f43f5e", "#8b5cf6", "#f59e0b", "#22c55e", "#38bdf8", "#eab308", "#f97316", "#10b981", "#6366f1", "#ec4899"][index] }} />
+                  {label}
+                </div>
+              ))}
             </div>
             <Button
               className="mt-4 bg-[#d61353] hover:bg-[#b01044] gap-2"

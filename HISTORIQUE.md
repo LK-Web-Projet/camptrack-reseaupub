@@ -5,6 +5,12 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-10-29 — Vidéos annotées et lecture sécurisée
+
+**Pourquoi :** après l'analyse d'une vidéo, l'application devait afficher la version annotée (visages et plaques floutés) et garder la version originale réservée aux admins, sans exposer une URL R2 publique ni laisser le worker envoyer un contrat invalide.
+
+**Quoi :** ajout du flux complet de dépôt d'une vidéo annotée : `POST /api/integration/videos/[id]/url-depot` avec validation Joi stricte (`type: "annotee"`, `content_type: "video/mp4"`, taille ≤ 2 Gio), clé R2 calculée sur `analyses/{id_video}/{id_analyse}/annotee.mp4`, et URL PUT signée de 1 heure. Le worker peut maintenant envoyer `cle_video_annotee` sur `POST /api/integration/videos/[id]/analyse` avec validation du préfixe `analyses/{id_video}/`, contrôle d'existence du fichier dans R2, et stockage dans `AnalyseVideo.cle_video_annotee` sans casser les analyses existantes. `GET /api/videos/[id]/lecture` choisit la version annotée pour les utilisateurs standards, la version originale uniquement pour les admins, et renvoie `403` si `?version=originale` est demandé sans droit. L'interface `VideoResultats` affiche le lecteur approprié, le badge « Vidéo analysée — visages et plaques floutés », la légende des classes et le bouton d'affichage de l'originale réservé aux admins. Le schéma Prisma existait déjà sur ce point, et le travail réel était sur le contrat API et la présentation.
+
 ## 2026-10-26 — Export Excel des prestataires : droits et traçabilité
 
 **Pourquoi :** l'export donnait à tous les rôles qui lisent les prestataires (EQUIPE, OPERATIONNEL compris)

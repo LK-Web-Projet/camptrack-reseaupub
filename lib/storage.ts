@@ -6,6 +6,8 @@ import {
   CompleteMultipartUploadCommand,
   AbortMultipartUploadCommand,
   GetObjectCommand,
+  PutObjectCommand,
+  HeadObjectCommand,
   DeleteObjectCommand,
 } from "@aws-sdk/client-s3"
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
@@ -122,6 +124,27 @@ export async function abortMultipartUpload(key: string, uploadId: string): Promi
 export async function getPresignedReadUrl(key: string, expiresInSeconds = PRESIGNED_READ_TTL_SECONDS): Promise<string> {
   const command = new GetObjectCommand({ Bucket: BUCKET, Key: key })
   return getSignedUrl(s3, command, { expiresIn: expiresInSeconds })
+}
+
+/**
+ * URL présignée d'écriture (PUT) pour une vidéo annotée produite par le worker IA.
+ * La route d'intégration exige que la commande signée inclue ContentType: "video/mp4".
+ */
+export async function getPresignedPutUrl(key: string, contentType: string = "video/mp4", expiresInSeconds = PRESIGNED_READ_TTL_SECONDS): Promise<string> {
+  const command = new PutObjectCommand({ Bucket: BUCKET, Key: key, ContentType: contentType })
+  return getSignedUrl(s3, command, { expiresIn: expiresInSeconds })
+}
+
+/**
+ * Vérifie qu'un objet existe dans le bucket pour un chemin donné.
+ */
+export async function objectExists(key: string): Promise<boolean> {
+  try {
+    await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }))
+    return true
+  } catch {
+    return false
+  }
 }
 
 /**
