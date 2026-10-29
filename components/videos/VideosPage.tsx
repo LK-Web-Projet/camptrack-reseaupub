@@ -37,6 +37,7 @@ export default function VideosPage() {
   const [loading, setLoading] = useState(true)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [lancementAnalyse, setLancementAnalyse] = useState<string | null>(null)
+  const [analyseProgress, setAnalyseProgress] = useState<Record<string, number>>({})
 
   const fetchVideos = async () => {
     setLoading(true)
@@ -56,17 +57,29 @@ export default function VideosPage() {
 
   async function lancerAnalyse(id_video: string) {
     setLancementAnalyse(id_video)
+    setAnalyseProgress((prev) => ({ ...prev, [id_video]: 0 }))
+
+    const interval = window.setInterval(() => {
+      setAnalyseProgress((prev) => {
+        const current = prev[id_video] ?? 0
+        const next = current >= 96 ? 96 : current + 8
+        return { ...prev, [id_video]: next }
+      })
+    }, 350)
+
     try {
       const res = await apiClient(`/api/videos/${id_video}/analyser`, { method: "POST" })
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
         throw new Error(body.message || "Erreur lors du lancement de l'analyse")
       }
+      setAnalyseProgress((prev) => ({ ...prev, [id_video]: 100 }))
       toast.success("Analyse mise en file d'attente")
-      fetchVideos()
+      await fetchVideos()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erreur")
     } finally {
+      window.clearInterval(interval)
       setLancementAnalyse(null)
     }
   }
@@ -104,13 +117,45 @@ export default function VideosPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {videos.map((v) => {
             const badge = STATUT_BADGE[v.statut_analyse]
+            const isQueued = lancementAnalyse === v.id_video || v.statut_analyse === "EN_ATTENTE" || v.statut_analyse === "EN_COURS"
+            const progress = analyseProgress[v.id_video] ?? (v.statut_analyse === "EN_COURS" ? 65 : v.statut_analyse === "TERMINEE" ? 100 : 0)
+
             return (
               <div key={v.id_video} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden flex flex-col">
-                <div className="aspect-video bg-gray-900 flex items-center justify-center">
-                  {v.url_lecture ? (
+                <div className="aspect-video bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 flex items-center justify-center relative overflow-hidden">
+                  {isQueued ? (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-[radial-gradient(circle_at_center,_rgba(214,19,83,0.18),_rgba(15,23,42,0.95)_60%)] text-white">
+                      <div className="relative flex items-center justify-center drop-shadow-[0_0_18px_rgba(214,19,83,0.35)]">
+                        <svg className="h-16 w-16 -rotate-90" viewBox="0 0 120 120" aria-label="Progression de l'analyse">
+                          <circle cx="60" cy="60" r="46" stroke="rgba(255,255,255,0.12)" strokeWidth="8" fill="none" />
+                          <circle
+                            cx="60"
+                            cy="60"
+                            r="46"
+                            stroke="#f43f5e"
+                            strokeWidth="8"
+                            strokeLinecap="round"
+                            fill="none"
+                            strokeDasharray={2 * Math.PI * 46}
+                            strokeDashoffset={2 * Math.PI * 46 * (1 - progress / 100)}
+                          />
+                        </svg>
+                        <span className="absolute text-sm font-bold">{Math.round(progress)}%</span>
+                      </div>
+                      <div className="mt-3 flex flex-col items-center gap-1">
+                        <p className="text-[10px] uppercase tracking-[0.24em] text-pink-200/90">
+                          {progress >= 100 ? "Analyse prête" : "Traitement"}
+                        </p>
+                        <p className="text-[11px] text-gray-300">{progress >= 100 ? "Mise à jour en cours..." : "Lecture IA en cours..."}</p>
+                      </div>
+                    </div>
+                  ) : v.url_lecture ? (
                     <video src={v.url_lecture} className="w-full h-full object-cover" controls preload="metadata" />
                   ) : (
-                    <VideoIcon className="w-8 h-8 text-gray-600" />
+                    <div className="flex flex-col items-center gap-2 text-gray-400">
+                      <VideoIcon className="w-10 h-10 text-gray-500" />
+                      <span className="text-xs uppercase tracking-[0.2em]">Aucune lecture</span>
+                    </div>
                   )}
                 </div>
                 <div className="p-3 flex-1 flex flex-col gap-2">
@@ -129,13 +174,20 @@ export default function VideosPage() {
                     )}
                   </div>
                   <div className="flex items-center gap-2 mt-auto pt-2">
-                    <Button
-                      size="sm" variant="outline" className="flex-1 gap-1.5"
-                      disabled={lancementAnalyse === v.id_video}
-                      onClick={() => lancerAnalyse(v.id_video)}
-                    >
-                      <Sparkles className="w-3.5 h-3.5" /> Analyser
-                    </Button>
+                    {!isQueued ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="flex-1 gap-1.5 border-[#d61353]/30 text-[#d61353] hover:bg-[#d61353]/5"
+                        onClick={() => lancerAnalyse(v.id_video)}
+                      >
+                        <Sparkles className="w-3.5 h-3.5" /> Analyser
+                      </Button>
+                    ) : (
+                      <div className="flex-1 rounded-md border border-[#d61353]/20 bg-[#d61353]/5 px-2 py-1.5 text-center text-[11px] font-medium text-[#d61353]">
+                        Analyse en cours
+                      </div>
+                    )}
                     <Link href={`/dashboard/videos/${v.id_video}`} className="flex-1">
                       <Button size="sm" variant="outline" className="w-full gap-1.5">
                         <BarChart3 className="w-3.5 h-3.5" /> Résultat

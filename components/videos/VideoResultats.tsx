@@ -58,6 +58,38 @@ const STATUT_BADGE: Record<StatutAnalyse, { label: string; variant: "secondary" 
 
 const fmtDate = (d: string) => { try { return format(new Date(d), "dd MMMM yyyy 'à' HH:mm", { locale: fr }) } catch { return d } }
 
+const LABELS_CLASSES: Record<string, string> = {
+  pedestrian: "Piéton",
+  rider: "Passager 2R",
+  bicycle: "Vélo",
+  motorcycle: "Moto",
+  tricycle: "Tricycle",
+  car: "Voiture",
+  van: "Minibus",
+  bus: "Bus",
+  truck: "Camion",
+  ad_panel: "Panneau publicitaire",
+}
+
+const ORDERED_CLASS_KEYS = ["pedestrian", "rider", "motorcycle", "car", "van", "bus", "truck", "tricycle", "bicycle", "ad_panel"]
+
+const toFrenchClassLabel = (key: string) => LABELS_CLASSES[key] ?? key.replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase())
+
+const sumCounts = (keys: string[], record: Record<string, number> = {}) =>
+  keys.reduce((total, key) => total + Number(record[key] ?? 0), 0)
+
+const buildResumeSummary = (resume: Record<string, number> | null | undefined) => {
+  if (!resume) return null
+
+  const values = Object.fromEntries(Object.entries(resume).map(([key, value]) => [String(key), Number(value) || 0]))
+
+  return {
+    personnes: Number(values.personnes ?? sumCounts(["pedestrian", "rider"], values)),
+    vehicules: Number(values.vehicules ?? sumCounts(["bicycle", "motorcycle", "tricycle", "car", "van", "bus", "truck"], values)),
+    panneaux_publicitaires: Number(values.panneaux_publicitaires ?? values.ad_panel ?? 0),
+  }
+}
+
 export default function VideoResultats({ id_video }: { id_video: string }) {
   const { apiClient, user } = useAuth()
   const [video, setVideo] = useState<VideoDetail | null>(null)
@@ -105,6 +137,7 @@ export default function VideoResultats({ id_video }: { id_video: string }) {
   const isAdmin = user?.type_user === "ADMIN"
   const displayUrl = lecture.url ?? video?.url_lecture ?? null
   const canShowOriginal = isAdmin && video && (video.statut_analyse === "TERMINEE" || video.statut_analyse === "ECHEC")
+  const resumeGlobal = buildResumeSummary(video?.analyses?.[0]?.resume ?? null)
 
   async function lancerAnalyse() {
     setLancement(true)
@@ -202,31 +235,53 @@ export default function VideoResultats({ id_video }: { id_video: string }) {
               )}
               {video.duree_secondes && <span className="flex items-center gap-1.5"><Clock className="w-4 h-4" /> {Math.round(video.duree_secondes / 60)} min</span>}
             </div>
-            <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] text-gray-600 dark:text-gray-300">
-              {[
-                "Piéton",
-                "Passager 2R",
-                "Moto",
-                "Voiture",
-                "Minibus",
-                "Bus",
-                "Camion",
-                "Tricycle",
-                "Vélo",
-                "Panneau pub",
-              ].map((label, index) => (
-                <div key={label} className="flex items-center gap-2 rounded-md border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 px-2 py-1.5">
-                  <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ backgroundColor: ["#f43f5e", "#8b5cf6", "#f59e0b", "#22c55e", "#38bdf8", "#eab308", "#f97316", "#10b981", "#6366f1", "#ec4899"][index] }} />
-                  {label}
+            <div className="mt-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 p-3">
+              {resumeGlobal && (
+                <div className="mb-4 rounded-lg border border-[#d61353]/15 bg-[#fff7fb] dark:bg-[#2a1320] p-3">
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#d61353]">Synthèse globale</p>
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800 p-2">
+                      <div className="text-[10px] uppercase tracking-wide text-gray-500">Personnes</div>
+                      <div className="mt-1 text-lg font-bold text-gray-900 dark:text-white">{resumeGlobal.personnes}</div>
+                    </div>
+                    <div className="rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800 p-2">
+                      <div className="text-[10px] uppercase tracking-wide text-gray-500">Véhicules</div>
+                      <div className="mt-1 text-lg font-bold text-gray-900 dark:text-white">{resumeGlobal.vehicules}</div>
+                    </div>
+                    <div className="rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800 p-2">
+                      <div className="text-[10px] uppercase tracking-wide text-gray-500">Panneaux</div>
+                      <div className="mt-1 text-lg font-bold text-gray-900 dark:text-white">{resumeGlobal.panneaux_publicitaires}</div>
+                    </div>
+                  </div>
                 </div>
-              ))}
+              )}
+
+              <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">Légende des classes</p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] text-gray-600 dark:text-gray-300">
+                {ORDERED_CLASS_KEYS.map((key, index) => {
+                  const label = toFrenchClassLabel(key)
+                  const colors = ["#f43f5e", "#8b5cf6", "#f59e0b", "#22c55e", "#38bdf8", "#eab308", "#f97316", "#10b981", "#6366f1", "#ec4899"]
+                  return (
+                    <div key={key} className="flex items-center gap-2 rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1.5">
+                      <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ backgroundColor: colors[index % colors.length] }} />
+                      {label}
+                    </div>
+                  )
+                })}
+              </div>
             </div>
             <Button
-              className="mt-4 bg-[#d61353] hover:bg-[#b01044] gap-2"
-              disabled={lancement}
+              className={`mt-4 gap-2 ${video.statut_analyse === "EN_ATTENTE" || video.statut_analyse === "EN_COURS"
+                ? "bg-slate-200 text-slate-500 hover:bg-slate-200 cursor-not-allowed"
+                : "bg-[#d61353] hover:bg-[#b01044]"
+              }`}
+              disabled={lancement || video.statut_analyse === "EN_ATTENTE" || video.statut_analyse === "EN_COURS"}
               onClick={lancerAnalyse}
             >
-              <Sparkles className="w-4 h-4" /> {video.analyses.length > 0 ? "Relancer l'analyse" : "Lancer l'analyse"}
+              <Sparkles className="w-4 h-4" />
+              {video.statut_analyse === "EN_ATTENTE" || video.statut_analyse === "EN_COURS"
+                ? "Analyse en cours"
+                : video.analyses.length > 0 ? "Relancer l'analyse" : "Lancer l'analyse"}
             </Button>
           </div>
         </div>
@@ -251,12 +306,20 @@ export default function VideoResultats({ id_video }: { id_video: string }) {
                   )}
                   {a.erreur && <p className="text-xs text-red-500">{a.erreur}</p>}
                   {a.resume && Object.keys(a.resume).length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {Object.entries(a.resume).map(([categorie, nombre]) => (
-                        <span key={categorie} className="text-xs bg-gray-50 dark:bg-gray-700 border border-gray-100 dark:border-gray-600 px-2 py-0.5 rounded-full text-gray-600 dark:text-gray-300">
-                          {categorie}: <strong>{nombre}</strong>
-                        </span>
-                      ))}
+                    <div className="space-y-2 pt-1">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">Synthèse des résultats</p>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[
+                          { key: "personnes", label: "Personnes", value: buildResumeSummary(a.resume)?.personnes ?? 0 },
+                          { key: "vehicules", label: "Véhicules", value: buildResumeSummary(a.resume)?.vehicules ?? 0 },
+                          { key: "panneaux_publicitaires", label: "Panneaux publicitaires", value: buildResumeSummary(a.resume)?.panneaux_publicitaires ?? 0 },
+                        ].map((item) => (
+                          <div key={item.key} className="rounded-lg border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-700/50 p-2 text-center">
+                            <div className="text-[10px] uppercase tracking-wide text-gray-500 dark:text-gray-400">{item.label}</div>
+                            <div className="mt-1 text-base font-bold text-gray-900 dark:text-white">{item.value}</div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
                   {a.statut === "EN_ATTENTE" && (
@@ -279,7 +342,7 @@ export default function VideoResultats({ id_video }: { id_video: string }) {
                           {a.comptages.map((c) => (
                             <tr key={c.id_comptage} className="text-gray-600 dark:text-gray-300">
                               <td className="pr-3 py-1">{format(new Date(c.periode_debut), "HH:mm")}–{format(new Date(c.periode_fin), "HH:mm")}</td>
-                              <td className="pr-3 py-1">{c.classe}</td>
+                              <td className="pr-3 py-1">{toFrenchClassLabel(String(c.classe))}</td>
                               <td className="py-1">{c.nombre}</td>
                             </tr>
                           ))}
