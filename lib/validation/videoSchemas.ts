@@ -47,6 +47,9 @@ export const analyseVideoResultSchema = Joi.object({
     then: Joi.required().messages({ 'any.required': 'Le message d\'erreur est requis quand statut = ECHEC' }),
     otherwise: Joi.optional().allow('', null),
   }),
+  cle_video_annotee: Joi.string().trim().pattern(/^analyses\/[\w\-]+\//).optional().allow('', null).messages({
+    'string.pattern.base': 'La clé de la vidéo annotée doit commencer par analyses/{id_video}/',
+  }),
   statistiques: Joi.array().items(
     Joi.object({
       periode_debut: Joi.string().isoDate().required(),
@@ -54,6 +57,24 @@ export const analyseVideoResultSchema = Joi.object({
       details: Joi.object().required(),
     })
   ).optional().default([]),
+})
+
+export const videoUploadDepotSchema = Joi.object({
+  type: Joi.string().valid('annotee').required().messages({
+    'any.required': 'Le type est requis',
+    'any.only': 'Le type de vidéo annotée doit être "annotee"',
+  }),
+  content_type: Joi.string().valid('video/mp4').required().messages({
+    'any.required': 'Le type MIME est requis',
+    'any.only': 'Le type MIME de la vidéo annotée doit être "video/mp4"',
+  }),
+  taille_octets: Joi.number().integer().min(1).max(2147483648).required().messages({
+    'number.base': 'La taille en octets est invalide',
+    'number.integer': 'La taille en octets doit être un entier',
+    'number.min': 'La taille en octets doit être supérieure à 0',
+    'number.max': 'La taille en octets ne doit pas dépasser 2 Gio',
+    'any.required': 'La taille en octets est requise',
+  }),
 })
 
 // POST /api/videos/upload/init — nouveau circuit R2 (upload multipart résumable), page dédiée vidéos.
