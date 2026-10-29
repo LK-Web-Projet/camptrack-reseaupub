@@ -90,6 +90,17 @@ const buildResumeSummary = (resume: Record<string, number> | null | undefined) =
   }
 }
 
+const EXCLUDED_SUMMARY_KEYS = new Set(["personnes", "vehicules", "panneaux_publicitaires"])
+
+const buildDetailedClassEntries = (resume: Record<string, number> | null | undefined) => {
+  if (!resume) return []
+
+  return Object.entries(resume)
+    .filter(([key]) => !EXCLUDED_SUMMARY_KEYS.has(String(key)))
+    .map(([key, value]) => ({ key, label: toFrenchClassLabel(String(key)), value: Number(value) || 0 }))
+    .filter(({ key, value }) => key !== "personnes" && key !== "vehicules" && value >= 0)
+}
+
 export default function VideoResultats({ id_video }: { id_video: string }) {
   const { apiClient, user } = useAuth()
   const [video, setVideo] = useState<VideoDetail | null>(null)
@@ -306,7 +317,7 @@ export default function VideoResultats({ id_video }: { id_video: string }) {
                   )}
                   {a.erreur && <p className="text-xs text-red-500">{a.erreur}</p>}
                   {a.resume && Object.keys(a.resume).length > 0 && (
-                    <div className="space-y-2 pt-1">
+                    <div className="space-y-3 pt-1">
                       <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">Synthèse des résultats</p>
                       <div className="grid grid-cols-3 gap-2">
                         {[
@@ -320,10 +331,21 @@ export default function VideoResultats({ id_video }: { id_video: string }) {
                           </div>
                         ))}
                       </div>
+
+                      <div className="space-y-2">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">Détails par classe</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {buildDetailedClassEntries(a.resume).map(({ key, label, value }) => (
+                            <span key={key} className="text-xs bg-gray-50 dark:bg-gray-700 border border-gray-100 dark:border-gray-600 px-2 py-0.5 rounded-full text-gray-600 dark:text-gray-300">
+                              {label}: <strong>{value}</strong>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   )}
-                  {a.statut === "EN_ATTENTE" && (
-                    <p className="text-xs text-gray-400 italic">En attente du worker IA.</p>
+
+                  {a.statut === "EN_ATTENTE" && (                    <p className="text-xs text-gray-400 italic">En attente du worker IA.</p>
                   )}
                   {a.statut === "EN_COURS" && (
                     <p className="text-xs text-gray-400 italic">Traitement en cours...</p>

@@ -15,13 +15,13 @@ En parallèle, la galerie de vidéos a été stabilisée pour refléter l'état 
 
 Le travail a été validé par des tests ciblés sur les routes API concernées et par une vérification TypeScript (`pnpm exec tsc --noEmit --pretty false`), avec les scénarios passés sur : génération de l'URL de dépôt, traitement d'analyse, et lecture sécurisée de la vidéo. Le schéma Prisma existait déjà sur ce point, et le vrai travail était sur le contrat API, la sécurité et l'expérience utilisateur.
 
-## 2026-10-29 — Synthèse globale et polish final de la fiche détail vidéo
+## 2026-10-29 — Synthèse globale + détails de classes sur la fiche détail vidéo
 
-**Pourquoi :** l'utilisateur demandait une lecture plus claire du résultat d'analyse : la fiche détail devait afficher une synthèse globale lisible, sans exposer la structure technique brute du worker, tout en gardant un bouton de relance cohérent avec l'état réel de la vidéo.
+**Pourquoi :** l'utilisateur demandait une lecture plus claire du résultat d'analyse : la fiche détail devait garder une synthèse globale lisible tout en exposant aussi le détail complet des classes détectées, sans confondre les agrégats globaux (`Personnes`, `Véhicules`) avec des catégories métier à part entière.
 
-**Quoi :** ajout d'un bloc "Synthèse globale" sur `VideoResultats` regroupant `Personnes`, `Véhicules` et `Panneaux publicitaires`, avec calcul par agrégation des classes du payload IA (`personnes`, `vehicules`, `panneaux_publicitaires`, ou fallback sur `pedestrian/rider` et sur les catégories de véhicules). Le tableau de synthèse du worker est désormais affiché comme résumé court et traduisible en français, alors que la vue détaillée des comptages reste séparée pour éviter la confusion. Le bouton de la fiche détail garde aussi le même comportement que la galerie : masqué ou désactivé pendant `EN_ATTENTE`/`EN_COURS`, et libellé "Analyse en cours" tant que le worker n'a pas confirmé la fin du traitement.
+**Quoi :** ajout d'un bloc "Synthèse globale" sur `VideoResultats` regroupant `Personnes`, `Véhicules` et `Panneaux publicitaires`, calculé à partir du payload IA (`personnes`, `vehicules`, `panneaux_publicitaires`, ou fallback sur les sous-catégories `pedestrian`/`rider` et les catégories de véhicules). La vue détaillée conserve ensuite la liste des classes spécifiques détectées (`Piéton`, `Passager 2R`, `Vélo`, `Moto`, `Tricycle`, `Voiture`, `Minibus`, `Bus`, `Camion`, `Panneau publicitaire`), sans réafficher les agrégats globaux dans cette liste. Le bouton de relance de la fiche détail reste cohérent avec l'état réel de la vidéo : masqué ou désactivé pendant `EN_ATTENTE`/`EN_COURS`, avec libellé "Analyse en cours" jusqu'à validation du worker.
 
-**Impact :** meilleure lisibilité pour les utilisateurs métier, cohérence entre la galerie et la fiche détail, et meilleure compréhension de la signification de `personnes` / `vehicules` / `panneaux_publicitaires` dans le flux IA.
+**Impact :** meilleure lisibilité pour les utilisateurs métier, séparation nette entre le résumé global et le détail de comptage par classe, sans ambiguïté sur la signification des sommes `Personnes` et `Véhicules`.
 
 ## 2026-10-26 — Export Excel des prestataires : droits et traçabilité
 
