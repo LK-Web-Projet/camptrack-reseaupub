@@ -16,7 +16,8 @@ interface User {
   id_user: string
   nom: string
   prenom: string
-  type_user: "ADMIN" | "SUPERVISEUR_CAMPAGNE" | "CONTROLEUR" | "OPERATIONNEL" | "EQUIPE" | "COMPTABLE"
+  type_user: string
+  role_nom?: string
   email: string
   contact: string
   created_at: string
@@ -252,7 +253,7 @@ export default function TableUser() {
               </thead>
               <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
                 {users.map(u => {
-                  const roleCfg = ROLE_CONFIG[u.type_user] ?? { label: u.type_user, className: "bg-gray-100 text-gray-600" }
+                  const roleCfg = ROLE_CONFIG[u.type_user] ?? { label: u.role_nom || u.type_user, className: "bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400 ring-1 ring-indigo-200 dark:ring-indigo-800" }
                   return (
                     <tr key={u.id_user} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
                       <td className="px-4 py-3.5">
@@ -306,7 +307,7 @@ export default function TableUser() {
       <EditUserModal
         isOpen={isEditOpen}
         onClose={() => { setIsEditOpen(false); setSelected(null) }}
-        onEditUser={handleEditUser as (user: any) => void}
+        onUpdateUser={handleEditUser as (user: any) => void}
         user={selected}
       />
       <DeleteUserModal

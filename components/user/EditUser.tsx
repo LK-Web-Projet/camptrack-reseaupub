@@ -1,5 +1,6 @@
 "use client"
 
+import { useState, useEffect } from "react"
 import { useFormik } from "formik"
 import * as Yup from "yup"
 import { X, Pencil } from "lucide-react"
@@ -7,22 +8,59 @@ import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
 
 interface User {
-  id_user: string; nom: string; prenom: string; type_user: string; email: string; contact: string; created_at: string
+  id_user: string
+  nom: string
+  prenom: string
+  type_user: string
+  role_id?: string
+  email: string
+  contact: string
+  created_at: string
 }
+
 interface EditUserModalProps {
-  isOpen: boolean; onClose: () => void; onEditUser: (user: User) => void; user: User | null
+  isOpen: boolean
+  onClose: () => void
+  onUpdateUser: (user: any) => void
+  user: User | null
 }
 
 const inputCls = "w-full px-3 h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 focus:border-[#d61353] transition"
 const labelCls = "block text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1"
 
-export default function EditUserModal({ isOpen, onClose, user, onEditUser }: EditUserModalProps) {
+const DEFAULT_ROLE_OPTIONS = [
+  { code: "ADMIN", nom: "Administrateur" },
+  { code: "SUPERVISEUR_CAMPAGNE", nom: "Superviseur campagne" },
+  { code: "CONTROLEUR", nom: "Contrôleur" },
+  { code: "OPERATIONNEL", nom: "Opérationnel" },
+  { code: "EQUIPE", nom: "Équipe" },
+  { code: "COMPTABLE", nom: "Comptable" },
+];
+
+export default function EditUserModal({ isOpen, onClose, onUpdateUser, user }: EditUserModalProps) {
   const { apiClient } = useAuth()
+  const [availableRoles, setAvailableRoles] = useState<{ id_role?: string; code: string; nom: string }[]>(DEFAULT_ROLE_OPTIONS)
+
+  useEffect(() => {
+    if (!isOpen) return;
+    apiClient("/api/roles?simple=true")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.roles && Array.isArray(data.roles)) {
+          setAvailableRoles(data.roles);
+        }
+      })
+      .catch(() => {});
+  }, [isOpen, apiClient]);
+
   const formik = useFormik({
     enableReinitialize: true,
     initialValues: {
-      nom: user?.nom || "", prenom: user?.prenom || "", type_user: user?.type_user || "",
-      email: user?.email || "", contact: user?.contact || "",
+      nom: user?.nom || "",
+      prenom: user?.prenom || "",
+      type_user: user?.type_user || "",
+      email: user?.email || "",
+      contact: user?.contact || "",
     },
     validationSchema: Yup.object({
       nom: Yup.string().required("Champ obligatoire"),
@@ -31,20 +69,33 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser }: Edi
       email: Yup.string().email("Email invalide").required("Champ obligatoire"),
       contact: Yup.string().required("Champ obligatoire"),
     }),
-    onSubmit: async (values, { resetForm, setSubmitting }) => {
+    onSubmit: async (values, { setSubmitting }) => {
       if (!user) return
       try {
+        const selectedRole = availableRoles.find((r) => r.code === values.type_user);
+        const payload = {
+          ...values,
+          role_id: selectedRole?.id_role,
+        };
+
         const res = await apiClient(`/api/users/${user.id_user}`, {
-          method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values),
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
         })
-        if (!res.ok) throw new Error("Erreur lors de la modification")
-        const data = await res.json()
-        onEditUser(data.user)
+        if (!res.ok) {
+          const e = await res.json().catch(() => ({}))
+          throw new Error(e.message || "Erreur lors de la modification")
+        }
+        const updated = await res.json()
+        onUpdateUser(updated.user || updated)
         toast.success("Utilisateur modifié avec succès")
-        resetForm(); onClose()
-      } catch {
-        toast.error("Erreur lors de la modification")
-      } finally { setSubmitting(false) }
+        onClose()
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Erreur")
+      } finally {
+        setSubmitting(false)
+      }
     },
   })
 
@@ -57,8 +108,8 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser }: Edi
 
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
-              <Pencil className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <div className="w-8 h-8 rounded-xl bg-[#d61353]/10 flex items-center justify-center">
+              <Pencil className="w-4 h-4 text-[#d61353]" />
             </div>
             <h2 className="text-base font-bold text-gray-900 dark:text-white">Modifier l&apos;utilisateur</h2>
           </div>
@@ -95,12 +146,11 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser }: Edi
               <label className={labelCls}>Rôle</label>
               <select name="type_user" value={formik.values.type_user} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls}>
                 <option value="">Sélectionner un rôle</option>
-                <option value="ADMIN">Administrateur</option>
-                <option value="SUPERVISEUR_CAMPAGNE">Superviseur campagne</option>
-                <option value="CONTROLEUR">Contrôleur</option>
-                <option value="OPERATIONNEL">Opérationnel</option>
-                <option value="EQUIPE">Équipe</option>
-                <option value="COMPTABLE">Comptable</option>
+                {availableRoles.map((r) => (
+                  <option key={r.code} value={r.code}>
+                    {r.nom}
+                  </option>
+                ))}
               </select>
               {formik.touched.type_user && formik.errors.type_user && <p className="text-red-500 text-xs mt-1">{formik.errors.type_user}</p>}
             </div>
@@ -112,7 +162,7 @@ export default function EditUserModal({ isOpen, onClose, user, onEditUser }: Edi
             </button>
             <button type="submit" disabled={formik.isSubmitting} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2">
               {formik.isSubmitting && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
-              {formik.isSubmitting ? "Modification..." : "Enregistrer"}
+              {formik.isSubmitting ? "Enregistrement..." : "Enregistrer"}
             </button>
           </div>
         </form>

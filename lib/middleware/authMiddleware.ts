@@ -1,14 +1,27 @@
 import { NextResponse } from "next/server";
 import { verifyAccessToken } from "@/lib/auth/jwt";
 import { prisma } from "@/lib/prisma";
+import { getUserPermissionContext } from "@/lib/rbac/service";
 
 type TokenPayloadShape = { jti?: string; userId?: string; sub?: string };
 
-interface AuthResult {
+export interface AuthResult {
   ok: boolean;
   user?: any;
   loading?: boolean;
   response?: NextResponse;
+  permissions?: string[];
+  roleCode?: string;
+  roleContext?: {
+    roleCode: string;
+    roleName: string;
+    roleId: string | null;
+    isActive: boolean;
+    isAdmin: boolean;
+    restreindreCampagnes: boolean;
+    permissions: string[];
+    hasPermission: (code: string) => boolean;
+  };
 }
 
 // Fonction pour vérifier si un token est révoqué via son jti
@@ -17,9 +30,9 @@ async function isTokenRevoked(jti: string): Promise<boolean> {
     where: {
       jti: jti,
       expires_at: {
-        gt: new Date()
-      }
-    }
+        gt: new Date(),
+      },
+    },
   });
 
   return !!revokedToken;
@@ -31,7 +44,7 @@ export async function requireAuth(req: Request): Promise<AuthResult> {
     if (!auth.startsWith("Bearer ")) {
       return {
         ok: false,
-        response: NextResponse.json({ error: "Token d'autorisation manquant" }, { status: 401 })
+        response: NextResponse.json({ error: "Token d'autorisation manquant" }, { status: 401 }),
       };
     }
 
@@ -44,7 +57,7 @@ export async function requireAuth(req: Request): Promise<AuthResult> {
       console.error("❌ Token invalide:", err);
       return {
         ok: false,
-        response: NextResponse.json({ error: "Token invalide ou expiré" }, { status: 401 })
+        response: NextResponse.json({ error: "Token invalide ou expiré" }, { status: 401 }),
       };
     }
 
@@ -54,7 +67,7 @@ export async function requireAuth(req: Request): Promise<AuthResult> {
       if (isRevoked) {
         return {
           ok: false,
-          response: NextResponse.json({ error: "Session expirée - Veuillez vous reconnecter" }, { status: 401 })
+          response: NextResponse.json({ error: "Session expirée - Veuillez vous reconnecter" }, { status: 401 }),
         };
       }
     }
@@ -63,21 +76,40 @@ export async function requireAuth(req: Request): Promise<AuthResult> {
     if (!userId) {
       return {
         ok: false,
-        response: NextResponse.json({ error: "Payload du token invalide" }, { status: 401 })
+        response: NextResponse.json({ error: "Payload du token invalide" }, { status: 401 }),
       };
     }
 
     const user = await prisma.user.findFirst({
       where: {
         id_user: String(userId),
-        is_active: true
-      }
+        is_active: true,
+      },
+      include: {
+        role: {
+          select: {
+            id_role: true,
+            code: true,
+            nom: true,
+            is_active: true,
+            restreindre_campagnes: true,
+          },
+        },
+      },
     });
 
     if (!user) {
       return {
         ok: false,
-        response: NextResponse.json({ error: "Utilisateur non trouvé ou compte désactivé" }, { status: 401 })
+        response: NextResponse.json({ error: "Utilisateur non trouvé ou compte désactivé" }, { status: 401 }),
+      };
+    }
+
+    // Si le rôle personnalisé de l'utilisateur est désactivé
+    if (user.role && !user.role.is_active) {
+      return {
+        ok: false,
+        response: NextResponse.json({ error: "Votre rôle a été désactivé par un administrateur" }, { status: 403 }),
       };
     }
 
@@ -86,7 +118,7 @@ export async function requireAuth(req: Request): Promise<AuthResult> {
     console.error("❌ Erreur middleware:", err);
     return {
       ok: false,
-      response: NextResponse.json({ error: "Erreur interne du serveur" }, { status: 500 })
+      response: NextResponse.json({ error: "Erreur interne du serveur" }, { status: 500 }),
     };
   }
 }
@@ -98,10 +130,12 @@ export async function requireAdmin(req: Request): Promise<AuthResult> {
     return authResult;
   }
 
-  if (authResult.user?.type_user !== "ADMIN") {
+  // Vérifier si le rôle est ADMIN (soit via type_user soit via role.code)
+  const roleCode = authResult.user?.role?.code || authResult.user?.type_user;
+  if (roleCode !== "ADMIN") {
     return {
       ok: false,
-      response: NextResponse.json({ error: "Accès refusé - Admin requis" }, { status: 403 })
+      response: NextResponse.json({ error: "Accès refusé - Admin requis" }, { status: 403 }),
     };
   }
 
@@ -109,8 +143,99 @@ export async function requireAdmin(req: Request): Promise<AuthResult> {
 }
 
 /**
- * Écriture sur une campagne précise : en plus du rôle, un SUPERVISEUR_CAMPAGNE ne peut agir que sur
- * les campagnes dont il est le superviseur assigné. L'ADMIN garde l'accès à toutes.
+ * Contrôle systématique côté serveur via les permissions granulaires.
+ * Prise en compte immédiate de tout changement de droit sans attendre l'expiration du JWT.
+ * Refus par défaut de toute action non autorisée (403).
+ */
+export async function requirePermission(req: Request, permission: string): Promise<AuthResult> {
+  const authResult = await requireAuth(req);
+  if (!authResult.ok || !authResult.user) {
+    return authResult;
+  }
+
+  const permCtx = await getUserPermissionContext(authResult.user.id_user);
+
+  if (!permCtx.isActive) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Votre compte ou votre rôle est désactivé" },
+        { status: 403 }
+      ),
+    };
+  }
+
+  if (permCtx.isAdmin || permCtx.hasPermission(permission)) {
+    return {
+      ok: true,
+      user: authResult.user,
+      permissions: permCtx.permissions,
+      roleCode: permCtx.roleCode,
+      roleContext: permCtx,
+    };
+  }
+
+  return {
+    ok: false,
+    response: NextResponse.json(
+      {
+        error: `Accès refusé - Permission manquante : ${permission}`,
+        requiredPermission: permission,
+      },
+      { status: 403 }
+    ),
+  };
+}
+
+/**
+ * Vérifie si l'utilisateur possède au moins une permission parmi la liste fournie.
+ */
+export async function requireAnyPermission(req: Request, permissions: string[]): Promise<AuthResult> {
+  const authResult = await requireAuth(req);
+  if (!authResult.ok || !authResult.user) {
+    return authResult;
+  }
+
+  const permCtx = await getUserPermissionContext(authResult.user.id_user);
+
+  if (!permCtx.isActive) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Votre compte ou votre rôle est désactivé" },
+        { status: 403 }
+      ),
+    };
+  }
+
+  const hasAny = permCtx.isAdmin || permissions.some((p) => permCtx.hasPermission(p));
+
+  if (hasAny) {
+    return {
+      ok: true,
+      user: authResult.user,
+      permissions: permCtx.permissions,
+      roleCode: permCtx.roleCode,
+      roleContext: permCtx,
+    };
+  }
+
+  return {
+    ok: false,
+    response: NextResponse.json(
+      {
+        error: "Accès refusé - Permission insuffisante",
+        requiredPermissions: permissions,
+      },
+      { status: 403 }
+    ),
+  };
+}
+
+/**
+ * Écriture sur une campagne précise :
+ * En plus de la permission, applique la règle de profil métier "restreindre_campagnes"
+ * (ex: le superviseur ne peut agir que sur ses propres campagnes).
  */
 export async function requireCampagneEcriture(
   req: Request,
@@ -119,26 +244,31 @@ export async function requireCampagneEcriture(
 ): Promise<AuthResult> {
   const authResult = await requireRoles(req, allowedRoles);
 
-  if (!authResult.ok || authResult.user?.type_user === "ADMIN") {
+  const roleCode = authResult.user?.role?.code || authResult.user?.type_user;
+  if (!authResult.ok || roleCode === "ADMIN") {
     return authResult;
   }
 
   const campagne = await prisma.campagne.findUnique({
     where: { id_campagne: campagneId },
-    select: { id_superviseur: true }
+    select: { id_superviseur: true },
   });
 
   if (!campagne) {
     return {
       ok: false,
-      response: NextResponse.json({ error: "Campagne non trouvée" }, { status: 404 })
+      response: NextResponse.json({ error: "Campagne non trouvée" }, { status: 404 }),
     };
   }
 
-  if (authResult.user?.type_user === "SUPERVISEUR_CAMPAGNE" && campagne.id_superviseur !== authResult.user.id_user) {
+  const restreindre = authResult.user?.role?.restreindre_campagnes ?? (roleCode === "SUPERVISEUR_CAMPAGNE");
+  if (restreindre && campagne.id_superviseur !== authResult.user.id_user) {
     return {
       ok: false,
-      response: NextResponse.json({ error: "Accès refusé - Vous n'êtes pas le superviseur de cette campagne" }, { status: 403 })
+      response: NextResponse.json(
+        { error: "Accès refusé - Vous n'êtes pas le superviseur de cette campagne" },
+        { status: 403 }
+      ),
     };
   }
 
@@ -152,13 +282,18 @@ export async function requireRoles(req: Request, allowedRoles: readonly string[]
     return authResult;
   }
 
-  if (authResult.user?.type_user !== "ADMIN" && !allowedRoles.includes(authResult.user?.type_user)) {
+  const roleCode = authResult.user?.role?.code || authResult.user?.type_user;
+
+  if (roleCode !== "ADMIN" && !allowedRoles.includes(roleCode)) {
     return {
       ok: false,
-      response: NextResponse.json({
-        error: "Accès refusé - Rôle insuffisant",
-        requiredRoles: allowedRoles
-      }, { status: 403 })
+      response: NextResponse.json(
+        {
+          error: "Accès refusé - Rôle insuffisant",
+          requiredRoles: allowedRoles,
+        },
+        { status: 403 }
+      ),
     };
   }
 

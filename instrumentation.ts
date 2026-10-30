@@ -3,6 +3,10 @@
 // Utilisé ici pour lancer des tâches de démarrage best-effort qui ne doivent jamais bloquer le boot.
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // Initialisation et synchronisation idempotente du catalogue des rôles et permissions RBAC
+    const { syncRolesAndPermissions } = await import("@/lib/rbac/service");
+    await syncRolesAndPermissions();
+
     const { backfillLieuxDepuisArrets } = await import("@/lib/business/backfillLieuxDepuisArrets");
     await backfillLieuxDepuisArrets();
 

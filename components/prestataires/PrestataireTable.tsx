@@ -10,7 +10,6 @@ import QuickAddFileModal from "@/components/prestataires/QuickAddFileModal"
 import PrestatairesBreadcrumb from "@/components/prestataires/PrestatairesBreadcrumb"
 import Link from "next/link"
 import { useAuth } from "@/app/context/AuthContext"
-import { ROLES } from "@/lib/permissions"
 import { toast } from "react-toastify"
 import { Paginate } from "../Paginate";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
@@ -299,9 +298,9 @@ export default function PrestataireTable() {
     router.push(pathname);
   }
 
-  const { user } = useAuth()
-  const canWrite = user?.type_user === "ADMIN" || user?.type_user === "SUPERVISEUR_CAMPAGNE"
-  const canExport = !!user && (ROLES.prestataires.export as readonly string[]).includes(user.type_user)
+  const { user, hasPermission } = useAuth()
+  const canWrite = hasPermission("prestataires.ecriture")
+  const canExport = hasPermission("prestataires.export")
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6">

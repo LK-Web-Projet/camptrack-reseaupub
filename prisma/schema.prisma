@@ -29,6 +29,8 @@ model User {
   notifications               Notification[]
   photos_terrain              PhotoTerrain[]
   rapports_journaliers        rapports_journaliers[]
+  role_id                     String?
+  role                        Role?                  @relation(fields: [role_id], references: [id_role])
   refreshTokens               RefreshToken[]
   revokedTokens               RevokedToken[]
 
@@ -947,4 +949,64 @@ enum TypeChampRapport {
   HEURE
   BOOLEEN
   LISTE_CHOIX
+}
+
+
+model Role {
+  id_role               String           @id @default(cuid())
+  code                  String           @unique
+  nom                   String
+  description           String?
+  is_system             Boolean          @default(false)
+  is_active             Boolean          @default(true)
+  restreindre_campagnes Boolean          @default(false)
+  created_at            DateTime         @default(now())
+  updated_at            DateTime         @updatedAt
+  permissions           RolePermission[]
+  users                 User[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id_permission String           @id @default(cuid())
+  code          String           @unique
+  nom           String
+  description   String?
+  module        String
+  type          String           @default("ACTION")
+  is_sensitive  Boolean          @default(false)
+  created_at    DateTime         @default(now())
+  roles         RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  id_role_permission String     @id @default(cuid())
+  role_id            String
+  permission_id      String
+  created_at         DateTime   @default(now())
+  role               Role       @relation(fields: [role_id], references: [id_role], onDelete: Cascade)
+  permission         Permission @relation(fields: [permission_id], references: [id_permission], onDelete: Cascade)
+
+  @@unique([role_id, permission_id])
+  @@map("role_permissions")
+}
+
+model ApiKey {
+  id_api_key    String    @id @default(cuid())
+  nom           String
+  description   String?
+  cle_prefixe   String
+  cle_hash      String    @unique
+  permissions   Json
+  is_active     Boolean   @default(true)
+  expires_at    DateTime?
+  dernier_appel DateTime?
+  nb_appels     Int       @default(0)
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+
+  @@map("api_keys")
 }

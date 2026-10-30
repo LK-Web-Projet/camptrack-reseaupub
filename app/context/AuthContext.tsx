@@ -1,10 +1,18 @@
 "use client"
 
 import { createContext, useContext, useState, ReactNode, useEffect, useCallback, useRef } from "react"
-import { useRouter, usePathname } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { DASHBOARD_BY_ROLE } from "@/lib/permissions"
 
-type User = {
+export type UserRoleInfo = {
+  id_role: string | null
+  code: string
+  nom: string
+  is_active: boolean
+  restreindre_campagnes: boolean
+}
+
+export type User = {
   id_user: string
   nom: string
   prenom: string
@@ -12,18 +20,27 @@ type User = {
   type_user: string
   email: string
   contact: string
+  role_id?: string | null
+  role_name?: string
+  restreindre_campagnes?: boolean
+  permissions?: string[]
+  role?: UserRoleInfo
   created_at?: string
   updated_at?: string
   is_active?: boolean
 }
 
-type AuthContextType = {
+export type AuthContextType = {
   user: User | null
   isLoading: boolean
   login: (email: string, password: string) => Promise<boolean>
   logout: () => Promise<void>
-  checkSession: () => Promise<string | null> // Modified to return token or null
-  apiClient: (url: string, options?: RequestInit) => Promise<Response> // Added apiClient
+  checkSession: () => Promise<string | null>
+  apiClient: (url: string, options?: RequestInit) => Promise<Response>
+  hasPermission: (permission: string) => boolean
+  can: (module: string, action: string) => boolean
+  permissions: string[]
+  isAdmin: boolean
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -32,7 +49,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const router = useRouter()
-  // const pathname = usePathname()
 
   // Token courant, en ref et non en state : une closure capturée avant un refresh (ex: dans un
   // useEffect) enverrait sinon l'ancien token, expiré.
@@ -59,16 +75,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           headers: { "Content-Type": "application/json" },
           // Le cookie refreshToken est envoyé automatiquement par le navigateur
         });
-  
+
         if (res.ok) {
           const data = await res.json();
           tokenRef.current = data.accessToken;
-  
+
           // Récupérer le profil complet depuis l'API au lieu de décoder le JWT
           const profileRes = await fetch("/api/auth/me", {
             headers: { Authorization: `Bearer ${data.accessToken}` }
           });
-  
+
           if (profileRes.ok) {
             const profileData = await profileRes.json();
             setUser(profileData.user);
@@ -138,7 +154,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(data.user)
       tokenRef.current = data.accessToken
 
-      const destination = DASHBOARD_BY_ROLE[data.user.type_user] ?? "/dashboard/campagnes"
+      // Récupérer les permissions immédiatement
+      try {
+        const meRes = await fetch("/api/auth/me", {
+          headers: { Authorization: `Bearer ${data.accessToken}` }
+        });
+        if (meRes.ok) {
+          const meData = await meRes.json();
+          if (meData.user) {
+            setUser(meData.user);
+          }
+        }
+      } catch {}
+
+      const userRole = data.user.type_user;
+      const destination = DASHBOARD_BY_ROLE[userRole] ?? "/dashboard/campagnes"
       router.push(destination)
       return true
     } catch {
@@ -148,7 +178,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      // On envoie le token dans l'en-tête pour permettre sa révocation côté serveur
       const headers: HeadersInit = { "Content-Type": "application/json" };
       if (tokenRef.current) {
         headers["Authorization"] = `Bearer ${tokenRef.current}`;
@@ -176,17 +205,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Si 401 Unauthorized, on tente un refresh
     if (response.status === 401) {
-      // Si un refresh a eu lieu pendant la requête, le nouveau token suffit : relancer un refresh
-      // consommerait inutilement le refresh token.
       const newToken = tokenRef.current && tokenRef.current !== currentToken
         ? tokenRef.current
         : await checkSession();
       if (newToken) {
-        // Retry avec le nouveau token
         headers.set("Authorization", `Bearer ${newToken}`);
         response = await fetch(url, { ...options, headers });
       } else {
-        // Refresh raté -> Logout
         logout();
         throw new Error("Session expirée ou rafraîchissement impossible.");
       }
@@ -195,8 +220,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return response;
   }, [logout, checkSession]);
 
+  const isAdmin = user?.type_user === "ADMIN" || user?.role?.code === "ADMIN";
+  const permissions = user?.permissions || [];
+
+  const hasPermission = useCallback((permission: string): boolean => {
+    if (!user) return false;
+    if (user.type_user === "ADMIN" || user.role?.code === "ADMIN") return true;
+    return Boolean(user.permissions && user.permissions.includes(permission));
+  }, [user]);
+
+  const can = useCallback((module: string, action: string): boolean => {
+    return hasPermission(`${module}.${action}`);
+  }, [hasPermission]);
+
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout, checkSession, apiClient }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        isLoading,
+        login,
+        logout,
+        checkSession,
+        apiClient,
+        hasPermission,
+        can,
+        permissions,
+        isAdmin,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   )
