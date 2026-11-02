@@ -4,6 +4,7 @@ import { ReactNode, useEffect } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { useRouter, usePathname } from "next/navigation";
 import { toast } from "react-toastify";
+import { permissionsPourPage } from "@/lib/rbac/pagePermissions";
 
 interface ProtectedRouteProps {
   children: ReactNode;
@@ -24,6 +25,10 @@ export default function ProtectedRoute({
 
   // Ne pas bloquer la page /aucun-acces elle-même
   const isAucunAccesPage = pathname === "/aucun-acces";
+
+  // Sans critère explicite (ProtectedRoute du layout), la route courante détermine les permissions
+  const permissionsRequises =
+    permissions ?? (!permission && !allowedRoles ? permissionsPourPage(pathname) : undefined);
 
   useEffect(() => {
     if (isLoading || isAucunAccesPage) return;
@@ -49,8 +54,8 @@ export default function ProtectedRoute({
     }
 
     // 2. Vérification par liste de permissions (au moins une requise)
-    if (permissions && permissions.length > 0) {
-      const hasAny = permissions.some((p) => hasPermission(p));
+    if (permissionsRequises && permissionsRequises.length > 0) {
+      const hasAny = permissionsRequises.some((p) => hasPermission(p));
       if (!hasAny) {
         toast.error("Accès refusé — vous n'avez pas les droits nécessaires.");
         const timeout = setTimeout(() => {
@@ -71,7 +76,7 @@ export default function ProtectedRoute({
         return () => clearTimeout(timeout);
       }
     }
-  }, [isLoading, user, router, allowedRoles, permission, permissions, hasPermission, isAdmin, isAucunAccesPage]);
+  }, [isLoading, user, router, allowedRoles, permission, permissionsRequises, hasPermission, isAdmin, isAucunAccesPage]);
 
   if (isLoading) {
     return null;
@@ -89,7 +94,7 @@ export default function ProtectedRoute({
     if (permission && !hasPermission(permission)) {
       return null;
     }
-    if (permissions && permissions.length > 0 && !permissions.some((p) => hasPermission(p))) {
+    if (permissionsRequises && permissionsRequises.length > 0 && !permissionsRequises.some((p) => hasPermission(p))) {
       return null;
     }
     if (allowedRoles && allowedRoles.length > 0) {

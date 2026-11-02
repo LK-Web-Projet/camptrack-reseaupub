@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { requireAuth, requireAdmin, requireCampagneEcriture } from './authMiddleware';
+import { requireAuth, requireAdmin, requireCampagneEcriture, requireRoles } from './authMiddleware';
+import { getUserPermissionContext } from '@/lib/rbac/service';
+import { ROLES } from '@/lib/permissions';
 import { verifyAccessToken } from '@/lib/auth/jwt';
 import { prisma } from '@/lib/prisma';
 import { NextResponse } from 'next/server';
@@ -20,6 +22,10 @@ vi.mock('@/lib/prisma', () => ({
       findUnique: vi.fn(),
     },
   },
+}));
+
+vi.mock('@/lib/rbac/service', () => ({
+  getUserPermissionContext: vi.fn(),
 }));
 
 vi.mock('next/server', () => ({
@@ -186,5 +192,65 @@ describe('requireCampagneEcriture', () => {
 
     expect(result.response?.status).toBe(403);
     expect(prisma.campagne.findUnique).not.toHaveBeenCalled();
+  });
+});
+
+describe('requireRoles', () => {
+  function connecter(user: Record<string, unknown>, permissions: string[], roleId: string | null = 'r1') {
+    (verifyAccessToken as any).mockReturnValue({ userId: user.id_user });
+    (prisma.revokedToken.findFirst as any).mockResolvedValue(null);
+    (prisma.user.findFirst as any).mockResolvedValue({ is_active: true, ...user });
+    (getUserPermissionContext as any).mockResolvedValue({
+      roleId,
+      roleCode: (user.role as any)?.code ?? user.type_user,
+      permissions,
+      hasPermission: (code: string) => permissions.includes(code),
+    });
+    return new Request('http://localhost/api/test', { headers: { authorization: 'Bearer token' } });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('autorise un rôle personnalisé qui a la permission du groupe ROLES', async () => {
+    const req = connecter(
+      { id_user: 'u1', type_user: 'EQUIPE', role: { code: 'LOGISTIQUE', is_active: true } },
+      ['campagnes.lecture']
+    );
+
+    const result = await requireRoles(req, ROLES.campagnes.lecture);
+
+    expect(result.ok).toBe(true);
+  });
+
+  it('refuse (403) un rôle système dont la permission a été retirée en base', async () => {
+    const req = connecter(
+      { id_user: 'u1', type_user: 'COMPTABLE', role: { code: 'COMPTABLE', is_active: true } },
+      []
+    );
+
+    const result = await requireRoles(req, ROLES.paiements.lecture);
+
+    expect(result.response?.status).toBe(403);
+  });
+
+  it("garde le contrôle statique si l'utilisateur n'a pas encore de rôle en base", async () => {
+    const req = connecter({ id_user: 'u1', type_user: 'COMPTABLE' }, [], null);
+
+    const result = await requireRoles(req, ROLES.paiements.lecture);
+
+    expect(result.ok).toBe(true);
+  });
+
+  it("ne traite plus en admin un ancien ADMIN passé sur un rôle personnalisé", async () => {
+    const req = connecter(
+      { id_user: 'u1', type_user: 'ADMIN', role: { code: 'LOGISTIQUE', is_active: true } },
+      []
+    );
+
+    const result = await requireAuth(req);
+
+    expect(result.user.type_user).toBe('EQUIPE');
   });
 });

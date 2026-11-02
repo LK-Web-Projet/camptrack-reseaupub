@@ -64,7 +64,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
         const res = await apiClient("/api/users", {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
         })
-        if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.message || "Erreur") }
+        if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || e.message || "Erreur") }
         const created = await res.json()
         onAddUser(created.user || created)
         toast.success("Utilisateur ajouté avec succès")

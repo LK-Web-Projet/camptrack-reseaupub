@@ -4,9 +4,6 @@ import { requireAdmin } from "@/lib/middleware/authMiddleware";
 import { userUpdateSchema, validateData } from "@/lib/validation/schemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { invalidatePermissionsCache } from "@/lib/rbac/service";
-import { UserType } from "@prisma/client";
-
-const VALID_ENUM_TYPES = ['ADMIN', 'SUPERVISEUR_CAMPAGNE', 'CONTROLEUR', 'OPERATIONNEL', 'EQUIPE', 'COMPTABLE'];
 
 // GET /api/users/[id] - Récupérer un utilisateur spécifique (ADMIN seulement)
 export async function GET(
@@ -115,15 +112,21 @@ export async function PUT(
         resolvedRole = await prisma.role.findUnique({ where: { code: updateData.type_user } });
       }
 
-      if (resolvedRole) {
-        updateData.role_id = resolvedRole.id_role;
-        if (VALID_ENUM_TYPES.includes(resolvedRole.code)) {
-          updateData.type_user = resolvedRole.code as UserType;
-        } else {
-          // Pour un rôle personnalisé, garder l'enum existant ou fallback EQUIPE
-          updateData.type_user = existingUser.type_user;
-        }
+      if (!resolvedRole || !resolvedRole.is_active) {
+        throw new AppError("Rôle inconnu ou désactivé", 400);
       }
+
+      // Un admin ne peut pas se retirer lui-même le rôle Administrateur (risque de plus aucun admin)
+      if (authCheck.user.id_user === userId && resolvedRole.code !== "ADMIN") {
+        throw new AppError("Vous ne pouvez pas modifier votre propre rôle", 400);
+      }
+
+      updateData.role_id = resolvedRole.id_role;
+      updateData.type_user = resolvedRole.profil; // profil métier du rôle
+    }
+
+    if (updateData.is_active === false && authCheck.user.id_user === userId) {
+      throw new AppError("Vous ne pouvez pas désactiver votre propre compte", 400);
     }
 
     // Mettre à jour l'utilisateur
@@ -151,6 +154,14 @@ export async function PUT(
         updated_at: true
       }
     });
+
+    // Compte désactivé : révoquer aussi les sessions, comme DELETE
+    if (updateData.is_active === false) {
+      await prisma.refreshToken.updateMany({
+        where: { userId: userId, revoked: false },
+        data: { revoked: true }
+      });
+    }
 
     // Invalider immédiatement le cache de permissions pour prise d'effet instantanée
     invalidatePermissionsCache(userId);

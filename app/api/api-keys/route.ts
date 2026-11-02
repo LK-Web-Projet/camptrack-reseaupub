@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/middleware/authMiddleware";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { createApiKey } from "@/lib/rbac/apiKeyService";
+import { validerPermissionsAttribuables } from "@/lib/rbac/catalog";
 
 // GET /api/api-keys - Lister les clés d'API externes
 export async function GET(request: NextRequest) {
@@ -49,6 +50,10 @@ export async function POST(request: NextRequest) {
     if (!Array.isArray(permissions) || permissions.length === 0) {
       throw new AppError("Au moins une permission doit être attribuée à cette clé d'API", 400);
     }
+    const validation = validerPermissionsAttribuables(permissions);
+    if (!validation.ok) {
+      throw new AppError(validation.error, 400);
+    }
 
     let parsedExpiresAt: Date | null = null;
     if (expires_at) {
@@ -64,7 +69,7 @@ export async function POST(request: NextRequest) {
     const result = await createApiKey({
       nom,
       description,
-      permissions,
+      permissions: validation.codes,
       expires_at: parsedExpiresAt,
     });
 

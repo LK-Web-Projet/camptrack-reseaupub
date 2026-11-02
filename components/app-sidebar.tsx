@@ -29,7 +29,7 @@ import {
 
 import { Logo } from "./ui/logo"
 import { useAuth } from "@/app/context/AuthContext"
-import { DASHBOARD_BY_ROLE } from "@/lib/permissions"
+import { pageAccueil } from "@/lib/rbac/pagePermissions"
 import { APP_VERSION } from "@/lib/version"
 
 type NavItem = {
@@ -171,9 +171,9 @@ export function AppSidebar({ isOpen }: { isOpen: boolean }) {
   if (isLoading || !user) return null;
 
   const role = user.type_user;
-  const dashboardUrl = DASHBOARD_BY_ROLE[role] ?? "/dashboard/campagnes";
+  const dashboardUrl = pageAccueil(role, hasPermission);
 
-  const visibleItems = NAV_ITEMS.filter((item) => {
+  const autorises = NAV_ITEMS.filter((item) => {
     if (isAdmin) return true;
     if (item.permission) {
       return hasPermission(item.permission);
@@ -183,6 +183,10 @@ export function AppSidebar({ isOpen }: { isOpen: boolean }) {
     }
     return true;
   });
+  // "Tableau de bord" en double quand il mène à une page déjà dans le menu (ex. Campagnes pour le superviseur)
+  const visibleItems = autorises.filter(
+    (item) => item.url !== "__DASHBOARD__" || !autorises.some((autre) => autre.url === dashboardUrl)
+  );
 
   return (
     <Sidebar

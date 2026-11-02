@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/middleware/authMiddleware";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { validerPermissionsAttribuables } from "@/lib/rbac/catalog";
 
 interface Params {
   params: Promise<{ id: string }>;
@@ -59,6 +60,15 @@ export async function PUT(request: NextRequest, { params }: Params) {
       throw new AppError("Clé d'API non trouvée", 404);
     }
 
+    let permissionCodes: string[] | undefined;
+    if (permissions !== undefined) {
+      const validation = validerPermissionsAttribuables(permissions);
+      if (!validation.ok || validation.codes.length === 0) {
+        throw new AppError(validation.ok ? "Au moins une permission est requise" : validation.error, 400);
+      }
+      permissionCodes = validation.codes;
+    }
+
     let parsedExpiresAt: Date | null | undefined = undefined;
     if (expires_at !== undefined) {
       if (expires_at === null) {
@@ -76,7 +86,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
       data: {
         nom: nom ? nom.trim() : existing.nom,
         description: description !== undefined ? description?.trim() : existing.description,
-        permissions: Array.isArray(permissions) ? permissions : (existing.permissions ?? []),
+        permissions: permissionCodes ?? (existing.permissions ?? []),
         is_active: is_active !== undefined ? Boolean(is_active) : existing.is_active,
         ...(parsedExpiresAt !== undefined ? { expires_at: parsedExpiresAt } : {}),
       },

@@ -7,7 +7,7 @@ import { photoTerrainUpdateSchema } from '@/lib/validation/photoTerrainSchemas'
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const authResult = await requireRoles(req, [...ROLES.photos_terrain.modification])
+    const authResult = await requireRoles(req, ROLES.photos_terrain.modification)
     if (!authResult.ok) return authResult.response
 
     const { id } = await params
@@ -48,7 +48,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const authResult = await requireRoles(req, [...ROLES.photos_terrain.modification])
+    const authResult = await requireRoles(req, ROLES.photos_terrain.modification)
     if (!authResult.ok) return authResult.response
 
     const { id } = await params

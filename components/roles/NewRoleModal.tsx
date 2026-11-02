@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { X, ShieldPlus, Copy, Sparkles } from "lucide-react";
 import { toast } from "react-toastify";
 import { useAuth } from "@/app/context/AuthContext";
+import { PROFILS_ATTRIBUABLES } from "@/lib/rbac/catalog";
 
 interface NewRoleModalProps {
   isOpen: boolean;
@@ -29,6 +30,7 @@ export default function NewRoleModal({
   const [code, setCode] = useState("");
   const [description, setDescription] = useState("");
   const [restreindreCampagnes, setRestreindreCampagnes] = useState(false);
+  const [profil, setProfil] = useState<string>("EQUIPE");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isDuplicate = !!initialData?.isDuplicate;
@@ -43,6 +45,7 @@ export default function NewRoleModal({
       setCode("");
       setDescription("");
       setRestreindreCampagnes(false);
+      setProfil("EQUIPE");
     }
   }, [initialData, isDuplicate, isOpen]);
 
@@ -94,6 +97,7 @@ export default function NewRoleModal({
             code: code.trim() || undefined,
             description: description.trim() || undefined,
             restreindre_campagnes: restreindreCampagnes,
+            profil,
             permissions: ["page.dashboard"],
           }),
         });
@@ -192,6 +196,32 @@ export default function NewRoleModal({
               className="w-full px-3.5 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-750 text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-[#d61353]/20 focus:border-[#d61353] transition resize-none"
             />
           </div>
+
+          {/* Profil métier : règles qui ne dépendent pas des permissions */}
+          {!isDuplicate && (
+            <div>
+              <label className="block text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 mb-1">
+                Profil métier
+              </label>
+              <select
+                value={profil}
+                onChange={(e) => {
+                  setProfil(e.target.value);
+                  setRestreindreCampagnes(e.target.value === "SUPERVISEUR_CAMPAGNE");
+                }}
+                className="w-full px-3.5 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-750 text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-[#d61353]/20 focus:border-[#d61353] transition"
+              >
+                {PROFILS_ATTRIBUABLES.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.nom}
+                  </option>
+                ))}
+              </select>
+              <span className="text-[11px] text-gray-400 block mt-1">
+                Ex. seuls les utilisateurs au profil Superviseur peuvent être nommés superviseur d&apos;une campagne.
+              </span>
+            </div>
+          )}
 
           {/* Règle restriction campagnes */}
           {!isDuplicate && (

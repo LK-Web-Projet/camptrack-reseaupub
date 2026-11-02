@@ -37,7 +37,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       user: {
         ...user,
-        type_user: permCtx.roleCode,
+        // Profil métier (enum), le code du rôle est dans role.code
+        type_user: authCheck.user.type_user,
         role_name: permCtx.roleName,
         role_id: permCtx.roleId,
         restreindre_campagnes: permCtx.restreindreCampagnes,

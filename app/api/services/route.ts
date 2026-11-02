@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { serviceCreateSchema, validateData } from "@/lib/validation/serviceSchemas";
 import { handleApiError, parsePagination, AppError } from "@/lib/utils/errorHandler";
 import { ROLES } from "@/lib/permissions";
@@ -75,7 +75,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     // Vérifier que c'est un admin
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.services.ecriture);
     if (!authCheck.ok) return authCheck.response;
 
     const body = await request.json();

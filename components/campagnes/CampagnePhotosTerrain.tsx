@@ -29,8 +29,7 @@ const TYPE_LABELS: Record<string, string> = {
 }
 
 export default function CampagnePhotosTerrain({ campagneId }: { campagneId: string }) {
-  const { apiClient, user } = useAuth()
-  const isAdmin = user?.type_user === "ADMIN"
+  const { apiClient, isAdmin } = useAuth()
 
   const [saisies,      setSaisies]      = useState<Saisie[]>([])
   const [total,        setTotal]        = useState(0)

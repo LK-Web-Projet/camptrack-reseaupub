@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { clientUpdateSchema, validateData } from "@/lib/validation/clientSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { ROLES } from "@/lib/permissions";
@@ -69,7 +69,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.clients.modification);
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;
@@ -139,7 +139,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.clients.suppression);
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;

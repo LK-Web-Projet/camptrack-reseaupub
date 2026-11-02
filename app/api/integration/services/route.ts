@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyIntegrationKey } from "@/lib/integrationAuth";
+import { verifyIntegrationKeyAsync } from "@/lib/integrationAuth";
 
 // GET /api/integration/services — pour l'app EquiTrack (formulaire de configuration des
 // catégories : choix des services CampTrack auxquels une catégorie de matériel est restreinte).
 export async function GET(request: NextRequest) {
-  const authError = verifyIntegrationKey(request);
+  const authError = await verifyIntegrationKeyAsync(request, { requiredPermission: "services.lecture" });
   if (authError) return authError;
 
   try {

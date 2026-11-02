@@ -30,7 +30,7 @@ function getDateRange(type: string, dateRef: Date, anchor?: Date) {
 
 export async function GET(req: Request) {
   try {
-    const authResult = await requireRoles(req, [...ROLES.photos_terrain.rapports])
+    const authResult = await requireRoles(req, ROLES.photos_terrain.rapports)
     if (!authResult.ok) return authResult.response
 
     const { searchParams } = new URL(req.url)

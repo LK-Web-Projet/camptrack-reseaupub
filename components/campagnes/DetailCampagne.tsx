@@ -27,7 +27,6 @@ import CampagneRapportsJournaliers from "@/components/campagnes/CampagneRapports
 import EndAssignmentModal from "@/components/campagnes/EndAssignmentModal";
 import PrestataireMaterielsModal from "@/components/paiements/PrestataireMaterielsModal";
 import AssignEquitrackEquipementModal from "@/components/campagnes/AssignEquitrackEquipementModal";
-import { ROLES } from "@/lib/permissions";
 import CoverImageManager from "@/components/common/CoverImageManager";
 import { getServiceCoverImage } from "@/lib/pdf-service-map";
 
@@ -158,13 +157,10 @@ function CollapsibleSection({ icon, iconBg, title, badge, action, children }: {
 }
 
 export default function DetailCampagne({ id }: { id: string }) {
-  const { apiClient, user } = useAuth();
-  const isAdmin = user?.type_user === "ADMIN";
+  const { apiClient, user, isAdmin, hasPermission, peutModifierCampagne } = useAuth();
   const [campagne, setCampagne] = useState<Campagne | null>(null);
   // Un superviseur ne modifie que les campagnes dont il est le superviseur assigné (contrôlé aussi côté API).
-  const canWrite = isAdmin || (
-    user?.type_user === "SUPERVISEUR_CAMPAGNE" && !!campagne && campagne.id_superviseur === user.id_user
-  );
+  const canWrite = !!campagne && peutModifierCampagne(campagne.id_superviseur);
   const [loading, setLoading] = useState(true);
 
   const [isUnassignModalOpen, setIsUnassignModalOpen] = useState(false);
@@ -438,8 +434,8 @@ export default function DetailCampagne({ id }: { id: string }) {
   const normalize = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   const normPlaque = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-  const canSeePhotosTerrain = ROLES.photos_terrain.lecture.includes(user?.type_user as typeof ROLES.photos_terrain.lecture[number]);
-  const canSeeRapportsJournaliers = ROLES.rapports_journaliers.lecture.includes(user?.type_user as typeof ROLES.rapports_journaliers.lecture[number]);
+  const canSeePhotosTerrain = hasPermission("photos_terrain.lecture");
+  const canSeeRapportsJournaliers = hasPermission("rapports_journaliers.lecture");
   const modeRapportService = campagne.service?.mode_rapport;
   // Sections dédiées à la campagne mère uniquement — masquées sur les campagnes renouvelées
   // (celles-ci reprennent les mêmes fichiers/rapports que l'originale, pas besoin de dupliquer
@@ -514,7 +510,7 @@ export default function DetailCampagne({ id }: { id: string }) {
         fallbackBadgeText={campagne.service?.image_couverture ? "Héritée du service" : "Image par défaut système"}
         uploadEndpoint={`/api/campagnes/${id}/cover`}
         deleteEndpoint={`/api/campagnes/${id}/cover`}
-        canEdit={isAdmin || (user?.type_user === "SUPERVISEUR_CAMPAGNE" && campagne.id_superviseur === user?.id_user)}
+        canEdit={peutModifierCampagne(campagne.id_superviseur)}
         onCoverUpdated={(newUrl) => setCampagne((prev) => (prev ? { ...prev, image_couverture: newUrl } : null))}
       />
 

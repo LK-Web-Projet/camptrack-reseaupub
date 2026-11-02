@@ -26,7 +26,7 @@ async function uploadFile(file: File): Promise<{ url?: string; error?: string }>
 
 export async function POST(request: NextRequest) {
   try {
-    const authCheck = await requireRoles(request, [...ROLES.photos_terrain.ecriture])
+    const authCheck = await requireRoles(request, ROLES.photos_terrain.ecriture)
     if (!authCheck.ok) return authCheck.response
 
     const formData = await request.formData()

@@ -146,9 +146,49 @@ export const PERMISSIONS_CATALOG: PermissionDefinition[] = [
   { code: "parametres.acces", nom: "Accéder aux paramètres généraux du système", module: "administration", type: "ACTION", is_sensitive: true },
 ];
 
-export const SENSITIVE_PERMISSION_CODES = PERMISSIONS_CATALOG.filter((p) => p.is_sensitive).map((p) => p.code);
+// Profils métier (valeurs de l'enum UserType) qu'un rôle personnalisé peut porter : jamais ADMIN,
+// qui donnerait les pleins droits aux routes qui testent encore type_user === "ADMIN".
+export const PROFILS_ATTRIBUABLES = [
+  { code: "SUPERVISEUR_CAMPAGNE", nom: "Superviseur de campagne" },
+  { code: "CONTROLEUR", nom: "Contrôleur" },
+  { code: "OPERATIONNEL", nom: "Opérationnel" },
+  { code: "EQUIPE", nom: "Équipe terrain" },
+  { code: "COMPTABLE", nom: "Comptable" },
+] as const;
+
+export type ProfilAttribuable = (typeof PROFILS_ATTRIBUABLES)[number]["code"];
+
+export function estProfilAttribuable(valeur: unknown): valeur is ProfilAttribuable {
+  return PROFILS_ATTRIBUABLES.some((p) => p.code === valeur);
+}
+
+export const SENSITIVE_PERMISSION_CODES =PERMISSIONS_CATALOG.filter((p) => p.is_sensitive).map((p) => p.code);
 
 const ALL_PERMISSION_CODES = PERMISSIONS_CATALOG.map((p) => p.code);
+
+/**
+ * Valide une liste de permissions à attribuer à un rôle autre qu'ADMIN ou à une clé API :
+ * codes connus du catalogue uniquement, jamais de permission sensible (réservées au rôle ADMIN).
+ */
+export function validerPermissionsAttribuables(
+  codes: unknown
+): { ok: true; codes: string[] } | { ok: false; error: string } {
+  if (!Array.isArray(codes) || codes.some((c) => typeof c !== "string")) {
+    return { ok: false, error: "Le champ permissions doit être une liste de codes" };
+  }
+  const inconnues = codes.filter((c) => !ALL_PERMISSION_CODES.includes(c));
+  if (inconnues.length > 0) {
+    return { ok: false, error: `Permissions inconnues : ${inconnues.join(", ")}` };
+  }
+  const sensibles = codes.filter((c) => SENSITIVE_PERMISSION_CODES.includes(c));
+  if (sensibles.length > 0) {
+    return {
+      ok: false,
+      error: `Permissions réservées au rôle Administrateur : ${sensibles.join(", ")}`,
+    };
+  }
+  return { ok: true, codes: Array.from(new Set(codes as string[])) };
+}
 
 export const DEFAULT_ROLES: DefaultRoleDefinition[] = [
   {
@@ -177,6 +217,7 @@ export const DEFAULT_ROLES: DefaultRoleDefinition[] = [
       "page.dysfonctionnements",
       "page.documentation",
       "page.photos_terrain",
+      "clients.lecture",
       "campagnes.lecture",
       "campagnes.modification",
       "prestataires.lecture",

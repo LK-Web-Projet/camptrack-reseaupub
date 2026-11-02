@@ -1,3 +1,4 @@
+import { UserType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS_CATALOG, DEFAULT_ROLES, SENSITIVE_PERMISSION_CODES } from "./catalog";
 
@@ -12,7 +13,11 @@ interface CachedUserPerms {
   cachedAt: number;
 }
 
-const userPermsCache = new Map<string, CachedUserPerms>();
+// Sur globalThis (comme le client Prisma) : Next peut charger ce module en plusieurs exemplaires
+// (un par route compilée). Sans ça, l'invalidation faite par /api/roles ne vide pas le cache lu
+// par /api/auth/me, qui sert d'anciennes permissions jusqu'à 30 s.
+const globalForPerms = globalThis as unknown as { userPermsCache?: Map<string, CachedUserPerms> };
+const userPermsCache = (globalForPerms.userPermsCache ??= new Map<string, CachedUserPerms>());
 const CACHE_TTL_MS = 30_000; // 30 secondes max, mais invalidé instantanément lors d'une modif
 
 /**
@@ -78,6 +83,7 @@ export async function syncRolesAndPermissions() {
             is_system: true,
             is_active: true,
             restreindre_campagnes: defRole.restreindre_campagnes,
+            profil: defRole.code as UserType,
           },
         });
         roleId = created.id_role;
@@ -174,44 +180,31 @@ export async function getUserPermissionContext(userId: string): Promise<{
   }
 
   // Chargement frais depuis la base de données
-  const user = prisma.user?.findUnique
-    ? await prisma.user.findUnique({
-        where: { id_user: userId },
+  const user = await prisma.user.findUnique({
+    where: { id_user: userId },
+    select: {
+      id_user: true,
+      type_user: true,
+      is_active: true,
+      role_id: true,
+      role: {
         select: {
-          id_user: true,
-          type_user: true,
+          id_role: true,
+          code: true,
+          nom: true,
           is_active: true,
-          role_id: true,
-          role: {
+          restreindre_campagnes: true,
+          permissions: {
             select: {
-              id_role: true,
-              code: true,
-              nom: true,
-              is_active: true,
-              restreindre_campagnes: true,
-              permissions: {
-                select: {
-                  permission: {
-                    select: { code: true },
-                  },
-                },
+              permission: {
+                select: { code: true },
               },
             },
           },
         },
-      })
-    : await prisma.user?.findFirst?.({
-        where: { id_user: userId },
-        include: {
-          role: {
-            include: {
-              permissions: {
-                include: { permission: true },
-              },
-            },
-          },
-        },
-      });
+      },
+    },
+  });
 
   if (!user || !user.is_active) {
     return {
@@ -279,6 +272,12 @@ export async function getUserPermissionContext(userId: string): Promise<{
   }
 
   const isAdmin = roleCode === "ADMIN";
+
+  // Permissions sensibles (utilisateurs, rôles, clés API, paramètres) réservées au rôle ADMIN :
+  // ignorées même si une ligne role_permissions les attribue à un autre rôle.
+  if (!isAdmin) {
+    for (const code of SENSITIVE_PERMISSION_CODES) permissionSet.delete(code);
+  }
 
   // Mettre en cache
   userPermsCache.set(userId, {

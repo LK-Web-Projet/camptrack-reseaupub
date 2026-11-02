@@ -40,9 +40,9 @@ function formatDate(d: string) {
 }
 
 export default function DetailDocument({ id }: { id: string }) {
-  const { apiClient, user } = useAuth()
+  const { apiClient, hasPermission } = useAuth()
   const router = useRouter()
-  const canDelete = user?.type_user === "ADMIN" || user?.type_user === "SUPERVISEUR_CAMPAGNE"
+  const canDelete = hasPermission("documentation.ecriture")
   const [doc, setDoc] = useState<Document | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)

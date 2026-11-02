@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { verifyAccessToken } from "@/lib/auth/jwt";
 import { prisma } from "@/lib/prisma";
 import { getUserPermissionContext } from "@/lib/rbac/service";
+import { permissionDuGroupe } from "@/lib/permissions";
 
 type TokenPayloadShape = { jti?: string; userId?: string; sub?: string };
 
@@ -111,6 +112,12 @@ export async function requireAuth(req: Request): Promise<AuthResult> {
         ok: false,
         response: NextResponse.json({ error: "Votre rôle a été désactivé par un administrateur" }, { status: 403 }),
       };
+    }
+
+    // Le rôle en base fait foi : un ancien ADMIN passé sur un autre rôle ne doit plus être vu comme
+    // admin par les routes qui testent encore type_user === "ADMIN".
+    if (user.role && user.role.code !== "ADMIN" && user.type_user === "ADMIN") {
+      user.type_user = "EQUIPE";
     }
 
     return { ok: true, user };
@@ -283,6 +290,26 @@ export async function requireRoles(req: Request, allowedRoles: readonly string[]
   }
 
   const roleCode = authResult.user?.role?.code || authResult.user?.type_user;
+
+  // Groupe ROLES.x.y : la permission "x.y" du rôle en base fait foi (matrice éditable par l'admin,
+  // rôles personnalisés). Repli sur la liste statique si le groupe est inconnu ou si l'utilisateur
+  // n'a encore aucun rôle en base (synchro RBAC pas encore passée).
+  const permission = permissionDuGroupe(allowedRoles);
+  if (permission) {
+    const permCtx = await getUserPermissionContext(authResult.user.id_user);
+    if (permCtx.roleId) {
+      if (permCtx.hasPermission(permission)) {
+        return { ...authResult, permissions: permCtx.permissions, roleCode: permCtx.roleCode, roleContext: permCtx };
+      }
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: `Accès refusé - Permission manquante : ${permission}`, requiredPermission: permission },
+          { status: 403 }
+        ),
+      };
+    }
+  }
 
   if (roleCode !== "ADMIN" && !allowedRoles.includes(roleCode)) {
     return {

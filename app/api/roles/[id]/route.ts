@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/middleware/authMiddleware";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { invalidatePermissionsCache } from "@/lib/rbac/service";
-import { SENSITIVE_PERMISSION_CODES } from "@/lib/rbac/catalog";
+import { validerPermissionsAttribuables, estProfilAttribuable } from "@/lib/rbac/catalog";
 
 interface Params {
   params: Promise<{ id: string }>;
@@ -42,6 +42,7 @@ export async function GET(request: NextRequest, { params }: Params) {
         is_system: role.is_system,
         is_active: role.is_active,
         restreindre_campagnes: role.restreindre_campagnes,
+        profil: role.profil,
         created_at: role.created_at,
         updated_at: role.updated_at,
         users_count: role._count.users,
@@ -61,7 +62,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
 
     const { id } = await params;
     const body = await request.json();
-    const { nom, description, is_active, restreindre_campagnes, permissions } = body;
+    const { nom, description, is_active, restreindre_campagnes, profil, permissions } = body;
 
     const role = await prisma.role.findUnique({
       where: { id_role: id },
@@ -72,23 +73,24 @@ export async function PUT(request: NextRequest, { params }: Params) {
       throw new AppError("Rôle non trouvé", 404);
     }
 
-    // Protection stricte du rôle ADMIN
+    // Le rôle ADMIN a toujours toutes les permissions et ne se modifie pas
     if (role.code === "ADMIN") {
-      if (is_active === false) {
-        throw new AppError("Le rôle Administrateur ne peut pas être désactivé", 400);
-      }
+      throw new AppError("Le rôle Administrateur n'est pas modifiable", 400);
     }
 
-    // Protection stricte : Seul un ADMIN peut assigner des permissions sensibles
-    const isCallerAdmin = authCheck.user?.type_user === "ADMIN" || authCheck.roleCode === "ADMIN";
-    if (Array.isArray(permissions)) {
-      const requestedSensitive = permissions.filter((p: string) => SENSITIVE_PERMISSION_CODES.includes(p));
-      if (requestedSensitive.length > 0 && !isCallerAdmin) {
-        throw new AppError(
-          "Seul un administrateur système peut attribuer des permissions sensibles (utilisateurs, rôles, clés API)",
-          403
-        );
+    // Le profil d'un rôle système est le rôle lui-même ; seul un rôle personnalisé en change
+    const changementProfil = profil !== undefined && profil !== role.profil;
+    if (changementProfil && (role.is_system || !estProfilAttribuable(profil))) {
+      throw new AppError(role.is_system ? "Le profil d'un rôle système n'est pas modifiable" : "Profil métier invalide", 400);
+    }
+
+    let permissionCodes: string[] | undefined;
+    if (permissions !== undefined) {
+      const validation = validerPermissionsAttribuables(permissions);
+      if (!validation.ok) {
+        throw new AppError(validation.error, 400);
       }
+      permissionCodes = validation.codes;
     }
 
     // Mettre à jour les informations du rôle
@@ -101,14 +103,20 @@ export async function PUT(request: NextRequest, { params }: Params) {
           is_active: is_active !== undefined ? Boolean(is_active) : role.is_active,
           restreindre_campagnes:
             restreindre_campagnes !== undefined ? Boolean(restreindre_campagnes) : role.restreindre_campagnes,
+          ...(changementProfil ? { profil } : {}),
         },
       });
 
+      // Les utilisateurs du rôle prennent le nouveau profil métier
+      if (changementProfil) {
+        await tx.user.updateMany({ where: { role_id: id }, data: { type_user: profil } });
+      }
+
       // Si les permissions sont fournies, remplacer les liaisons
-      if (Array.isArray(permissions)) {
+      if (permissionCodes) {
         // Récupérer les ids des permissions demandées
         const dbPerms = await tx.permission.findMany({
-          where: { code: { in: permissions } },
+          where: { code: { in: permissionCodes } },
           select: { id_permission: true },
         });
 
@@ -142,7 +150,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
           roleId: id,
           roleCode: role.code,
           nom: nom || role.nom,
-          permissionsCount: Array.isArray(permissions) ? permissions.length : undefined,
+          permissionsCount: permissionCodes?.length,
           is_active,
         },
       },
@@ -170,6 +178,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
         is_system: updated!.is_system,
         is_active: updated!.is_active,
         restreindre_campagnes: updated!.restreindre_campagnes,
+        profil: updated!.profil,
         updated_at: updated!.updated_at,
         users_count: updated!._count.users,
         permissions: updated!.permissions.map((rp) => rp.permission.code),

@@ -4,20 +4,13 @@ import React, { useState, useEffect, useCallback } from "react";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { useAuth } from "@/app/context/AuthContext";
 import {
-  Shield,
   ShieldCheck,
   ShieldAlert,
   Plus,
   Users,
   Copy,
-  Pencil,
   Trash2,
-  Key,
-  CheckCircle2,
-  XCircle,
-  Lock,
   ArrowRight,
-  Filter,
   Search,
 } from "lucide-react";
 import { toast } from "react-toastify";
@@ -32,6 +25,7 @@ interface RoleItem {
   is_system: boolean;
   is_active: boolean;
   restreindre_campagnes: boolean;
+  profil: string;
   created_at: string;
   updated_at: string;
   users_count: number;
@@ -54,7 +48,7 @@ interface ModuleInfo {
 }
 
 export default function RolesManagementPage() {
-  const { apiClient, isAdmin } = useAuth();
+  const { apiClient } = useAuth();
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [permissions, setPermissions] = useState<PermissionItem[]>([]);
   const [modules, setModules] = useState<ModuleInfo[]>([]);
@@ -87,7 +81,7 @@ export default function RolesManagementPage() {
         setPermissions(permsData.permissions || []);
         setModules(permsData.modules || []);
       }
-    } catch (err) {
+    } catch {
       toast.error("Erreur lors du chargement des rôles et permissions");
     } finally {
       setLoading(false);
@@ -104,6 +98,7 @@ export default function RolesManagementPage() {
     description?: string;
     is_active: boolean;
     restreindre_campagnes: boolean;
+    profil?: string;
     permissions: string[];
   }) => {
     if (!selectedRole) return;
@@ -193,7 +188,7 @@ export default function RolesManagementPage() {
               {roles.length}
             </div>
             <span className="text-[11px] text-gray-400 mt-0.5 block">
-              6 système + {Math.max(0, roles.length - 6)} personnalisés
+              {roles.filter((r) => r.is_system).length} système + {roles.filter((r) => !r.is_system).length} personnalisés
             </span>
           </div>
 
@@ -231,20 +226,11 @@ export default function RolesManagementPage() {
         {/* Vue Éditeur ou Liste des Rôles */}
         {selectedRole ? (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <button
-                onClick={() => setSelectedRole(null)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-gray-900 dark:hover:text-white transition"
-              >
-                ← Retour à la liste des rôles
-              </button>
-            </div>
-
             <RoleMatrixEditor
+              key={selectedRole.id_role}
               role={selectedRole}
               modules={modules}
               allPermissions={permissions}
-              isAdminCaller={isAdmin}
               onSave={handleSaveRoleMatrix}
               onCancel={() => setSelectedRole(null)}
             />
@@ -358,7 +344,7 @@ export default function RolesManagementPage() {
                             {r.users_count} utilisateur{r.users_count > 1 ? "s" : ""}
                           </span>
                           <span className="font-medium text-gray-700 dark:text-gray-300">
-                            {isRoleAdmin ? "Toutes (76)" : `${r.permissions.length} permissions`}
+                            {isRoleAdmin ? `Toutes (${permissions.length})` : `${r.permissions.length} permissions`}
                           </span>
                         </div>
                       </div>

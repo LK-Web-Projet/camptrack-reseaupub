@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { verifyIntegrationKey } from "@/lib/integrationAuth";
+import { verifyIntegrationKeyAsync } from "@/lib/integrationAuth";
 import { validateStrict } from "@/lib/validation/schemas";
 import { analyseVideoResultSchema } from "@/lib/validation/videoSchemas";
 
@@ -30,7 +30,10 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const authError = verifyIntegrationKey(request, "CAMPTRACK_VIDEO_INTEGRATION_API_KEY");
+  const authError = await verifyIntegrationKeyAsync(request, {
+    requiredPermission: "videos.analyse",
+    envVarName: "CAMPTRACK_VIDEO_INTEGRATION_API_KEY",
+  });
   if (authError) return authError;
 
   const { id } = await params;

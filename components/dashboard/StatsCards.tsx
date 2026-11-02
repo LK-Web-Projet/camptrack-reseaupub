@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { Users, UserRound, Megaphone, Briefcase, MapPin, Building2, ArrowUpRight } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
-import { ROLES } from "@/lib/permissions";
 
 interface Props {
     counts: {
@@ -60,7 +59,7 @@ const CARDS = [
         label: "Utilisateurs",
         href: "/dashboard/users",
         // Page réservée à l'admin : pour les autres rôles la carte affiche le chiffre sans lien.
-        roles: ROLES.utilisateurs.lecture as readonly string[],
+        permission: "page.users",
         icon: Users,
         bg: "bg-violet-50 dark:bg-violet-950/30",
         iconColor: "text-violet-600 dark:text-violet-400",
@@ -93,14 +92,14 @@ const CARDS = [
 ];
 
 export default function StatsCards({ counts, prestatairesDetail, campagnesEnCours }: Props) {
-    const { user } = useAuth();
+    const { hasPermission } = useAuth();
 
     return (
         <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5">
             {CARDS.map((card) => {
                 const Icon = card.icon;
                 const value = counts[card.key] ?? 0;
-                const cliquable = !card.roles || (!!user && card.roles.includes(user.type_user));
+                const cliquable = !card.permission || hasPermission(card.permission);
                 const Conteneur = cliquable ? Link : "div";
 
                 return (

@@ -5,6 +5,55 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-02 — Rôles dynamiques : revue et corrections de sécurité
+
+**Pourquoi :** la revue du commit `a1714e0` a montré que la matrice éditable n'avait presque aucun effet
+côté serveur (88 routes vérifiaient encore la matrice statique `ROLES` : retirer un droit dans l'UI ne
+changeait rien, un rôle personnalisé recevait 403 partout), que les clés API créées dans l'UI n'étaient
+lues par aucune route `/api/integration/*`, que les permissions sensibles (rôles, clés API, utilisateurs,
+paramètres) pouvaient être données à d'autres rôles (ex. en dupliquant ADMIN), et que le repli sur la clé
+d'environnement générale aurait ouvert les routes vidéo à la clé proforma.
+
+**Quoi :** `requireRoles(req, ROLES.x.y)` applique désormais la permission `x.y` du rôle en base
+(`permissionDuGroupe`, repli statique si l'utilisateur n'a pas de rôle en base ou pour un tableau
+littéral) ; test d'égalité catalogue/matrice dans `lib/rbac/catalog.test.ts`. Permissions sensibles
+refusées (400) pour tout rôle autre qu'ADMIN et pour les clés API, et ignorées à la lecture si une ligne
+en base les donne quand même ; rôle ADMIN non modifiable ; la duplication ne recopie pas les sensibles.
+Routes d'intégration branchées sur `verifyIntegrationKeyAsync` (permission requise : `campagnes.lecture`,
+`services.lecture`, `videos.lecture`, `videos.analyse`), clé d'environnement acceptée seulement pour sa
+propre route. Utilisateurs : rôle inconnu/désactivé refusé, un admin ne peut ni changer son propre rôle
+ni se désactiver, désactivation par PUT révoque les sessions, un ancien ADMIN passé sur un rôle
+personnalisé perd `type_user=ADMIN`. Garde de page par route (`lib/rbac/pagePermissions.ts`).
+Régression corrigée : le superviseur avait perdu `clients.lecture` (catalogue + migration de données
+`20261102120000_superviseur_clients_lecture`).
+
+Suite (même jour) : **boutons** passés de `type_user === …` à `hasPermission(...)`, en vérifiant la
+même permission que la route appelée ; les écritures clients/lieux/services/campagnes passent de
+`requireAdmin` à `requireRoles(ROLES.x.{ecriture,modification,suppression})` (groupes ADMIN seul, donc
+inchangé pour les rôles système). `PATCH`/`DELETE`/`GET /api/appels/[id]` n'exigeaient qu'une connexion :
+maintenant `appels.ecriture`/`appels.lecture`. **Profil métier** `roles.profil` (migration
+`20261102082733_role_profil`) recopié dans `users.type_user` : un rôle personnalisé de profil
+Superviseur peut superviser une campagne. Écarts assumés (alignés sur ce que l'API autorisait déjà) : le
+contrôleur voit Modifier/Supprimer sur un appel, contrôleur et opérationnel voient « Déclarer un incident »
+sur une fiche prestataire. Menu : « Tableau de bord » masqué s'il mène à une page déjà listée ; page
+d'accueil = première page accessible si celle du profil ne l'est pas. Éditeur de rôle : sans `key`, changer
+de rôle gardait l'état du précédent (risque d'écrire les permissions de A sur B).
+
+Retour de test (même jour) : retirer puis remettre l'accès à une page ne s'appliquait pas. Deux causes :
+le cache des permissions (`lib/rbac/service.ts`) pouvait exister en plusieurs exemplaires (un par route
+compilée), donc l'invalidation faite par `/api/roles` ne vidait pas celui de `/api/auth/me` → cache mis
+sur `globalThis` ; et le front ne relisait les permissions qu'au chargement → `AuthContext` relit
+`/api/auth/me` quand l'onglet redevient actif. Vidéos : une URL R2 impossible à signer (`S3_BUCKET`
+absent du `.env` local) faisait échouer toute la liste en 500 ; la vidéo sort maintenant sans URL de lecture.
+
+Écran Rôles (même jour) : `RoleMatrixEditor` refait en sections repliables par domaine. Les pages
+(`page.*`, ex-section « Navigation » en tête de liste) sont rangées avec les actions de leur domaine
+(`page.clients` dans Clients ; tableau de bord dans Statistiques ; pages admin dans Administration), avec
+une pastille « Dans le menu / Hors menu ». Barre collante (retour, compteur de modifications non
+enregistrées, annuler, enregistrer), paramètres du rôle repliés avec résumé, filtre Toutes / Accordées /
+Non accordées, tout déplier/replier, alerte si une page est accordée sans sa permission de lecture (page
+vide) ou des actions sans la page (hors menu), confirmation avant de quitter avec des changements.
+
 ## 2026-10-26 — Export Excel des prestataires : droits et traçabilité
 
 **Pourquoi :** l'export donnait à tous les rôles qui lisent les prestataires (EQUIPE, OPERATIONNEL compris)

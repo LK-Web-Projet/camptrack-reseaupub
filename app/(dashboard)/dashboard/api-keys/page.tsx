@@ -40,6 +40,7 @@ interface PermissionItem {
   nom: string;
   module: string;
   type: string;
+  is_sensitive: boolean;
 }
 
 interface ModuleInfo {
@@ -391,7 +392,7 @@ export default function ApiKeysManagementPage() {
           onCreated={(created) => {
             setApiKeys((prev) => [created, ...prev]);
           }}
-          availablePermissions={permissions}
+          availablePermissions={permissions.filter((p) => !p.is_sensitive)}
           modules={modules}
         />
 

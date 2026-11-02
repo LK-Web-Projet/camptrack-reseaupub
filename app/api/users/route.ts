@@ -4,7 +4,6 @@ import { requireAdmin } from "@/lib/middleware/authMiddleware";
 import { userCreateSchema, validateData } from "@/lib/validation/schemas";
 import { handleApiError, parsePagination, AppError } from "@/lib/utils/errorHandler";
 import { invalidatePermissionsCache } from "@/lib/rbac/service";
-import { UserType } from "@prisma/client";
 
 type RegisterData = {
   email: string;
@@ -16,8 +15,6 @@ type RegisterData = {
   contact?: string;
   nom_utilisateur?: string;
 };
-
-const VALID_ENUM_TYPES = ['ADMIN', 'SUPERVISEUR_CAMPAGNE', 'CONTROLEUR', 'OPERATIONNEL', 'EQUIPE', 'COMPTABLE'];
 
 // GET /api/users - Lister tous les utilisateurs (ADMIN seulement)
 export async function GET(request: NextRequest) {
@@ -31,21 +28,18 @@ export async function GET(request: NextRequest) {
     const type = searchParams.get('type') || '';
 
     // Construire le filtre
-    const where: Record<string, unknown> = {};
+    const where: { AND: Record<string, unknown>[] } = { AND: [] };
     if (type) {
-      where.OR = [
-        { type_user: type as any },
-        { role: { code: type } },
-      ];
+      where.AND.push({ role: { code: type } });
     }
     if (search) {
-      where.OR = [
+      where.AND.push({ OR: [
         { nom: { contains: search, mode: 'insensitive' } },
         { prenom: { contains: search, mode: 'insensitive' } },
         { email: { contains: search, mode: 'insensitive' } },
         { contact: { contains: search, mode: 'insensitive' } },
         { nom_utilisateur: { contains: search, mode: 'insensitive' } },
-      ];
+      ] });
     }
 
     const [total, users] = await Promise.all([
@@ -132,14 +126,10 @@ export async function POST(request: NextRequest) {
     if (!resolvedRole && type_user) {
       resolvedRole = await prisma.role.findUnique({ where: { code: type_user } });
     }
-
-    // Déterminer la valeur pour l'enum type_user Postgres
-    let enumTypeUser: UserType = UserType.EQUIPE;
-    if (resolvedRole && VALID_ENUM_TYPES.includes(resolvedRole.code)) {
-      enumTypeUser = resolvedRole.code as UserType;
-    } else if (VALID_ENUM_TYPES.includes(type_user)) {
-      enumTypeUser = type_user as UserType;
+    if (!resolvedRole || !resolvedRole.is_active) {
+      throw new AppError("Rôle inconnu ou désactivé", 400);
     }
+
 
     // Hasher le mot de passe
     const { hashPassword } = await import('@/lib/auth/hash');
@@ -152,8 +142,8 @@ export async function POST(request: NextRequest) {
         password: hashedPassword,
         nom,
         prenom,
-        type_user: enumTypeUser,
-        role_id: resolvedRole ? resolvedRole.id_role : null,
+        type_user: resolvedRole.profil, // profil métier du rôle
+        role_id: resolvedRole.id_role,
         contact: contact || "",
         nom_utilisateur: email.split('@')[0],
       },

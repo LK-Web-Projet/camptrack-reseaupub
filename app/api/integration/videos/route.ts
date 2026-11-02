@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyIntegrationKey } from "@/lib/integrationAuth";
+import { verifyIntegrationKeyAsync } from "@/lib/integrationAuth";
 import { StatutAnalyseVideo } from "@prisma/client";
 import { getVideoLectureUrl } from "@/lib/business/videoLecture";
 
@@ -11,7 +11,10 @@ const STATUTS_VALIDES = ["EN_ATTENTE", "EN_COURS", "TERMINEE", "ECHEC"] as const
 // S'appuie sur les champs dénormalisés de Video (id_campagne/id_lieu) plutôt que sur
 // rapport_journalier, devenu optionnel depuis la page dédiée vidéos (upload indépendant du rapport).
 export async function GET(request: NextRequest) {
-  const authError = verifyIntegrationKey(request, "CAMPTRACK_VIDEO_INTEGRATION_API_KEY");
+  const authError = await verifyIntegrationKeyAsync(request, {
+    requiredPermission: "videos.lecture",
+    envVarName: "CAMPTRACK_VIDEO_INTEGRATION_API_KEY",
+  });
   if (authError) return authError;
 
   const { searchParams } = new URL(request.url);

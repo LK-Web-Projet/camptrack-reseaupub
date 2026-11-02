@@ -15,7 +15,8 @@ export interface VerifyApiKeyResult {
     nom: string;
     permissions: string[];
   };
-  isLegacy?: boolean;
+  // Aucune clé en base ne correspond au token (l'appelant peut alors essayer une clé d'environnement)
+  inconnue?: boolean;
   error?: string;
   status?: number;
 }
@@ -61,11 +62,11 @@ export async function createApiKey(input: CreateApiKeyInput) {
  * 1. Recherche d'abord dans les clés d'API dynamiques en base
  * 2. Vérifie la validité, l'activation, l'expiration et les permissions requises
  * 3. Enregistre l'appel pour la traçabilité (dernier_appel, compteur, audit log)
- * 4. Fallback vers la clé statique historique (CAMPTRACK_INTEGRATION_API_KEY)
+ * Les clés d'environnement historiques sont vérifiées par lib/integrationAuth.ts, route par route.
  */
 export async function verifyIntegrationOrApiKey(
   authHeader: string | null,
-  requiredPermission?: string,
+  requiredPermission: string,
   callerContext?: { path?: string; method?: string; ip?: string }
 ): Promise<VerifyApiKeyResult> {
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -100,7 +101,7 @@ export async function verifyIntegrationOrApiKey(
       ? (apiKey.permissions as string[])
       : [];
 
-    if (requiredPermission && !permissions.includes(requiredPermission)) {
+    if (!permissions.includes(requiredPermission)) {
       return {
         ok: false,
         error: `Accès refusé : la clé d'API ne dispose pas de la permission requise (${requiredPermission})`,
@@ -127,7 +128,7 @@ export async function verifyIntegrationOrApiKey(
           apiKeyId: apiKey.id_api_key,
           nom: apiKey.nom,
           method: callerContext?.method || "GET",
-          permission: requiredPermission || "general",
+          permission: requiredPermission,
         },
         ip_address: callerContext?.ip || "unknown",
       },
@@ -143,19 +144,5 @@ export async function verifyIntegrationOrApiKey(
     };
   }
 
-  // 2. Fallback pour rétrocompatibilité : clé statique d'environnement
-  const legacyKey = process.env.CAMPTRACK_INTEGRATION_API_KEY;
-  if (legacyKey) {
-    try {
-      const isMatch = crypto.timingSafeEqual(Buffer.from(token), Buffer.from(legacyKey));
-      if (isMatch) {
-        return { ok: true, isLegacy: true };
-      }
-    } catch {
-      // Les buffers de tailles différentes lèvent une exception
-    }
-  }
-
-  return { ok: false, error: "Clé d'API invalide", status: 401 };
+  return { ok: false, inconnue: true, error: "Clé d'API invalide", status: 401 };
 }
-

@@ -15,8 +15,8 @@ interface MaterielsServiceManagerProps {
 const fmt = (n: number) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "XOF", minimumFractionDigits: 0 }).format(n);
 
 export default function MaterielsServiceManager({ idService, materiels, onChanged }: MaterielsServiceManagerProps) {
-  const { apiClient, user } = useAuth();
-  const isAdmin = user?.type_user === "ADMIN";
+  const { apiClient, hasPermission } = useAuth();
+  const peutConfigurer = hasPermission("services.ecriture");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [materielToEdit, setMaterielToEdit] = useState<MaterielService | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -53,7 +53,7 @@ export default function MaterielsServiceManager({ idService, materiels, onChange
             <p className="text-xs text-gray-400">Checklist de vérification matérielle et pénalité par matériel dégradé, pour ce service</p>
           </div>
         </div>
-        {isAdmin && (
+        {peutConfigurer && (
           <button onClick={() => { setMaterielToEdit(null); setIsModalOpen(true); }}
             className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-3 h-8 rounded-lg transition text-xs font-medium shadow-sm whitespace-nowrap">
             <Plus className="w-3.5 h-3.5" />
@@ -83,7 +83,7 @@ export default function MaterielsServiceManager({ idService, materiels, onChange
                 </div>
                 <p className="text-xs text-gray-400 mt-0.5">Pénalité si dégradé : {fmt(materiel.montant_penalite)}</p>
               </div>
-              {isAdmin && (
+              {peutConfigurer && (
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     onClick={() => toggleActif(materiel)}

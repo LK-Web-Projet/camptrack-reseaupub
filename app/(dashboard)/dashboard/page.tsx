@@ -8,7 +8,7 @@ import StatsCards from "@/components/dashboard/StatsCards";
 import PrestatairesStats from "@/components/dashboard/PrestatairesStats";
 import CampagnesStatus from "@/components/dashboard/CampagnesStatus";
 import CampagnesCalendarYear from "@/components/dashboard/CampagnesCalendarYear";
-import { ROLES, UserRole } from "@/lib/permissions";
+import { UserRole } from "@/lib/permissions";
 import { LayoutDashboard, Download, RefreshCw, Sparkles, ArrowRight } from "lucide-react";
 
 export interface DashboardStats {
@@ -42,7 +42,6 @@ const ROLE_LABELS: Record<string, string> = {
     [UserRole.COMPTABLE]: "Comptable",
 };
 
-const STATS_ROLES = ROLES.statistiques.lecture as readonly string[];
 
 function getGreeting() {
     const h = new Date().getHours();
@@ -52,13 +51,13 @@ function getGreeting() {
 }
 
 export default function DashboardPage() {
-    const { apiClient, user, isLoading: authLoading } = useAuth();
+    const { apiClient, user, isLoading: authLoading, hasPermission } = useAuth();
     const [stats, setStats] = useState<DashboardStats | null>(null);
     const [statsLoading, setStatsLoading] = useState(true);
     const [isExporting, setIsExporting] = useState(false);
     const [isRefreshing, setIsRefreshing] = useState(false);
 
-    const canSeeStats = user ? STATS_ROLES.includes(user.type_user) : false;
+    const canSeeStats = hasPermission("statistiques.lecture");
     const roleLabel = user ? (ROLE_LABELS[user.type_user] ?? user.type_user) : "";
     const greeting = getGreeting();
     const firstName = user?.prenom || user?.nom || "";

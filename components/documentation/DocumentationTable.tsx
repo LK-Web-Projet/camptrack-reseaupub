@@ -44,7 +44,7 @@ function formatSize(bytes: number): string {
 }
 
 export default function DocumentationTable() {
-  const { apiClient, user } = useAuth()
+  const { apiClient, hasPermission } = useAuth()
   const [documents, setDocuments] = useState<Document[]>([])
   const [services, setServices] = useState<Service[]>([])
   const [loading, setLoading] = useState(false)
@@ -105,7 +105,7 @@ export default function DocumentationTable() {
 
   useEffect(() => { fetchDocuments() }, [fetchDocuments])
 
-  const canUpload = user?.type_user === "ADMIN" || user?.type_user === "SUPERVISEUR_CAMPAGNE"
+  const canUpload = hasPermission("documentation.ecriture")
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6">

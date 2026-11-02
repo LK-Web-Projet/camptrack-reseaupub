@@ -16,7 +16,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const { nom, code, description } = body;
 
     const sourceRole = await prisma.role.findUnique({
@@ -53,18 +53,10 @@ export async function POST(request: NextRequest, { params }: Params) {
       finalCode = `${newCode}_${counter++}`;
     }
 
-    // Protection stricte : Seul un ADMIN peut dupliquer un rôle comportant des permissions sensibles
-    const isCallerAdmin = authCheck.user?.type_user === "ADMIN" || authCheck.roleCode === "ADMIN";
-    const hasSensitive = sourceRole.permissions.some((p) =>
-      SENSITIVE_PERMISSION_CODES.includes(p.permission.code)
+    // La copie n'est jamais un rôle ADMIN : les permissions sensibles (réservées à ADMIN) ne sont pas recopiées
+    const permissionsCopiees = sourceRole.permissions.filter(
+      (p) => !SENSITIVE_PERMISSION_CODES.includes(p.permission.code)
     );
-
-    if (hasSensitive && !isCallerAdmin) {
-      throw new AppError(
-        "Seul un administrateur système peut dupliquer un rôle contenant des permissions d'administration sensibles",
-        403
-      );
-    }
 
     const duplicatedRole = await prisma.role.create({
       data: {
@@ -74,8 +66,9 @@ export async function POST(request: NextRequest, { params }: Params) {
         is_system: false,
         is_active: true,
         restreindre_campagnes: sourceRole.restreindre_campagnes,
+        profil: sourceRole.profil === "ADMIN" ? "EQUIPE" : sourceRole.profil,
         permissions: {
-          create: sourceRole.permissions.map((p) => ({
+          create: permissionsCopiees.map((p) => ({
             permission_id: p.permission_id,
           })),
         },
@@ -114,6 +107,7 @@ export async function POST(request: NextRequest, { params }: Params) {
           is_system: duplicatedRole.is_system,
           is_active: duplicatedRole.is_active,
           restreindre_campagnes: duplicatedRole.restreindre_campagnes,
+          profil: duplicatedRole.profil,
           permissions: duplicatedRole.permissions.map((rp) => rp.permission.code),
         },
       },

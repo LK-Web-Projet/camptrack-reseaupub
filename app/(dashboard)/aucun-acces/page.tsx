@@ -3,13 +3,13 @@
 import { useAuth } from "@/app/context/AuthContext";
 import { ShieldAlert, LogOut, ArrowLeft, Mail } from "lucide-react";
 import Link from "next/link";
-import { DASHBOARD_BY_ROLE } from "@/lib/permissions";
+import { pageAccueil } from "@/lib/rbac/pagePermissions";
 
 export default function AucunAccesPage() {
-  const { user, logout } = useAuth();
+  const { user, logout, hasPermission } = useAuth();
 
   const userRole = user?.type_user || "Inconnu";
-  const defaultDashboard = DASHBOARD_BY_ROLE[userRole] || "/dashboard/campagnes";
+  const defaultDashboard = pageAccueil(userRole, hasPermission);
 
   return (
     <div className="min-h-[80vh] flex items-center justify-center p-4">
@@ -24,7 +24,7 @@ export default function AucunAccesPage() {
           Accès non autorisé
         </h1>
         <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
-          Votre compte ne dispose pas des permissions nécessaires pour afficher cette page ou votre profil n'a pas encore été configuré par un administrateur.
+          Votre compte ne dispose pas des permissions nécessaires pour afficher cette page ou votre profil n&apos;a pas encore été configuré par un administrateur.
         </p>
 
         {/* Détails du compte connecté */}
@@ -71,7 +71,7 @@ export default function AucunAccesPage() {
         {/* Aide admin */}
         <p className="mt-6 text-xs text-gray-400 flex items-center justify-center gap-1.5">
           <Mail className="w-3.5 h-3.5" />
-          Contactez votre administrateur pour obtenir vos droits d'accès.
+          Contactez votre administrateur pour obtenir vos droits d&apos;accès.
         </p>
       </div>
     </div>

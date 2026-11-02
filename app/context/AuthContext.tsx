@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, ReactNode, useEffect, useCallback, useRef } from "react"
 import { useRouter } from "next/navigation"
-import { DASHBOARD_BY_ROLE } from "@/lib/permissions"
+import { pageAccueil } from "@/lib/rbac/pagePermissions"
 
 export type UserRoleInfo = {
   id_role: string | null
@@ -39,6 +39,7 @@ export type AuthContextType = {
   apiClient: (url: string, options?: RequestInit) => Promise<Response>
   hasPermission: (permission: string) => boolean
   can: (module: string, action: string) => boolean
+  peutModifierCampagne: (idSuperviseur: string | null | undefined) => boolean
   permissions: string[]
   isAdmin: boolean
 }
@@ -125,6 +126,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     checkSession();
   }, [checkSession]);
 
+  // Recharge le profil (permissions, rôle) quand l'onglet redevient visible : un changement de
+  // droits fait par l'admin s'applique au menu et aux pages sans recharger ni se reconnecter.
+  useEffect(() => {
+    const rafraichirProfil = async () => {
+      if (document.visibilityState !== "visible" || !tokenRef.current) return
+      try {
+        const res = await fetch("/api/auth/me", {
+          headers: { Authorization: `Bearer ${tokenRef.current}` }
+        })
+        if (res.ok) {
+          const data = await res.json()
+          if (data.user) setUser(data.user)
+        }
+      } catch {}
+    }
+    document.addEventListener("visibilitychange", rafraichirProfil)
+    window.addEventListener("focus", rafraichirProfil)
+    return () => {
+      document.removeEventListener("visibilitychange", rafraichirProfil)
+      window.removeEventListener("focus", rafraichirProfil)
+    }
+  }, [])
+
   // Renvoie false si les identifiants sont refusés ; lève une Error (message affichable) si le
   // serveur bloque temporairement les tentatives (429).
   const login = async (email: string, password: string): Promise<boolean> => {
@@ -154,7 +178,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(data.user)
       tokenRef.current = data.accessToken
 
-      // Récupérer les permissions immédiatement
+      // Récupérer les permissions immédiatement (le rôle en base fait foi pour la redirection)
+      let userRole = data.user.type_user;
+      let aPermission = (_code: string) => true;
       try {
         const meRes = await fetch("/api/auth/me", {
           headers: { Authorization: `Bearer ${data.accessToken}` }
@@ -163,12 +189,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const meData = await meRes.json();
           if (meData.user) {
             setUser(meData.user);
+            userRole = meData.user.type_user;
+            const perms: string[] = meData.user.permissions || [];
+            aPermission = (code) => meData.user.role?.code === "ADMIN" || perms.includes(code);
           }
         }
       } catch {}
 
-      const userRole = data.user.type_user;
-      const destination = DASHBOARD_BY_ROLE[userRole] ?? "/dashboard/campagnes"
+      const destination = pageAccueil(userRole, aPermission)
       router.push(destination)
       return true
     } catch {
@@ -220,18 +248,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return response;
   }, [logout, checkSession]);
 
-  const isAdmin = user?.type_user === "ADMIN" || user?.role?.code === "ADMIN";
+  // Le rôle en base (renvoyé par /api/auth/me) prime sur type_user, qui peut rester ADMIN
+  // pour un ancien administrateur passé sur un rôle personnalisé.
+  const isAdmin = user?.role ? user.role.code === "ADMIN" : user?.type_user === "ADMIN";
   const permissions = user?.permissions || [];
 
   const hasPermission = useCallback((permission: string): boolean => {
     if (!user) return false;
-    if (user.type_user === "ADMIN" || user.role?.code === "ADMIN") return true;
+    if (isAdmin) return true;
     return Boolean(user.permissions && user.permissions.includes(permission));
-  }, [user]);
+  }, [user, isAdmin]);
 
   const can = useCallback((module: string, action: string): boolean => {
     return hasPermission(`${module}.${action}`);
   }, [hasPermission]);
+
+  // Même règle que requireCampagneEcriture côté serveur : la permission, et pour un rôle restreint
+  // (superviseur) seulement les campagnes dont il est le superviseur.
+  const peutModifierCampagne = useCallback((idSuperviseur: string | null | undefined): boolean => {
+    if (isAdmin) return true;
+    if (!hasPermission("campagnes.modification")) return false;
+    return !user?.restreindre_campagnes || (!!idSuperviseur && idSuperviseur === user.id_user);
+  }, [isAdmin, hasPermission, user]);
 
   return (
     <AuthContext.Provider
@@ -244,6 +282,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         apiClient,
         hasPermission,
         can,
+        peutModifierCampagne,
         permissions,
         isAdmin,
       }}

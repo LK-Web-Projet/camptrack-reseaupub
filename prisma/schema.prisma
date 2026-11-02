@@ -960,6 +960,8 @@ model Role {
   is_system             Boolean          @default(false)
   is_active             Boolean          @default(true)
   restreindre_campagnes Boolean          @default(false)
+  // Profil métier recopié dans users.type_user (ex. seul un profil SUPERVISEUR_CAMPAGNE peut superviser une campagne)
+  profil                UserType         @default(EQUIPE)
   created_at            DateTime         @default(now())
   updated_at            DateTime         @updatedAt
   permissions           RolePermission[]

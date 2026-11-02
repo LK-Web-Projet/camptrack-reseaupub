@@ -85,7 +85,7 @@ export default function EditUserModal({ isOpen, onClose, onUpdateUser, user }: E
         })
         if (!res.ok) {
           const e = await res.json().catch(() => ({}))
-          throw new Error(e.message || "Erreur lors de la modification")
+          throw new Error(e.error || e.message || "Erreur lors de la modification")
         }
         const updated = await res.json()
         onUpdateUser(updated.user || updated)

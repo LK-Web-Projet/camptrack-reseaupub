@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requirePermission, requireAuth } from "@/lib/middleware/authMiddleware";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { invalidatePermissionsCache } from "@/lib/rbac/service";
-import { SENSITIVE_PERMISSION_CODES } from "@/lib/rbac/catalog";
+import { validerPermissionsAttribuables, estProfilAttribuable } from "@/lib/rbac/catalog";
 
 // GET /api/roles - Lister tous les rôles
 export async function GET(request: NextRequest) {
@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
           description: true,
           is_system: true,
           restreindre_campagnes: true,
+          profil: true,
         },
         orderBy: [{ is_system: "desc" }, { nom: "asc" }],
       });
@@ -57,6 +58,7 @@ export async function GET(request: NextRequest) {
       is_system: r.is_system,
       is_active: r.is_active,
       restreindre_campagnes: r.restreindre_campagnes,
+      profil: r.profil,
       created_at: r.created_at,
       updated_at: r.updated_at,
       users_count: r._count.users,
@@ -76,10 +78,13 @@ export async function POST(request: NextRequest) {
     if (!authCheck.ok) return authCheck.response;
 
     const body = await request.json();
-    const { nom, code, description, restreindre_campagnes, permissions = [] } = body;
+    const { nom, code, description, restreindre_campagnes, profil = "EQUIPE", permissions = [] } = body;
 
     if (!nom || typeof nom !== "string" || nom.trim().length < 2) {
       throw new AppError("Le nom du rôle est requis (au moins 2 caractères)", 400);
+    }
+    if (!estProfilAttribuable(profil)) {
+      throw new AppError("Profil métier invalide", 400);
     }
 
     // Normaliser ou générer le code
@@ -106,20 +111,15 @@ export async function POST(request: NextRequest) {
       throw new AppError(`Un rôle avec le code "${roleCode}" existe déjà`, 409);
     }
 
-    // Protection stricte : Seul un ADMIN peut assigner des permissions sensibles
-    const isCallerAdmin = authCheck.user?.type_user === "ADMIN" || authCheck.roleCode === "ADMIN";
-    const requestedSensitive = permissions.filter((p: string) => SENSITIVE_PERMISSION_CODES.includes(p));
-
-    if (requestedSensitive.length > 0 && !isCallerAdmin) {
-      throw new AppError(
-        "Seul un administrateur système peut attribuer des permissions sensibles (utilisateurs, rôles, clés API)",
-        403
-      );
+    // Permissions sensibles (utilisateurs, rôles, clés API, paramètres) : réservées au rôle ADMIN
+    const validation = validerPermissionsAttribuables(permissions);
+    if (!validation.ok) {
+      throw new AppError(validation.error, 400);
     }
 
     // Récupérer les identifiants des permissions
     const dbPermissions = await prisma.permission.findMany({
-      where: { code: { in: permissions } },
+      where: { code: { in: validation.codes } },
       select: { id_permission: true, code: true },
     });
 
@@ -128,7 +128,10 @@ export async function POST(request: NextRequest) {
         code: roleCode,
         nom: nom.trim(),
         description: description?.trim() || null,
-        restreindre_campagnes: !!restreindre_campagnes,
+        // Par défaut, un profil superviseur ne gère que ses propres campagnes (comme le rôle système)
+        restreindre_campagnes:
+          restreindre_campagnes !== undefined ? !!restreindre_campagnes : profil === "SUPERVISEUR_CAMPAGNE",
+        profil,
         is_system: false,
         is_active: true,
         permissions: {
@@ -172,6 +175,7 @@ export async function POST(request: NextRequest) {
           is_system: newRole.is_system,
           is_active: newRole.is_active,
           restreindre_campagnes: newRole.restreindre_campagnes,
+          profil: newRole.profil,
           permissions: newRole.permissions.map((rp) => rp.permission.code),
         },
       },
