@@ -5,6 +5,39 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-03 — Paiements groupés (lots de paiement)
+
+Avant, chaque prestataire se payait un par un (une transaction, une dépense de caisse Finance). Le paiement
+réel se fait désormais en masse dans une app de paiement tierce (pas encore choisie) : CampTrack exporte un
+fichier et garde un **lot** (`lots_paiement` + `lots_paiement_lignes`, migration `20261103083155_lots_paiement`).
+
+- **Préparation** (`GET /api/paiements/lots/preparation`) : paiements EN_ATTENTE ou PARTIEL d'une campagne,
+  montant = reste à payer. Exclus avec motif : numéro MoMo manquant ou invalide, rien à payer, déjà dans un lot
+  en attente. Le serveur revérifie tout à la création et refuse le lot entier si l'aperçu a vieilli, pour que
+  le fichier corresponde à l'écran.
+- **Lignes figées** : montant, bénéficiaire, numéro et nom du compte MoMo sont copiés à l'export ; le fichier
+  est régénéré à l'identique depuis ces lignes (`/fichier`), sans stockage.
+- **Verrouillage** : un paiement dans un lot EN_ATTENTE ne peut ni entrer dans un autre lot, ni être payé à
+  l'unité, ni être supprimé (sinon double paiement). Verrous mémoire par campagne et par lot contre les
+  doubles clics, comme `verrouillerPaiement`.
+- **Validation** : un seul appel à Finance (`POST /api/integration/cash-journal/depenses-groupees`)
+  avec le total et une ligne nominative par prestataire (bénéficiaire, numéro MoMo, type, montant,
+  référence `LOT-…-001`). Finance boucle sur ces lignes, ce qui permet de savoir qui a été payé depuis
+  la caisse elle-même. Le contrat est décrit dans `docs/INTEGRATION_FINANCE_PAIEMENTS_GROUPES.md`, et
+  la route reste **à créer côté Finance**. Ensuite, une
+  transaction par ligne et le statut de chaque paiement, en une transaction base. Si la dépense passe mais
+  pas l'écriture locale, le numéro d'écriture est posé sur le lot, ce qui bloque une seconde validation et
+  l'annulation (audit `LOT_PAIEMENT_ORPHELIN`).
+- **Annulation** : libère les paiements, le lot reste dans l'historique avec son motif.
+- **Formats** : `FORMATS_EXPORT` dans `lib/business/lotPaiement.ts` (Excel et CSV génériques). Le format de
+  l'opérateur retenu s'y ajoutera sans toucher au reste.
+- **Permissions** : `paiements.lots_export` (préparer, exporter, retélécharger : le fichier contient les
+  numéros MoMo) et `paiements.lots_validation` (valider, annuler). La migration les donne au
+  Comptable, car la synchronisation au démarrage n'ajoute pas de permission aux rôles existants.
+- Écrans : onglets Paiements / Paiements groupés, aperçu avec cases à cocher, fiche du lot, badge du lot sur
+  les paiements verrouillés.
+
+---
 ## 2026-11-02 — Rôles dynamiques : revue et corrections de sécurité
 
 **Pourquoi :** la revue du commit `a1714e0` a montré que la matrice éditable n'avait presque aucun effet

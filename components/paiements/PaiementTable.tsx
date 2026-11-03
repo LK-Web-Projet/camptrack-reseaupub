@@ -18,6 +18,7 @@ import {
     X,
     PlusCircle,
     CircleCheckBig,
+    Layers,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import Link from "next/link";
@@ -26,6 +27,7 @@ import { Paginate } from "@/components/Paginate";
 import PaiementDetailModal from "./PaiementDetailModal";
 import TransactionModal from "./TransactionModal";
 import AddPaiementTiersModal from "./AddPaiementTiersModal";
+import LotPreparationModal from "./lots/LotPreparationModal";
 
 interface Transaction {
     id_transaction: string;
@@ -43,6 +45,8 @@ interface Paiement {
     description?: string | null;
     date_paiement: string | null;
     transactions: Transaction[];
+    // Paiement groupé en attente qui verrouille ce paiement
+    lignes_lot?: { lot: { id_lot: string; reference: string } }[];
     affectation: {
         campagne: {
             nom_campagne: string;
@@ -58,7 +62,7 @@ interface Paiement {
 }
 
 export default function PaiementTable() {
-    const { apiClient } = useAuth();
+    const { apiClient, hasPermission } = useAuth();
     const [paiements, setPaiements] = useState<Paiement[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -69,6 +73,7 @@ export default function PaiementTable() {
     const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
     const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
     const [isAddTiersModalOpen, setIsAddTiersModalOpen] = useState(false);
+    const [isLotModalOpen, setIsLotModalOpen] = useState(false);
 
     const router = useRouter();
     const pathname = usePathname();
@@ -301,7 +306,16 @@ export default function PaiementTable() {
                         <p className="text-xs text-gray-400 dark:text-gray-500">{paiements.length} résultat{paiements.length > 1 ? "s" : ""}</p>
                     </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                    {hasPermission("paiements.lots_export") && (
+                        <button
+                            onClick={() => setIsLotModalOpen(true)}
+                            className="flex items-center gap-2 px-4 h-9 border border-[#d61353]/30 text-[#d61353] hover:bg-[#d61353]/5 rounded-lg transition text-sm font-medium"
+                        >
+                            <Layers className="w-4 h-4" />
+                            Paiement groupé
+                        </button>
+                    )}
                     <button
                         onClick={() => setIsAddTiersModalOpen(true)}
                         className="flex items-center gap-2 px-4 h-9 bg-[#d61353] hover:bg-[#b01044] rounded-lg transition text-sm text-white font-medium"
@@ -441,6 +455,7 @@ export default function PaiementTable() {
                             <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
                                 {paiements.map((paiement) => {
                                     const reste = getResteAPayer(paiement);
+                                    const lotOuvert = paiement.lignes_lot?.[0]?.lot;
                                     return (
                                         <tr key={paiement.id_paiement} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
                                             <td className="px-4 py-3.5">
@@ -483,6 +498,16 @@ export default function PaiementTable() {
                                                 <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusStyle(paiement.statut)}`}>
                                                     {getStatusLabel(paiement.statut)}
                                                 </span>
+                                                {lotOuvert && (
+                                                    <Link
+                                                        href={`/paiements/lots/${lotOuvert.id_lot}`}
+                                                        title="Paiement groupé en attente : il sera réglé à la validation du lot"
+                                                        className="mt-1 flex items-center justify-center gap-1 text-[11px] font-mono text-amber-700 dark:text-amber-400 hover:underline"
+                                                    >
+                                                        <Layers className="w-3 h-3" />
+                                                        {lotOuvert.reference}
+                                                    </Link>
+                                                )}
                                             </td>
                                             <td className="px-4 py-3.5">
                                                 <div className="flex items-center justify-center gap-1.5">
@@ -492,14 +517,14 @@ export default function PaiementTable() {
                                                     <button title="Voir vérifications matérielles" onClick={() => openMaterielsForPrestataire(paiement.affectation.prestataire.id_prestataire)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
                                                         <CircleCheckBig   className="w-4 h-4" />
                                                     </button>
-                                                    {reste > 0 && paiement.statut !== "ANNULE" && (
+                                                    {reste > 0 && paiement.statut !== "ANNULE" && !lotOuvert && (
                                                         <button title="Ajouter un paiement" onClick={() => handleOpenTransaction(paiement.id_paiement)} className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
                                                             <DollarSign className="w-4 h-4" />
                                                         </button>
                                                     )}
 
                                                     {/* Button to cancel pending payments only */}
-                                                    {paiement.statut === "EN_ATTENTE" && (
+                                                    {paiement.statut === "EN_ATTENTE" && !lotOuvert && (
                                                         <button
                                                             title="Annuler paiement"
                                                             onClick={() => handleCancelPayment(paiement.id_paiement)}
@@ -535,6 +560,13 @@ export default function PaiementTable() {
                     paiementId={selectedPaiementId}
                     resteAPayer={getResteAPayer(paiements.find(p => p.id_paiement === selectedPaiementId)!) || 0}
                     onSuccess={() => { fetchPaiements(); }}
+                />
+            )}
+            {isLotModalOpen && (
+                <LotPreparationModal
+                    isOpen={isLotModalOpen}
+                    onClose={() => setIsLotModalOpen(false)}
+                    idCampagneInitial={searchParam?.get("id_campagne") || undefined}
                 />
             )}
             {isAddTiersModalOpen && (

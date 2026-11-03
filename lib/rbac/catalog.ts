@@ -110,6 +110,8 @@ export const PERMISSIONS_CATALOG: PermissionDefinition[] = [
   // --- Paiements ---
   { code: "paiements.lecture", nom: "Consulter les paiements", module: "paiements", type: "ACTION" },
   { code: "paiements.ecriture", nom: "Créer ou valider un paiement", module: "paiements", type: "ACTION" },
+  { code: "paiements.lots_export", nom: "Préparer et exporter un paiement groupé", module: "paiements", type: "ACTION" },
+  { code: "paiements.lots_validation", nom: "Valider ou annuler un paiement groupé", module: "paiements", type: "ACTION" },
   { code: "configurations_paiement.lecture", nom: "Consulter les configurations de paiement", module: "paiements", type: "ACTION" },
   { code: "configurations_paiement.ecriture", nom: "Modifier les configurations de paiement", module: "paiements", type: "ACTION", is_sensitive: true },
 
@@ -376,6 +378,8 @@ export const DEFAULT_ROLES: DefaultRoleDefinition[] = [
       "incidents.lecture",
       "paiements.lecture",
       "paiements.ecriture",
+      "paiements.lots_export",
+      "paiements.lots_validation",
     ],
   },
 ];

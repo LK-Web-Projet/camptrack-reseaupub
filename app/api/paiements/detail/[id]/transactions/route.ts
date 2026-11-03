@@ -15,6 +15,7 @@ import {
     verrouillerPaiement,
     deverrouillerPaiement,
 } from "@/lib/business/paiement";
+import { lotOuvertDuPaiement } from "@/lib/business/lotPaiementService";
 
 // POST /api/paiements/[id]/transactions - Ajouter une transaction
 export async function POST(
@@ -71,6 +72,12 @@ async function ajouterTransaction(id: string, data: TransactionCreate, userId: s
 
     if (!paiement) {
         throw new AppError("Paiement non trouvé", 404);
+    }
+
+    // Paiement exporté dans un paiement groupé en attente : il sera réglé par la validation du lot
+    const lotOuvert = await lotOuvertDuPaiement(id);
+    if (lotOuvert) {
+        throw new AppError(`Ce paiement fait partie du paiement groupé ${lotOuvert} en attente : validez ou annulez ce lot.`, 409);
     }
 
     // 2. Pas de surpaiement : vérifié AVANT l'appel à l'app Finance, qui n'est pas annulable.

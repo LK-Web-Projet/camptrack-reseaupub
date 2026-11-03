@@ -232,6 +232,7 @@ model Campagne {
   affectations         PrestataireCampagne[]
   rapports_journaliers rapports_journaliers[]
   videos               Video[]
+  lots_paiement        LotPaiement[]
 
   @@index([status])
   @@index([date_fin])
@@ -294,6 +295,7 @@ model PaiementPrestataire {
   description      String?
   affectation      PrestataireCampagne @relation(fields: [id_campagne, id_prestataire], references: [id_campagne, id_prestataire])
   transactions     Transaction[]
+  lignes_lot       LotPaiementLigne[]
 
   @@index([id_campagne, id_prestataire])
   @@index([statut])
@@ -316,6 +318,57 @@ model Transaction {
 
   @@index([id_paiement])
   @@map("transactions")
+}
+
+// Paiement groupé : un export de paiements d'une campagne vers l'app de paiement tierce. Le lot reste
+// EN_ATTENTE jusqu'à ce que le paiement soit fait côté opérateur, puis il est validé (PAYE : une
+// transaction par ligne, une seule dépense de caisse Finance pour tout le lot) ou annulé. Tant qu'il est
+// EN_ATTENTE, ses paiements sont verrouillés (pas d'autre lot, pas de paiement à l'unité).
+model LotPaiement {
+  id_lot                String             @id @default(cuid())
+  reference             String             @unique
+  id_campagne           String
+  statut                StatutLotPaiement  @default(EN_ATTENTE)
+  format                String
+  montant_total         Float
+  nb_lignes             Int
+  note                  String?
+  created_by            String
+  created_at            DateTime           @default(now())
+  valide_par            String?
+  valide_le             DateTime?
+  reference_operateur   String?
+  cash_register_id      Int?
+  cash_journal_entry_id String?
+  annule_par            String?
+  annule_le             DateTime?
+  motif_annulation      String?
+  campagne              Campagne           @relation(fields: [id_campagne], references: [id_campagne])
+  lignes                LotPaiementLigne[]
+
+  @@index([id_campagne])
+  @@index([statut])
+  @@map("lots_paiement")
+}
+
+// Ligne d'un lot : montant et coordonnées MoMo figés au moment de l'export, pour que l'historique et le
+// fichier retéléchargé restent identiques à ce qui a été envoyé, même si la fiche du prestataire change.
+model LotPaiementLigne {
+  id_ligne         String               @id @default(cuid())
+  id_lot           String
+  id_paiement      String?
+  numero           Int
+  montant          Float
+  beneficiaire     String
+  numero_momo      String
+  nom_compte_momo  String?
+  type_paiement    TypePaiement
+  lot              LotPaiement          @relation(fields: [id_lot], references: [id_lot], onDelete: Cascade)
+  paiement         PaiementPrestataire? @relation(fields: [id_paiement], references: [id_paiement], onDelete: SetNull)
+
+  @@unique([id_lot, id_paiement])
+  @@index([id_paiement])
+  @@map("lots_paiement_lignes")
 }
 
 model MaterielsCase {
@@ -925,6 +978,12 @@ enum AffectationStatus {
 enum StatutPaiement {
   EN_ATTENTE
   PARTIEL
+  PAYE
+  ANNULE
+}
+
+enum StatutLotPaiement {
+  EN_ATTENTE
   PAYE
   ANNULE
 }
