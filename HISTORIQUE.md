@@ -5,6 +5,55 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-09 — Prestataires polyvalents : code et famille des services, services secondaires (en cours)
+
+**Pourquoi :** un prestataire n'appartenait qu'à un seul service ; pour l'affecter à une campagne d'un
+autre service, il fallait recréer sa fiche (doublons). Les prestataires des services « à pied » (Vélos,
+Moving Board, Sac holographique, Flyers, Affichage indoor) sont interchangeables, mais pas ceux de
+Tricycle, Minibus et VTC (champs véhicule différents). Les services avaient aussi besoin d'un code lisible.
+
+**Quoi :** migration `20261109102447_prestataires_polyvalents` (additive) :
+- `services.code` unique et immuable (`SRV-001`…), attribué aux services existants par date de création ;
+  les nouveaux reçoivent le plus grand numéro existant + 1 (`lib/business/serviceCode.ts`, nouvelle
+  tentative en cas de création simultanée).
+- `services.famille` (défaut `POLYVALENT`), pré-remplie d'après le nom : `TRICYCLE`, `MINIBUS`, `VTC`
+  isolés. Règle unique : un service secondaire doit être de la même famille que le service principal
+  (`lib/business/familleService.ts`). Changement de famille refusé (409) tant que des services secondaires
+  en dépendent.
+- `necessite_vehicule = false` pour les services polyvalents à pied (défaut `true` hérité à la création) ;
+  les valeurs véhicule déjà saisies restent en base. Décision : les champs véhicule ne dépendent que du
+  service principal.
+- Table `prestataire_services_secondaires` (vide), le service principal reste `prestataires.id_service`.
+
+Écran Services : code et famille affichés, famille saisissable à l'ajout/modification. Suppression d'un
+service bloquée s'il est service secondaire d'un prestataire. Testé : SQL de la migration rejoué sur un
+Postgres embarqué (PGlite) après `0_init` avec les 8 services de prod, tests unitaires du code/famille.
+
+**Services secondaires (étapes 3-4) :** règles centralisées dans `lib/business/servicesPrestataire.ts`
+(accès base) et `reglesServicesPrestataire.ts` (pures, partagées avec les formulaires) : même famille que
+le principal, champs personnalisés obligatoires de tous les services du prestataire validés ensemble
+(même clé sur deux services = une seule valeur), retrait d'un service ou changement de principal refusé
+(409) s'il reste une affectation ACTIF/INACTIF sur une campagne de ce service. `POST/PUT /api/prestataires`
+acceptent `services_secondaires` (liste complète) ; `POST /api/prestataires/[id]/services-secondaires`
+ajoute un service depuis l'affectation. Listes `?serviceId=`, `/api/services/[id]/prestataires`, export
+Excel, campagne manuelle et validation d'affectation : « principal ou secondaire ». Modal d'affectation
+d'une campagne : section « prestataires compatibles d'autres services » (même famille, ne couvrant pas
+encore le service) — à l'assignation, le service leur est ajouté puis ils sont affectés. Fiche, liste,
+historique PDF : services secondaires et service de chaque campagne affichés.
+
+**Constat :** `id_verification` n'identifie pas une personne, c'est un numéro d'ordre **par service**
+(`generateNextIdOp`). Il ne sert donc pas à détecter les doublons (critère retenu : téléphone normalisé)
+et l'idée de le rendre unique globalement est abandonnée.
+
+Testé : règles sur les données Supabase dans des transactions annulées (Vélo→Moving Board accepté,
+Vélo→Tricycle et Tricycle→VTC refusés, visibilité par service, proposition « compatible », garde
+d'affectation en cours), tests unitaires, `next build`.
+
+Supabase : migrations jusqu'à `20261109102447_prestataires_polyvalents` appliquées le 2026-11-09 après
+`migrate resolve --applied 0_init` (la base n'avait pas encore reçu la baseline).
+
+**Suite :** écran admin de fusion des doublons.
+
 ## 2026-10-29 — Vidéos annotées, lecture sécurisée et finalisation UX
 
 **Pourquoi :** le flux de vidéos annotées devait être fonctionnel du dépôt du worker au rendu côté utilisateur, sans faille de sécurité, avec un état de traitement explicite pour l'utilisateur et sans ambiguïté sur la synthèse de résultats.

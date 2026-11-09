@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRoles, requireCampagneEcriture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
+import { couvreService } from "@/lib/business/servicesPrestataire";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 
 // Helper utilitaire pour calculer la date de fin d'une affectation en fonction de la période de la campagne
@@ -169,7 +170,8 @@ export async function POST(
                 id_prestataire: { in: prestataireIds }
             },
             include: {
-                service: true
+                service: true,
+                services_secondaires: { select: { id_service: true } }
             }
         });
 
@@ -183,9 +185,9 @@ export async function POST(
         const prestatairesToAssign: string[] = [];
 
         for (const p of prestataires) {
-            // Service
-            if (p.id_service !== campagne.id_service) {
-                errors.push(`Prestataire ${p.nom} ${p.prenom}: Service différent de la campagne`);
+            // Service : principal ou secondaire
+            if (!couvreService(p, campagne.id_service)) {
+                errors.push(`Prestataire ${p.nom} ${p.prenom}: ne couvre pas le service de la campagne (ni en principal, ni en secondaire)`);
                 continue;
             }
 

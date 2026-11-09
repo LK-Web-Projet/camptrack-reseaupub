@@ -28,6 +28,7 @@ interface Prestataire {
   plaque?: string
   id_verification?: string
   service?: { nom?: string }
+  services_secondaires?: { service: { id_service: string; nom: string } }[]
   disponible: boolean
   contrat_valide?: boolean | null
   statut_activite?: "ACTIF" | "PASSIF"
@@ -44,6 +45,8 @@ interface Campagne {
 interface Service {
   id_service: string
   nom: string
+  code?: string
+  famille?: string
   _count?: { prestataires?: number }
 }
 
@@ -536,6 +539,11 @@ export default function PrestataireTable() {
                           {p.service.nom}
                         </span>
                       ) : <span className="text-gray-400 text-sm">—</span>}
+                      {(p.services_secondaires?.length ?? 0) > 0 && (
+                        <p className="text-xs text-gray-400 mt-1" title="Services secondaires">
+                          + {p.services_secondaires!.map((s) => s.service.nom).join(", ")}
+                        </p>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400">
                       {p.plaque ? (

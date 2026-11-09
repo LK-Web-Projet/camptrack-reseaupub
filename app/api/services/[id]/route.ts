@@ -4,6 +4,7 @@ import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions"; 
 import { serviceUpdateSchema, validateData } from "@/lib/validation/serviceSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { normaliserFamille } from "@/lib/business/familleService";
 
 // GET /api/services/[id] - Récupérer un service spécifique
 export async function GET(
@@ -21,6 +22,8 @@ export async function GET(
       where: { id_service: serviceId },
       select: {
         id_service: true,
+        code: true,
+        famille: true,
         nom: true,
         description: true,
         image_couverture: true,
@@ -140,6 +143,28 @@ export async function PUT(
 
     // Préparer les données de mise à jour
     const updateData = { ...validation.data };
+
+    // Changement de famille : refusé tant que des services secondaires reposent sur l'ancienne famille
+    // (sinon un prestataire se retrouverait avec un service secondaire incompatible).
+    if (updateData.famille !== undefined) {
+      updateData.famille = normaliserFamille(updateData.famille);
+      if (updateData.famille !== existingService.famille) {
+        const liens = await prisma.prestataireServiceSecondaire.count({
+          where: {
+            OR: [
+              { id_service: serviceId },
+              { prestataire: { id_service: serviceId } }
+            ]
+          }
+        });
+        if (liens > 0) {
+          throw new AppError(
+            `Impossible de changer la famille : ${liens} service(s) secondaire(s) de prestataires dépendent de ce service. Retirez-les d'abord.`,
+            409
+          );
+        }
+      }
+    }
     
     // Si le nom est modifié, vérifier qu'il n'existe pas déjà
     if (updateData.nom && updateData.nom !== existingService.nom) {
@@ -164,6 +189,8 @@ export async function PUT(
       data: updateData,
       select: {
         id_service: true,
+        code: true,
+        famille: true,
         nom: true,
         description: true,
         image_couverture: true,
@@ -203,7 +230,8 @@ export async function DELETE(
         _count: {
           select: {
             campagnes: true,
-            prestataires: true
+            prestataires: true,
+            prestataires_secondaires: true
           }
         }
       }
@@ -214,7 +242,11 @@ export async function DELETE(
     }
 
     // Vérifier si le service est utilisé dans des campagnes ou prestataires
-    if (existingService._count.campagnes > 0 || existingService._count.prestataires > 0) {
+    if (
+      existingService._count.campagnes > 0 ||
+      existingService._count.prestataires > 0 ||
+      existingService._count.prestataires_secondaires > 0
+    ) {
       throw new AppError(
         "Impossible de supprimer ce service car il est utilisé dans des campagnes ou par des prestataires",
         400

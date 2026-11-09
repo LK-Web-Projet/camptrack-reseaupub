@@ -33,6 +33,8 @@ async function main() {
   try {
     const service = await prisma.service.create({
       data: {
+        code: 'SRV-001',
+        famille: 'TRICYCLE',
         nom: 'Publicité Tricycle',
         description: 'Service de publicité sur tricycles',
       },

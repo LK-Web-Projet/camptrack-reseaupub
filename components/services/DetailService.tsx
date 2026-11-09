@@ -18,6 +18,8 @@ type ModeRapportService = "INSTALLATION_SIMPLE" | "DEPLOIEMENT_JOURNALIER" | "VI
 
 interface ServiceDetail {
   id_service: string;
+  code: string;
+  famille: string;
   nom: string;
   description: string | null;
   image_couverture?: string | null;
@@ -170,6 +172,12 @@ export default function DetailService({ id }: { id: string }) {
           </div>
           <div>
             <h1 className="text-lg font-bold text-gray-900 dark:text-white">{service.nom}</h1>
+            <div className="flex items-center gap-2 mt-0.5">
+              <span className="text-xs font-mono text-gray-500 dark:text-gray-400">{service.code}</span>
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-violet-50 text-violet-700 dark:bg-violet-900/20 dark:text-violet-400">
+                Famille {service.famille}
+              </span>
+            </div>
             {service.description && <p className="text-xs text-gray-400 dark:text-gray-500">{service.description}</p>}
           </div>
         </div>

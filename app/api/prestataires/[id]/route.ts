@@ -7,6 +7,7 @@ import { validateDonnees } from "@/lib/validation/champsDynamiquesSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { Prisma, TypePanneau } from "@prisma/client";
 import { conditionPrestataireActif, enrichirStatutActivite } from "@/lib/business/statutActivite";
+import { preparerServicesPrestataire, verifierAffectationsCouvertes, filtrerDonnees } from "@/lib/business/servicesPrestataire";
 
 interface PrestataireUpdateInput {
   id_service?: string;
@@ -29,6 +30,7 @@ interface PrestataireUpdateInput {
   nom_compte_momo?: string | null;
   // Champs personnalisés du service (champs_prestataire) — voir PUT.
   donnees?: Record<string, unknown> | null;
+  services_secondaires?: string[];
 }
 
 // GET /api/prestataires/[id] - Détails d'un prestataire
@@ -72,10 +74,16 @@ export async function GET(
         service: {
           select: {
             id_service: true,
+            code: true,
+            famille: true,
             nom: true,
             description: true,
             necessite_vehicule: true
           }
+        },
+        services_secondaires: {
+          select: { service: { select: { id_service: true, code: true, famille: true, nom: true } } },
+          orderBy: { created_at: 'asc' }
         },
         affectations: {
           select: {
@@ -83,6 +91,7 @@ export async function GET(
               select: {
                 id_campagne: true,
                 nom_campagne: true,
+                service: { select: { id_service: true, code: true, nom: true } },
                 date_debut: true,
                 date_fin: true,
                 status: true
@@ -160,32 +169,40 @@ export async function PUT(
     const data = validation.data;
 
     const existingPrestataire = await prisma.prestataire.findUnique({
-      where: { id_prestataire: prestataireId }
+      where: { id_prestataire: prestataireId },
+      include: { services_secondaires: { select: { id_service: true } } }
     });
 
     if (!existingPrestataire) {
       throw new AppError("Prestataire non trouvé", 404);
     }
 
-    // Service cible (celui envoyé s'il change, sinon celui déjà en place) — charge sa config
-    // véhicule + champs personnalisés actifs dans tous les cas, pour valider `donnees`.
+    // Service principal cible (celui envoyé s'il change, sinon celui en place) et services secondaires
+    // cibles (liste envoyée = remplacement complet, sinon ceux en place). Si le nouveau principal était
+    // un service secondaire, il quitte la liste des secondaires.
     const targetServiceId = data.id_service || existingPrestataire.id_service;
-    const targetService = await prisma.service.findUnique({
-      where: { id_service: targetServiceId },
-      include: { champs_prestataire: { where: { actif: true } } },
-    });
-    if (!targetService) {
-      throw new AppError("Service non trouvé", 404);
-    }
+    const secondairesModifies = data.services_secondaires !== undefined;
+    const idsSecondairesCibles = (secondairesModifies
+      ? data.services_secondaires!
+      : existingPrestataire.services_secondaires.map((s) => s.id_service)
+    ).filter((id) => id !== targetServiceId);
+    const { principal: targetService, champs } = await preparerServicesPrestataire(
+      prisma, targetServiceId, idsSecondairesCibles
+    );
     const necessiteVehicule = targetService.necessite_vehicule;
     const serviceChanging = !!data.id_service && data.id_service !== existingPrestataire.id_service;
 
-    // Fusion superficielle des champs personnalisés (une modification partielle ne doit pas effacer
-    // les autres valeurs déjà saisies) — sauf si le service change : dans ce cas on repart de zéro,
-    // les anciennes valeurs ne correspondant plus forcément aux champs du nouveau service.
-    const donneesBase = serviceChanging ? {} : ((existingPrestataire.donnees as Record<string, unknown> | null) ?? {});
+    // Pas de retrait d'un service sur lequel le prestataire a une affectation en cours.
+    if (serviceChanging || secondairesModifies) {
+      await verifierAffectationsCouvertes(prisma, prestataireId, [targetServiceId, ...idsSecondairesCibles]);
+    }
+
+    // Fusion superficielle des champs personnalisés (une modification partielle ne doit pas effacer les
+    // autres valeurs déjà saisies). Les valeurs de champs qui n'existent plus sur aucun des services du
+    // prestataire (service retiré ou changé) sont écartées.
+    const donneesBase = filtrerDonnees(existingPrestataire.donnees as Record<string, unknown> | null, champs);
     const donneesFusionnees = { ...donneesBase, ...(data.donnees ?? {}) };
-    const donneesValidation = validateDonnees(targetService.champs_prestataire, donneesFusionnees);
+    const donneesValidation = validateDonnees(champs, donneesFusionnees);
     if (!donneesValidation.success) {
       throw new AppError(donneesValidation.error, 400);
     }
@@ -228,6 +245,13 @@ export async function PUT(
         // Champs personnalisés du service (toujours réécrit : gère aussi bien la fusion partielle
         // que la réinitialisation au changement de service)
         donnees: donneesValidation.data as Prisma.InputJsonValue,
+        // Services secondaires : liste complète réécrite si envoyée ou si le principal a changé
+        ...((secondairesModifies || serviceChanging) && {
+          services_secondaires: {
+            deleteMany: {},
+            create: [...new Set(idsSecondairesCibles)].map((id) => ({ id_service: id }))
+          }
+        }),
         // Gestion des photos (suppression et ajout)
         ...((body.deletedPhotoIds || body.addedPhotos) && {
           photos: {
@@ -275,6 +299,9 @@ export async function PUT(
             nom: true,
             necessite_vehicule: true
           }
+        },
+        services_secondaires: {
+          select: { service: { select: { id_service: true, code: true, nom: true } } }
         },
         photos: true // Retourner les photos mises à jour
       }

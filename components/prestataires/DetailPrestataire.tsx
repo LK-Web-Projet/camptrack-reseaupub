@@ -19,9 +19,9 @@ import PrestatairesBreadcrumb from "./PrestatairesBreadcrumb"
 import GraviteBadge, { type GraviteIncident } from "./GraviteBadge"
 import type { ServiceChampPrestataire } from "@/components/services/ServiceChampPrestataireFormModal"
 
-interface Service { id_service: string; nom: string; description?: string; necessite_vehicule?: boolean }
+interface Service { id_service: string; nom: string; code?: string; famille?: string; description?: string; necessite_vehicule?: boolean }
 interface Affectation {
-  campagne: { id_campagne: string; nom_campagne: string; date_debut: string; date_fin: string; status: string }
+  campagne: { id_campagne: string; nom_campagne: string; date_debut: string; date_fin: string; status: string; service?: { id_service: string; nom: string } }
   date_creation: string; status?: string; image_affiche?: string | null
 }
 interface Dommage {
@@ -45,6 +45,7 @@ interface Prestataire {
   numero_momo?: string | null; nom_compte_momo?: string | null;
   donnees?: Record<string, unknown> | null;
   service?: Service; created_at?: string; updated_at?: string;
+  services_secondaires?: { service: Service }[];
   affectations?: Affectation[]; dommages?: Dommage[]; incidents?: Incident[];
   photos?: PrestatairePhoto[]; fichiers?: PrestataireFichier[];
   _count?: { affectations: number; dommages: number; incidents: number }
@@ -206,7 +207,8 @@ export default function DetailPrestataire({ id }: { id: string }) {
           <h2 className="text-sm font-bold text-gray-800 dark:text-white mb-3">Informations du prestataire</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
             <InfoRow icon={<Phone className="w-3.5 h-3.5" />} label="Contact" value={prestataire.contact} />
-            <InfoRow icon={<Briefcase className="w-3.5 h-3.5" />} label="Service" value={prestataire.service?.nom} />
+            <InfoRow icon={<Briefcase className="w-3.5 h-3.5" />} label="Service principal" value={prestataire.service?.nom} />
+            <InfoRow icon={<Briefcase className="w-3.5 h-3.5" />} label="Services secondaires" value={(prestataire.services_secondaires ?? []).map((s) => s.service.nom).join(", ") || null} />
             {necessiteVehicule && (
               <>
                 <InfoRow icon={<Car className="w-3.5 h-3.5" />} label="Véhicule" value={`${prestataire.marque ?? ""} ${prestataire.modele ?? ""}`.trim() || null} />
@@ -417,6 +419,7 @@ export default function DetailPrestataire({ id }: { id: string }) {
                     <tr key={aff.campagne.id_campagne} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
                       <td className="px-4 py-3">
                         <Link href={`/dashboard/campagnes/${aff.campagne.id_campagne}`} className="text-sm font-medium text-gray-900 dark:text-white hover:text-[#d61353] transition">{aff.campagne.nom_campagne}</Link>
+                        {aff.campagne.service && <p className="text-xs text-gray-400">{aff.campagne.service.nom}</p>}
                       </td>
                       <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{new Date(aff.campagne.date_debut).toLocaleDateString("fr-FR")}</td>
                       <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{aff.campagne.date_fin ? new Date(aff.campagne.date_fin).toLocaleDateString("fr-FR") : "—"}</td>

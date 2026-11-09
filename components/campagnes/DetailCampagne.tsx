@@ -176,6 +176,10 @@ export default function DetailCampagne({ id }: { id: string }) {
   const [isRenewModalOpen, setIsRenewModalOpen] = useState(false);
   const [prestataires, setPrestataires] = useState<PrestataireListItem[]>([]);
   const [selectedPrestataires, setSelectedPrestataires] = useState<string[]>([]);
+  // Prestataires de la même famille de services qui ne couvrent pas encore celui de la campagne :
+  // s'ils sont sélectionnés, le service leur est ajouté en secondaire avant l'affectation.
+  const [prestatairesCompatibles, setPrestatairesCompatibles] = useState<PrestataireListItem[] | null>(null);
+  const [showCompatibles, setShowCompatibles] = useState(false);
   const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -258,6 +262,19 @@ export default function DetailCampagne({ id }: { id: string }) {
     } catch (err) { toast.error(err instanceof Error ? err.message : "Erreur chargement prestataires"); }
   }, [apiClient, campagne]);
 
+  const fetchPrestatairesCompatibles = useCallback(async () => {
+    if (!campagne?.service?.id_service) return;
+    try {
+      const res = await apiClient(`/api/prestataires?limit=-1&compatiblesAvecService=${campagne.service.id_service}`);
+      if (!res.ok) throw new Error(`Erreur ${res.status}`);
+      const data = await res.json();
+      setPrestatairesCompatibles(data.prestataires ?? []);
+    } catch (err) {
+      setPrestatairesCompatibles([]);
+      toast.error(err instanceof Error ? err.message : "Erreur chargement prestataires compatibles");
+    }
+  }, [apiClient, campagne]);
+
   const handleFileUpload = async () => {
     if (!fileUpload || !fileType) { toast.error("Veuillez sélectionner un fichier et un type"); return; }
     if (fileType === "AUTRE" && !fileTypeAutre.trim()) { toast.error("Veuillez préciser le type de fichier"); return; }
@@ -327,7 +344,7 @@ export default function DetailCampagne({ id }: { id: string }) {
   // l'utilisateur doit explicitement confirmer pour poursuivre (voir `graveWarningList`).
   const handleAssignClick = () => {
     if (selectedPrestataires.length === 0) { toast.error("Veuillez sélectionner au moins un prestataire"); return; }
-    const avecIncidentGrave = prestataires.filter(p => selectedPrestataires.includes(p.id_prestataire) && (p.incidents?.length ?? 0) > 0);
+    const avecIncidentGrave = [...prestataires, ...(prestatairesCompatibles ?? [])].filter(p => selectedPrestataires.includes(p.id_prestataire) && (p.incidents?.length ?? 0) > 0);
     if (avecIncidentGrave.length > 0) { setGraveWarningList(avecIncidentGrave); return; }
     performAssign();
   };
@@ -337,6 +354,25 @@ export default function DetailCampagne({ id }: { id: string }) {
     setGraveWarningList(null);
     setIsAssigning(true);
     try {
+      // 1. Ajouter le service de la campagne aux prestataires venus d'un autre service compatible.
+      const aCompleter = (prestatairesCompatibles ?? []).filter(p => selectedPrestataires.includes(p.id_prestataire));
+      for (const p of aCompleter) {
+        const r = await apiClient(`/api/prestataires/${p.id_prestataire}/services-secondaires`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id_service: campagne?.service?.id_service }),
+        });
+        if (!r.ok) {
+          const e = await r.json().catch(() => ({}));
+          throw new Error(e?.error || `Impossible d'ajouter le service à ${p.nom} ${p.prenom}`);
+        }
+      }
+      if (aCompleter.length > 0) {
+        // Ils couvrent maintenant le service : ils rejoignent la liste principale.
+        setPrestatairesCompatibles(null);
+        setPrestataires([]);
+      }
+
+      // 2. Affecter
       const res = await apiClient(`/api/campagnes/${id}/prestataires`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id_prestataires: selectedPrestataires }),
@@ -449,6 +485,42 @@ export default function DetailCampagne({ id }: { id: string }) {
     ((!!modeRapportService && modeRapportService !== "INSTALLATION_SIMPLE") || (campagne._count?.rapports_journaliers ?? 0) > 0);
 
   const filteredPrestataires = prestataires.filter(p => {
+    const q = normalize(searchQuery); const qp = normPlaque(searchQuery);
+    return normalize(p.nom || "").includes(q) || normalize(p.prenom || "").includes(q) ||
+      normalize(p.service?.nom || "").includes(q) || (p.plaque && normPlaque(p.plaque).includes(qp));
+  });
+
+  const renderPrestataireAssignable = (p: PrestataireListItem, venantAutreService = false) => {
+    const isSelected = selectedPrestataires.includes(p.id_prestataire);
+    return (
+      <div key={p.id_prestataire} onClick={() => setSelectedPrestataires(prev => isSelected ? prev.filter(id => id !== p.id_prestataire) : [...prev, p.id_prestataire])}
+        className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${isSelected ? "border-[#d61353] bg-[#d61353]/5 dark:bg-[#d61353]/10" : "border-gray-100 dark:border-gray-700 hover:border-[#d61353]/40 hover:bg-gray-50 dark:hover:bg-gray-700/30"}`}>
+        <div className={`w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 transition-colors ${isSelected ? "border-[#d61353] bg-[#d61353]" : "border-gray-300 dark:border-gray-500"}`}>
+          {isSelected && <svg className="w-3 h-3 text-white" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" viewBox="0 0 24 24" stroke="currentColor"><path d="M5 13l4 4L19 7" /></svg>}
+        </div>
+        <div className="w-9 h-9 rounded-full bg-[#d61353]/10 flex items-center justify-center text-[#d61353] text-sm font-bold shrink-0">
+          {(p.nom?.[0] ?? "").toUpperCase()}
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-1.5">
+            {p.nom} {p.prenom}
+            {(p.incidents?.length ?? 0) > 0 && (
+              <AlertTriangle className="w-3.5 h-3.5 text-red-500 shrink-0" aria-label="Incident grave signalé" />
+            )}
+          </p>
+          <div className="flex items-center gap-3 mt-0.5 text-xs text-gray-400">
+            {p.service?.nom && <span>{p.service.nom}</span>}
+                {venantAutreService && <span className="text-[#d61353]">+ ajout du service {campagne?.service?.nom}</span>}
+            {p.plaque && <span className="font-mono bg-gray-100 dark:bg-gray-700 px-1.5 rounded">{p.plaque}</span>}
+            {p.lastCampDate ? <span>Dernier: {new Date(p.lastCampDate).toLocaleDateString("fr-FR")}</span> : <span>Aucune campagne</span>}
+          </div>
+        </div>
+        <div className={`w-2 h-2 rounded-full shrink-0 ${p.disponible ? "bg-emerald-500" : "bg-red-400"}`} />
+      </div>
+    );
+  };
+
+  const filteredCompatibles = (prestatairesCompatibles ?? []).filter(p => {
     const q = normalize(searchQuery); const qp = normPlaque(searchQuery);
     return normalize(p.nom || "").includes(q) || normalize(p.prenom || "").includes(q) ||
       normalize(p.service?.nom || "").includes(q) || (p.plaque && normPlaque(p.plaque).includes(qp));
@@ -1105,35 +1177,38 @@ export default function DetailCampagne({ id }: { id: string }) {
               ) : filteredPrestataires.length === 0 ? (
                 <p className="text-center text-sm text-gray-400 py-6">Aucun résultat pour &ldquo;{searchQuery}&rdquo;</p>
               ) : (
-                filteredPrestataires.map(p => {
-                  const isSelected = selectedPrestataires.includes(p.id_prestataire);
-                  return (
-                    <div key={p.id_prestataire} onClick={() => setSelectedPrestataires(prev => isSelected ? prev.filter(id => id !== p.id_prestataire) : [...prev, p.id_prestataire])}
-                      className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${isSelected ? "border-[#d61353] bg-[#d61353]/5 dark:bg-[#d61353]/10" : "border-gray-100 dark:border-gray-700 hover:border-[#d61353]/40 hover:bg-gray-50 dark:hover:bg-gray-700/30"}`}>
-                      <div className={`w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 transition-colors ${isSelected ? "border-[#d61353] bg-[#d61353]" : "border-gray-300 dark:border-gray-500"}`}>
-                        {isSelected && <svg className="w-3 h-3 text-white" fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" viewBox="0 0 24 24" stroke="currentColor"><path d="M5 13l4 4L19 7" /></svg>}
-                      </div>
-                      <div className="w-9 h-9 rounded-full bg-[#d61353]/10 flex items-center justify-center text-[#d61353] text-sm font-bold shrink-0">
-                        {(p.nom?.[0] ?? "").toUpperCase()}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-1.5">
-                          {p.nom} {p.prenom}
-                          {(p.incidents?.length ?? 0) > 0 && (
-                            <AlertTriangle className="w-3.5 h-3.5 text-red-500 shrink-0" aria-label="Incident grave signalé" />
-                          )}
-                        </p>
-                        <div className="flex items-center gap-3 mt-0.5 text-xs text-gray-400">
-                          {p.service?.nom && <span>{p.service.nom}</span>}
-                          {p.plaque && <span className="font-mono bg-gray-100 dark:bg-gray-700 px-1.5 rounded">{p.plaque}</span>}
-                          {p.lastCampDate ? <span>Dernier: {new Date(p.lastCampDate).toLocaleDateString("fr-FR")}</span> : <span>Aucune campagne</span>}
-                        </div>
-                      </div>
-                      <div className={`w-2 h-2 rounded-full shrink-0 ${p.disponible ? "bg-emerald-500" : "bg-red-400"}`} />
-                    </div>
-                  );
-                })
+                filteredPrestataires.map(p => renderPrestataireAssignable(p))
               )}
+
+              {/* Prestataires d'autres services de la même famille */}
+              <div className="pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ouvrir = !showCompatibles;
+                    setShowCompatibles(ouvrir);
+                    if (ouvrir && prestatairesCompatibles === null) fetchPrestatairesCompatibles();
+                  }}
+                  className="text-xs font-medium text-[#d61353] hover:underline"
+                >
+                  {showCompatibles ? "Masquer" : "Afficher"} les prestataires compatibles d&apos;autres services
+                </button>
+                {showCompatibles && (
+                  <div className="mt-2 space-y-2">
+                    <p className="text-xs text-gray-400">
+                      Prestataires de la même famille de services qui n&apos;ont pas encore « {campagne.service?.nom} ».
+                      S&apos;ils sont assignés, ce service est ajouté à leur fiche en service secondaire.
+                    </p>
+                    {prestatairesCompatibles === null ? (
+                      <p className="text-xs text-gray-400">Chargement…</p>
+                    ) : filteredCompatibles.length === 0 ? (
+                      <p className="text-xs text-gray-400">Aucun prestataire compatible.</p>
+                    ) : (
+                      filteredCompatibles.map(p => renderPrestataireAssignable(p, true))
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
             {/* Footer */}
             <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 shrink-0">

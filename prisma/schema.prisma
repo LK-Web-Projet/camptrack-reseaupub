@@ -109,6 +109,12 @@ model Service {
   // restent disponibles indépendamment de ce réglage.
   necessite_vehicule      Boolean                 @default(true)
   image_couverture        String?                 // URL image par défaut pour les rapports de ce service
+  // Code lisible et immuable (SRV-001, SRV-002…), attribué à la création (lib/business/serviceCode.ts).
+  code                    String                  @unique
+  // Famille de compatibilité des prestataires : un prestataire ne peut recevoir en service secondaire
+  // qu'un service de la même famille que son service principal (ex. POLYVALENT ; TRICYCLE, MINIBUS et
+  // VTC sont chacun isolés dans leur propre famille).
+  famille                 String                  @default("POLYVALENT")
   campagnes               Campagne[]
   champs_rapport          champs_rapport[]
   champs_prestataire      champs_prestataire[]
@@ -117,8 +123,23 @@ model Service {
   documents               DocumentService[]
   dysfonctionnements      Dysfonctionnement[]
   prestataires            Prestataire[]
+  prestataires_secondaires PrestataireServiceSecondaire[]
 
   @@map("services")
+}
+
+// Services secondaires d'un prestataire (le service principal reste Prestataire.id_service). Un service
+// secondaire est toujours de la même famille que le service principal (contrôlé côté API).
+model PrestataireServiceSecondaire {
+  id_prestataire String
+  id_service     String
+  created_at     DateTime    @default(now())
+  prestataire    Prestataire @relation(fields: [id_prestataire], references: [id_prestataire], onDelete: Cascade)
+  service        Service     @relation(fields: [id_service], references: [id_service])
+
+  @@id([id_prestataire, id_service])
+  @@index([id_service])
+  @@map("prestataire_services_secondaires")
 }
 
 model ConfigurationPaiement {
@@ -167,6 +188,7 @@ model Prestataire {
   photos          PrestatairePhoto[]
   service         Service               @relation(fields: [id_service], references: [id_service])
   affectations    PrestataireCampagne[]
+  services_secondaires PrestataireServiceSecondaire[]
 
   @@unique([id_service, id_verification])
   @@map("prestataires")

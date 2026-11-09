@@ -14,6 +14,8 @@ import { Input } from "@/components/ui/input"
 
 interface Service {
   id_service: string;
+  code?: string;
+  famille?: string;
   nom: string;
   description: string | null;
   created_at: string;
@@ -135,7 +137,7 @@ export default function ServiceTable() {
             <table className="min-w-full">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
-                  {["Service", "Description", "Campagnes", "Prestataires", "Créé le", "Actions"].map(h => (
+                  {["Service", "Famille", "Description", "Campagnes", "Prestataires", "Créé le", "Actions"].map(h => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{h}</th>
                   ))}
                 </tr>
@@ -148,8 +150,16 @@ export default function ServiceTable() {
                         <div className="w-8 h-8 rounded-lg bg-orange-50 dark:bg-orange-900/20 flex items-center justify-center shrink-0">
                           <Briefcase className="w-4 h-4 text-orange-500" />
                         </div>
-                        <span className="text-sm font-medium text-gray-900 dark:text-white">{s.nom}</span>
+                        <div>
+                          <span className="text-sm font-medium text-gray-900 dark:text-white">{s.nom}</span>
+                          {s.code && <p className="text-xs font-mono text-gray-400">{s.code}</p>}
+                        </div>
                       </div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-violet-50 text-violet-700 dark:bg-violet-900/20 dark:text-violet-400">
+                        {s.famille || "-"}
+                      </span>
                     </td>
                     <td className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 max-w-xs truncate">{s.description || "-"}</td>
                     <td className="px-4 py-3.5">

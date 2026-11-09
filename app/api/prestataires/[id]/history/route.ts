@@ -42,6 +42,9 @@ export async function GET(
             description: true,
           },
         },
+        services_secondaires: {
+          select: { service: { select: { nom: true } } },
+        },
         photos: {
           select: {
             id_photo: true,
@@ -72,6 +75,7 @@ export async function GET(
               select: {
                 id_campagne: true,
                 nom_campagne: true,
+                service: { select: { nom: true } },
                 date_debut: true,
                 date_fin: true,
                 status: true,

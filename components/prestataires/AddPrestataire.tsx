@@ -9,10 +9,13 @@ import { toast } from "react-toastify"
 import { Button } from "@/components/ui/button"
 import { useServiceChampsPrestataire } from "@/hooks/useServiceChampsPrestataire"
 import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
+import ServicesSecondairesField from "@/components/prestataires/ServicesSecondairesField"
 
 interface Service {
   id_service: string
   nom: string
+  code?: string
+  famille?: string
 }
 
 interface Prestataire {
@@ -73,7 +76,8 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
 
   // Champs personnalisés dynamiques du service sélectionné (voir DetailService > Champs personnalisés du prestataire)
   const [selectedServiceId, setSelectedServiceId] = useState("")
-  const { necessiteVehicule, champsActifs } = useServiceChampsPrestataire(selectedServiceId)
+  const [servicesSecondaires, setServicesSecondaires] = useState<string[]>([])
+  const { necessiteVehicule, champsActifs } = useServiceChampsPrestataire(selectedServiceId, servicesSecondaires)
   const [donneesValues, setDonneesValues] = useState<Record<string, string | boolean>>({})
 
   // Charger les services au montage ou quand le modal s'ouvre
@@ -100,6 +104,7 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
         return [];
       })
       setSelectedServiceId("")
+      setServicesSecondaires([])
       setDonneesValues({})
     }
   }, [isOpen, apiClient, services.length])
@@ -185,6 +190,7 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
         // 2. Create Prestataire
         const body = {
           id_service: values.id_service,
+          services_secondaires: servicesSecondaires,
           nom: values.nom,
           prenom: values.prenom,
           contact: values.contact,
@@ -299,7 +305,7 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
               <select
                 name="id_service"
                 value={formik.values.id_service}
-                onChange={(e) => { formik.handleChange(e); setSelectedServiceId(e.target.value); setDonneesValues({}) }}
+                onChange={(e) => { formik.handleChange(e); setSelectedServiceId(e.target.value); setServicesSecondaires([]); setDonneesValues({}) }}
                 onBlur={formik.handleBlur}
                 className={`w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 ${formik.touched.id_service && formik.errors.id_service
                   ? "border-red-500"
@@ -335,6 +341,15 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
                 <p className="text-red-500 text-xs mt-1">{formik.errors.contact}</p>
               )}
             </div>
+          </div>
+
+          <div className="mb-6">
+            <ServicesSecondairesField
+              services={services}
+              idServicePrincipal={selectedServiceId}
+              value={servicesSecondaires}
+              onChange={setServicesSecondaires}
+            />
           </div>
 
           {/* === VÉHICULE === (uniquement si le service sélectionné en a besoin) */}

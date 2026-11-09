@@ -4,6 +4,7 @@ import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions"; // Or appropriate auth check
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { z } from "zod";
+import { conditionPrestataireDuService } from "@/lib/business/servicesPrestataire";
 
 const manualCampaignSchema = z.object({
     nom_campagne: z.string().min(1, "Nom requis"),
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest) {
         const prestatairesCount = await prisma.prestataire.count({
             where: {
                 id_prestataire: { in: selectedPrestataires },
-                id_service: id_service // Enforce service match
+                ...conditionPrestataireDuService(id_service) // principal ou secondaire
             }
         });
 

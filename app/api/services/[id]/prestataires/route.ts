@@ -4,6 +4,7 @@ import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, parsePagination, AppError } from "@/lib/utils/errorHandler";
 import { Prisma } from "@prisma/client";
+import { conditionPrestataireDuService } from "@/lib/business/servicesPrestataire";
 
 // GET /api/services/[id]/prestataires - Lister les prestataires d'un service
 export async function GET(
@@ -36,7 +37,8 @@ export async function GET(
     const disponible = searchParams.get('disponible');
 
     // Construire le where
-    const where: Prisma.PrestataireWhereInput = { id_service: serviceId };
+    // Prestataires du service en principal ou en secondaire
+    const where: Prisma.PrestataireWhereInput = { AND: [conditionPrestataireDuService(serviceId)] };
     if (disponible !== null) {
       where.disponible = disponible === 'true';
     }
@@ -59,6 +61,7 @@ export async function GET(
         modele: true,
         couleur: true,
         plaque: true,
+        id_service: true,
         _count: {
           select: {
             affectations: {

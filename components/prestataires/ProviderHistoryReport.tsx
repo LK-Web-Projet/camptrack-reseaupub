@@ -417,13 +417,14 @@ export interface ProviderHistoryReportProps {
     score?: number | null;
     created_at?: string;
     service?: { nom: string; description?: string } | null;
+    services_secondaires?: { service: { nom: string } }[];
     photos?: { url: string }[];
     fichiers?: { nom: string; type?: string; created_at: string }[];
     affectations?: {
       date_creation: string;
       status?: string | null;
       image_affiche?: string | null;
-      campagne: { nom_campagne: string; date_debut: string; date_fin: string; status: string };
+      campagne: { nom_campagne: string; date_debut: string; date_fin: string; status: string; service?: { nom: string } | null };
       paiement?: {
         paiement_base: number;
         paiement_final: number;
@@ -516,6 +517,11 @@ export default function ProviderHistoryReport({ data, coverImageOverride, accent
               <Text style={S.coverDetails}>
                 Prestataire {data.service?.nom ?? "Service non défini"}
               </Text>
+              {(data.services_secondaires?.length ?? 0) > 0 && (
+                <Text style={S.coverDetails}>
+                  Services secondaires : {data.services_secondaires!.map((s) => s.service.nom).join(", ")}
+                </Text>
+              )}
             </View>
             <View style={S.coverMeta}>
               <View>
@@ -643,6 +649,10 @@ export default function ProviderHistoryReport({ data, coverImageOverride, accent
                 <View key={i} style={i % 2 === 1 ? [S.tableRow, S.tableRowAlt] : S.tableRow}>
                   <Text style={[S.tableCell, { width: "35%", fontFamily: F.bold }]}>
                     {aff.campagne.nom_campagne}
+                    {aff.campagne.service?.nom && aff.campagne.service.nom !== data.service?.nom
+                      ? `
+(${aff.campagne.service.nom})`
+                      : ""}
                   </Text>
                   <Text style={[S.tableCell, { width: "15%" }]}>{fmtDate(aff.campagne.date_debut)}</Text>
                   <Text style={[S.tableCell, { width: "15%" }]}>

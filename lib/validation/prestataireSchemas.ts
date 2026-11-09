@@ -39,6 +39,8 @@ export const prestataireCreateSchema = Joi.object({
   // Valeurs des champs personnalisés du service (champs_prestataire) — validation fine déléguée à
   // validateDonnees() côté route (à partir des champs actifs du service), pas ici.
   donnees: Joi.object().unknown(true).optional().allow(null),
+  // Services secondaires (même famille que le service principal — contrôlé côté route).
+  services_secondaires: Joi.array().items(Joi.string()).max(20).optional(),
 });
 
 export const prestataireUpdateSchema = Joi.object({
@@ -65,6 +67,8 @@ export const prestataireUpdateSchema = Joi.object({
   nom_compte_momo: Joi.string().trim().optional().allow(null, ''),
 
   donnees: Joi.object().unknown(true).optional().allow(null),
+  // Services secondaires (même famille que le service principal — contrôlé côté route).
+  services_secondaires: Joi.array().items(Joi.string()).max(20).optional(),
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification'
 });

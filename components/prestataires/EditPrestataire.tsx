@@ -9,10 +9,13 @@ import { toast } from "react-toastify"
 import { Button } from "@/components/ui/button"
 import { useServiceChampsPrestataire } from "@/hooks/useServiceChampsPrestataire"
 import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
+import ServicesSecondairesField, { servicesCompatibles } from "@/components/prestataires/ServicesSecondairesField"
 
 interface Service {
   id_service: string
   nom: string
+  code?: string
+  famille?: string
 }
 
 interface PrestatairePhoto {
@@ -41,6 +44,7 @@ interface Prestataire {
   contrat_valide?: boolean
   equipe_gps?: boolean
   service?: { id_service?: string; nom?: string }
+  services_secondaires?: { service: { id_service: string; nom: string; code?: string } }[]
   disponible: boolean
   photos?: PrestatairePhoto[]
   fichiers?: PrestataireFichier[]
@@ -105,7 +109,8 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
 
   // Champs personnalisés dynamiques du service sélectionné (voir DetailService > Champs personnalisés du prestataire)
   const [selectedServiceId, setSelectedServiceId] = useState("")
-  const { necessiteVehicule, champsActifs } = useServiceChampsPrestataire(selectedServiceId)
+  const [servicesSecondaires, setServicesSecondaires] = useState<string[]>([])
+  const { necessiteVehicule, champsActifs } = useServiceChampsPrestataire(selectedServiceId, servicesSecondaires)
   const [donneesValues, setDonneesValues] = useState<Record<string, string | boolean>>({})
   function setDonnee(cle: string, valeur: string | boolean) {
     setDonneesValues((prev) => ({ ...prev, [cle]: valeur }))
@@ -218,6 +223,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
   // Initialise le service sélectionné et les champs personnalisés déjà saisis à l'ouverture.
   useEffect(() => {
     setSelectedServiceId(initialServiceId)
+    setServicesSecondaires((prestataire?.services_secondaires ?? []).map((s) => s.service.id_service))
     setDonneesValues((prestataire?.donnees as Record<string, string | boolean> | null) ?? {})
   }, [initialServiceId, prestataire])
 
@@ -225,6 +231,9 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
   // correspondent plus forcément — on repart de zéro (sauf s'il revient au service d'origine).
   function handleServiceChange(newServiceId: string) {
     setSelectedServiceId(newServiceId)
+    // Ne garder que les services secondaires encore compatibles avec le nouveau service principal.
+    const compatibles = new Set(servicesCompatibles(services, newServiceId).map((s) => s.id_service))
+    setServicesSecondaires((prev) => prev.filter((id) => compatibles.has(id)))
     setDonneesValues(
       newServiceId === initialServiceId
         ? ((prestataire?.donnees as Record<string, string | boolean> | null) ?? {})
@@ -358,6 +367,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
         // 2. Update Prestataire
         const body = {
           id_service: values.id_service,
+          services_secondaires: servicesSecondaires,
           nom: values.nom,
           prenom: values.prenom,
           contact: values.contact,
@@ -508,6 +518,15 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
                 <p className="text-red-500 text-xs mt-1">{formik.errors.contact}</p>
               )}
             </div>
+          </div>
+
+          <div className="mb-6">
+            <ServicesSecondairesField
+              services={services}
+              idServicePrincipal={selectedServiceId}
+              value={servicesSecondaires}
+              onChange={setServicesSecondaires}
+            />
           </div>
 
           {/* === VÉHICULE === (uniquement si le service sélectionné en a besoin) */}

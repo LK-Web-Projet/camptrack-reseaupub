@@ -4,6 +4,8 @@ import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { serviceCreateSchema, validateData } from "@/lib/validation/serviceSchemas";
 import { handleApiError, parsePagination, AppError } from "@/lib/utils/errorHandler";
 import { ROLES } from "@/lib/permissions";
+import { genererCodeService, creerAvecCodeServiceUnique } from "@/lib/business/serviceCode";
+import { normaliserFamille } from "@/lib/business/familleService";
 
 // GET /api/services - Lister tous les services
 export async function GET(request: NextRequest) {
@@ -26,6 +28,7 @@ export async function GET(request: NextRequest) {
         OR: [
           { nom: { contains: search, mode: 'insensitive' as const } },
           { description: { contains: search, mode: 'insensitive' as const } },
+          { code: { contains: search, mode: 'insensitive' as const } },
         ],
       }
       : {};
@@ -37,6 +40,8 @@ export async function GET(request: NextRequest) {
         where,
         select: {
           id_service: true,
+          code: true,
+          famille: true,
           nom: true,
           description: true,
           image_couverture: true,
@@ -86,7 +91,7 @@ export async function POST(request: NextRequest) {
       throw new AppError(validation.error, 400);
     }
 
-    const { nom, description, image_couverture } = validation.data;
+    const { nom, description, image_couverture, famille } = validation.data;
 
     // Vérifier si un service avec le même nom existe déjà
     const existingService = await prisma.service.findFirst({
@@ -103,20 +108,24 @@ export async function POST(request: NextRequest) {
     }
 
     // Créer le service
-    const service = await prisma.service.create({
+    const service = await creerAvecCodeServiceUnique(async () => prisma.service.create({
       data: {
+        code: await genererCodeService(prisma),
+        famille: normaliserFamille(famille),
         nom,
         description: description || null,
         image_couverture: image_couverture || null
       },
       select: {
         id_service: true,
+        code: true,
+        famille: true,
         nom: true,
         description: true,
         image_couverture: true,
         created_at: true
       }
-    });
+    }));
 
     return NextResponse.json({
       message: "Service créé avec succès",

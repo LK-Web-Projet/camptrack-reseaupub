@@ -7,6 +7,7 @@ import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { Prisma, TypePanneau } from "@prisma/client";
 import { conditionPrestataireActif, conditionPrestatairePassif, enrichirStatutActivite } from "@/lib/business/statutActivite";
+import { preparerServicesPrestataire, conditionPrestataireDuService } from "@/lib/business/servicesPrestataire";
 
 async function generateNextIdOp(id_service: string, tx: Prisma.TransactionClient): Promise<string> {
   const prestataires = await tx.prestataire.findMany({
@@ -44,6 +45,7 @@ interface PrestataireCreateInput {
   nom_compte_momo?: string | null;
   // Champs personnalisés du service (champs_prestataire), validés dynamiquement — voir POST.
   donnees?: Record<string, unknown> | null;
+  services_secondaires?: string[];
 }
 
 // GET /api/prestataires - Lister tous les prestataires avec filtres avancés
@@ -78,8 +80,25 @@ export async function GET(request: NextRequest) {
       if (contratValide === "false") where.contrat_valide = false;
     }
 
+    // Service principal OU secondaire : un prestataire polyvalent apparaît dans chacun de ses services.
     if (serviceId) {
-      where.id_service = serviceId;
+      where.AND = [conditionPrestataireDuService(serviceId)];
+    }
+
+    // Prestataires qui pourraient recevoir ce service en secondaire : service principal de la même
+    // famille, mais ne couvrant pas encore ce service (proposés à l'affectation d'une campagne).
+    const compatiblesAvecService = searchParams.get("compatiblesAvecService");
+    if (compatiblesAvecService) {
+      const cible = await prisma.service.findUnique({
+        where: { id_service: compatiblesAvecService },
+        select: { famille: true },
+      });
+      if (!cible) throw new AppError("Service non trouvé", 404);
+      where.AND = [
+        ...(Array.isArray(where.AND) ? where.AND : []),
+        { service: { famille: cible.famille } },
+        { NOT: conditionPrestataireDuService(compatiblesAvecService) },
+      ];
     }
 
     // Recherche textuelle améliorée
@@ -94,6 +113,7 @@ export async function GET(request: NextRequest) {
         { plaque: { contains: search, mode: "insensitive" } },
         { id_verification: { contains: search, mode: "insensitive" } },
         { service: { nom: { contains: search, mode: "insensitive" } } },
+        { services_secondaires: { some: { service: { nom: { contains: search, mode: "insensitive" } } } } },
       ];
     }
 
@@ -152,8 +172,13 @@ export async function GET(request: NextRequest) {
         service: {
           select: {
             id_service: true,
+            code: true,
             nom: true,
           },
+        },
+        services_secondaires: {
+          select: { service: { select: { id_service: true, code: true, nom: true } } },
+          orderBy: { created_at: "asc" },
         },
         // Dernier incident GRAVE (s'il existe) — utilisé pour afficher un avertissement avant
         // d'assigner ce prestataire à une nouvelle campagne (voir DetailCampagne.tsx).
@@ -289,22 +314,18 @@ export async function POST(request: NextRequest) {
 
     // Utilisation d'une transaction pour garantir l'unicité et la cohérence
     const prestataire = await prisma.$transaction(async (tx) => {
-      // Vérifier que le service existe, et charger sa config (véhicule requis ou non + champs
-      // personnalisés actifs) pour construire/valider les données spécifiques à ce service.
-      const service = await tx.service.findUnique({
-        where: { id_service },
-        include: { champs_prestataire: { where: { actif: true } } },
-      });
-      if (!service) {
-        throw new AppError("Service non trouvé", 404);
-      }
+      // Service principal + services secondaires (même famille), et champs personnalisés actifs de
+      // l'ensemble pour valider `donnees`.
+      const idsSecondaires = data.services_secondaires ?? [];
+      const { principal: service, champs } = await preparerServicesPrestataire(tx, id_service, idsSecondaires);
 
       // Champs véhicule ignorés silencieusement (pas rejetés) si le service n'en a pas besoin —
       // évite de casser les formulaires qui enverraient encore ces champs par erreur/habitude.
+      // Seul le service principal compte : un service secondaire n'exige jamais de véhicule.
       const necessiteVehicule = service.necessite_vehicule;
 
-      // Champs personnalisés du service : validés/coercés dynamiquement à partir des champs actifs.
-      const donneesValidation = validateDonnees(service.champs_prestataire, data.donnees ?? {});
+      // Champs personnalisés : validés/coercés dynamiquement à partir des champs actifs.
+      const donneesValidation = validateDonnees(champs, data.donnees ?? {});
       if (!donneesValidation.success) {
         throw new AppError(donneesValidation.error, 400);
       }
@@ -346,6 +367,11 @@ export async function POST(request: NextRequest) {
           nom_compte_momo: data.nom_compte_momo || null,
           // Champs personnalisés du service
           donnees: donneesValidation.data as Prisma.InputJsonValue,
+          ...(idsSecondaires.length > 0 ? {
+            services_secondaires: {
+              create: [...new Set(idsSecondaires)].map((id) => ({ id_service: id }))
+            }
+          } : {}),
           ...(data.photos && data.photos.length > 0 ? {
             photos: {
               create: data.photos.map((url) => ({ url }))
@@ -386,6 +412,9 @@ export async function POST(request: NextRequest) {
             select: {
               nom: true
             }
+          },
+          services_secondaires: {
+            select: { service: { select: { id_service: true, code: true, nom: true } } }
           }
         }
       });

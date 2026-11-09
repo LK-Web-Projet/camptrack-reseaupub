@@ -5,8 +5,9 @@ import * as Yup from "yup";
 import { X, Briefcase } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
+import FamilleServiceField from "@/components/services/FamilleServiceField";
 
-export type Service = { id_service: string; nom: string; description: string | null; created_at: string };
+export type Service = { id_service: string; nom: string; description: string | null; created_at: string; code?: string; famille?: string };
 interface AddServiceProps { isOpen: boolean; onClose: () => void; onServiceUpdated: () => void }
 
 const inputCls = "w-full px-3 h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 focus:border-[#d61353] transition"
@@ -15,12 +16,12 @@ const labelCls = "block text-xs font-medium text-gray-500 dark:text-gray-400 upp
 export default function AddService({ isOpen, onClose, onServiceUpdated }: AddServiceProps) {
   const { apiClient } = useAuth();
   const formik = useFormik({
-    initialValues: { nom: "", description: "" },
+    initialValues: { nom: "", description: "", famille: "POLYVALENT" },
     validationSchema: Yup.object({ nom: Yup.string().required("Nom obligatoire") }),
     onSubmit: async (values, { resetForm, setSubmitting }) => {
       try {
         const res = await apiClient("/api/services", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
-        if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.message || "Erreur"); }
+        if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || e.message || "Erreur"); }
         toast.success("Service ajouté avec succès");
         onServiceUpdated(); resetForm(); onClose();
       } catch (err) { toast.error(err instanceof Error ? err.message : "Erreur lors de l'ajout"); }
@@ -53,6 +54,7 @@ export default function AddService({ isOpen, onClose, onServiceUpdated }: AddSer
               <label className={labelCls}>Description</label>
               <textarea name="description" value={formik.values.description} onChange={formik.handleChange} rows={3} className={`${inputCls} h-auto py-2 resize-none`} />
             </div>
+            <FamilleServiceField value={formik.values.famille} onChange={(v) => formik.setFieldValue("famille", v)} inputClassName={inputCls} labelClassName={labelCls} />
           </div>
           <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50">
             <button type="button" onClick={onClose} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition">Annuler</button>

@@ -6,6 +6,7 @@ import { handleApiError } from "@/lib/utils/errorHandler";
 import { Prisma } from "@prisma/client";
 import { conditionPrestataireActif, conditionPrestatairePassif, enrichirStatutActivite } from "@/lib/business/statutActivite";
 import * as XLSX from "xlsx";
+import { conditionPrestataireDuService } from "@/lib/business/servicesPrestataire";
 
 // GET /api/prestataires/export - Exporter les prestataires en Excel (.xlsx) avec respect des filtres
 export async function GET(request: NextRequest) {
@@ -39,7 +40,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (serviceId) {
-      where.id_service = serviceId;
+      where.AND = [conditionPrestataireDuService(serviceId)];
     }
 
     if (search) {
@@ -89,6 +90,9 @@ export async function GET(request: NextRequest) {
             id_service: true,
             nom: true,
           },
+        },
+        services_secondaires: {
+          select: { service: { select: { nom: true } } },
         },
         affectations: {
           take: 1,
@@ -146,7 +150,8 @@ export async function GET(request: NextRequest) {
         "Prénom": p.prenom || "—",
         "Nom complet": `${p.nom} ${p.prenom}`.trim(),
         "Contact": p.contact || "—",
-        "Service": p.service?.nom || "—",
+        "Service principal": p.service?.nom || "—",
+        "Services secondaires": p.services_secondaires.map((s) => s.service.nom).join(", ") || "—",
         "Statut Activité": p.statut_activite === "ACTIF" ? "Actif (< 3 mois)" : "Passif (≥ 3 mois)",
         "Jours Inactivité": p.jours_inactivite === 0 ? "0 (En cours / Récent)" : p.jours_inactivite ?? "—",
         "Disponibilité": p.disponible ? "Disponible" : "Indisponible",
