@@ -16,7 +16,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const lot = await prisma.lotPaiement.findUnique({
       where: { id_lot: id },
       include: {
-        campagne: { select: { nom_campagne: true } },
+        campagne: { select: { nom_campagne: true, service: { select: { nom: true } } } },
         lignes: { orderBy: { numero: "asc" } },
       },
     });
@@ -27,6 +27,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const contenu = format.generer({
       reference: lot.reference,
       nom_campagne: lot.campagne.nom_campagne,
+      nom_service: lot.campagne.service?.nom ?? null,
       lignes: lot.lignes,
     });
 

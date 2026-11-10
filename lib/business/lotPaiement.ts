@@ -92,6 +92,8 @@ export interface LigneExport {
 export interface LotExport {
   reference: string;
   nom_campagne: string;
+  /** Service de la campagne (motif du format MTN : « Paiement prestation tricycle campagne MTN »). */
+  nom_service?: string | null;
   lignes: LigneExport[];
 }
 
@@ -125,6 +127,45 @@ function lignesGeneriques(lot: LotExport) {
     "Motif": `${LIBELLES_TYPES[l.type_paiement] ?? l.type_paiement} - ${lot.nom_campagne}`,
     "Référence": referenceLigne(lot.reference, l.numero),
   }));
+}
+
+// --- Format MTN MoMo (paiement en masse) ---------------------------------------------------------
+
+/** Libellé de l'en-tête attendu par le modèle MTN (colonne B de la ligne HDR), repris tel quel. */
+export const LIBELLE_ENTETE_MTN = "Saraly";
+export const TYPE_IDENTIFIANT_MTN = "MSISDN";
+
+/**
+ * Numéro au format MTN : 229 + numéro béninois à 10 chiffres commençant par 01 (ex. 2290157454634).
+ * Accepte l'indicatif (+229, 00229, 229) et les anciens numéros à 8 chiffres (préfixés de 01).
+ * null si le numéro ne peut pas être converti : le lot est alors refusé à la création.
+ */
+export function numeroMtn(numero: string | null | undefined): string | null {
+  let chiffres = (numero ?? "").replace(/\D/g, "");
+  if (chiffres.startsWith("00229")) chiffres = chiffres.slice(5);
+  else if (chiffres.startsWith("229") && chiffres.length > 10) chiffres = chiffres.slice(3);
+  if (chiffres.length === 8) chiffres = `01${chiffres}`;
+  return /^01\d{8}$/.test(chiffres) ? `229${chiffres}` : null;
+}
+
+/** Motif d'une ligne : « Paiement prestation <service> campagne <nom de la campagne> ». */
+export function motifMtn(lot: LotExport): string {
+  const service = lot.nom_service?.trim().toLowerCase();
+  return `Paiement prestation${service ? ` ${service}` : ""} campagne ${lot.nom_campagne}`;
+}
+
+/** Lignes du fichier MTN (tableau de tableaux) : en-tête HDR puis une ligne par transaction. */
+export function lignesMtn(lot: LotExport): (string | number)[][] {
+  const total = Math.round(lot.lignes.reduce((acc, l) => acc + l.montant, 0) * 100) / 100;
+  const motif = motifMtn(lot);
+  return [
+    ["HDR", LIBELLE_ENTETE_MTN, lot.lignes.length, total, ""],
+    ...lot.lignes.map((l, i) => {
+      const numero = numeroMtn(l.numero_momo);
+      if (!numero) throw new Error(`Numéro MoMo non convertible au format MTN : ${l.beneficiaire} (${l.numero_momo})`);
+      return [i + 1, TYPE_IDENTIFIANT_MTN, Number(numero), l.montant, motif];
+    }),
+  ];
 }
 
 // --- Envoi à Finance --------------------------------------------------------------------------------
@@ -173,6 +214,18 @@ export function construireDepenseGroupee(params: {
 // Ajouter ici le format exact de l'app de paiement retenue (colonnes, séparateur, indicatif pays) :
 // le reste du circuit (lot, verrouillage, validation) n'a pas à changer.
 export const FORMATS_EXPORT: Record<string, FormatExport> = {
+  MTN_MOMO_XLSX: {
+    libelle: "MTN MoMo — paiement en masse (.xlsx)",
+    extension: "xlsx",
+    contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    generer: (lot) => {
+      const ws = XLSX.utils.aoa_to_sheet(lignesMtn(lot));
+      ws["!cols"] = [{ wch: 6 }, { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 48 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Feuil1");
+      return XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+    },
+  },
   GENERIQUE_XLSX: {
     libelle: "Excel générique (.xlsx)",
     extension: "xlsx",
@@ -202,7 +255,7 @@ export const FORMATS_EXPORT: Record<string, FormatExport> = {
   },
 };
 
-export const FORMAT_PAR_DEFAUT = "GENERIQUE_XLSX";
+export const FORMAT_PAR_DEFAUT = "MTN_MOMO_XLSX";
 
 export function estFormatExport(format: unknown): format is keyof typeof FORMATS_EXPORT {
   return typeof format === "string" && Object.prototype.hasOwnProperty.call(FORMATS_EXPORT, format);

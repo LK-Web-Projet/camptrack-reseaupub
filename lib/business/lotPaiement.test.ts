@@ -6,6 +6,8 @@ import {
   anomaliesCandidat,
   genererReferenceLot,
   FORMATS_EXPORT,
+  FORMAT_PAR_DEFAUT,
+  numeroMtn,
   estFormatExport,
   prendreVerrouLot,
   libererVerrouLot,
@@ -85,6 +87,38 @@ describe('formats d’export', () => {
     const csv = FORMATS_EXPORT.GENERIQUE_CSV.generer(lot).toString('utf8');
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv).toContain('KOFFI Jean;0197123456;Jean Koffi;15000');
+  });
+
+  it('génère le fichier MTN au format du modèle (HDR, MSISDN, 229…, montant, motif)', () => {
+    const lotMtn = {
+      reference: 'LOT-20261110-ABCD',
+      nom_campagne: 'MTN',
+      nom_service: 'Tricycle',
+      lignes: [
+        { numero: 1, beneficiaire: 'A', numero_momo: '0157454634', nom_compte_momo: null, montant: 1, type_paiement: 'INSTALLATION' },
+        { numero: 2, beneficiaire: 'B', numero_momo: '+229 01 90 01 99 80', nom_compte_momo: null, montant: 1, type_paiement: 'INSTALLATION' },
+        { numero: 3, beneficiaire: 'C', numero_momo: '96654585', nom_compte_momo: null, montant: 1, type_paiement: 'INSTALLATION' },
+      ],
+    };
+    const wb = XLSX.read(FORMATS_EXPORT.MTN_MOMO_XLSX.generer(lotMtn));
+    const lignes = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+    expect(lignes).toEqual([
+      ['HDR', 'Saraly', 3, 3, ''],
+      [1, 'MSISDN', 2290157454634, 1, 'Paiement prestation tricycle campagne MTN'],
+      [2, 'MSISDN', 2290190019980, 1, 'Paiement prestation tricycle campagne MTN'],
+      [3, 'MSISDN', 2290196654585, 1, 'Paiement prestation tricycle campagne MTN'],
+    ]);
+    expect(FORMAT_PAR_DEFAUT).toBe('MTN_MOMO_XLSX');
+  });
+
+  it('convertit les numéros au format MTN ou les refuse', () => {
+    expect(numeroMtn('01 57 45 46 34')).toBe('2290157454634');
+    expect(numeroMtn('2290157454634')).toBe('2290157454634');
+    expect(numeroMtn('0022997111249')).toBe('2290197111249');
+    expect(numeroMtn('97111249')).toBe('2290197111249');
+    expect(numeroMtn('0712345678')).toBeNull();
+    expect(numeroMtn('12345')).toBeNull();
+    expect(numeroMtn(null)).toBeNull();
   });
 
   it('ne reconnaît que les formats déclarés', () => {

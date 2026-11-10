@@ -11,6 +11,7 @@ import {
   construireDepenseGroupee,
   genererReferenceLot,
   normaliserNumeroMomo,
+  numeroMtn,
   referenceLigne,
   resteAPayer,
   type AnomalieLot,
@@ -137,6 +138,19 @@ export async function creerLot(params: {
       `${bloques.length} paiement(s) ne peuvent plus être exportés (${detail}${bloques.length > 5 ? "…" : ""}). Rechargez l'aperçu.`,
       409
     );
+  }
+
+  // Format MTN : chaque numéro doit se convertir en 229 + 10 chiffres, sinon l'opérateur rejetterait
+  // le fichier. On refuse le lot ici plutôt que de produire un fichier inutilisable.
+  if (format === "MTN_MOMO_XLSX") {
+    const invalides = candidats.filter((c) => !numeroMtn(c.numero_momo_normalise));
+    if (invalides.length > 0) {
+      const detail = invalides.slice(0, 5).map((c) => `${c.prestataire.nom} ${c.prestataire.prenom} (${c.numero_momo_normalise})`).join(", ");
+      throw new AppError(
+        `${invalides.length} numéro(s) MoMo ne sont pas des numéros béninois valides pour MTN : ${detail}${invalides.length > 5 ? "…" : ""}. Corrigez les fiches ou choisissez un autre format.`,
+        400
+      );
+    }
   }
 
   const lignes = candidats.map((c, i) => ({

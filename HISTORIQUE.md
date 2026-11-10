@@ -5,6 +5,25 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-10 — Lots de paiement : fichier au format MTN MoMo (paiement en masse)
+
+**Pourquoi :** l'opérateur retenu pour les paiements groupés est MTN MoMo, qui attend un modèle précis
+(fourni par l'utilisateur) ; le fichier Excel générique ne pouvait pas être importé tel quel.
+
+**Quoi :** nouveau format `MTN_MOMO_XLSX`, devenu le format par défaut des nouveaux lots (les formats
+génériques restent disponibles, les anciens lots se retéléchargent dans leur format d'origine). Une feuille
+`Feuil1`, sans ligne de titres :
+- ligne 1 : `HDR | Saraly | <nombre de transactions> | <montant total> | (vide)` ;
+- puis une ligne par transaction : `<n° d'ordre 1, 2, 3…> | MSISDN | 229XXXXXXXXXX | <montant> | <motif>`.
+Numéro : 229 + numéro béninois à 10 chiffres commençant par 01 (`numeroMtn` : indicatif +229/00229 accepté,
+anciens numéros à 8 chiffres préfixés de 01). Motif : « Paiement prestation <service en minuscules>
+campagne <nom de la campagne> ». À la création d'un lot MTN, un numéro non convertible bloque le lot (400,
+avec les noms) au lieu de produire un fichier rejeté par l'opérateur. Test : le fichier généré est relu et
+comparé cellule par cellule à l'exemple fourni.
+
+**Hypothèse à confirmer :** dans le modèle, les colonnes C et D de la ligne HDR valent toutes deux 3 pour
+3 lignes de 1 FCFA ; interprétées comme nombre de transactions (C) et montant total (D).
+
 ## 2026-11-09 — Prestataires polyvalents : code et famille des services, services secondaires, fusion des doublons
 
 **Pourquoi :** un prestataire n'appartenait qu'à un seul service ; pour l'affecter à une campagne d'un
