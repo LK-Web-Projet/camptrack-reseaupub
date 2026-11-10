@@ -72,6 +72,7 @@ export const PERMISSIONS_CATALOG: PermissionDefinition[] = [
   { code: "prestataires.suppression", nom: "Supprimer un prestataire", module: "prestataires", type: "ACTION" },
   { code: "prestataires.export", nom: "Exporter la liste des prestataires (Excel)", module: "prestataires", type: "ACTION" },
   { code: "prestataires.export_momo", nom: "Exporter les colonnes financières / comptes MoMo", module: "prestataires", type: "ACTION" },
+  { code: "prestataires.fusion", nom: "Fusionner des fiches prestataires en doublon", module: "prestataires", type: "ACTION" },
 
   // --- Clients ---
   { code: "clients.lecture", nom: "Consulter les clients", module: "clients", type: "ACTION" },

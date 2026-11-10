@@ -60,6 +60,9 @@ export const ROLES = {
     // Colonnes de paiement (numéro et nom du compte MoMo) dans l'export : seulement ceux qui paient.
     // Une liste de comptes qui circule hors de l'appli expose les prestataires à des arnaques.
     export_momo: [UserRole.ADMIN, UserRole.COMPTABLE],
+    // Fusion de deux fiches en doublon (supprime l'une d'elles) : admin par défaut, attribuable depuis
+    // l'écran Rôles.
+    fusion: [UserRole.ADMIN],
   },
 
   // Incidents liés à un prestataire : EQUIPE peut consulter et déclarer un incident

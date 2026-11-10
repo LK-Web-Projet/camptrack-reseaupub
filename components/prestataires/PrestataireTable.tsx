@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
-import { Pencil, Trash2, Plus, Users, Eye, Search, Filter, Camera, FileText, ChevronLeft, ChevronRight, Clock, LayoutGrid, AlertTriangle, Download } from "lucide-react"
+import { Pencil, Trash2, Plus, Users, Eye, Search, Filter, Camera, FileText, ChevronLeft, ChevronRight, Clock, LayoutGrid, AlertTriangle, Download, Copy } from "lucide-react"
 import AddPrestaireModal from "@/components/prestataires/AddPrestataire"
 import EditPrestaireModal from "@/components/prestataires/EditPrestataire"
 import DeletePrestaireModal from "@/components/prestataires/DeletePrestataire"
@@ -304,6 +304,7 @@ export default function PrestataireTable() {
   const { user, hasPermission } = useAuth()
   const canWrite = hasPermission("prestataires.ecriture")
   const canExport = hasPermission("prestataires.export")
+  const canFusion = hasPermission("prestataires.fusion")
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6">
@@ -359,6 +360,14 @@ export default function PrestataireTable() {
           >
             <AlertTriangle className="w-4 h-4" /> <span className="hidden sm:inline">Incidents déclarés</span>
           </Link>
+          {canFusion && (
+            <Link
+              href="/prestataires/doublons"
+              className="flex items-center gap-1.5 px-3 h-9 rounded-lg text-sm font-medium transition border bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700"
+            >
+              <Copy className="w-4 h-4" /> <span className="hidden sm:inline">Doublons</span>
+            </Link>
+          )}
           {canWrite && (
             <button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm whitespace-nowrap">
               <Plus className="w-4 h-4" />

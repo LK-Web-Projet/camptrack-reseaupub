@@ -5,7 +5,7 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
-## 2026-11-09 — Prestataires polyvalents : code et famille des services, services secondaires (en cours)
+## 2026-11-09 — Prestataires polyvalents : code et famille des services, services secondaires, fusion des doublons
 
 **Pourquoi :** un prestataire n'appartenait qu'à un seul service ; pour l'affecter à une campagne d'un
 autre service, il fallait recréer sa fiche (doublons). Les prestataires des services « à pied » (Vélos,
@@ -52,7 +52,19 @@ d'affectation en cours), tests unitaires, `next build`.
 Supabase : migrations jusqu'à `20261109102447_prestataires_polyvalents` appliquées le 2026-11-09 après
 `migrate resolve --applied 0_init` (la base n'avait pas encore reçu la baseline).
 
-**Suite :** écran admin de fusion des doublons.
+**Fusion des doublons (2026-11-10) :** écran `/prestataires/doublons` (bouton « Doublons » de la liste),
+permission `prestataires.fusion` (ADMIN par défaut, attribuable depuis l'écran Rôles). Détection
+(`lib/business/doublonsPrestataires.ts`) : même téléphone normalisé (chiffres seuls, indicatif 229 retiré,
+anciens numéros à 8 chiffres préfixés « 01 ») dans la même famille — y compris deux fiches du même
+service. L'admin choisit la fiche gardée, voit la simulation, confirme. Fusion en une transaction :
+affectations déplacées (paiements, transactions, lignes de lot et équipements suivent par
+`ON UPDATE CASCADE` de la clé composite), appels/incidents/dommages/photos/fichiers déplacés (les appels,
+incidents, photos et fichiers auraient sinon été supprimés en cascade), services du doublon ajoutés en
+secondaires, champs vides de la fiche gardée complétés sans rien écraser, fiche indisponible si l'une des
+deux l'était, doublon supprimé, copie complète dans `audit_logs` (`FUSION_PRESTATAIRES`). Refus si les deux
+fiches sont sur la même campagne ou de familles différentes. Testé sur Supabase en transactions annulées
+(12 groupes détectés ; paiement + transaction suivis correctement). « Pas la même personne » masque un
+groupe pour la session seulement (pas mémorisé).
 
 ## 2026-11-03 — Paiements groupés (lots de paiement)
 
