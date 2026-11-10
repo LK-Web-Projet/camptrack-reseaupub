@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyIntegrationKey } from "@/lib/integrationAuth";
+import { verifyIntegrationKeyAsync } from "@/lib/integrationAuth";
 
 // GET /api/integration/campagnes-flytrack
 // Liste les campagnes dont le service correspond à une collecte de contacts sur le
@@ -9,7 +9,7 @@ import { verifyIntegrationKey } from "@/lib/integrationAuth";
 const SERVICES_FLYTRACK = ["DISTRIBUTION FLYERS", "ANIMATION COMMERCIALE"];
 
 export async function GET(request: NextRequest) {
-  const authError = verifyIntegrationKey(request);
+  const authError = await verifyIntegrationKeyAsync(request, { requiredPermission: "campagnes.lecture" });
   if (authError) return authError;
 
   try {

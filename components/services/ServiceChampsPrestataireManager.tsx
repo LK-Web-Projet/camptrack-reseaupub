@@ -21,8 +21,8 @@ const TYPE_LABELS: Record<string, string> = {
 }
 
 export default function ServiceChampsPrestataireManager({ idService, champs, onChanged }: ServiceChampsPrestataireManagerProps) {
-  const { apiClient, user } = useAuth();
-  const isAdmin = user?.type_user === "ADMIN";
+  const { apiClient, hasPermission } = useAuth();
+  const peutConfigurer = hasPermission("services.ecriture");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [champToEdit, setChampToEdit] = useState<ServiceChampPrestataire | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -59,7 +59,7 @@ export default function ServiceChampsPrestataireManager({ idService, champs, onC
             <p className="text-xs text-gray-400">Informations additionnelles à collecter pour ce service (ex. âge, sexe, niveau d&apos;études)</p>
           </div>
         </div>
-        {isAdmin && (
+        {peutConfigurer && (
           <button onClick={() => { setChampToEdit(null); setIsModalOpen(true); }}
             className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-3 h-8 rounded-lg transition text-xs font-medium shadow-sm whitespace-nowrap">
             <Plus className="w-3.5 h-3.5" />
@@ -95,7 +95,7 @@ export default function ServiceChampsPrestataireManager({ idService, champs, onC
                   {champ.unite ? ` · ${champ.unite}` : ""}
                 </p>
               </div>
-              {isAdmin && (
+              {peutConfigurer && (
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     onClick={() => toggleActif(champ)}

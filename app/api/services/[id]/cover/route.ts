@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/middleware/authMiddleware";
+import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { ROLES } from "@/lib/permissions";
 import { uploadToCloudinary, deleteFromCloudinary } from "@/lib/cloudinary";
 import { formatAccepte, FORMATS_IMAGE } from "@/lib/utils/uploadValidation";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
@@ -13,7 +14,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.services.modification);
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;
@@ -87,7 +88,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.services.modification);
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;

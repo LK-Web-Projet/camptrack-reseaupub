@@ -16,7 +16,8 @@
         "db:backup": "tsx scripts/db-backup.ts",
         "restore:backup": "tsx scripts/restore-backup.ts",
         "backfill:numero-campagne": "tsx scripts/backfill-numero-campagne.ts",
-        "migration:new": "tsx scripts/nouvelle-migration.ts"
+        "migration:new": "tsx scripts/nouvelle-migration.ts",
+        "sync-rbac": "tsx scripts/sync-rbac.ts"
     },
     "prisma": {
         "seed": "tsx prisma/seed.ts"

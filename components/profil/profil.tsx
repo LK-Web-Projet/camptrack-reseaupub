@@ -27,7 +27,7 @@ const inputClass = "w-full px-3 h-9 border border-gray-200 dark:border-gray-600 
 const disabledClass = "w-full px-3 h-9 border border-gray-200 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-sm text-gray-500 dark:text-gray-400 cursor-not-allowed"
 
 export default function ProfilePage() {
-  const { user, apiClient } = useAuth()
+  const { user, apiClient, isAdmin } = useAuth()
   const [loadingEmail, setLoadingEmail] = useState(false)
   const [loadingPassword, setLoadingPassword] = useState(false)
   const [showCurrent, setShowCurrent] = useState(false)
@@ -131,7 +131,7 @@ export default function ProfilePage() {
           </div>
 
           {/* Email : seul l'ADMIN peut le modifier (PUT /api/users/[id] → requireAdmin) */}
-          {user?.type_user !== "ADMIN" ? (
+          {!isAdmin ? (
             <div className="pt-3 border-t border-gray-100 dark:border-gray-700 space-y-1.5">
               <label className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email</label>
               <input type="email" value={user?.email || ""} disabled className={disabledClass} />

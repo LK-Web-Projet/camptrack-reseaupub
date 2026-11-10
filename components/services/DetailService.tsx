@@ -56,8 +56,8 @@ const MODE_OPTIONS: Array<{ value: ModeRapportService; label: string; descriptio
 ];
 
 export default function DetailService({ id }: { id: string }) {
-  const { apiClient, user } = useAuth();
-  const isAdmin = user?.type_user === "ADMIN";
+  const { apiClient, hasPermission } = useAuth();
+  const peutModifier = hasPermission("services.modification");
 
   const [service, setService] = useState<ServiceDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -191,7 +191,7 @@ export default function DetailService({ id }: { id: string }) {
         fallbackBadgeText="Image par défaut système"
         uploadEndpoint={`/api/services/${id}/cover`}
         deleteEndpoint={`/api/services/${id}/cover`}
-        canEdit={isAdmin}
+        canEdit={peutModifier}
         onCoverUpdated={(newUrl) => setService((prev) => (prev ? { ...prev, image_couverture: newUrl } : null))}
       />
 
@@ -213,14 +213,14 @@ export default function DetailService({ id }: { id: string }) {
                 service.mode_rapport === opt.value
                   ? "border-[#d61353]/40 bg-[#d61353]/5"
                   : "border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/30"
-              } ${!isAdmin ? "cursor-default" : ""}`}
+              } ${!peutModifier ? "cursor-default" : ""}`}
             >
               <input
                 type="radio"
                 name="mode_rapport"
                 className="mt-1 accent-[#d61353]"
                 checked={service.mode_rapport === opt.value}
-                disabled={!isAdmin || savingMode}
+                disabled={!peutModifier || savingMode}
                 onChange={() => handleModeChange(opt.value)}
               />
               <div>
@@ -248,7 +248,7 @@ export default function DetailService({ id }: { id: string }) {
             <button
               key={mot}
               type="button"
-              disabled={!isAdmin || savingMotRenouvellement}
+              disabled={!peutModifier || savingMotRenouvellement}
               onClick={() => setMotRenouvellementInput(mot)}
               className={`px-3 h-8 rounded-lg text-xs font-medium border transition ${
                 motRenouvellementInput === mot
@@ -265,13 +265,13 @@ export default function DetailService({ id }: { id: string }) {
           <input
             type="text"
             value={motRenouvellementInput}
-            disabled={!isAdmin || savingMotRenouvellement}
+            disabled={!peutModifier || savingMotRenouvellement}
             onChange={(e) => setMotRenouvellementInput(e.target.value)}
             maxLength={30}
             placeholder="Mot personnalisé"
             className="flex-1 px-3 h-9 text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 disabled:opacity-50"
           />
-          {isAdmin && (
+          {peutModifier && (
             <button
               type="button"
               onClick={handleMotRenouvellementSave}
@@ -308,14 +308,14 @@ export default function DetailService({ id }: { id: string }) {
                 service.necessite_vehicule === opt.value
                   ? "border-[#d61353]/40 bg-[#d61353]/5"
                   : "border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/30"
-              } ${!isAdmin ? "cursor-default" : ""}`}
+              } ${!peutModifier ? "cursor-default" : ""}`}
             >
               <input
                 type="radio"
                 name="necessite_vehicule"
                 className="mt-1 accent-[#d61353]"
                 checked={service.necessite_vehicule === opt.value}
-                disabled={!isAdmin || savingNecessiteVehicule}
+                disabled={!peutModifier || savingNecessiteVehicule}
                 onChange={() => handleNecessiteVehiculeChange(opt.value)}
               />
               <div>

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRoles, requireAdmin } from "@/lib/middleware/authMiddleware";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { ROLES } from "@/lib/permissions";
+import { lotOuvertDuPaiement } from "@/lib/business/lotPaiementService";
 
 // GET /api/paiements/[id] - Détails d'un paiement avec transactions
 export async function GET(
@@ -71,6 +72,11 @@ export async function DELETE(
 
             if (paiement.statut !== "EN_ATTENTE") {
                 throw new AppError("Impossible d'annuler un paiement déjà traité", 400);
+            }
+
+            const lotOuvert = await lotOuvertDuPaiement(id);
+            if (lotOuvert) {
+                throw new AppError(`Ce paiement fait partie du paiement groupé ${lotOuvert} en attente : annulez d'abord ce lot.`, 409);
             }
 
             await prisma.paiementPrestataire.delete({ where: { id_paiement: id } });

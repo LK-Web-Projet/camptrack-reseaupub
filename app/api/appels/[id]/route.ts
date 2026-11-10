@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { requireAuth } from '@/lib/middleware/authMiddleware';
+import { requireRoles } from '@/lib/middleware/authMiddleware';
+import { ROLES } from '@/lib/permissions';
 import { appelUpdateSchema, validateData } from '@/lib/validation/schemas';
 import { handleApiError, AppError } from '@/lib/utils/errorHandler';
 
@@ -10,7 +11,7 @@ export async function GET(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const authResult = await requireAuth(request);
+        const authResult = await requireRoles(request, ROLES.appels.lecture);
         if (!authResult.ok) {
             return authResult.response;
         }
@@ -55,7 +56,7 @@ export async function PATCH(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const authResult = await requireAuth(request);
+        const authResult = await requireRoles(request, ROLES.appels.ecriture);
         if (!authResult.ok) {
             return authResult.response;
         }
@@ -126,7 +127,7 @@ export async function DELETE(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const authResult = await requireAuth(request);
+        const authResult = await requireRoles(request, ROLES.appels.ecriture);
         if (!authResult.ok) {
             return authResult.response;
         }

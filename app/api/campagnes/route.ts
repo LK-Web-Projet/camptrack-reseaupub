@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { campagneCreateSchema, validateData } from "@/lib/validation/campagneSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { UserType } from "@prisma/client";
@@ -134,7 +134,7 @@ export async function GET(request: NextRequest) {
 // POST /api/campagnes - Créer une nouvelle campagne
 export async function POST(request: NextRequest) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.campagnes.ecriture);
     if (!authCheck.ok) return authCheck.response;
 
     const body = await request.json();

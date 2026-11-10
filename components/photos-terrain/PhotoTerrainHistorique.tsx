@@ -23,7 +23,7 @@ interface Saisie {
 }
 
 export default function PhotoTerrainHistorique() {
-  const { apiClient, user } = useAuth()
+  const { apiClient, user, isAdmin, hasPermission } = useAuth()
   const searchParams = useSearchParams()
   const router  = useRouter()
   const pathname = usePathname()
@@ -130,7 +130,6 @@ export default function PhotoTerrainHistorique() {
     finally  { setEditSaving(false) }
   }
 
-  const isEquipe    = user?.type_user === "EQUIPE"
   const hasFilters  = filterCampagne || filterDebut || filterFin
 
   const INPUT_CLS = "w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30"
@@ -205,8 +204,7 @@ export default function PhotoTerrainHistorique() {
           <div className="divide-y divide-gray-50 dark:divide-gray-700/50">
             {saisies.map(saisie => {
               const urls = Array.isArray(saisie.urls) ? saisie.urls : []
-              const isAdmin = user?.type_user === "ADMIN"
-              const canEdit = isAdmin || (isEquipe && saisie.auteur.id_user === user?.id_user)
+              const canEdit = isAdmin || (hasPermission("photos_terrain.modification") && saisie.auteur.id_user === user?.id_user)
               return (
                 <div key={saisie.id_saisie} className="flex flex-col sm:flex-row gap-3 p-4 hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
                   {/* Vignettes */}

@@ -13,7 +13,9 @@ export async function GET(request: NextRequest) {
   try {
     const authCheck = await requireRoles(request, ROLES.prestataires.export);
     if (!authCheck.ok) return authCheck.response;
-    const avecMomo = (ROLES.prestataires.export_momo as readonly string[]).includes(authCheck.user.type_user);
+    const avecMomo = authCheck.roleContext
+      ? authCheck.roleContext.hasPermission("prestataires.export_momo")
+      : (ROLES.prestataires.export_momo as readonly string[]).includes(authCheck.user.type_user);
 
     const { searchParams } = new URL(request.url);
 

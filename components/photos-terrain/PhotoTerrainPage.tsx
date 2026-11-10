@@ -10,15 +10,15 @@ import PhotoTerrainRapport from "./PhotoTerrainRapport"
 type Tab = "saisie" | "historique" | "rapports"
 
 export default function PhotoTerrainPage() {
-  const { user } = useAuth()
-  const isEquipe = user?.type_user === "EQUIPE"
+  const { hasPermission, isAdmin } = useAuth()
+  const modeSaisie = hasPermission("photos_terrain.ecriture") && !isAdmin
 
   // EQUIPE : Saisie + Historique
   // ADMIN / SUPERVISEUR / CONTROLEUR : Historique + Rapports
   const tabs = [
-    ...(isEquipe ? [{ id: "saisie" as Tab, label: "Saisie", icon: Camera }] : []),
+    ...(modeSaisie ? [{ id: "saisie" as Tab, label: "Saisie", icon: Camera }] : []),
     { id: "historique" as Tab, label: "Historique", icon: History },
-    ...(!isEquipe ? [{ id: "rapports" as Tab, label: "Rapports", icon: FileText }] : []),
+    ...(!modeSaisie ? [{ id: "rapports" as Tab, label: "Rapports", icon: FileText }] : []),
   ]
 
   const [activeTab, setActiveTab] = useState<Tab>(tabs[0].id)
@@ -35,7 +35,7 @@ export default function PhotoTerrainPage() {
         <div>
           <h1 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white">Photos Terrain</h1>
           <p className="text-xs text-gray-400 dark:text-gray-500 hidden sm:block">
-            {isEquipe
+            {modeSaisie
               ? "Enregistrez vos photos de terrain et consultez l'historique"
               : "Consultez l'historique des photos et générez des rapports"}
           </p>
@@ -63,7 +63,7 @@ export default function PhotoTerrainPage() {
       </div>
 
       {/* Contenu */}
-      {activeTab === "saisie" && isEquipe && (
+      {activeTab === "saisie" && modeSaisie && (
         <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4 sm:p-6">
           <PhotoTerrainForm
             onSuccess={() => {
@@ -78,7 +78,7 @@ export default function PhotoTerrainPage() {
         <PhotoTerrainHistorique key={refreshKey} />
       )}
 
-      {activeTab === "rapports" && !isEquipe && (
+      {activeTab === "rapports" && !modeSaisie && (
         <PhotoTerrainRapport />
       )}
     </div>

@@ -1,5 +1,6 @@
 "use client"
 
+import { useState, useEffect } from "react"
 import { useFormik } from "formik"
 import * as Yup from "yup"
 import { X, UserPlus } from "lucide-react"
@@ -17,8 +18,31 @@ const FIELD_LABELS: Record<string, string> = {
   nom: "Nom", prenom: "Prénom", email: "Email", contact: "Téléphone", password: "Mot de passe",
 }
 
+const DEFAULT_ROLE_OPTIONS = [
+  { code: "ADMIN", nom: "Administrateur" },
+  { code: "SUPERVISEUR_CAMPAGNE", nom: "Superviseur campagne" },
+  { code: "CONTROLEUR", nom: "Contrôleur" },
+  { code: "OPERATIONNEL", nom: "Opérationnel" },
+  { code: "EQUIPE", nom: "Équipe" },
+  { code: "COMPTABLE", nom: "Comptable" },
+];
+
 export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModalProps) {
   const { apiClient } = useAuth()
+  const [availableRoles, setAvailableRoles] = useState<{ id_role?: string; code: string; nom: string }[]>(DEFAULT_ROLE_OPTIONS)
+
+  useEffect(() => {
+    if (!isOpen) return;
+    apiClient("/api/roles?simple=true")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.roles && Array.isArray(data.roles)) {
+          setAvailableRoles(data.roles);
+        }
+      })
+      .catch(() => {});
+  }, [isOpen, apiClient]);
+
   const formik = useFormik({
     initialValues: { nom: "", prenom: "", type_user: "", email: "", contact: "", password: "" },
     validationSchema: Yup.object({
@@ -31,12 +55,18 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
     }),
     onSubmit: async (values, { resetForm, setSubmitting }) => {
       try {
+        const selectedRole = availableRoles.find((r) => r.code === values.type_user);
+        const payload = {
+          ...values,
+          role_id: selectedRole?.id_role,
+        };
+
         const res = await apiClient("/api/users", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values),
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
         })
-        if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.message || "Erreur") }
+        if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || e.message || "Erreur") }
         const created = await res.json()
-        onAddUser(created)
+        onAddUser(created.user || created)
         toast.success("Utilisateur ajouté avec succès")
         resetForm(); onClose()
       } catch (err) {
@@ -46,8 +76,6 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
   })
 
   if (!isOpen) return null
-
-  const textFields = ["nom", "prenom", "email", "contact", "password"] as const
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -90,12 +118,11 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
               <label className={labelCls}>Rôle</label>
               <select name="type_user" value={formik.values.type_user} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls}>
                 <option value="">Sélectionner un rôle</option>
-                <option value="ADMIN">Administrateur</option>
-                <option value="SUPERVISEUR_CAMPAGNE">Superviseur campagne</option>
-                <option value="CONTROLEUR">Contrôleur</option>
-                <option value="OPERATIONNEL">Opérationnel</option>
-                <option value="EQUIPE">Équipe</option>
-                <option value="COMPTABLE">Comptable</option>
+                {availableRoles.map((r) => (
+                  <option key={r.code} value={r.code}>
+                    {r.nom}
+                  </option>
+                ))}
               </select>
               {formik.touched.type_user && formik.errors.type_user && <p className="text-red-500 text-xs mt-1">{formik.errors.type_user}</p>}
             </div>

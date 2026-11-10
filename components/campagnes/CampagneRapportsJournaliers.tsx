@@ -38,8 +38,7 @@ function dureeHeures(debut: string | null, fin: string | null): number | null {
 export default function CampagneRapportsJournaliers({
   campagneId, idService, nomCampagne, nomService,
 }: { campagneId: string; idService: string; nomCampagne: string; nomService: string }) {
-  const { apiClient, user } = useAuth()
-  const isAdmin = user?.type_user === "ADMIN"
+  const { apiClient, user, isAdmin } = useAuth()
 
   const [champsRapport, setChampsRapport] = useState<ServiceChampRapport[]>([])
   const [rapports, setRapports] = useState<RapportJournalier[]>([])

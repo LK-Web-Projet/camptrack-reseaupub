@@ -17,7 +17,7 @@ function validate<T>(schema: JoiSchema<T>, data: unknown) {
 
 export async function GET(req: Request) {
   try {
-    const authResult = await requireRoles(req, [...ROLES.photos_terrain.lecture])
+    const authResult = await requireRoles(req, ROLES.photos_terrain.lecture)
     if (!authResult.ok) return authResult.response
 
     const { searchParams } = new URL(req.url)
@@ -70,7 +70,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const authResult = await requireRoles(req, [...ROLES.photos_terrain.ecriture])
+    const authResult = await requireRoles(req, ROLES.photos_terrain.ecriture)
     if (!authResult.ok) return authResult.response
 
     const body = await req.json()

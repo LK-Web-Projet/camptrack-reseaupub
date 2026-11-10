@@ -39,11 +39,11 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
 };
 
 export default function CampagneTreeTable() {
-  const { apiClient, user } = useAuth();
-  const isAdmin = user?.type_user === "ADMIN";
+  const { apiClient, hasPermission, peutModifierCampagne } = useAuth();
+  const peutCreer = hasPermission("campagnes.ecriture");
+  const peutSupprimer = hasPermission("campagnes.suppression");
   // Un superviseur ne modifie que les campagnes dont il est le superviseur assigné (contrôlé aussi côté API).
-  const canEdit = (c: CampagneNode) =>
-    isAdmin || (user?.type_user === "SUPERVISEUR_CAMPAGNE" && c.id_superviseur === user.id_user);
+  const canEdit = (c: CampagneNode) => peutModifierCampagne(c.id_superviseur);
 
   const [roots, setRoots] = useState<CampagneNode[]>([]);
   const [loading, setLoading] = useState(false);
@@ -270,7 +270,7 @@ export default function CampagneTreeTable() {
                   <button title="Modifier" onClick={() => { setCampagneToEdit(node); setIsEditModalOpen(true) }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
                     <Pencil className="w-4 h-4" />
                   </button>
-                  {isAdmin && (
+                  {peutSupprimer && (
                     <button title="Supprimer" onClick={() => { setCampagneToDelete(node); setIsDeleteOpen(true) }} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -338,7 +338,7 @@ export default function CampagneTreeTable() {
                   <button title="Modifier" onClick={() => { setCampagneToEdit(desc); setIsEditModalOpen(true) }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
                     <Pencil className="w-4 h-4" />
                   </button>
-                  {isAdmin && (
+                  {peutSupprimer && (
                     <button title="Supprimer" onClick={() => { setCampagneToDelete(desc); setIsDeleteOpen(true) }} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -391,7 +391,7 @@ export default function CampagneTreeTable() {
           </div>
 
           <div className="flex items-center gap-2">
-            {isAdmin && (
+            {peutCreer && (
               <button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm whitespace-nowrap">
                 <Plus className="w-4 h-4" />
                 <span className="hidden sm:inline">Nouvelle campagne</span>

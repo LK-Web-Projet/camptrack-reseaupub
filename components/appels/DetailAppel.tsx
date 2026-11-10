@@ -39,9 +39,9 @@ const InfoBlock = ({ icon, label, value, accent }: { icon: React.ReactNode; labe
 )
 
 export default function DetailAppel({ id }: { id: string }) {
-  const { apiClient, user } = useAuth()
+  const { apiClient, hasPermission } = useAuth()
   const router = useRouter()
-  const canWrite = user?.type_user === "ADMIN" || user?.type_user === "SUPERVISEUR_CAMPAGNE" || user?.type_user === "OPERATIONNEL" || user?.type_user === "EQUIPE"
+  const canWrite = hasPermission("appels.ecriture")
   const [appel, setAppel] = useState<Appel | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)

@@ -33,7 +33,9 @@ export default function DashboardHeader({
   const initials = user
     ? (((user.prenom?.[0] ?? "") + (user.nom?.[0] ?? "")).toUpperCase() || (user.email?.[0]?.toUpperCase() ?? "?"))
     : "?";
-  const roleLabel = user ? (ROLE_LABELS[user.type_user] ?? user.type_user) : "";
+  const roleLabel = user
+    ? (user.role_name ?? ROLE_LABELS[user.type_user] ?? user.type_user)
+    : "";
 
   async function handleConfirmLogout() {
     setLoggingOut(true);

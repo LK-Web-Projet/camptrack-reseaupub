@@ -28,7 +28,7 @@ async function uploadFile(file: File): Promise<{ url?: string; error?: string }>
 // POST /api/rapports-journaliers/upload - Upload des photos d'un arrêt (avant soumission du rapport)
 export async function POST(request: NextRequest) {
   try {
-    const authCheck = await requireRoles(request, [...ROLES.rapports_journaliers.ecriture])
+    const authCheck = await requireRoles(request, ROLES.rapports_journaliers.ecriture)
     if (!authCheck.ok) return authCheck.response
 
     const formData = await request.formData()

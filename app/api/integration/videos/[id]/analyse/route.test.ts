@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma';
 
 vi.mock('@/lib/integrationAuth', () => ({
   verifyIntegrationKey: vi.fn(() => null),
+  verifyIntegrationKeyAsync: vi.fn(async () => null),
 }));
 
 vi.mock('@/lib/storage', () => ({

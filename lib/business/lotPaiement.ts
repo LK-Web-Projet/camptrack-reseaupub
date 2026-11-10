@@ -1,0 +1,224 @@
+/**
+ * Règles métier des paiements groupés (lots de paiement).
+ *
+ * Un lot = les paiements d'une campagne exportés dans un fichier pour l'app de paiement tierce. Il reste
+ * EN_ATTENTE jusqu'à ce que le paiement soit fait côté opérateur, puis il est validé ou annulé. Tant
+ * qu'il est EN_ATTENTE, ses paiements sont verrouillés : pas d'autre lot, pas de paiement à l'unité
+ * (sinon un prestataire peut être payé deux fois).
+ */
+import * as XLSX from "xlsx";
+import type { DepenseGroupeePayload } from "@/lib/integrations/proformaClient";
+
+// Tolérance d'arrondi : les montants sont stockés en Float (même valeur que lib/business/paiement.ts).
+const TOLERANCE = 0.01;
+
+/** Reste à payer arrondi au centime, jamais négatif. */
+export function resteAPayer(paiementFinal: number, dejaPaye: number): number {
+  return Math.max(0, Math.round((paiementFinal - dejaPaye) * 100) / 100);
+}
+
+/**
+ * Numéro Mobile Money en chiffres seulement : espaces, points, tirets et "+" retirés, préfixe
+ * international "00" ramené au format sans préfixe. null si le numéro est absent ou n'a pas une
+ * longueur plausible (8 à 15 chiffres). Le format exact attendu par l'opérateur (avec ou sans
+ * indicatif 229) sera appliqué par son format d'export.
+ */
+export function normaliserNumeroMomo(numero: string | null | undefined): string | null {
+  if (!numero) return null;
+  let chiffres = numero.trim().replace(/[\s.\-()]/g, "");
+  if (chiffres.startsWith("+")) chiffres = chiffres.slice(1);
+  else if (chiffres.startsWith("00")) chiffres = chiffres.slice(2);
+  if (!/^\d{8,15}$/.test(chiffres)) return null;
+  return chiffres;
+}
+
+export type AnomalieLot =
+  | "NUMERO_MANQUANT"
+  | "NUMERO_INVALIDE"
+  | "MONTANT_NUL"
+  | "DEJA_DANS_UN_LOT"
+  | "STATUT_INCOMPATIBLE";
+
+export const LIBELLES_ANOMALIES: Record<AnomalieLot, string> = {
+  NUMERO_MANQUANT: "Numéro MoMo manquant",
+  NUMERO_INVALIDE: "Numéro MoMo invalide",
+  MONTANT_NUL: "Rien à payer",
+  DEJA_DANS_UN_LOT: "Déjà dans un lot en attente",
+  STATUT_INCOMPATIBLE: "Paiement payé ou annulé",
+};
+
+export interface CandidatLot {
+  statut: string;
+  paiement_final: number;
+  deja_paye: number;
+  numero_momo: string | null;
+  lot_ouvert: string | null; // référence du lot EN_ATTENTE qui contient déjà ce paiement
+}
+
+/**
+ * Raisons pour lesquelles un paiement ne peut pas entrer dans un lot (liste vide = exportable). Le nom
+ * du compte MoMo n'est pas bloquant : il aide à vérifier le bénéficiaire mais l'opérateur paie au numéro.
+ */
+export function anomaliesCandidat(c: CandidatLot): AnomalieLot[] {
+  const anomalies: AnomalieLot[] = [];
+  if (c.statut !== "EN_ATTENTE" && c.statut !== "PARTIEL") anomalies.push("STATUT_INCOMPATIBLE");
+  if (resteAPayer(c.paiement_final, c.deja_paye) <= TOLERANCE) anomalies.push("MONTANT_NUL");
+  if (!c.numero_momo || !c.numero_momo.trim()) anomalies.push("NUMERO_MANQUANT");
+  else if (!normaliserNumeroMomo(c.numero_momo)) anomalies.push("NUMERO_INVALIDE");
+  if (c.lot_ouvert) anomalies.push("DEJA_DANS_UN_LOT");
+  return anomalies;
+}
+
+/** Référence lisible et unique en pratique : LOT-AAAAMMJJ-XXXX (la base garantit l'unicité). */
+export function genererReferenceLot(date: Date = new Date(), aleatoire: () => number = Math.random): string {
+  const jour = date.toISOString().slice(0, 10).replace(/-/g, "");
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sans 0/O ni 1/I, pour la saisie et la lecture
+  let suffixe = "";
+  for (let i = 0; i < 4; i++) suffixe += alphabet[Math.floor(aleatoire() * alphabet.length)];
+  return `LOT-${jour}-${suffixe}`;
+}
+
+// --- Formats d'export -------------------------------------------------------------------------------
+
+export interface LigneExport {
+  numero: number;
+  beneficiaire: string;
+  numero_momo: string;
+  nom_compte_momo: string | null;
+  montant: number;
+  type_paiement: string;
+}
+
+export interface LotExport {
+  reference: string;
+  nom_campagne: string;
+  lignes: LigneExport[];
+}
+
+interface FormatExport {
+  libelle: string;
+  extension: string;
+  contentType: string;
+  generer: (lot: LotExport) => Buffer;
+}
+
+const LIBELLES_TYPES: Record<string, string> = {
+  INSTALLATION: "Installation",
+  DESINSTALLATION: "Désinstallation",
+  RENOUVELLEMENT: "Renouvellement",
+  AUTRE: "Autre",
+};
+
+export function referenceLigne(referenceLot: string, numero: number): string {
+  return `${referenceLot}-${String(numero).padStart(3, "0")}`;
+}
+
+// Colonnes communes aux formats génériques. La référence de ligne (LOT-…-001) permet de rapprocher
+// chaque virement du relevé de l'opérateur.
+function lignesGeneriques(lot: LotExport) {
+  return lot.lignes.map((l) => ({
+    "N°": l.numero,
+    "Bénéficiaire": l.beneficiaire,
+    "Numéro MoMo": l.numero_momo,
+    "Nom du compte MoMo": l.nom_compte_momo ?? "",
+    "Montant (FCFA)": l.montant,
+    "Motif": `${LIBELLES_TYPES[l.type_paiement] ?? l.type_paiement} - ${lot.nom_campagne}`,
+    "Référence": referenceLigne(lot.reference, l.numero),
+  }));
+}
+
+// --- Envoi à Finance --------------------------------------------------------------------------------
+
+/**
+ * Corps de la dépense groupée envoyée à Finance : le lot entier en un seul JSON, avec une ligne
+ * nominative par prestataire pour que la caisse sache qui a été payé, sans passer par CampTrack.
+ */
+export function construireDepenseGroupee(params: {
+  lot: LotExport & { id_campagne: string };
+  cashRegisterId: number;
+  proformaId?: string | null;
+  referenceOperateur?: string | null;
+  lignes: (LigneExport & { id_paiement: string; id_prestataire: string | null })[];
+}): DepenseGroupeePayload {
+  const { lot, cashRegisterId, proformaId, referenceOperateur, lignes } = params;
+  const montant = Math.round(lignes.reduce((acc, l) => acc + l.montant, 0) * 100) / 100;
+  const n = lignes.length;
+  return {
+    cashRegisterId,
+    ...(proformaId ? { proformaId } : {}),
+    reference: lot.reference,
+    libelle: `Paiement groupé ${lot.reference} — campagne ${lot.nom_campagne} (${n} prestataire${n > 1 ? "s" : ""})`,
+    montant,
+    campagne: { id: lot.id_campagne, nom: lot.nom_campagne },
+    ...(referenceOperateur?.trim() ? { referenceOperateur: referenceOperateur.trim() } : {}),
+    lignes: lignes.map((l) => {
+      const reference = referenceLigne(lot.reference, l.numero);
+      const type = LIBELLES_TYPES[l.type_paiement] ?? l.type_paiement;
+      return {
+        numero: l.numero,
+        reference,
+        beneficiaire: l.beneficiaire,
+        numeroMomo: l.numero_momo,
+        nomCompteMomo: l.nom_compte_momo,
+        typePaiement: l.type_paiement,
+        montant: l.montant,
+        libelle: `Paiement prestataire ${l.beneficiaire} — ${type} — campagne ${lot.nom_campagne} — ${reference}`,
+        idPaiement: l.id_paiement,
+        idPrestataire: l.id_prestataire,
+      };
+    }),
+  };
+}
+
+// Ajouter ici le format exact de l'app de paiement retenue (colonnes, séparateur, indicatif pays) :
+// le reste du circuit (lot, verrouillage, validation) n'a pas à changer.
+export const FORMATS_EXPORT: Record<string, FormatExport> = {
+  GENERIQUE_XLSX: {
+    libelle: "Excel générique (.xlsx)",
+    extension: "xlsx",
+    contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    generer: (lot) => {
+      const ws = XLSX.utils.json_to_sheet(lignesGeneriques(lot));
+      // Numéros en texte : Excel enlèverait sinon un éventuel zéro initial
+      lot.lignes.forEach((_, i) => {
+        const cellule = ws[XLSX.utils.encode_cell({ r: i + 1, c: 2 })];
+        if (cellule) cellule.t = "s";
+      });
+      ws["!cols"] = [{ wch: 6 }, { wch: 28 }, { wch: 16 }, { wch: 26 }, { wch: 16 }, { wch: 40 }, { wch: 22 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Paiements");
+      return XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+    },
+  },
+  GENERIQUE_CSV: {
+    libelle: "CSV générique (;)",
+    extension: "csv",
+    contentType: "text/csv; charset=utf-8",
+    generer: (lot) => {
+      const ws = XLSX.utils.json_to_sheet(lignesGeneriques(lot));
+      // BOM pour qu'Excel ouvre les accents correctement
+      return Buffer.from("﻿" + XLSX.utils.sheet_to_csv(ws, { FS: ";" }), "utf8");
+    },
+  },
+};
+
+export const FORMAT_PAR_DEFAUT = "GENERIQUE_XLSX";
+
+export function estFormatExport(format: unknown): format is keyof typeof FORMATS_EXPORT {
+  return typeof format === "string" && Object.prototype.hasOwnProperty.call(FORMATS_EXPORT, format);
+}
+
+// --- Verrous en mémoire (comme verrouillerPaiement : suffisant en une seule instance) ---------------
+
+const verrous = new Set<string>();
+
+/** Prend le verrou ; false s'il est déjà pris (double-clic, deux utilisateurs en même temps). */
+export function prendreVerrouLot(cle: string): boolean {
+  if (verrous.has(cle)) return false;
+  verrous.add(cle);
+  return true;
+}
+
+export function libererVerrouLot(cle: string) {
+  verrous.delete(cle);
+}

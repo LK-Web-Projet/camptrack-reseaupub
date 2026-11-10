@@ -75,10 +75,10 @@ const InfoRow = ({ icon, label, value }: { icon: React.ReactNode; label: string;
 )
 
 export default function DetailPrestataire({ id }: { id: string }) {
-  const { apiClient, user } = useAuth()
-  const canWrite = user?.type_user === "ADMIN" || user?.type_user === "SUPERVISEUR_CAMPAGNE"
+  const { apiClient, hasPermission } = useAuth()
+  const canWrite = hasPermission("prestataires.ecriture")
   // EQUIPE a accès en lecture seule à la fiche prestataire, mais peut déclarer un incident
-  const canAddIncident = canWrite || user?.type_user === "EQUIPE"
+  const canAddIncident = hasPermission("incidents.ecriture")
   const [prestataire, setPrestataire] = useState<Prestataire | null>(null)
   const [incidents, setIncidents] = useState<Incident[]>([])
   const [champsPrestataire, setChampsPrestataire] = useState<ServiceChampPrestataire[]>([])

@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyIntegrationKey } from "@/lib/integrationAuth";
+import { verifyIntegrationKeyAsync } from "@/lib/integrationAuth";
 
 // GET /api/integration/campagnes?id_proforma=xxx
 // Liste les campagnes liées à une proforma donnée, pour l'app proforma (une proforma peut être
 // référencée par plusieurs campagnes ; chaque campagne ne référence qu'une seule proforma).
 export async function GET(request: NextRequest) {
-  const authError = verifyIntegrationKey(request);
+  const authError = await verifyIntegrationKeyAsync(request, { requiredPermission: "campagnes.lecture" });
   if (authError) return authError;
 
   const { searchParams } = new URL(request.url);

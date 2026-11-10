@@ -29,12 +29,17 @@ export const ROLES = {
   clients: {
     lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR],
     ecriture: [UserRole.ADMIN],
+    modification: [UserRole.ADMIN],
+    suppression: [UserRole.ADMIN],
   },
 
   // Seul l'admin peut créer/modifier/supprimer des services
+  // (ecriture couvre aussi les sous-éléments : matériels, champs prestataire et champs de rapport)
   services: {
     lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL],
     ecriture: [UserRole.ADMIN],
+    modification: [UserRole.ADMIN],
+    suppression: [UserRole.ADMIN],
   },
 
   // Campagnes : lecture large, écriture restreinte
@@ -42,6 +47,7 @@ export const ROLES = {
     lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE, UserRole.COMPTABLE],
     ecriture: [UserRole.ADMIN],
     modification: [UserRole.ADMIN, UserRole.SUPERVISEUR], // le superviseur peut modifier la sienne
+    suppression: [UserRole.ADMIN],
   },
 
   // Prestataires : admin + superviseur peuvent créer/assigner. EQUIPE : lecture seule
@@ -68,6 +74,8 @@ export const ROLES = {
   lieux: {
     lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE],
     ecriture: [UserRole.ADMIN],
+    modification: [UserRole.ADMIN],
+    suppression: [UserRole.ADMIN],
   },
 
   // Paiements : admin + comptable consultent, l'admin et le comptable gèrent
@@ -142,6 +150,19 @@ export const ROLES = {
     rapports:     [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.EQUIPE],
   },
 } as const;
+
+// Chaque groupe de ROLES correspond à une permission dynamique "module.action" (catalogue lib/rbac).
+// Retrouvé par identité du tableau : requireRoles(req, ROLES.x.y) applique alors les droits en base,
+// un tableau littéral ou recopié ([...ROLES.x.y], TOUS) garde le contrôle statique par rôle.
+const PERMISSION_PAR_GROUPE = new Map<readonly string[], string>(
+  Object.entries(ROLES).flatMap(([module, actions]) =>
+    Object.entries(actions).map(([action, roles]) => [roles as readonly string[], `${module}.${action}`] as const)
+  )
+);
+
+export function permissionDuGroupe(roles: readonly string[]): string | undefined {
+  return PERMISSION_PAR_GROUPE.get(roles);
+}
 
 /**
  * Page d'accueil après connexion selon le rôle.

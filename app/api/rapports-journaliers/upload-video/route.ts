@@ -11,7 +11,7 @@ const MAX_SIZE = 100 * 1024 * 1024 // 100 Mo
 // resource_type 'video'.
 export async function POST(request: NextRequest) {
   try {
-    const authCheck = await requireRoles(request, [...ROLES.rapports_journaliers.ecriture])
+    const authCheck = await requireRoles(request, ROLES.rapports_journaliers.ecriture)
     if (!authCheck.ok) return authCheck.response
 
     const formData = await request.formData()

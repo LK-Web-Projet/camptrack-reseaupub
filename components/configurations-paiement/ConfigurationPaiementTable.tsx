@@ -14,14 +14,14 @@ export default function ConfigurationPaiementTable() {
   const [loading, setLoading] = useState(true);
   const [searchInput, setSearchInput] = useState("");
 
-  const { apiClient, user } = useAuth();
+  const { apiClient, user, hasPermission } = useAuth();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [configToEdit, setConfigToEdit] = useState<ConfigurationPaiement | null>(null);
   const [configToDelete, setConfigToDelete] = useState<ConfigurationPaiement | null>(null);
 
-  const isAdmin = user?.type_user === "ADMIN";
+  const isAdmin = hasPermission("configurations_paiement.ecriture");
 
   const fetchConfigurations = async () => {
     setLoading(true);

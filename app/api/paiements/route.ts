@@ -95,6 +95,12 @@ export async function GET(request: NextRequest) {
           transactions: {
             orderBy: { date_transaction: 'desc' }
           },
+          // Paiement groupé en attente qui verrouille ce paiement (badge et actions masquées à l'écran)
+          lignes_lot: {
+            where: { lot: { statut: 'EN_ATTENTE' } },
+            select: { lot: { select: { id_lot: true, reference: true } } },
+            take: 1,
+          },
           affectation: {
             select: {
               id_campagne: true,

@@ -29,6 +29,8 @@ model User {
   notifications               Notification[]
   photos_terrain              PhotoTerrain[]
   rapports_journaliers        rapports_journaliers[]
+  role_id                     String?
+  role                        Role?                  @relation(fields: [role_id], references: [id_role])
   refreshTokens               RefreshToken[]
   revokedTokens               RevokedToken[]
 
@@ -252,6 +254,7 @@ model Campagne {
   affectations         PrestataireCampagne[]
   rapports_journaliers rapports_journaliers[]
   videos               Video[]
+  lots_paiement        LotPaiement[]
 
   @@index([status])
   @@index([date_fin])
@@ -314,6 +317,7 @@ model PaiementPrestataire {
   description      String?
   affectation      PrestataireCampagne @relation(fields: [id_campagne, id_prestataire], references: [id_campagne, id_prestataire])
   transactions     Transaction[]
+  lignes_lot       LotPaiementLigne[]
 
   @@index([id_campagne, id_prestataire])
   @@index([statut])
@@ -336,6 +340,57 @@ model Transaction {
 
   @@index([id_paiement])
   @@map("transactions")
+}
+
+// Paiement groupé : un export de paiements d'une campagne vers l'app de paiement tierce. Le lot reste
+// EN_ATTENTE jusqu'à ce que le paiement soit fait côté opérateur, puis il est validé (PAYE : une
+// transaction par ligne, une seule dépense de caisse Finance pour tout le lot) ou annulé. Tant qu'il est
+// EN_ATTENTE, ses paiements sont verrouillés (pas d'autre lot, pas de paiement à l'unité).
+model LotPaiement {
+  id_lot                String             @id @default(cuid())
+  reference             String             @unique
+  id_campagne           String
+  statut                StatutLotPaiement  @default(EN_ATTENTE)
+  format                String
+  montant_total         Float
+  nb_lignes             Int
+  note                  String?
+  created_by            String
+  created_at            DateTime           @default(now())
+  valide_par            String?
+  valide_le             DateTime?
+  reference_operateur   String?
+  cash_register_id      Int?
+  cash_journal_entry_id String?
+  annule_par            String?
+  annule_le             DateTime?
+  motif_annulation      String?
+  campagne              Campagne           @relation(fields: [id_campagne], references: [id_campagne])
+  lignes                LotPaiementLigne[]
+
+  @@index([id_campagne])
+  @@index([statut])
+  @@map("lots_paiement")
+}
+
+// Ligne d'un lot : montant et coordonnées MoMo figés au moment de l'export, pour que l'historique et le
+// fichier retéléchargé restent identiques à ce qui a été envoyé, même si la fiche du prestataire change.
+model LotPaiementLigne {
+  id_ligne         String               @id @default(cuid())
+  id_lot           String
+  id_paiement      String?
+  numero           Int
+  montant          Float
+  beneficiaire     String
+  numero_momo      String
+  nom_compte_momo  String?
+  type_paiement    TypePaiement
+  lot              LotPaiement          @relation(fields: [id_lot], references: [id_lot], onDelete: Cascade)
+  paiement         PaiementPrestataire? @relation(fields: [id_paiement], references: [id_paiement], onDelete: SetNull)
+
+  @@unique([id_lot, id_paiement])
+  @@index([id_paiement])
+  @@map("lots_paiement_lignes")
 }
 
 model MaterielsCase {
@@ -949,6 +1004,12 @@ enum StatutPaiement {
   ANNULE
 }
 
+enum StatutLotPaiement {
+  EN_ATTENTE
+  PAYE
+  ANNULE
+}
+
 enum ModeAgregation {
   SOMME
   MOYENNE
@@ -969,4 +1030,66 @@ enum TypeChampRapport {
   HEURE
   BOOLEEN
   LISTE_CHOIX
+}
+
+
+model Role {
+  id_role               String           @id @default(cuid())
+  code                  String           @unique
+  nom                   String
+  description           String?
+  is_system             Boolean          @default(false)
+  is_active             Boolean          @default(true)
+  restreindre_campagnes Boolean          @default(false)
+  // Profil métier recopié dans users.type_user (ex. seul un profil SUPERVISEUR_CAMPAGNE peut superviser une campagne)
+  profil                UserType         @default(EQUIPE)
+  created_at            DateTime         @default(now())
+  updated_at            DateTime         @updatedAt
+  permissions           RolePermission[]
+  users                 User[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id_permission String           @id @default(cuid())
+  code          String           @unique
+  nom           String
+  description   String?
+  module        String
+  type          String           @default("ACTION")
+  is_sensitive  Boolean          @default(false)
+  created_at    DateTime         @default(now())
+  roles         RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  id_role_permission String     @id @default(cuid())
+  role_id            String
+  permission_id      String
+  created_at         DateTime   @default(now())
+  role               Role       @relation(fields: [role_id], references: [id_role], onDelete: Cascade)
+  permission         Permission @relation(fields: [permission_id], references: [id_permission], onDelete: Cascade)
+
+  @@unique([role_id, permission_id])
+  @@map("role_permissions")
+}
+
+model ApiKey {
+  id_api_key    String    @id @default(cuid())
+  nom           String
+  description   String?
+  cle_prefixe   String
+  cle_hash      String    @unique
+  permissions   Json
+  is_active     Boolean   @default(true)
+  expires_at    DateTime?
+  dernier_appel DateTime?
+  nb_appels     Int       @default(0)
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+
+  @@map("api_keys")
 }

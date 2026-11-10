@@ -156,7 +156,10 @@ export default function ClientTable() {
     }
   }
 
-  const isAdmin = useAuth().user?.type_user === "ADMIN"
+  const { hasPermission } = useAuth()
+  const peutCreer = hasPermission("clients.ecriture")
+  const peutModifier = hasPermission("clients.modification")
+  const peutSupprimer = hasPermission("clients.suppression")
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6">
@@ -177,7 +180,7 @@ export default function ClientTable() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <Input placeholder="Rechercher un client..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} className="pl-9 h-9 bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-sm" />
           </div>
-          {isAdmin && (
+          {peutCreer && (
             <button onClick={() => setIsAddOpen(true)} className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm whitespace-nowrap">
               <Plus className="w-4 h-4" />
               <span className="hidden sm:inline">Nouveau client</span>
@@ -249,15 +252,15 @@ export default function ClientTable() {
                         <button title="Voir" onClick={() => router.push(`/dashboard/clients/${c.id_client}`)} className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
                           <Eye className="w-4 h-4" />
                         </button>
-                        {isAdmin && (
-                          <>
-                            <button title="Modifier" onClick={() => { setClientToEdit(c); setIsEditOpen(true); }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            <button title="Supprimer" onClick={() => { setClientToDelete(c); setIsDeleteOpen(true); }} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </>
+                        {peutModifier && (
+                          <button title="Modifier" onClick={() => { setClientToEdit(c); setIsEditOpen(true); }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                        )}
+                        {peutSupprimer && (
+                          <button title="Supprimer" onClick={() => { setClientToDelete(c); setIsDeleteOpen(true); }} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         )}
                       </div>
                     </td>
