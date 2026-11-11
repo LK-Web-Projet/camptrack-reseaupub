@@ -47,6 +47,7 @@ export async function GET(request: NextRequest) {
           image_couverture: true,
           mode_rapport: true,
           necessite_vehicule: true,
+          tarif_journalier_superviseur: true,
           created_at: true,
           _count: {
             select: {
@@ -91,7 +92,7 @@ export async function POST(request: NextRequest) {
       throw new AppError(validation.error, 400);
     }
 
-    const { nom, description, image_couverture, famille } = validation.data;
+    const { nom, description, image_couverture, famille, tarif_journalier_superviseur } = validation.data;
 
     // Vérifier si un service avec le même nom existe déjà
     const existingService = await prisma.service.findFirst({
@@ -114,7 +115,8 @@ export async function POST(request: NextRequest) {
         famille: normaliserFamille(famille),
         nom,
         description: description || null,
-        image_couverture: image_couverture || null
+        image_couverture: image_couverture || null,
+        tarif_journalier_superviseur: tarif_journalier_superviseur ?? 0
       },
       select: {
         id_service: true,
@@ -123,6 +125,7 @@ export async function POST(request: NextRequest) {
         nom: true,
         description: true,
         image_couverture: true,
+        tarif_journalier_superviseur: true,
         created_at: true
       }
     }));

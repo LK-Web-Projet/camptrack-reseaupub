@@ -7,6 +7,7 @@ import { UserType } from "@prisma/client";
 import { ROLES } from "@/lib/permissions";
 import { getProforma } from "@/lib/integrations/proformaClient";
 import { genererNumeroMere, creerAvecNumeroUnique } from "@/lib/business/numeroCampagne";
+import { genererPaiementSuperviseur } from "@/lib/business/paiementSuperviseur";
 
 // GET /api/campagnes - Lister toutes les campagnes
 export async function GET(request: NextRequest) {
@@ -272,6 +273,26 @@ export async function POST(request: NextRequest) {
         }
       });
     }));
+
+    // Générer le paiement superviseur initial si un superviseur a été assigné
+    if (id_superviseur) {
+      try {
+        const serviceForTarif = await prisma.service.findUnique({
+          where: { id_service },
+          select: { tarif_journalier_superviseur: true },
+        });
+        await genererPaiementSuperviseur(
+          prisma,
+          campagne.id_campagne,
+          id_superviseur,
+          new Date(date_debut),
+          new Date(date_fin),
+          serviceForTarif?.tarif_journalier_superviseur ?? 0
+        );
+      } catch (err) {
+        console.error("Erreur génération paiement superviseur initial:", err);
+      }
+    }
 
     return NextResponse.json({
       message: "Campagne créée avec succès",

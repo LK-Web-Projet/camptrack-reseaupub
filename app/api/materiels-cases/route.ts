@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
+import { UserType } from "@prisma/client";
 import {
   materielsCaseCreateSchema,
   materielsCaseQuerySchema,
@@ -15,7 +16,7 @@ import { getConfigurationPaiement } from "@/lib/services/paiementConfig";
 // GET /api/materiels-cases - Lister tous les états de matériel
 export async function GET(request: NextRequest) {
   try {
-    const authCheck = await requireRoles(request, ROLES.campagnes.lecture);
+    const authCheck = await requireRoles(request, ROLES.materiels_cases.lecture);
     if (!authCheck.ok) return authCheck.response;
 
     // Récupérer et valider les query params
@@ -113,7 +114,7 @@ export async function GET(request: NextRequest) {
 // POST /api/materiels-cases - Créer un nouvel état de matériel
 export async function POST(request: NextRequest) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.materiels_cases.ecriture);
     if (!authCheck.ok) return authCheck.response;
 
     const body = await request.json();
@@ -142,6 +143,7 @@ export async function POST(request: NextRequest) {
       id_service: string;
       status: string;
       date_fin: Date;
+      id_superviseur: string | null;
       client: { type_client: "EXTERNE" | "INTERNE" };
     } | null = null;
     let configPaiement: { montant_base: number; montant_penalite: number } | null = null;
@@ -154,6 +156,7 @@ export async function POST(request: NextRequest) {
           id_service: true,
           status: true,
           date_fin: true,
+          id_superviseur: true,
           client: {
             select: {
               type_client: true
@@ -165,8 +168,17 @@ export async function POST(request: NextRequest) {
         throw new AppError("Campagne non trouvée", 404);
       }
 
+      // Si l'utilisateur n'est pas ADMIN, vérifier qu'il est le superviseur assigné à cette campagne
+      if (authCheck.user.type_user !== UserType.ADMIN) {
+        if (campagne.id_superviseur !== authCheck.user.id_user) {
+          throw new AppError("Accès refusé - Vous n'êtes pas le superviseur de cette campagne", 403);
+        }
+      }
+
       // Bloque tôt si aucune configuration de paiement n'existe pour ce service + type de client
       configPaiement = await getConfigurationPaiement(campagne.id_service, campagne.client.type_client);
+    } else if (authCheck.user.type_user !== UserType.ADMIN) {
+      throw new AppError("Une campagne est requise pour enregistrer un état de matériel", 400);
     }
 
     // Matériel configuré (materiels_service) : si fourni, son nom et son propre montant de pénalité

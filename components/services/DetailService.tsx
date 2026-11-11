@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
-import { ArrowLeft, Briefcase, Settings2, RefreshCw, Car } from "lucide-react";
+import { ArrowLeft, Briefcase, Settings2, RefreshCw, Car, Coins } from "lucide-react";
 import ServiceChampsRapportManager from "@/components/services/ServiceChampsRapportManager";
 import type { ServiceChampRapport } from "@/components/services/ServiceChampRapportFormModal";
 import ServiceChampsPrestataireManager from "@/components/services/ServiceChampsPrestataireManager";
@@ -26,6 +26,7 @@ interface ServiceDetail {
   mode_rapport: ModeRapportService;
   mot_renouvellement: string | null;
   necessite_vehicule: boolean;
+  tarif_journalier_superviseur?: number;
   created_at: string;
   champs_rapport: ServiceChampRapport[];
   champs_prestataire: ServiceChampPrestataire[];
@@ -65,6 +66,8 @@ export default function DetailService({ id }: { id: string }) {
   const [motRenouvellementInput, setMotRenouvellementInput] = useState(MOT_RENOUVELLEMENT_DEFAUT);
   const [savingMotRenouvellement, setSavingMotRenouvellement] = useState(false);
   const [savingNecessiteVehicule, setSavingNecessiteVehicule] = useState(false);
+  const [tarifSuperviseurInput, setTarifSuperviseurInput] = useState<number>(0);
+  const [savingTarifSuperviseur, setSavingTarifSuperviseur] = useState(false);
 
   const fetchService = useCallback(async () => {
     setLoading(true);
@@ -74,6 +77,7 @@ export default function DetailService({ id }: { id: string }) {
       const data = await res.json();
       setService(data.service);
       setMotRenouvellementInput(data.service.mot_renouvellement || MOT_RENOUVELLEMENT_DEFAUT);
+      setTarifSuperviseurInput(data.service.tarif_journalier_superviseur ?? 0);
     } catch {
       toast.error("Impossible de charger le service");
     } finally {
@@ -143,6 +147,25 @@ export default function DetailService({ id }: { id: string }) {
     }
   }
 
+  async function handleTarifSuperviseurSave() {
+    if (!service) return;
+    setSavingTarifSuperviseur(true);
+    try {
+      const res = await apiClient(`/api/services/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tarif_journalier_superviseur: Number(tarifSuperviseurInput) || 0 }),
+      });
+      if (!res.ok) throw new Error("Erreur lors de la mise à jour");
+      toast.success("Tarif journalier superviseur mis à jour");
+      fetchService();
+    } catch {
+      toast.error("Erreur lors de la mise à jour du tarif");
+    } finally {
+      setSavingTarifSuperviseur(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex justify-center py-16">
@@ -180,6 +203,47 @@ export default function DetailService({ id }: { id: string }) {
             </div>
             {service.description && <p className="text-xs text-gray-400 dark:text-gray-500">{service.description}</p>}
           </div>
+        </div>
+      </div>
+
+      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center">
+              <Coins className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-gray-900 dark:text-white">Tarif journalier superviseur</h2>
+              <p className="text-xs text-gray-400">Montant journalier versé au superviseur assigné aux campagnes utilisant ce service</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 max-w-md">
+          <div className="relative flex-1">
+            <input
+              type="number"
+              min="0"
+              step="500"
+              disabled={!peutModifier || savingTarifSuperviseur}
+              value={tarifSuperviseurInput}
+              onChange={(e) => setTarifSuperviseurInput(Number(e.target.value))}
+              className="w-full px-3 h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 focus:border-[#d61353] transition"
+              placeholder="Ex: 5000"
+            />
+            <span className="absolute right-3 top-2 text-xs font-semibold text-gray-400">FCFA / jour</span>
+          </div>
+          {peutModifier && (
+            <button
+              type="button"
+              onClick={handleTarifSuperviseurSave}
+              disabled={savingTarifSuperviseur || tarifSuperviseurInput === (service.tarif_journalier_superviseur ?? 0)}
+              className="px-4 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-40 text-white text-xs font-semibold rounded-lg shadow-sm transition flex items-center gap-1.5"
+            >
+              {savingTarifSuperviseur && <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+              {savingTarifSuperviseur ? "Enregistrement..." : "Enregistrer"}
+            </button>
+          )}
         </div>
       </div>
 

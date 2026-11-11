@@ -29,6 +29,7 @@ model User {
   notifications               Notification[]
   photos_terrain              PhotoTerrain[]
   rapports_journaliers        rapports_journaliers[]
+  paiements_superviseur       PaiementSuperviseur[]  @relation("UserPaiementsSuperviseur")
   role_id                     String?
   role                        Role?                  @relation(fields: [role_id], references: [id_role])
   refreshTokens               RefreshToken[]
@@ -116,8 +117,10 @@ model Service {
   // Famille de compatibilité des prestataires : un prestataire ne peut recevoir en service secondaire
   // qu'un service de la même famille que son service principal (ex. POLYVALENT ; TRICYCLE, MINIBUS et
   // VTC sont chacun isolés dans leur propre famille).
-  famille                 String                  @default("POLYVALENT")
-  campagnes               Campagne[]
+  famille                      String                  @default("POLYVALENT")
+  // Tarif journalier alloué au superviseur de la campagne pour ce service
+  tarif_journalier_superviseur Float                   @default(0)
+  campagnes                    Campagne[]
   champs_rapport          champs_rapport[]
   champs_prestataire      champs_prestataire[]
   materiels_service       materiels_service[]
@@ -255,6 +258,7 @@ model Campagne {
   rapports_journaliers rapports_journaliers[]
   videos               Video[]
   lots_paiement        LotPaiement[]
+  paiements_superviseur PaiementSuperviseur[]
 
   @@index([status])
   @@index([date_fin])
@@ -315,12 +319,15 @@ model PaiementPrestataire {
   type             TypePaiement        @default(INSTALLATION)
   statut           StatutPaiement      @default(EN_ATTENTE)
   description      String?
+  id_facture       String?
+  facture          Facture?            @relation(fields: [id_facture], references: [id_facture], onDelete: SetNull)
   affectation      PrestataireCampagne @relation(fields: [id_campagne, id_prestataire], references: [id_campagne, id_prestataire])
   transactions     Transaction[]
   lignes_lot       LotPaiementLigne[]
 
   @@index([id_campagne, id_prestataire])
   @@index([statut])
+  @@index([id_facture])
   @@map("paiements_prestataire")
 }
 
@@ -391,6 +398,51 @@ model LotPaiementLigne {
   @@unique([id_lot, id_paiement])
   @@index([id_paiement])
   @@map("lots_paiement_lignes")
+}
+
+model Facture {
+  id_facture            String                @id @default(cuid())
+  numero_facture        String                @unique
+  date_facture          DateTime              @default(now())
+  montant_total         Float
+  fournisseur_nom       String?
+  fichier_url           String?
+  description           String?
+  created_by            String?
+  created_at            DateTime              @default(now())
+  updated_at            DateTime              @updatedAt
+  paiements_prestataire PaiementPrestataire[]
+  paiements_superviseur PaiementSuperviseur[]
+
+  @@index([numero_facture])
+  @@map("factures")
+}
+
+model PaiementSuperviseur {
+  id_paiement_superviseur String         @id @default(cuid())
+  id_campagne             String
+  id_superviseur          String
+  tarif_journalier        Float          @default(0)
+  nb_jours                Int            @default(0)
+  montant_total           Float          @default(0)
+  date_debut              DateTime
+  date_fin                DateTime
+  statut                  StatutPaiement @default(EN_ATTENTE)
+  date_paiement           DateTime?
+  statut_paiement         Boolean        @default(false)
+  created_at              DateTime       @default(now())
+  updated_at              DateTime       @updatedAt
+  description             String?
+  id_facture              String?
+  campagne                Campagne       @relation(fields: [id_campagne], references: [id_campagne], onDelete: Cascade)
+  superviseur             User           @relation("UserPaiementsSuperviseur", fields: [id_superviseur], references: [id_user])
+  facture                 Facture?       @relation(fields: [id_facture], references: [id_facture], onDelete: SetNull)
+
+  @@index([id_campagne])
+  @@index([id_superviseur])
+  @@index([statut])
+  @@index([id_facture])
+  @@map("paiements_superviseur")
 }
 
 model MaterielsCase {

@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles, requireCampagneEcriture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { renewCampaign } from "@/lib/business/renewal";
+import { prisma } from "@/lib/prisma";
+import { genererPaiementSuperviseur } from "@/lib/business/paiementSuperviseur";
 import { z } from "zod";
 
 // Schéma de validation pour le renouvellement
@@ -16,17 +18,17 @@ const renewSchema = z.object({
 
 /**
  * POST /api/campagnes/[id]/renew
- * Renouvelle une campagne terminée
+ * Renouvelle une campagne terminée ou en cours (admin ou superviseur de la campagne)
  */
 export async function POST(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const authCheck = await requireAdmin(request);
+        const { id } = await params;
+        const authCheck = await requireCampagneEcriture(request, id, ROLES.campagnes.renouvellement);
         if (!authCheck.ok) return authCheck.response;
 
-        const { id } = await params;
         const body = await request.json();
 
         // Validation des données
@@ -47,6 +49,27 @@ export async function POST(
             date_fin: new Date(date_fin),
             prestataire_ids
         });
+
+        // Si la campagne a un superviseur assigné, générer son paiement pour la nouvelle période
+        const supId = result.nouvelle_campagne?.id_superviseur;
+        if (supId) {
+            try {
+                const serviceForTarif = await prisma.service.findUnique({
+                    where: { id_service: result.nouvelle_campagne.id_service },
+                    select: { tarif_journalier_superviseur: true }
+                });
+                await genererPaiementSuperviseur(
+                    prisma,
+                    result.nouvelle_campagne.id_campagne,
+                    supId,
+                    new Date(date_debut),
+                    new Date(date_fin),
+                    serviceForTarif?.tarif_journalier_superviseur ?? 0
+                );
+            } catch (err) {
+                console.error("Erreur génération paiement superviseur renouvellement:", err);
+            }
+        }
 
         return NextResponse.json({
             message: "Campagne renouvelée avec succès",

@@ -7,7 +7,7 @@ import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
 import FamilleServiceField from "@/components/services/FamilleServiceField";
 
-export type Service = { id_service: string; nom: string; description: string | null; created_at: string; code?: string; famille?: string };
+export type Service = { id_service: string; nom: string; description: string | null; created_at: string; code?: string; famille?: string; tarif_journalier_superviseur?: number };
 interface EditServiceProps { isOpen: boolean; onClose: () => void; service: Service | null; onServiceUpdated: () => void }
 
 const inputCls = "w-full px-3 h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 focus:border-[#d61353] transition"
@@ -17,8 +17,16 @@ export default function EditService({ isOpen, onClose, service, onServiceUpdated
   const { apiClient } = useAuth();
   const formik = useFormik({
     enableReinitialize: true,
-    initialValues: { nom: service?.nom || "", description: service?.description || "", famille: service?.famille || "POLYVALENT" },
-    validationSchema: Yup.object({ nom: Yup.string().required("Nom obligatoire") }),
+    initialValues: {
+      nom: service?.nom || "",
+      description: service?.description || "",
+      famille: service?.famille || "POLYVALENT",
+      tarif_journalier_superviseur: service?.tarif_journalier_superviseur ?? 0,
+    },
+    validationSchema: Yup.object({
+      nom: Yup.string().required("Nom obligatoire"),
+      tarif_journalier_superviseur: Yup.number().min(0, "Ne peut être négatif").nullable(),
+    }),
     onSubmit: async (values, { setSubmitting }) => {
       if (!service) return;
       try {
@@ -55,6 +63,22 @@ export default function EditService({ isOpen, onClose, service, onServiceUpdated
             <div>
               <label className={labelCls}>Description</label>
               <textarea name="description" value={formik.values.description} onChange={formik.handleChange} rows={3} className={`${inputCls} h-auto py-2 resize-none`} />
+            </div>
+            <div>
+              <label className={labelCls}>Tarif journalier superviseur (FCFA)</label>
+              <input
+                type="number"
+                min="0"
+                step="500"
+                name="tarif_journalier_superviseur"
+                value={formik.values.tarif_journalier_superviseur}
+                onChange={formik.handleChange}
+                onBlur={formik.handleBlur}
+                className={inputCls}
+              />
+              {formik.touched.tarif_journalier_superviseur && formik.errors.tarif_journalier_superviseur && (
+                <p className="text-red-500 text-xs mt-1">{formik.errors.tarif_journalier_superviseur}</p>
+              )}
             </div>
             <FamilleServiceField value={formik.values.famille} onChange={(v) => formik.setFieldValue("famille", v)} inputClassName={inputCls} labelClassName={labelCls} />
           </div>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CreditCard, Layers } from "lucide-react";
+import { CreditCard, Layers, UserCheck } from "lucide-react";
 
 export const formatMoney = (amount: number) =>
   new Intl.NumberFormat("fr-FR", { style: "currency", currency: "XOF", minimumFractionDigits: 0 }).format(amount);
@@ -72,6 +72,7 @@ export function OngletsPaiements() {
   const onglets = [
     { href: "/paiements", libelle: "Paiements", Icone: CreditCard, actif: pathname === "/paiements" },
     { href: "/paiements/lots", libelle: "Paiements groupés", Icone: Layers, actif: pathname?.startsWith("/paiements/lots") },
+    { href: "/paiements/superviseurs", libelle: "Superviseurs", Icone: UserCheck, actif: pathname?.startsWith("/paiements/superviseurs") },
   ];
   return (
     <div className="px-4 sm:px-6 pt-4 sm:pt-6 bg-gray-50 dark:bg-gray-900">

@@ -255,6 +255,36 @@ export async function PUT(
       throw new AppError("Campagne non trouvée", 404);
     }
 
+    // Seul l'ADMIN peut modifier les informations de base de la campagne (nom, client, service, lieu, dates, prestataire/quantité, etc.).
+    // Le superviseur ne peut modifier que les éléments opérationnels (description, objectif, image de couverture).
+    if (authCheck.user.type_user !== UserType.ADMIN) {
+      const BASE_FIELDS = [
+        'nom_campagne',
+        'id_client',
+        'id_service',
+        'id_lieu',
+        'date_debut',
+        'date_fin',
+        'quantite_service',
+        'nbr_prestataire',
+        'type_campagne',
+        'id_proforma',
+      ] as const;
+
+      const modifiedBaseFields = BASE_FIELDS.filter((field) => {
+        const newVal = validation.data[field];
+        if (newVal === undefined) return false;
+        if (field === 'date_debut' || field === 'date_fin') {
+          return new Date(newVal).getTime() !== new Date(existingCampagne[field] as Date).getTime();
+        }
+        return newVal !== existingCampagne[field];
+      });
+
+      if (modifiedBaseFields.length > 0) {
+        throw new AppError("Seul un administrateur peut modifier les informations de base de la campagne", 403);
+      }
+    }
+
     // Seul l'ADMIN réaffecte une campagne : un superviseur pourrait sinon la céder ou se l'attribuer.
     if (
       authCheck.user.type_user !== UserType.ADMIN &&

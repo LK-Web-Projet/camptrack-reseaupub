@@ -30,6 +30,7 @@ export async function GET(
         mode_rapport: true,
         mot_renouvellement: true,
         necessite_vehicule: true,
+        tarif_journalier_superviseur: true,
         created_at: true,
         champs_rapport: {
           orderBy: { ordre: 'asc' },
@@ -197,6 +198,7 @@ export async function PUT(
         mode_rapport: true,
         mot_renouvellement: true,
         necessite_vehicule: true,
+        tarif_journalier_superviseur: true,
         created_at: true
       }
     });

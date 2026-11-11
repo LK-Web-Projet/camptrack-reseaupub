@@ -10,6 +10,9 @@ export const serviceCreateSchema = Joi.object({
   famille: Joi.string().trim().max(30).optional().allow('', null).messages({
     'string.max': 'La famille ne doit pas dépasser 30 caractères'
   }),
+  tarif_journalier_superviseur: Joi.number().min(0).optional().messages({
+    'number.min': 'Le tarif journalier du superviseur ne peut pas être négatif'
+  }),
   image_couverture: Joi.string().uri().optional().allow('', null)
 })
 
@@ -23,6 +26,9 @@ export const serviceUpdateSchema = Joi.object({
   necessite_vehicule: Joi.boolean().optional(),
   famille: Joi.string().trim().max(30).optional().allow('', null).messages({
     'string.max': 'La famille ne doit pas dépasser 30 caractères'
+  }),
+  tarif_journalier_superviseur: Joi.number().min(0).optional().messages({
+    'number.min': 'Le tarif journalier du superviseur ne peut pas être négatif'
   }),
   image_couverture: Joi.string().uri().optional().allow('', null)
 }).min(1).messages({

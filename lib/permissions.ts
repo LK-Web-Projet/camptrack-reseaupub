@@ -47,6 +47,14 @@ export const ROLES = {
     lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE, UserRole.COMPTABLE],
     ecriture: [UserRole.ADMIN],
     modification: [UserRole.ADMIN, UserRole.SUPERVISEUR], // le superviseur peut modifier la sienne
+    renouvellement: [UserRole.ADMIN, UserRole.SUPERVISEUR],
+    suppression: [UserRole.ADMIN],
+  },
+
+  // Vérifications matérielles et constats d'anomalies sur les campagnes
+  materiels_cases: {
+    lecture: [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.OPERATIONNEL, UserRole.EQUIPE, UserRole.COMPTABLE],
+    ecriture: [UserRole.ADMIN, UserRole.SUPERVISEUR],
     suppression: [UserRole.ADMIN],
   },
 

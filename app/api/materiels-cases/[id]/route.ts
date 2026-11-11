@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
+import { UserType } from "@prisma/client";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { materielsCaseUpdateSchema, validateData } from "@/lib/validation/materielsCaseSchemas";
 import { getConfigurationPaiement } from "@/lib/services/paiementConfig";
@@ -12,7 +13,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.campagnes.lecture);
+    const authCheck = await requireRoles(request, ROLES.materiels_cases.lecture);
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;
@@ -68,7 +69,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.materiels_cases.ecriture);
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;
@@ -87,6 +88,21 @@ export async function PUT(
 
     if (!existingRecord) {
       throw new AppError("État de matériel non trouvé", 404);
+    }
+
+    // Si l'utilisateur n'est pas ADMIN, vérifier qu'il est le superviseur assigné à la campagne
+    if (authCheck.user.type_user !== UserType.ADMIN) {
+      const campagneId = validation.data.id_campagne ?? existingRecord.id_campagne;
+      if (!campagneId) {
+        throw new AppError("Accès refusé", 403);
+      }
+      const camp = await prisma.campagne.findUnique({
+        where: { id_campagne: campagneId },
+        select: { id_superviseur: true }
+      });
+      if (camp?.id_superviseur !== authCheck.user.id_user) {
+        throw new AppError("Accès refusé - Vous n'êtes pas le superviseur de cette campagne", 403);
+      }
     }
 
     // Vérifier les relations si fournies
@@ -229,7 +245,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requireRoles(request, ROLES.materiels_cases.suppression);
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;

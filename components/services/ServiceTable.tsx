@@ -18,6 +18,7 @@ interface Service {
   famille?: string;
   nom: string;
   description: string | null;
+  tarif_journalier_superviseur?: number;
   created_at: string;
   _count?: { campagnes: number; prestataires: number };
 }
@@ -140,7 +141,7 @@ export default function ServiceTable() {
             <table className="min-w-full">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
-                  {["Service", "Famille", "Description", "Campagnes", "Prestataires", "Créé le", "Actions"].map(h => (
+                  {["Service", "Famille", "Description", "Tarif Sup./j", "Campagnes", "Prestataires", "Créé le", "Actions"].map(h => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">{h}</th>
                   ))}
                 </tr>
@@ -165,6 +166,9 @@ export default function ServiceTable() {
                       </span>
                     </td>
                     <td className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 max-w-xs truncate">{s.description || "-"}</td>
+                    <td className="px-4 py-3.5 text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                      {s.tarif_journalier_superviseur ? `${s.tarif_journalier_superviseur.toLocaleString("fr-FR")} F` : "-"}
+                    </td>
                     <td className="px-4 py-3.5">
                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400">
                         {s._count?.campagnes ?? 0}

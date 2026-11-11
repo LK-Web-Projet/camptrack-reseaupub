@@ -19,6 +19,8 @@ import {
     PlusCircle,
     CircleCheckBig,
     Layers,
+    FileText,
+    FileCheck,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import Link from "next/link";
@@ -28,6 +30,7 @@ import PaiementDetailModal from "./PaiementDetailModal";
 import TransactionModal from "./TransactionModal";
 import AddPaiementTiersModal from "./AddPaiementTiersModal";
 import LotPreparationModal from "./lots/LotPreparationModal";
+import AssocierFactureModal from "./AssocierFactureModal";
 
 interface Transaction {
     id_transaction: string;
@@ -45,6 +48,12 @@ interface Paiement {
     description?: string | null;
     date_paiement: string | null;
     transactions: Transaction[];
+    id_facture?: string | null;
+    facture?: {
+        id_facture: string;
+        numero_facture: string;
+        fichier_url: string | null;
+    } | null;
     // Paiement groupé en attente qui verrouille ce paiement
     lignes_lot?: { lot: { id_lot: string; reference: string } }[];
     affectation: {
@@ -74,6 +83,8 @@ export default function PaiementTable() {
     const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
     const [isAddTiersModalOpen, setIsAddTiersModalOpen] = useState(false);
     const [isLotModalOpen, setIsLotModalOpen] = useState(false);
+    const [selectedPaiementIds, setSelectedPaiementIds] = useState<Set<string>>(new Set());
+    const [isFactureModalOpen, setIsFactureModalOpen] = useState(false);
 
     const router = useRouter();
     const pathname = usePathname();
@@ -81,6 +92,7 @@ export default function PaiementTable() {
     const page = parseInt(searchParam?.get("page") || "1");
     const searchFromUrl = searchParam?.get("search") || "";
     const statutFromUrl = searchParam?.get("statut") || "all";
+    const avecFactureFromUrl = searchParam?.get("avec_facture") || "all";
     // Accept both legacy `campagne` (name) and new `id_campagne` (id) from URL for backward compatibility
     const campagneFromUrl = searchParam?.get("id_campagne") || searchParam?.get("campagne") || "";
     const dateDebutFromUrl = searchParam?.get("date_debut") || "";
@@ -151,8 +163,15 @@ export default function PaiementTable() {
         router.push(`${pathname}?${params.toString()}`);
     };
 
+    const setFilterFacture = (value: string) => {
+        const params = new URLSearchParams(searchParam?.toString());
+        if (value && value !== "all") { params.set("avec_facture", value); } else { params.delete("avec_facture"); }
+        params.set("page", "1");
+        router.push(`${pathname}?${params.toString()}`);
+    };
+
     const hasActiveFilters =
-        searchFromUrl || campagneFromUrl || dateDebutFromUrl || dateFinFromUrl || statutFromUrl !== "all";
+        searchFromUrl || campagneFromUrl || dateDebutFromUrl || dateFinFromUrl || statutFromUrl !== "all" || avecFactureFromUrl !== "all";
 
     const fetchPaiements = useCallback(async () => {
         setLoading(true);
@@ -164,6 +183,7 @@ export default function PaiementTable() {
             if (campagneFromUrl) params.append("id_campagne", campagneFromUrl);
             if (dateDebutFromUrl) params.append("date_debut", dateDebutFromUrl);
             if (dateFinFromUrl) params.append("date_fin", dateFinFromUrl);
+            if (avecFactureFromUrl === "true" || avecFactureFromUrl === "false") params.append("avec_facture", avecFactureFromUrl);
 
             const res = await apiClient(`/api/paiements?${params.toString()}`);
             if (!res.ok) throw new Error("Erreur lors du chargement des paiements");
@@ -179,7 +199,7 @@ export default function PaiementTable() {
         } finally {
             setLoading(false);
         }
-    }, [apiClient, statutFromUrl, page, searchFromUrl, campagneFromUrl, dateDebutFromUrl, dateFinFromUrl]);
+    }, [apiClient, statutFromUrl, page, searchFromUrl, campagneFromUrl, dateDebutFromUrl, dateFinFromUrl, avecFactureFromUrl]);
 
     useEffect(() => { fetchPaiements(); }, [fetchPaiements]);
 
@@ -214,6 +234,36 @@ export default function PaiementTable() {
             setIsExporting(false);
         }
     }, [apiClient, statutFromUrl, searchFromUrl, campagneFromUrl, dateDebutFromUrl, dateFinFromUrl]);
+
+    const toggleSelectPaiement = (id: string) => {
+        setSelectedPaiementIds((prev) => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    };
+
+    const isAllSelected = paiements.length > 0 && paiements.every((p) => selectedPaiementIds.has(p.id_paiement));
+
+    const toggleSelectAll = () => {
+        if (isAllSelected) {
+            setSelectedPaiementIds(new Set());
+        } else {
+            setSelectedPaiementIds(new Set(paiements.map((p) => p.id_paiement)));
+        }
+    };
+
+    const selectedPaiementsList = paiements
+        .filter((p) => selectedPaiementIds.has(p.id_paiement))
+        .map((p) => ({
+            id: p.id_paiement,
+            montant: p.paiement_final,
+            label: `${p.affectation.prestataire.nom} ${p.affectation.prestataire.prenom} - ${p.affectation.campagne.nom_campagne}`,
+            type: "prestataire" as const,
+        }));
+
+    const selectedTotal = selectedPaiementsList.reduce((acc, p) => acc + p.montant, 0);
 
     const formatMoney = (amount: number) =>
         new Intl.NumberFormat("fr-FR", { style: "currency", currency: "XOF", minimumFractionDigits: 0 }).format(amount);
@@ -359,6 +409,15 @@ export default function PaiementTable() {
                             <option value="PAYE">Payés</option>
                             <option value="ANNULE">Annulés</option>
                         </select>
+                        <select
+                            value={avecFactureFromUrl}
+                            onChange={(e) => setFilterFacture(e.target.value)}
+                            className="h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:border-[#d61353] focus:outline-none focus:ring-2 focus:ring-[#d61353]/20"
+                        >
+                            <option value="all">Toutes factures</option>
+                            <option value="true">Avec facture</option>
+                            <option value="false">Sans facture</option>
+                        </select>
                     </div>
                     <div className="min-w-[220px]">
                         <select
@@ -436,6 +495,15 @@ export default function PaiementTable() {
                         <table className="min-w-full">
                             <thead>
                                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
+                                    <th className="px-4 py-3 text-center w-10">
+                                        <input
+                                            type="checkbox"
+                                            checked={isAllSelected}
+                                            onChange={toggleSelectAll}
+                                            className="rounded border-gray-300 dark:border-gray-600 text-[#d61353] focus:ring-[#d61353] cursor-pointer"
+                                            title="Tout sélectionner sur cette page"
+                                        />
+                                    </th>
                                     {[
                                         { label: "Prestataire", align: "text-left" },
                                         { label: "Campagne", align: "text-left" },
@@ -443,7 +511,7 @@ export default function PaiementTable() {
                                         { label: "Base", align: "text-right" },
                                         { label: "Pénalités", align: "text-right" },
                                         { label: "Net", align: "text-right" },
-                                        { label: "Date", align: "text-right" },
+                                        { label: "Facture", align: "text-center" },
                                         { label: "Reste", align: "text-right" },
                                         { label: "Statut", align: "text-center" },
                                         { label: "Action", align: "text-center" },
@@ -457,7 +525,15 @@ export default function PaiementTable() {
                                     const reste = getResteAPayer(paiement);
                                     const lotOuvert = paiement.lignes_lot?.[0]?.lot;
                                     return (
-                                        <tr key={paiement.id_paiement} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
+                                        <tr key={paiement.id_paiement} className={`hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors ${selectedPaiementIds.has(paiement.id_paiement) ? "bg-[#d61353]/5 dark:bg-[#d61353]/10" : ""}`}>
+                                            <td className="px-4 py-3.5 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={selectedPaiementIds.has(paiement.id_paiement)}
+                                                    onChange={() => toggleSelectPaiement(paiement.id_paiement)}
+                                                    className="rounded border-gray-300 dark:border-gray-600 text-[#d61353] focus:ring-[#d61353] cursor-pointer"
+                                                />
+                                            </td>
                                             <td className="px-4 py-3.5">
                                                 <div className="flex items-center gap-2.5">
                                                     <div className="w-8 h-8 rounded-full bg-[#d61353]/10 flex items-center justify-center shrink-0">
@@ -488,10 +564,28 @@ export default function PaiementTable() {
                                                 {paiement.sanction_montant > 0 ? `-${formatMoney(paiement.sanction_montant)}` : "—"}
                                             </td>
                                             <td className="px-4 py-3.5 text-sm text-right font-bold text-gray-900 dark:text-white">{formatMoney(paiement.paiement_final)}</td>
-                                            <td className="px-4 py-3.5 text-sm text-right text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                                                {paiement.transactions?.length > 0
-                                                    ? new Date(paiement.transactions[0].date_transaction).toLocaleDateString("fr-FR")
-                                                    : paiement.date_paiement ? new Date(paiement.date_paiement).toLocaleDateString("fr-FR") : "—"}
+                                            <td className="px-4 py-3.5 text-center">
+                                                {paiement.facture ? (
+                                                    paiement.facture.fichier_url ? (
+                                                        <a
+                                                            href={paiement.facture.fichier_url}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            title={`Facture ${paiement.facture.numero_facture} (Cliquer pour ouvrir)`}
+                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 hover:underline max-w-[130px] truncate"
+                                                        >
+                                                            <FileText className="w-3 h-3 shrink-0" />
+                                                            <span className="truncate">{paiement.facture.numero_facture}</span>
+                                                        </a>
+                                                    ) : (
+                                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300 max-w-[130px] truncate">
+                                                            <FileText className="w-3 h-3 shrink-0" />
+                                                            <span className="truncate">{paiement.facture.numero_facture}</span>
+                                                        </span>
+                                                    )
+                                                ) : (
+                                                    <span className="text-xs text-gray-400">—</span>
+                                                )}
                                             </td>
                                             <td className={`px-4 py-3.5 text-sm text-right font-bold ${reste > 0 ? "text-[#d61353]" : "text-emerald-600"}`}>{formatMoney(reste)}</td>
                                             <td className="px-4 py-3.5 text-center">
@@ -583,6 +677,52 @@ export default function PaiementTable() {
                     isOpen={isMaterielsModalOpen}
                     prestataireId={selectedPrestataireIdForMateriels}
                     onClose={() => { setIsMaterielsModalOpen(false); setSelectedPrestataireIdForMateriels(null); }}
+                />
+            )}
+
+            {/* Barre d'action flottante pour la sélection */}
+            {selectedPaiementIds.size > 0 && (
+                <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-gray-900 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-4 border border-gray-700">
+                    <div className="flex items-center gap-2">
+                        <span className="w-6 h-6 rounded-full bg-[#d61353] text-white text-xs font-bold flex items-center justify-center">
+                            {selectedPaiementIds.size}
+                        </span>
+                        <span className="text-sm font-medium">
+                            sélectionné(s) • Total : <b>{formatMoney(selectedTotal)}</b>
+                        </span>
+                    </div>
+
+                    <div className="h-4 w-px bg-gray-700" />
+
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => setIsFactureModalOpen(true)}
+                            className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#d61353] hover:bg-[#b01044] text-white text-xs font-semibold rounded-lg shadow-sm transition"
+                        >
+                            <FileCheck className="w-3.5 h-3.5" />
+                            Associer une facture
+                        </button>
+
+                        <button
+                            onClick={() => setSelectedPaiementIds(new Set())}
+                            className="px-2.5 py-1.5 text-xs text-gray-400 hover:text-white transition"
+                        >
+                            Désélectionner
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal associer facture */}
+            {isFactureModalOpen && (
+                <AssocierFactureModal
+                    isOpen={isFactureModalOpen}
+                    onClose={() => setIsFactureModalOpen(false)}
+                    selectedPaiements={selectedPaiementsList}
+                    onSuccess={() => {
+                        setSelectedPaiementIds(new Set());
+                        fetchPaiements();
+                    }}
                 />
             )}
         </div>

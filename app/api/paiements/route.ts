@@ -57,6 +57,13 @@ export async function GET(request: NextRequest) {
     if (statut_paiement !== undefined) baseWhere.statut_paiement = statut_paiement;
     if (statut && statut !== 'all') baseWhere.statut = statut;
 
+    const avecFacture = searchParams.get("avec_facture");
+    if (avecFacture === "true") {
+      baseWhere.id_facture = { not: null };
+    } else if (avecFacture === "false") {
+      baseWhere.id_facture = null;
+    }
+
     // Filtre sur la date de création du paiement
     if (dateDebut || dateFin) {
       baseWhere.created_at = {
@@ -94,6 +101,15 @@ export async function GET(request: NextRequest) {
         include: {
           transactions: {
             orderBy: { date_transaction: 'desc' }
+          },
+          facture: {
+            select: {
+              id_facture: true,
+              numero_facture: true,
+              fichier_url: true,
+              montant_total: true,
+              date_facture: true,
+            },
           },
           // Paiement groupé en attente qui verrouille ce paiement (badge et actions masquées à l'écran)
           lignes_lot: {

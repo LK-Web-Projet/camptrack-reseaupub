@@ -39,11 +39,11 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
 };
 
 export default function CampagneTreeTable() {
-  const { apiClient, hasPermission, peutModifierCampagne } = useAuth();
+  const { apiClient, hasPermission, isAdmin } = useAuth();
   const peutCreer = hasPermission("campagnes.ecriture");
   const peutSupprimer = hasPermission("campagnes.suppression");
-  // Un superviseur ne modifie que les campagnes dont il est le superviseur assigné (contrôlé aussi côté API).
-  const canEdit = (c: CampagneNode) => peutModifierCampagne(c.id_superviseur);
+  // La modification des informations de base d'une campagne est réservée à l'ADMIN (contrôlé côté API).
+  const canEdit = (_c: CampagneNode) => isAdmin;
 
   const [roots, setRoots] = useState<CampagneNode[]>([]);
   const [loading, setLoading] = useState(false);

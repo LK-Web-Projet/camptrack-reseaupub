@@ -564,8 +564,8 @@ export default function DetailCampagne({ id }: { id: string }) {
             <DownloadPhotosButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
             <DownloadExcelButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
             <DownloadReportButton campagneId={id} campagneName={campagne.nom_campagne || "campagne"} apiClient={apiClient} />
-            {/* Renouvellement réservé à l'ADMIN (POST /api/campagnes/[id]/renew → requireAdmin) */}
-            {["TERMINEE", "EN_COURS", "PLANIFIEE"].includes(campagne.status || "") && isAdmin && (
+            {/* Renouvellement accessible à l'ADMIN et au superviseur assigné */}
+            {["TERMINEE", "EN_COURS", "PLANIFIEE"].includes(campagne.status || "") && canWrite && (
               <button onClick={() => setIsRenewModalOpen(true)} className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-4 h-9 rounded-lg text-sm font-medium transition shadow-sm">
                 <RefreshCw className="w-4 h-4" />
                 Renouveler
