@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, ChevronLeft, Eye, Pencil, Trash2, Plus, Megaphone, Search, Clock, LayoutGrid } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronLeft, Eye, Pencil, Trash2, Plus, Megaphone, Search, Clock, LayoutGrid, FileText } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/app/context/AuthContext";
@@ -9,6 +9,7 @@ import { toast } from "react-toastify";
 import AddCampagneModal from "@/components/campagnes/AddCampagne";
 import EditCampagneModal from "@/components/campagnes/EditCampagne";
 import DeleteCampagneModal from "@/components/campagnes/DeleteCampagne";
+import RapportJournalierModal from "@/components/campagnes/RapportJournalierModal";
 import { Input } from "@/components/ui/input";
 import { Paginate } from "@/components/Paginate";
 
@@ -54,6 +55,7 @@ export default function CampagneTreeTable() {
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [campagneToEdit, setCampagneToEdit] = useState<CampagneNode | null>(null);
   const [campagneToDelete, setCampagneToDelete] = useState<CampagneNode | null>(null);
+  const [isRapportJournalierOpen, setIsRapportJournalierOpen] = useState(false);
 
   const searchParam = useSearchParams();
   const page = parseInt(searchParam?.get("page") || "1");
@@ -391,6 +393,13 @@ export default function CampagneTreeTable() {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => setIsRapportJournalierOpen(true)}
+              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm whitespace-nowrap"
+            >
+              <FileText className="w-4 h-4" />
+              <span className="hidden sm:inline">Rapport du jour</span>
+            </button>
             {peutCreer && (
               <button onClick={() => setIsModalOpen(true)} className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm whitespace-nowrap">
                 <Plus className="w-4 h-4" />
@@ -507,6 +516,7 @@ export default function CampagneTreeTable() {
       <AddCampagneModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} onAddCampagne={handleAddCampagne} />
       {campagneToEdit && <EditCampagneModal isOpen={isEditModalOpen} campagne={campagneToEdit as any} onClose={() => { setIsEditModalOpen(false); setCampagneToEdit(null); }} onEditCampagne={handleEditCampagne} />}
       <DeleteCampagneModal isOpen={isDeleteOpen} campagne={campagneToDelete} onClose={() => { setIsDeleteOpen(false); setCampagneToDelete(null) }} onCampagneUpdated={() => { fetchTree(); setIsDeleteOpen(false); setCampagneToDelete(null) }} />
+      <RapportJournalierModal isOpen={isRapportJournalierOpen} onClose={() => setIsRapportJournalierOpen(false)} />
     </div>
   );
 }

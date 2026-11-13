@@ -85,7 +85,7 @@ async function imgToBase64ViaProxy(url: string): Promise<string> {
 }
 
 /** Pré-charge une liste d'URLs en base64 par lots via le proxy serveur */
-async function chargerUrlsEnBase64(
+export async function chargerUrlsEnBase64(
   urls: string[],
   batchSize = 5,
 ): Promise<Map<string, string>> {
@@ -288,5 +288,48 @@ export async function prechargerImagesPrestataireHistorique<
         preuve_media: finalPreuve,
       };
     }),
+  };
+}
+
+/**
+ * Pré-charge toutes les images d'un rapport journalier multi-campagnes.
+ */
+export async function prechargerImagesRapportJournalier<
+  P extends {
+    image_affiche?: string | null;
+    photos_verification?: string[];
+  },
+  C extends {
+    prestataires_du_jour: P[];
+  },
+  T extends {
+    campagnes: C[];
+  }
+>(data: T): Promise<T> {
+  const toutesLesUrls: string[] = [];
+
+  for (const c of data.campagnes) {
+    for (const p of c.prestataires_du_jour) {
+      if (p.image_affiche) toutesLesUrls.push(p.image_affiche);
+      if (Array.isArray(p.photos_verification)) {
+        toutesLesUrls.push(...p.photos_verification);
+      }
+    }
+  }
+
+  const resultats = await chargerUrlsEnBase64(toutesLesUrls);
+
+  return {
+    ...data,
+    campagnes: data.campagnes.map((c) => ({
+      ...c,
+      prestataires_du_jour: c.prestataires_du_jour.map((p) => ({
+        ...p,
+        image_affiche: p.image_affiche ? (resultats.get(p.image_affiche) ?? p.image_affiche) : null,
+        photos_verification: Array.isArray(p.photos_verification)
+          ? p.photos_verification.map((url) => resultats.get(url) ?? url)
+          : [],
+      })),
+    })),
   };
 }
