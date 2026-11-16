@@ -6,7 +6,7 @@ import { validerLot } from "@/lib/business/lotPaiementService";
 import { prendreVerrouLot, libererVerrouLot } from "@/lib/business/lotPaiement";
 
 // POST /api/paiements/lots/[id]/valider - Le paiement a été fait dans l'app tierce : tous les paiements
-// du lot sont réglés d'un coup (une dépense de caisse Finance pour le total du lot).
+// du lot sont réglés d'un coup (un lot enregistré dans Proforma, imputé à une ligne du budget).
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const authCheck = await requirePermission(request, "paiements.lots_validation");
@@ -14,8 +14,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const { id } = await params;
     const body = await request.json().catch(() => ({}));
-    const { cashRegisterId, reference_operateur, note } = body as {
+    const { cashRegisterId, ligneBudgetId, reference_operateur, note } = body as {
       cashRegisterId?: unknown;
+      ligneBudgetId?: unknown;
       reference_operateur?: unknown;
       note?: unknown;
     };
@@ -23,6 +24,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (typeof cashRegisterId !== "number" || !Number.isInteger(cashRegisterId)) {
       throw new AppError("Choisissez une caisse", 400);
     }
+    if (ligneBudgetId !== undefined && (typeof ligneBudgetId !== "string" || !ligneBudgetId.trim())) {
+      throw new AppError("Ligne de budget invalide", 400);
+    }
+    const comptableEmail = authCheck.user!.email as string | undefined;
+    if (!comptableEmail) throw new AppError("Votre compte n'a pas d'email : Proforma en a besoin pour enregistrer le paiement", 400);
     if (reference_operateur !== undefined && typeof reference_operateur !== "string") {
       throw new AppError("Référence invalide", 400);
     }
@@ -38,6 +44,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       const lot = await validerLot({
         idLot: id,
         cashRegisterId,
+        ligneBudgetId: typeof ligneBudgetId === "string" ? ligneBudgetId.trim() : undefined,
+        comptableEmail,
         referenceOperateur: reference_operateur,
         note,
         userId: authCheck.user!.id_user,

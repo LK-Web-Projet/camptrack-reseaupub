@@ -7,7 +7,7 @@
  * (sinon un prestataire peut être payé deux fois).
  */
 import * as XLSX from "xlsx";
-import type { DepenseGroupeePayload } from "@/lib/integrations/proformaClient";
+import type { LotPaiementProformaPayload } from "@/lib/integrations/proformaClient";
 
 // Tolérance d'arrondi : les montants sont stockés en Float (même valeur que lib/business/paiement.ts).
 const TOLERANCE = 0.01;
@@ -168,44 +168,43 @@ export function lignesMtn(lot: LotExport): (string | number)[][] {
   ];
 }
 
-// --- Envoi à Finance --------------------------------------------------------------------------------
+// --- Envoi à Proforma -------------------------------------------------------------------------------
 
 /**
- * Corps de la dépense groupée envoyée à Finance : le lot entier en un seul JSON, avec une ligne
- * nominative par prestataire pour que la caisse sache qui a été payé, sans passer par CampTrack.
+ * Corps du lot envoyé à Proforma (POST /api/integration/cash-journal/lots-paiement) : le résumé du lot
+ * en un seul appel, avec une ligne nominative par prestataire et la ligne de budget choisie.
  */
-export function construireDepenseGroupee(params: {
-  lot: LotExport & { id_campagne: string };
+export function construireLotProforma(params: {
+  lot: { reference: string; nom_campagne: string };
+  proformaId: string;
   cashRegisterId: number;
-  proformaId?: string | null;
+  ligneBudgetId?: string | null;
+  comptableEmail: string;
   referenceOperateur?: string | null;
-  lignes: (LigneExport & { id_paiement: string; id_prestataire: string | null })[];
-}): DepenseGroupeePayload {
-  const { lot, cashRegisterId, proformaId, referenceOperateur, lignes } = params;
-  const montant = Math.round(lignes.reduce((acc, l) => acc + l.montant, 0) * 100) / 100;
-  const n = lignes.length;
+  datePaiement: Date;
+  lignes: Pick<LigneExport, "numero" | "beneficiaire" | "numero_momo" | "montant" | "type_paiement">[];
+}): LotPaiementProformaPayload {
+  const { lot, proformaId, cashRegisterId, ligneBudgetId, comptableEmail, referenceOperateur, datePaiement, lignes } = params;
+  const montantTotal = Math.round(lignes.reduce((acc, l) => acc + l.montant, 0) * 100) / 100;
   return {
-    cashRegisterId,
-    ...(proformaId ? { proformaId } : {}),
     reference: lot.reference,
-    libelle: `Paiement groupé ${lot.reference} — campagne ${lot.nom_campagne} (${n} prestataire${n > 1 ? "s" : ""})`,
-    montant,
-    campagne: { id: lot.id_campagne, nom: lot.nom_campagne },
     ...(referenceOperateur?.trim() ? { referenceOperateur: referenceOperateur.trim() } : {}),
+    proformaId,
+    cashRegisterId,
+    ...(ligneBudgetId ? { ligneBudgetId } : {}),
+    comptableEmail,
+    // Les lots sont exportés vers l'app Mobile Money (voir FORMATS_EXPORT)
+    modePaiement: "MOBILE_MONEY",
+    datePaiement: datePaiement.toISOString(),
+    montantTotal,
     lignes: lignes.map((l) => {
-      const reference = referenceLigne(lot.reference, l.numero);
       const type = LIBELLES_TYPES[l.type_paiement] ?? l.type_paiement;
       return {
-        numero: l.numero,
-        reference,
+        reference: referenceLigne(lot.reference, l.numero),
         beneficiaire: l.beneficiaire,
-        numeroMomo: l.numero_momo,
-        nomCompteMomo: l.nom_compte_momo,
-        typePaiement: l.type_paiement,
+        numero: l.numero_momo,
         montant: l.montant,
-        libelle: `Paiement prestataire ${l.beneficiaire} — ${type} — campagne ${lot.nom_campagne} — ${reference}`,
-        idPaiement: l.id_paiement,
-        idPrestataire: l.id_prestataire,
+        libelle: `${type} — campagne ${lot.nom_campagne}`,
       };
     }),
   };

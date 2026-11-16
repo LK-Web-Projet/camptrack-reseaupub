@@ -4,11 +4,11 @@
  */
 import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/utils/errorHandler";
-import { createCashJournalDepenseGroupee } from "@/lib/integrations/proformaClient";
+import { enregistrerLotPaiement } from "@/lib/integrations/proformaClient";
 import { calculerStatut, verifierMontantTransaction } from "@/lib/business/paiement";
 import {
   anomaliesCandidat,
-  construireDepenseGroupee,
+  construireLotProforma,
   genererReferenceLot,
   normaliserNumeroMomo,
   numeroMtn,
@@ -189,17 +189,21 @@ export async function creerLot(params: {
 }
 
 /**
- * Marque le lot payé : un seul envoi à Finance avec le détail nominatif de chaque prestataire, puis
- * une transaction par ligne et le nouveau statut de chaque paiement, en une seule écriture atomique.
+ * Marque le lot payé : un seul envoi à Proforma (résumé du lot + ligne de budget), puis une transaction
+ * par ligne et le nouveau statut de chaque paiement, en une seule écriture atomique.
  */
 export async function validerLot(params: {
   idLot: string;
   cashRegisterId: number;
+  /** Ligne du budget de la campagne, obligatoire côté Proforma si la campagne a un budget */
+  ligneBudgetId?: string;
+  /** Email de la personne qui valide (séparation des tâches côté Proforma) */
+  comptableEmail: string;
   referenceOperateur?: string;
   note?: string;
   userId: string;
 }) {
-  const { idLot, cashRegisterId, referenceOperateur, note, userId } = params;
+  const { idLot, ligneBudgetId, comptableEmail, referenceOperateur, note, userId } = params;
 
   const lot = await prisma.lotPaiement.findUnique({
     where: { id_lot: idLot },
@@ -226,12 +230,15 @@ export async function validerLot(params: {
   if (lot.statut !== "EN_ATTENTE") {
     throw new AppError(lot.statut === "PAYE" ? "Ce lot est déjà marqué payé" : "Ce lot est annulé", 400);
   }
-  if (lot.cash_journal_entry_id) {
+  if (!lot.campagne.id_proforma) {
     throw new AppError(
-      `Une dépense de caisse existe déjà pour ce lot (écriture n°${lot.cash_journal_entry_id}) : contactez un administrateur.`,
-      409
+      "Cette campagne n'est liée à aucune proforma : liez-la depuis la fiche de la campagne avant de valider le lot.",
+      400
     );
   }
+  // Un lot déjà enregistré dans Proforma mais pas ici (erreur locale après l'envoi) peut être revalidé :
+  // Proforma reconnaît la référence et ne paie pas une seconde fois. On garde alors la caisse d'origine.
+  const cashRegisterId = lot.cash_journal_entry_id && lot.cash_register_id ? lot.cash_register_id : params.cashRegisterId;
 
   // Tout vérifier AVANT la dépense Finance, qui n'est pas annulable.
   const problemes: string[] = [];
@@ -257,28 +264,22 @@ export async function validerLot(params: {
     );
   }
 
-  const depense = await createCashJournalDepenseGroupee(
-    construireDepenseGroupee({
-      lot: { reference: lot.reference, id_campagne: lot.id_campagne, nom_campagne: lot.campagne.nom_campagne, lignes: [] },
-      cashRegisterId,
+  const maintenant = new Date();
+  const resultat = await enregistrerLotPaiement(
+    construireLotProforma({
+      lot: { reference: lot.reference, nom_campagne: lot.campagne.nom_campagne },
       proformaId: lot.campagne.id_proforma,
+      cashRegisterId,
+      ligneBudgetId,
+      comptableEmail,
       referenceOperateur,
-      lignes: lot.lignes.map((ligne) => ({
-        numero: ligne.numero,
-        beneficiaire: ligne.beneficiaire,
-        numero_momo: ligne.numero_momo,
-        nom_compte_momo: ligne.nom_compte_momo,
-        montant: ligne.montant,
-        type_paiement: ligne.type_paiement,
-        id_paiement: ligne.id_paiement!,
-        id_prestataire: ligne.paiement!.id_prestataire,
-      })),
+      datePaiement: maintenant,
+      lignes: lot.lignes,
     })
   );
-  const cashJournalEntryId = String(depense.cashJournalEntry.id);
+  const cashJournalEntryId = resultat.cashJournalEntryId ?? lot.cash_journal_entry_id;
 
   try {
-    const maintenant = new Date();
     return await prisma.$transaction(
       async (tx) => {
         await tx.transaction.createMany({
@@ -330,10 +331,9 @@ export async function validerLot(params: {
       { timeout: 60_000, maxWait: 10_000 }
     );
   } catch (error) {
-    // Même traitement que la transaction à l'unité : la dépense existe en caisse mais rien n'est
-    // enregistré ici. On trace pour le rapprochement et on empêche une seconde dépense.
-    console.error(`[LOT] Dépense Finance ${cashJournalEntryId} sans validation locale (lot ${lot.reference})`, error);
-    // Le numéro d'écriture sur le lot bloque toute nouvelle validation (voir le contrôle plus haut)
+    // Le lot est enregistré dans Proforma mais rien ici. On trace pour le rapprochement ; une nouvelle
+    // validation renverra la même référence et Proforma répondra « déjà enregistré » sans repayer.
+    console.error(`[LOT] Lot ${lot.reference} enregistré dans Proforma (écriture ${cashJournalEntryId}) sans validation locale`, error);
     await prisma.lotPaiement
       .update({ where: { id_lot: idLot }, data: { cash_journal_entry_id: cashJournalEntryId, cash_register_id: cashRegisterId } })
       .catch((e: unknown) => console.error("[LOT] Impossible de marquer le lot orphelin", e));
@@ -348,8 +348,8 @@ export async function validerLot(params: {
       })
       .catch((e: unknown) => console.error("[LOT] Échec de l'audit du lot orphelin", e));
     throw new AppError(
-      `La dépense a été enregistrée en caisse (écriture n°${cashJournalEntryId}) mais le lot n'a pas été validé dans CampTrack. ` +
-        "Ne le validez pas une seconde fois : contactez un administrateur avec ce numéro.",
+      `Le lot a été enregistré dans Proforma${cashJournalEntryId ? ` (écriture n°${cashJournalEntryId})` : ""} mais pas encore dans CampTrack. ` +
+        "Relancez la validation : Proforma ne paiera pas une seconde fois. Si l'erreur persiste, contactez un administrateur.",
       500
     );
   }

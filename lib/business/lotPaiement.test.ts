@@ -11,7 +11,7 @@ import {
   estFormatExport,
   prendreVerrouLot,
   libererVerrouLot,
-  construireDepenseGroupee,
+  construireLotProforma,
 } from './lotPaiement';
 
 describe('resteAPayer', () => {
@@ -138,38 +138,42 @@ describe('verrous de lot', () => {
   });
 });
 
-describe('construireDepenseGroupee', () => {
+describe('construireLotProforma', () => {
   const base = {
-    lot: { reference: 'LOT-20261103-ABCD', id_campagne: 'camp-1', nom_campagne: 'Orange Novembre', lignes: [] },
+    lot: { reference: 'LOT-20261103-ABCD', nom_campagne: 'Orange Novembre' },
+    proformaId: 'pf-9',
     cashRegisterId: 3,
+    comptableEmail: 'comptable@example.com',
+    datePaiement: new Date('2026-11-16T17:30:00Z'),
     lignes: [
-      { numero: 1, beneficiaire: 'KOFFI Jean', numero_momo: '0197123456', nom_compte_momo: 'Jean Koffi', montant: 15000, type_paiement: 'INSTALLATION', id_paiement: 'p1', id_prestataire: 'pr1' },
-      { numero: 2, beneficiaire: 'ADJO Ama', numero_momo: '0166554433', nom_compte_momo: null, montant: 7500.5, type_paiement: 'AUTRE', id_paiement: 'p2', id_prestataire: 'pr2' },
+      { numero: 1, beneficiaire: 'KOFFI Jean', numero_momo: '0197123456', montant: 15000, type_paiement: 'INSTALLATION' },
+      { numero: 2, beneficiaire: 'ADJO Ama', numero_momo: '0166554433', montant: 7500.5, type_paiement: 'AUTRE' },
     ],
   };
 
-  it('envoie une ligne nominative par prestataire et un total égal à leur somme', () => {
-    const payload = construireDepenseGroupee(base);
-    expect(payload.reference).toBe('LOT-20261103-ABCD');
-    expect(payload.montant).toBe(22500.5);
-    expect(payload.lignes).toHaveLength(2);
-    expect(payload.lignes[0]).toMatchObject({
-      reference: 'LOT-20261103-ABCD-001',
-      beneficiaire: 'KOFFI Jean',
-      numeroMomo: '0197123456',
-      idPaiement: 'p1',
-      idPrestataire: 'pr1',
-      libelle: 'Paiement prestataire KOFFI Jean — Installation — campagne Orange Novembre — LOT-20261103-ABCD-001',
+  it('suit le contrat Proforma : total = somme des lignes, numéro MoMo dans `numero`', () => {
+    const payload = construireLotProforma(base);
+    expect(payload).toMatchObject({
+      reference: 'LOT-20261103-ABCD',
+      proformaId: 'pf-9',
+      cashRegisterId: 3,
+      comptableEmail: 'comptable@example.com',
+      modePaiement: 'MOBILE_MONEY',
+      datePaiement: '2026-11-16T17:30:00.000Z',
+      montantTotal: 22500.5,
     });
-    expect(payload.libelle).toBe('Paiement groupé LOT-20261103-ABCD — campagne Orange Novembre (2 prestataires)');
+    expect(payload.lignes).toEqual([
+      { reference: 'LOT-20261103-ABCD-001', beneficiaire: 'KOFFI Jean', numero: '0197123456', montant: 15000, libelle: 'Installation — campagne Orange Novembre' },
+      { reference: 'LOT-20261103-ABCD-002', beneficiaire: 'ADJO Ama', numero: '0166554433', montant: 7500.5, libelle: 'Autre — campagne Orange Novembre' },
+    ]);
   });
 
-  it("n'envoie la proforma et la référence opérateur que si elles sont renseignées", () => {
-    const sans = construireDepenseGroupee({ ...base, proformaId: null, referenceOperateur: '  ' });
-    expect(sans).not.toHaveProperty('proformaId');
+  it("n'envoie la ligne de budget et la référence opérateur que si elles sont renseignées", () => {
+    const sans = construireLotProforma({ ...base, ligneBudgetId: null, referenceOperateur: '  ' });
+    expect(sans).not.toHaveProperty('ligneBudgetId');
     expect(sans).not.toHaveProperty('referenceOperateur');
-    const avec = construireDepenseGroupee({ ...base, proformaId: 'pf-9', referenceOperateur: ' TX-77 ' });
-    expect(avec.proformaId).toBe('pf-9');
-    expect(avec.referenceOperateur).toBe('TX-77');
+    const avec = construireLotProforma({ ...base, ligneBudgetId: 'lb-1', referenceOperateur: ' MTN-BULK-1 ' });
+    expect(avec.ligneBudgetId).toBe('lb-1');
+    expect(avec.referenceOperateur).toBe('MTN-BULK-1');
   });
 });

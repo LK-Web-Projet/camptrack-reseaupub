@@ -6,8 +6,28 @@ import { X, CheckCircle } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { formatMoney } from "./outils";
 
+interface LigneBudget {
+  id: string;
+  budgetNumero: string;
+  designation: string;
+  categorie: string;
+  reste: number;
+}
+
+interface InfosBudget {
+  proforma: { id: string; numero: string | null } | null;
+  aBudget: boolean;
+  lignes: LigneBudget[];
+}
+
 interface Props {
-  lot: { id_lot: string; reference: string; montant_total: number; nb_lignes: number };
+  lot: {
+    id_lot: string;
+    reference: string;
+    montant_total: number;
+    nb_lignes: number;
+    campagne: { nom_campagne: string };
+  };
   onClose: () => void;
   onSuccess: () => void;
 }
@@ -17,6 +37,9 @@ export default function ValiderLotModal({ lot, onClose, onSuccess }: Props) {
   const [caisses, setCaisses] = useState<{ id: number; name: string }[]>([]);
   const [chargementCaisses, setChargementCaisses] = useState(true);
   const [cashRegisterId, setCashRegisterId] = useState("");
+  const [budget, setBudget] = useState<InfosBudget | null>(null);
+  const [erreurBudget, setErreurBudget] = useState<string | null>(null);
+  const [ligneBudgetId, setLigneBudgetId] = useState("");
   const [referenceOperateur, setReferenceOperateur] = useState("");
   const [note, setNote] = useState("");
   const [confirme, setConfirme] = useState(false);
@@ -39,6 +62,32 @@ export default function ValiderLotModal({ lot, onClose, onSuccess }: Props) {
     })();
   }, [apiClient]);
 
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await apiClient(`/api/paiements/lots/${lot.id_lot}/budget`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Impossible de charger le budget de la campagne");
+        setBudget(data);
+      } catch (err) {
+        setErreurBudget(err instanceof Error ? err.message : "Impossible de charger le budget de la campagne");
+      }
+    })();
+  }, [apiClient, lot.id_lot]);
+
+  // Raison pour laquelle le lot ne peut pas partir, affichée à la place du choix de ligne
+  const blocage = erreurBudget
+    ? erreurBudget
+    : !budget
+      ? null
+      : !budget.proforma
+        ? "Cette campagne n'est liée à aucune proforma : liez-la depuis la fiche de la campagne avant de valider le lot."
+        : budget.aBudget && budget.lignes.length === 0
+          ? "Le budget de cette campagne n'est pas encore validé, ou il est clôturé, dans Proforma : aucun paiement n'est possible pour le moment."
+          : null;
+  const ligneObligatoire = !!budget?.aBudget;
+  const pret = !!budget && !blocage && (!ligneObligatoire || !!ligneBudgetId);
+
   const valider = async (e: React.FormEvent) => {
     e.preventDefault();
     if (envoiEnCours.current) return;
@@ -50,6 +99,7 @@ export default function ValiderLotModal({ lot, onClose, onSuccess }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           cashRegisterId: parseInt(cashRegisterId, 10),
+          ligneBudgetId: ligneObligatoire ? ligneBudgetId : undefined,
           reference_operateur: referenceOperateur.trim() || undefined,
           note: note.trim() || undefined,
         }),
@@ -69,7 +119,7 @@ export default function ValiderLotModal({ lot, onClose, onSuccess }: Props) {
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
-      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl max-w-md w-full">
+      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center p-6 border-b border-gray-100 dark:border-gray-800">
           <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
             <CheckCircle className="w-5 h-5 text-emerald-600" />
@@ -82,15 +132,52 @@ export default function ValiderLotModal({ lot, onClose, onSuccess }: Props) {
 
         <form onSubmit={valider} className="p-6 space-y-4">
           <div className="rounded-xl bg-gray-50 dark:bg-gray-800 p-4 text-sm text-gray-700 dark:text-gray-300 space-y-1">
-            <p>
-              <strong className="text-gray-900 dark:text-white">{lot.nb_lignes}</strong> paiement{lot.nb_lignes > 1 ? "s" : ""} du lot{" "}
-              <span className="font-mono">{lot.reference}</span> passeront à <strong>Payé</strong>.
-            </p>
-            <p>
-              Une dépense de <strong className="text-[#d61353]">{formatMoney(lot.montant_total)}</strong> sera enregistrée dans la caisse choisie,
-              avec le détail de chaque prestataire.
+            <Resume libelle="Campagne" valeur={lot.campagne.nom_campagne} />
+            <Resume
+              libelle="Proforma"
+              valeur={!budget ? "Chargement…" : budget.proforma ? budget.proforma.numero ?? budget.proforma.id : "Aucune"}
+            />
+            <Resume libelle="Bénéficiaires" valeur={String(lot.nb_lignes)} />
+            <Resume libelle="Total" valeur={<strong className="text-[#d61353]">{formatMoney(lot.montant_total)}</strong>} />
+            <Resume libelle="Moyen de paiement" valeur="Mobile Money" />
+            <Resume libelle="Date" valeur={new Date().toLocaleDateString("fr-FR")} />
+            <p className="pt-1 text-xs text-gray-500 dark:text-gray-400">
+              Les {lot.nb_lignes} paiement{lot.nb_lignes > 1 ? "s" : ""} du lot <span className="font-mono">{lot.reference}</span> passeront à
+              Payé, et le lot sera enregistré dans Proforma avec le détail de chaque prestataire.
             </p>
           </div>
+
+          {blocage && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-900/20 p-3 text-sm text-amber-800 dark:text-amber-300">
+              {blocage}
+            </div>
+          )}
+
+          {!blocage && ligneObligatoire && (
+            <div>
+              <label htmlFor="ligne-budget" className="block text-sm font-medium mb-1">Ligne de budget</label>
+              <select
+                id="ligne-budget"
+                value={ligneBudgetId}
+                onChange={(e) => setLigneBudgetId(e.target.value)}
+                required
+                className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 focus:ring-[#d61353]"
+              >
+                <option value="">Sélectionner une ligne...</option>
+                {budget!.lignes.map((l) => (
+                  // Une ligne qui ne couvre pas le total serait refusée par Proforma (plafond atteint)
+                  <option key={l.id} value={l.id} disabled={l.reste < lot.montant_total}>
+                    {l.designation} ({l.budgetNumero}) — reste {formatMoney(l.reste)}
+                  </option>
+                ))}
+              </select>
+              {budget!.lignes.every((l) => l.reste < lot.montant_total) && (
+                <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                  Aucune ligne n&apos;a un reste suffisant pour ce lot. Faites augmenter le budget dans Proforma ou réduisez le lot.
+                </p>
+              )}
+            </div>
+          )}
 
           <div>
             <label htmlFor="caisse-lot" className="block text-sm font-medium mb-1">Caisse</label>
@@ -117,7 +204,7 @@ export default function ValiderLotModal({ lot, onClose, onSuccess }: Props) {
               id="ref-operateur"
               value={referenceOperateur}
               onChange={(e) => setReferenceOperateur(e.target.value)}
-              placeholder="Ex : identifiant du paiement groupé chez l'opérateur"
+              placeholder="Ex : MTN-BULK-883421 ou référence du virement"
               className="w-full px-3 py-2 text-sm border rounded-lg bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 focus:outline-none focus:border-[#d61353]"
             />
           </div>
@@ -153,7 +240,7 @@ export default function ValiderLotModal({ lot, onClose, onSuccess }: Props) {
             </button>
             <button
               type="submit"
-              disabled={envoi || !confirme || !cashRegisterId}
+              disabled={envoi || !confirme || !cashRegisterId || !pret}
               className="px-4 py-2 text-sm rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium disabled:opacity-50 disabled:cursor-not-allowed transition"
             >
               {envoi ? "Validation…" : "Marquer payé"}
@@ -162,5 +249,14 @@ export default function ValiderLotModal({ lot, onClose, onSuccess }: Props) {
         </form>
       </div>
     </div>
+  );
+}
+
+function Resume({ libelle, valeur }: { libelle: string; valeur: React.ReactNode }) {
+  return (
+    <p className="flex justify-between gap-4">
+      <span className="text-gray-500 dark:text-gray-400">{libelle}</span>
+      <span className="text-right text-gray-900 dark:text-white">{valeur}</span>
+    </p>
   );
 }

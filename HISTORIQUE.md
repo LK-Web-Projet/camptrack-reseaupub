@@ -5,6 +5,33 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-16 — Lots de paiement : passage au contrat Proforma `lots-paiement` (ligne de budget)
+
+**Pourquoi :** Proforma impute désormais toute sortie d'argent d'une campagne qui a un budget à une ligne
+de ce budget (plafond, solde de caisse, séparation des tâches). CampTrack appelait une route
+`depenses-groupees` que Proforma n'a jamais exposée : la validation d'un lot ne pouvait pas aboutir.
+
+**Quoi :**
+- `enregistrerLotPaiement` (`lib/integrations/proformaClient.ts`) appelle
+  `POST /api/integration/cash-journal/lots-paiement`. Le corps est construit par `construireLotProforma` :
+  `reference` du lot (clé anti-doublon), `proformaId`, `cashRegisterId`, `ligneBudgetId` si budget,
+  `comptableEmail` (email de la personne qui valide), `modePaiement: MOBILE_MONEY`, `datePaiement`,
+  `montantTotal`, puis `lignes[{reference, beneficiaire, numero (n° MoMo), montant, libelle}]`.
+  Les réponses 201 et 200 (`deja: true`) sont traitées comme un succès. Les messages 400/404 sont affichés
+  tels quels. Un 401 devient une 502 : il ne doit pas déconnecter l'utilisateur. Délai d'attente de 30 s.
+- `listLignesBudget` appelle `GET /api/integration/budgets/lignes`. Elle est exposée à l'écran par la
+  nouvelle route `GET /api/paiements/lots/[id]/budget`.
+- Écran « Marquer le lot comme payé » : résumé (campagne, proforma, bénéficiaires, total, moyen, date),
+  ligne de budget obligatoire si la campagne a un budget, lignes au reste insuffisant désactivées, envoi
+  bloqué (avec un message) si la campagne n'a pas de proforma ou si le budget n'est pas validé ou clôturé.
+- Une proforma liée est maintenant obligatoire pour valider un lot.
+- Un lot enregistré dans Proforma mais pas dans CampTrack (erreur locale après l'envoi) peut être revalidé :
+  la même référence est renvoyée et Proforma répond « déjà enregistré » sans payer une seconde fois.
+  Avant ce changement, un tel lot restait bloqué jusqu'à l'intervention d'un administrateur.
+
+**Pas changé :** le paiement à l'unité passe toujours par `cash-journal/depenses`. Proforma l'accepte encore,
+mais le marque « à rattacher » quand la campagne a un budget.
+
 ## 2026-11-10 — Lots de paiement : fichier au format MTN MoMo (paiement en masse)
 
 **Pourquoi :** l'opérateur retenu pour les paiements groupés est MTN MoMo, qui attend un modèle précis
