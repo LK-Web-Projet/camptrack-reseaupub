@@ -325,6 +325,40 @@ const S = StyleSheet.create({
         borderLeftColor: C.red,
     },
 
+    // ----- TABLEAU DES PRESTATAIRES (services sans véhicule) -----
+    ptHeadRow: {
+        flexDirection: "row",
+        backgroundColor: C.ink,
+        paddingVertical: 9,
+        paddingHorizontal: 12,
+    },
+    ptHeadText: {
+        fontFamily: F.bold,
+        fontSize: 10,
+        color: C.white,
+    },
+    ptRow: {
+        flexDirection: "row",
+        paddingVertical: 7,
+        paddingHorizontal: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: C.gray200,
+    },
+    ptCell: {
+        fontSize: 10,
+        color: C.ink,
+    },
+    ptTotalRow: {
+        flexDirection: "row",
+        backgroundColor: C.ink,
+        paddingVertical: 9,
+        paddingHorizontal: 12,
+    },
+    ptColNum: { width: 40 },
+    ptColNom: { flex: 1.2 },
+    ptColPrenom: { flex: 1.4 },
+    ptColMontant: { width: 150, textAlign: "right" },
+
     // ----- PAGE PHOTOS AVEC DÉGRADÉ -----
     photosPage: {
         flex: 1,
@@ -498,6 +532,8 @@ export type ReportData = {
         imageCouverture?: string | null;
     };
     serviceNom: string;
+    /** Réglage du service. false → page tableau des prestataires au lieu des immatriculations et photos. */
+    necessiteVehicule?: boolean;
     imageCouverture?: string | null;
     kpis: {
         nbPrestatairesCible: number | null;
@@ -509,6 +545,7 @@ export type ReportData = {
         prenom?: string | null;
         plaque?: string | null;
         idVerification?: string | null;
+        paiementFinal?: number | null;
     }>;
     visualEvidence: Array<{
         url: string;
@@ -778,6 +815,86 @@ const RecapPlaquesSlide = ({
 };
 
 // ============================================================
+// 3 bis. TABLEAU DES PRESTATAIRES (services sans véhicule : vélos, moving board, hôtesses…)
+// Remplace la liste des immatriculations et l'album photo.
+// ============================================================
+// Séparateur de milliers = espace simple : toLocaleString("fr-FR") produit une espace fine
+// insécable que la police Helvetica du PDF n'affiche pas correctement.
+const fcfa = (n: number | null | undefined) =>
+    `${String(Math.round(n ?? 0)).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} FCFA`;
+
+const LIGNES_PAR_PAGE = 14;
+
+const PrestatairesTableSlide = ({
+    prestataires,
+    serviceNom,
+    accentColor,
+}: {
+    prestataires: ReportData["prestataires"];
+    serviceNom: string;
+    accentColor?: string;
+}) => {
+    const labels = getServiceLabels(serviceNom);
+    const palette = accentColor ? deriveReportPalette(accentColor) : null;
+    const tries = [...prestataires].sort((a, b) =>
+        `${a.nom ?? ""} ${a.prenom ?? ""}`.localeCompare(`${b.nom ?? ""} ${b.prenom ?? ""}`, "fr", { sensitivity: "base" })
+    );
+    const total = tries.reduce((s, p) => s + (p.paiementFinal ?? 0), 0);
+    const pages: ReportData["prestataires"][] = [];
+    for (let i = 0; i < tries.length; i += LIGNES_PAR_PAGE) pages.push(tries.slice(i, i + LIGNES_PAR_PAGE));
+    if (pages.length === 0) pages.push([]);
+
+    const enTete = palette ? [S.ptHeadRow, { backgroundColor: palette.ink }] : S.ptHeadRow;
+
+    return (
+        <>
+            {pages.map((lignes, pageIdx) => (
+                <Page key={pageIdx} size="A4" orientation="landscape" style={S.page}>
+                    <Header title={labels.prestataires.toUpperCase()} />
+                    <View style={S.body}>
+                        <View style={S.tableWrapper}>
+                            <View style={enTete}>
+                                <Text style={[S.ptHeadText, S.ptColNum]}>N°</Text>
+                                <Text style={[S.ptHeadText, S.ptColNom]}>Nom</Text>
+                                <Text style={[S.ptHeadText, S.ptColPrenom]}>Prénom</Text>
+                                <Text style={[S.ptHeadText, S.ptColMontant]}>Montant à payer</Text>
+                            </View>
+                            {lignes.map((p, i) => {
+                                const numero = pageIdx * LIGNES_PAR_PAGE + i + 1;
+                                return (
+                                    <View key={i} style={i % 2 === 1 ? [S.ptRow, S.tableCellAlt] : S.ptRow}>
+                                        <Text style={[S.ptCell, S.ptColNum]}>{numero}</Text>
+                                        <Text style={[S.ptCell, S.ptColNom, { fontFamily: F.bold }]}>{p.nom || "—"}</Text>
+                                        <Text style={[S.ptCell, S.ptColPrenom]}>{p.prenom || "—"}</Text>
+                                        <Text style={[S.ptCell, S.ptColMontant, { fontFamily: F.bold }]}>{fcfa(p.paiementFinal)}</Text>
+                                    </View>
+                                );
+                            })}
+                            {lignes.length === 0 && (
+                                <View style={S.ptRow}>
+                                    <Text style={[S.ptCell, { flex: 1, textAlign: "center", color: C.gray600 }]}>
+                                        Aucun prestataire affecté à cette campagne.
+                                    </Text>
+                                </View>
+                            )}
+                            {pageIdx === pages.length - 1 && tries.length > 0 && (
+                                <View style={palette ? [S.ptTotalRow, { backgroundColor: palette.ink }] : S.ptTotalRow}>
+                                    <Text style={[S.ptHeadText, { flex: 1 }]}>
+                                        TOTAL — {tries.length} {labels.prestataires.toLowerCase()}
+                                    </Text>
+                                    <Text style={[S.ptHeadText, S.ptColMontant]}>{fcfa(total)}</Text>
+                                </View>
+                            )}
+                        </View>
+                    </View>
+                    <Footer />
+                </Page>
+            ))}
+        </>
+    );
+};
+
+// ============================================================
 // 4. INTERCALAIRE PHOTOS (élégant)
 // ============================================================
 const AlbumDividerSlide = ({ accentColor }: { accentColor?: string }) => (
@@ -912,9 +1029,15 @@ export default function CampaignReport({ data, coverImageOverride, accentColor }
                 accentColor={accentColor}
             />
             <StatsSlide data={data} accentColor={accentColor} />
-            <RecapPlaquesSlide prestataires={data.prestataires} serviceNom={data.serviceNom ?? ""} accentColor={accentColor} />
-            <AlbumDividerSlide accentColor={accentColor} />
-            <VisualEvidenceSlide visualEvidence={enhancedVisualEvidence} accentColor={accentColor} />
+            {data.necessiteVehicule === false ? (
+                <PrestatairesTableSlide prestataires={data.prestataires} serviceNom={data.serviceNom ?? ""} accentColor={accentColor} />
+            ) : (
+                <>
+                    <RecapPlaquesSlide prestataires={data.prestataires} serviceNom={data.serviceNom ?? ""} accentColor={accentColor} />
+                    <AlbumDividerSlide accentColor={accentColor} />
+                    <VisualEvidenceSlide visualEvidence={enhancedVisualEvidence} accentColor={accentColor} />
+                </>
+            )}
             <ConclusionSlide accentColor={accentColor} />
         </Document>
     );

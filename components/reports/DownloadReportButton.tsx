@@ -38,6 +38,8 @@ export default function DownloadReportButton({
             const reportData: ReportData = {
                 ...raw,
                 serviceNom: raw.serviceNom || raw.service?.nom || "",
+                // Rapport en tableau (services sans véhicule) : pas de page photo, inutile de télécharger les photos
+                visualEvidence: raw.necessiteVehicule === false ? [] : raw.visualEvidence,
             };
 
             // 2. Pré-charger toutes les images via le proxy serveur (résout CORS + images noires)

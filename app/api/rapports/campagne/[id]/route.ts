@@ -53,7 +53,7 @@ export async function GET(
                     },
                 },
                 lieu: { select: { nom: true, ville: true } },
-                service: { select: { nom: true, description: true, image_couverture: true } },
+                service: { select: { nom: true, description: true, image_couverture: true, necessite_vehicule: true } },
                 gestionnaire: { select: { nom: true, prenom: true, email: true } },
                 superviseur: { select: { nom: true, prenom: true, email: true } },
                 affectations: {
@@ -154,6 +154,9 @@ export async function GET(
                 dateGeneration: new Date().toISOString(),
             },
             serviceNom: campagne.service?.nom ?? "",
+            // Services avec véhicule (tricycle, mini bus, VTC…) : rapport avec immatriculations + une photo
+            // par page. Les autres (vélos, moving board, hôtesses…) : tableau des prestataires.
+            necessiteVehicule: campagne.service?.necessite_vehicule ?? true,
             imageCouverture: campagne.image_couverture || campagne.service?.image_couverture || null,
             imageCouvertureCampagne: campagne.image_couverture || null,
             imageCouvertureService: campagne.service?.image_couverture || null,

@@ -5,6 +5,26 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-17 — Rapport client : format tableau pour les services sans véhicule
+
+**Pourquoi :** pour les vélos, les moving boards, les hôtesses, etc., la page « Numéros matricules » n'a pas de
+sens (pas de plaque), et l'album d'une photo par page n'est pas ce que le client attend. Il faut plutôt la
+liste des prestataires avec le montant à payer.
+
+**Quoi :**
+- Le format est choisi par le réglage du service **`necessite_vehicule`**, pas par son nom. Avec véhicule
+  (Tricycle, Mini bus, VTC), le rapport ne change pas : immatriculations, puis une photo par page. Sans
+  véhicule : couverture, indicateurs clés, **tableau des prestataires** (N°, nom, prénom, montant à payer,
+  14 lignes par page, total sur la dernière page), conclusion. Pas de page matricules, pas de photos.
+  Un nouveau service suit automatiquement son réglage.
+- Le montant affiché est le montant final du paiement (`paiement_final`, après sanctions).
+- `GET /api/rapports/campagne/[id]` renvoie `necessiteVehicule`. Le bouton ne précharge plus les photos
+  dans le format tableau.
+- Montants formatés avec une espace simple comme séparateur de milliers : `toLocaleString("fr-FR")` produit
+  une espace fine que la police du PDF n'affiche pas.
+- **Pas d'âge** : aucun champ âge ni date de naissance n'existe sur les prestataires. Décidé de s'en passer
+  pour l'instant. Pour l'ajouter plus tard : champ personnalisé `age` par service, ou colonne `date_naissance`.
+
 ## 2026-11-17 — Paiement groupé : sélecteur de campagnes (service, renouvellements, recherche) + recherche prestataires
 
 **Pourquoi :** dans « Nouveau paiement groupé », la liste des campagnes ne montrait que les noms. Deux campagnes
