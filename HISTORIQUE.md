@@ -5,6 +5,8 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## REBUILD
+
 ## 2026-11-16 — Lots de paiement : passage au contrat Proforma `lots-paiement` (ligne de budget)
 
 **Pourquoi :** Proforma impute désormais toute sortie d'argent d'une campagne qui a un budget à une ligne
