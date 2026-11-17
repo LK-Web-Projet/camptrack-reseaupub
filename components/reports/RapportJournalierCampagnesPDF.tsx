@@ -9,6 +9,7 @@ import {
   Image,
 } from "@react-pdf/renderer";
 import { IMG_LOGO_MIXTE } from "@/lib/pdf-assets";
+import { deriveReportPalette } from "@/lib/pdf-color";
 import type { RapportJournalierData, CampagneJourItem, PrestataireJourItem } from "@/app/api/rapports/journalier-campagnes/route";
 
 const C = {
@@ -313,22 +314,77 @@ const S = StyleSheet.create({
     color: C.gray400,
     fontFamily: F.obl,
   },
+  // Page de garde (uniquement si une image est choisie dans le modal de personnalisation)
+  cover: { flex: 1, backgroundColor: C.ink, position: "relative" },
+  coverImg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, width: "100%", height: "100%", objectFit: "cover", opacity: 0.35 },
+  coverContent: { flex: 1, padding: 50, justifyContent: "space-between" },
+  coverLogo: { width: 110, height: 34, objectFit: "contain", backgroundColor: C.white, padding: 8, borderRadius: 4 },
+  coverAccentBar: { width: 60, height: 4, backgroundColor: C.red, marginBottom: 18 },
+  coverTitle: { fontFamily: F.bold, fontSize: 34, color: C.white, lineHeight: 1.15, marginBottom: 12 },
+  coverSub: { fontSize: 16, color: C.gray200 },
+  coverMeta: { borderTopWidth: 1, borderTopColor: C.gray600, paddingTop: 16, flexDirection: "row", gap: 28 },
+  coverMetaLbl: { fontSize: 8, color: C.gray400 },
+  coverMetaVal: { fontFamily: F.bold, color: C.white, fontSize: 11 },
 });
 
 export default function RapportJournalierCampagnesPDF({
   data,
+  coverImageOverride,
+  accentColor,
 }: {
   data: RapportJournalierData;
+  /** Image de couverture choisie dans le modal : ajoute une page de garde (non persistée). */
+  coverImageOverride?: string;
+  /** Couleur d'accent choisie pour cette génération uniquement (non persistée). */
+  accentColor?: string;
 }) {
+  const palette = accentColor ? deriveReportPalette(accentColor) : null;
+  const accent = palette?.accent ?? C.red;
+  const headerTitle = palette ? [S.headerTitle, { color: accent }] : S.headerTitle;
+  const sectionHeader = palette ? [S.sectionHeader, { borderLeftColor: accent }] : S.sectionHeader;
+  const sectionBadge = palette ? [S.sectionBadge, { color: accent }] : S.sectionBadge;
+
   return (
     <Document title={`Rapport-Journalier-${data.date}`} author="Camptrack - Réseau Publicité">
+      {/* PAGE DE GARDE — seulement si une image a été choisie (le rapport couvre plusieurs
+          campagnes, il n'y a donc pas d'image de campagne unique à réutiliser) */}
+      {coverImageOverride && (
+        <Page size="A4" style={S.page}>
+          <View style={palette ? [S.cover, { backgroundColor: palette.ink }] : S.cover}>
+            <Image src={coverImageOverride} style={S.coverImg} />
+            <View style={S.coverContent}>
+              <View><Image src={IMG_LOGO_MIXTE} style={S.coverLogo} /></View>
+              <View>
+                <View style={palette ? [S.coverAccentBar, { backgroundColor: accent }] : S.coverAccentBar} />
+                <Text style={S.coverTitle}>RAPPORT D&apos;ACTIVITÉ{"\n"}JOURNALIER</Text>
+                <Text style={S.coverSub}>{data.date_formatee}</Text>
+              </View>
+              <View style={S.coverMeta}>
+                <View>
+                  <Text style={S.coverMetaLbl}>CAMPAGNES</Text>
+                  <Text style={S.coverMetaVal}>{data.totaux.nb_campagnes}</Text>
+                </View>
+                <View>
+                  <Text style={S.coverMetaLbl}>AFFICHAGES DU JOUR</Text>
+                  <Text style={S.coverMetaVal}>+{data.totaux.total_fait_jour}</Text>
+                </View>
+                <View>
+                  <Text style={S.coverMetaLbl}>PROGRESSION GLOBALE</Text>
+                  <Text style={S.coverMetaVal}>{data.totaux.taux_global}%</Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        </Page>
+      )}
+
       {/* PAGE 1 : RÉCAPITULATIF SYNTHÉTIQUE (PARTIE 1) */}
       <Page size="A4" style={S.page}>
         {/* Header commun */}
         <View style={S.header} fixed>
           <Image src={IMG_LOGO_MIXTE} style={S.headerLogo} />
           <View style={S.headerMeta}>
-            <Text style={S.headerTitle}>Rapport d&apos;activité journalier</Text>
+            <Text style={headerTitle}>Rapport d&apos;activité journalier</Text>
             <Text style={S.headerDate}>{data.date_formatee}</Text>
           </View>
         </View>
@@ -343,7 +399,7 @@ export default function RapportJournalierCampagnesPDF({
             </View>
             <View style={S.kpiCard}>
               <Text style={S.kpiLabel}>Affichages du jour</Text>
-              <Text style={{ ...S.kpiValue, color: C.red }}>+{data.totaux.total_fait_jour}</Text>
+              <Text style={{ ...S.kpiValue, color: accent }}>+{data.totaux.total_fait_jour}</Text>
               <Text style={S.kpiSub}>Poses réalisées ce jour</Text>
             </View>
             <View style={S.kpiCard}>
@@ -366,9 +422,9 @@ export default function RapportJournalierCampagnesPDF({
           </View>
 
           {/* PARTIE 1 : RÉCAPITULATIF PAR CAMPAGNE */}
-          <View style={S.sectionHeader}>
+          <View style={sectionHeader}>
             <Text style={S.sectionTitle}>Partie 1 – Récapitulatif par campagne</Text>
-            <Text style={S.sectionBadge}>Niveau d&apos;évolution</Text>
+            <Text style={sectionBadge}>Niveau d&apos;évolution</Text>
           </View>
 
           <View style={S.table}>
@@ -377,7 +433,7 @@ export default function RapportJournalierCampagnesPDF({
               <Text style={{ ...S.thText, flex: 1.8 }}>Service</Text>
               <Text style={{ ...S.thText, flex: 1, textAlign: "right" }}>Prévu</Text>
               <Text style={{ ...S.thText, flex: 1, textAlign: "right" }}>Déjà fait</Text>
-              <Text style={{ ...S.thText, flex: 1.2, textAlign: "right", color: C.red }}>Fait ce jour</Text>
+              <Text style={{ ...S.thText, flex: 1.2, textAlign: "right", color: accent }}>Fait ce jour</Text>
               <Text style={{ ...S.thText, flex: 1, textAlign: "right" }}>Reste</Text>
               <Text style={{ ...S.thText, flex: 1.1, textAlign: "right" }}>Progr.</Text>
             </View>
@@ -391,7 +447,7 @@ export default function RapportJournalierCampagnesPDF({
                 <Text style={{ ...S.tdText, flex: 1.8 }}>{c.service_nom}</Text>
                 <Text style={{ ...S.tdText, flex: 1, textAlign: "right" }}>{c.total_prevu}</Text>
                 <Text style={{ ...S.tdText, flex: 1, textAlign: "right", color: C.gray600 }}>{c.fait_avant}</Text>
-                <Text style={{ ...S.tdBold, flex: 1.2, textAlign: "right", color: c.fait_jour > 0 ? C.red : C.gray400 }}>
+                <Text style={{ ...S.tdBold, flex: 1.2, textAlign: "right", color: c.fait_jour > 0 ? accent : C.gray400 }}>
                   {c.fait_jour > 0 ? `+${c.fait_jour}` : "0"}
                 </Text>
                 <Text style={{ ...S.tdText, flex: 1, textAlign: "right" }}>{c.reste_a_faire}</Text>
@@ -406,7 +462,7 @@ export default function RapportJournalierCampagnesPDF({
               <Text style={{ ...S.tdBold, flex: 5 }}>TOTAL GÉNÉRAL</Text>
               <Text style={{ ...S.tdBold, flex: 1, textAlign: "right" }}>{data.totaux.total_prevu}</Text>
               <Text style={{ ...S.tdBold, flex: 1, textAlign: "right" }}>{data.totaux.total_fait_avant}</Text>
-              <Text style={{ ...S.tdBold, flex: 1.2, textAlign: "right", color: C.red }}>+{data.totaux.total_fait_jour}</Text>
+              <Text style={{ ...S.tdBold, flex: 1.2, textAlign: "right", color: accent }}>+{data.totaux.total_fait_jour}</Text>
               <Text style={{ ...S.tdBold, flex: 1, textAlign: "right" }}>{data.totaux.total_reste}</Text>
               <Text style={{ ...S.tdBold, flex: 1.1, textAlign: "right" }}>{data.totaux.taux_global}%</Text>
             </View>
@@ -435,15 +491,15 @@ export default function RapportJournalierCampagnesPDF({
           <View style={S.header} fixed>
             <Image src={IMG_LOGO_MIXTE} style={S.headerLogo} />
             <View style={S.headerMeta}>
-              <Text style={S.headerTitle}>Rapport d&apos;activité journalier</Text>
+              <Text style={headerTitle}>Rapport d&apos;activité journalier</Text>
               <Text style={S.headerDate}>{data.date_formatee}</Text>
             </View>
           </View>
 
           <View style={S.body}>
-            <View style={S.sectionHeader}>
+            <View style={sectionHeader}>
               <Text style={S.sectionTitle}>Partie 2 – Détail des travaux &amp; Preuves photos du jour</Text>
-              <Text style={S.sectionBadge}>
+              <Text style={sectionBadge}>
                 {data.totaux.total_fait_jour} pose(s) enregistrée(s)
               </Text>
             </View>
@@ -461,7 +517,7 @@ export default function RapportJournalierCampagnesPDF({
                       </Text>
                     </View>
                     <View style={S.campaignStats}>
-                      <Text style={{ fontSize: 8, fontFamily: F.bold, color: C.red }}>
+                      <Text style={{ fontSize: 8, fontFamily: F.bold, color: accent }}>
                         +{campagne.fait_jour} fait aujourd&apos;hui
                       </Text>
                       {campagne.montant_paye_jour > 0 && (
@@ -507,7 +563,7 @@ export default function RapportJournalierCampagnesPDF({
 
                         {/* 2. Photo Finale de Pose / Affichage */}
                         <View style={S.photoBox}>
-                          <Text style={{ ...S.photoLabel, color: C.red }}>Preuve Finale de Pose (Affichage)</Text>
+                          <Text style={{ ...S.photoLabel, color: accent }}>Preuve Finale de Pose (Affichage)</Text>
                           {p.image_affiche ? (
                             <Image src={p.image_affiche} style={S.photoImg} />
                           ) : (

@@ -29,12 +29,14 @@ export interface RapportJournalierPDFProps {
   nomService: string
   /** Image de couverture téléversée pour cette génération uniquement (non persistée). */
   coverImageOverride?: string
+  /** Image de garde enregistrée sur la campagne (ou héritée du service), déjà préchargée. */
+  customCoverImage?: string | null
   /** Couleur d'accent choisie pour cette génération uniquement (non persistée). */
   accentColor?: string
 }
 
 export default function RapportJournalierPDF({
-  jour, jourIndex, champs, nomCampagne, nomService, coverImageOverride, accentColor,
+  jour, jourIndex, champs, nomCampagne, nomService, coverImageOverride, customCoverImage, accentColor,
 }: RapportJournalierPDFProps) {
   return (
     <Document title={`RAPPORT_JOURNALIER_J${jourIndex}_${nomCampagne}`} author="RESEAUPUB">
@@ -47,6 +49,7 @@ export default function RapportJournalierPDF({
         activityLabel="HORAIRES"
         activityValue={fmtPlageHoraire(jour)}
         coverImageOverride={coverImageOverride}
+        customCoverImage={customCoverImage}
         accentColor={accentColor}
       />
       <JourPage jour={jour} jourIndex={jourIndex} champs={champs} accentColor={accentColor} footerLabel="Rapport Journalier" />

@@ -8,6 +8,7 @@ import { pdf } from "@react-pdf/renderer";
 import RapportJournalierCampagnesPDF from "@/components/reports/RapportJournalierCampagnesPDF";
 import type { RapportJournalierData } from "@/app/api/rapports/journalier-campagnes/route";
 import { prechargerImagesRapportJournalier } from "@/lib/pdf-image-loader";
+import ReportCustomizationModal, { type ReportCustomization } from "@/components/reports/ReportCustomizationModal";
 
 interface ServiceOption {
   id_service: string;
@@ -35,6 +36,7 @@ export default function RapportJournalierModal({
   const [previewData, setPreviewData] = useState<RapportJournalierData | null>(null);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [showCustomization, setShowCustomization] = useState(false);
 
   // Charger la liste des services disponibles
   useEffect(() => {
@@ -76,7 +78,8 @@ export default function RapportJournalierModal({
 
   if (!isOpen) return null;
 
-  const handleDownloadPDF = async () => {
+  const handleDownloadPDF = async (customization: ReportCustomization) => {
+    setShowCustomization(false);
     if (!previewData) return;
     setIsDownloading(true);
     try {
@@ -86,7 +89,13 @@ export default function RapportJournalierModal({
       const dataAvecImages = await prechargerImagesRapportJournalier(previewData);
 
       // 2. Générer le document PDF
-      const doc = <RapportJournalierCampagnesPDF data={dataAvecImages} />;
+      const doc = (
+        <RapportJournalierCampagnesPDF
+          data={dataAvecImages}
+          coverImageOverride={customization.coverImageDataUrl}
+          accentColor={customization.accentColor}
+        />
+      );
       const blob = await pdf(doc).toBlob();
 
       // 3. Déclencher le téléchargement
@@ -110,6 +119,7 @@ export default function RapportJournalierModal({
   };
 
   return (
+    <>
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="relative z-10 w-full max-w-lg bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
@@ -247,7 +257,7 @@ export default function RapportJournalierModal({
 
           <button
             type="button"
-            onClick={handleDownloadPDF}
+            onClick={() => setShowCustomization(true)}
             disabled={isDownloading || !previewData || previewData.campagnes.length === 0}
             className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 text-white text-xs font-semibold rounded-lg shadow-sm transition flex items-center gap-2"
           >
@@ -266,6 +276,13 @@ export default function RapportJournalierModal({
         </div>
       </div>
     </div>
+
+    {showCustomization && (
+      <ReportCustomizationModal
+        onCancel={() => setShowCustomization(false)}
+        onConfirm={handleDownloadPDF}
+      />
+    )}
+    </>
   );
 }
-

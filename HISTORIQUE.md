@@ -5,6 +5,29 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-17 — Rapports PDF : image de garde de la campagne partout + personnalisation du rapport d'activité
+
+**Pourquoi :** l'image de garde téléversée sur la page d'une campagne (« Image de couverture du rapport »)
+devait servir à tous ses rapports. En réalité, seul le rapport client la lisait. Le rapport global, le rapport
+d'un jour et le rapport photos terrain passaient directement de l'image choisie dans le modal à l'image
+par défaut du service. Le rapport d'activité de la journée (multi-campagnes) n'avait pas de modal de
+personnalisation du tout.
+
+**Quoi :**
+- Ordre de priorité de l'image de garde, le même pour tous les rapports : image choisie dans le modal →
+  image de la campagne → image du service → image par défaut.
+- `prechargerImageCouverture` (`lib/pdf-image-loader.ts`) précharge cette image via le proxy, en 1600 px
+  (au lieu de 800 pour les photos). Sans ce préchargement, elle sort noire ou absente dans le PDF.
+  `prechargerImagesTerrainRapport` précharge aussi `imageCouverture`.
+- Rapport global et rapport d'un jour : `CampagneRapportsJournaliers` reçoit `imageCouverture` depuis
+  `DetailCampagne`, et `Cover` (`RapportFinalPDF.tsx`) accepte `customCoverImage`.
+- Photos terrain : `GET /api/photos-terrain/rapport` renvoie `imageCouverture` quand une campagne est
+  sélectionnée. La campagne est maintenant lue une seule fois au lieu d'une fois par type de rapport.
+  Sans campagne sélectionnée, c'est l'image par défaut du service qui s'applique, faute de campagne unique.
+- Rapport d'activité de la journée : le bouton « Télécharger » ouvre le modal de personnalisation. La
+  couleur d'accent remplace le rouge codé en dur. Une page de garde n'est ajoutée que si une image est
+  choisie : le rapport couvre plusieurs campagnes, il n'y a donc pas d'image de campagne à réutiliser.
+
 ## 2026-11-16 — Lots de paiement : passage au contrat Proforma `lots-paiement` (ligne de budget)
 
 **Pourquoi :** Proforma impute désormais toute sortie d'argent d'une campagne qui a un budget à une ligne

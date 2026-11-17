@@ -751,6 +751,7 @@ export default function DetailCampagne({ id }: { id: string }) {
             idService={campagne.service!.id_service!}
             nomCampagne={campagne.nom_campagne ?? "Campagne"}
             nomService={campagne.service!.nom ?? ""}
+            imageCouverture={campagne.image_couverture || campagne.service?.image_couverture}
           />
         </CollapsibleSection>
       )}

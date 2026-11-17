@@ -13,7 +13,7 @@ import RapportJournalierForm from "@/components/rapports-journaliers/RapportJour
 import type { ServiceChampRapport } from "@/components/services/ServiceChampRapportFormModal"
 import type { RapportFinalData, RapportFinalJour, RapportFinalChamp } from "@/components/rapports-journaliers/RapportFinalPDF"
 import ReportCustomizationModal, { type ReportCustomization } from "@/components/reports/ReportCustomizationModal"
-import { prechargerImagesRapportFinal } from "@/lib/pdf-image-loader"
+import { prechargerImagesRapportFinal, prechargerImageCouverture } from "@/lib/pdf-image-loader"
 import { fmtPlageHoraire } from "@/lib/utils/plageHoraire"
 
 interface Arret { id_arret: string; lieu_nom: string; urls: string[] }
@@ -36,8 +36,12 @@ function dureeHeures(debut: string | null, fin: string | null): number | null {
 }
 
 export default function CampagneRapportsJournaliers({
-  campagneId, idService, nomCampagne, nomService,
-}: { campagneId: string; idService: string; nomCampagne: string; nomService: string }) {
+  campagneId, idService, nomCampagne, nomService, imageCouverture,
+}: {
+  campagneId: string; idService: string; nomCampagne: string; nomService: string
+  /** Image de garde enregistrée sur la campagne (sinon celle du service), réutilisée par tous les rapports. */
+  imageCouverture?: string | null
+}) {
   const { apiClient, user, isAdmin } = useAuth()
 
   const [champsRapport, setChampsRapport] = useState<ServiceChampRapport[]>([])
@@ -103,7 +107,11 @@ export default function CampagneRapportsJournaliers({
       }
 
       toast.info("Chargement des images en cours…")
-      const rapportAvecImages = await prechargerImagesRapportFinal(rapportFinal)
+      // L'image de garde enregistrée n'est utile que si aucune image n'a été choisie dans le modal
+      const [rapportAvecImages, couverture] = await Promise.all([
+        prechargerImagesRapportFinal(rapportFinal),
+        customization.coverImageDataUrl ? undefined : prechargerImageCouverture(imageCouverture),
+      ])
 
       const { pdf } = await import("@react-pdf/renderer")
       const { default: RapportFinalPDF } = await import("@/components/rapports-journaliers/RapportFinalPDF")
@@ -111,6 +119,7 @@ export default function CampagneRapportsJournaliers({
         <RapportFinalPDF
           data={rapportAvecImages}
           coverImageOverride={customization.coverImageDataUrl}
+          customCoverImage={couverture}
           accentColor={customization.accentColor}
         />
       ).toBlob()
@@ -154,7 +163,10 @@ export default function CampagneRapportsJournaliers({
       }))
 
       toast.info("Chargement des images en cours…")
-      const { rapports: [jourAvecImages] } = await prechargerImagesRapportFinal({ rapports: [jour] })
+      const [{ rapports: [jourAvecImages] }, couverture] = await Promise.all([
+        prechargerImagesRapportFinal({ rapports: [jour] }),
+        customization.coverImageDataUrl ? undefined : prechargerImageCouverture(imageCouverture),
+      ])
 
       const { pdf } = await import("@react-pdf/renderer")
       const { default: RapportJournalierPDF } = await import("@/components/rapports-journaliers/RapportJournalierPDF")
@@ -166,6 +178,7 @@ export default function CampagneRapportsJournaliers({
           nomCampagne={nomCampagne}
           nomService={nomService}
           coverImageOverride={customization.coverImageDataUrl}
+          customCoverImage={couverture}
           accentColor={customization.accentColor}
         />
       ).toBlob()

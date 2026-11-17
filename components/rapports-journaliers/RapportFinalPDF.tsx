@@ -241,14 +241,17 @@ export interface CoverProps {
   activityLabel: string
   activityValue: string
   coverImageOverride?: string
+  /** Image de garde enregistrée sur la campagne (ou héritée du service), déjà préchargée. */
+  customCoverImage?: string | null
   accentColor?: string
 }
 
 export const Cover = ({
   titleLines, nomCampagne, nomService, descText, periodText, activityLabel, activityValue,
-  coverImageOverride, accentColor,
+  coverImageOverride, customCoverImage, accentColor,
 }: CoverProps) => {
-  const coverImg = coverImageOverride || getServiceCoverImage(nomService)
+  // Priorité : image choisie dans le modal > image de la campagne/du service > image par défaut
+  const coverImg = coverImageOverride || getServiceCoverImage(nomService, customCoverImage)
   const palette = accentColor ? deriveReportPalette(accentColor) : null
   return (
     <Page size="A4" orientation="landscape" style={S.page}>
@@ -534,11 +537,13 @@ export interface RapportFinalPDFProps {
   data: RapportFinalData
   /** Image de couverture téléversée pour cette génération uniquement (non persistée). */
   coverImageOverride?: string
+  /** Image de garde enregistrée sur la campagne (ou héritée du service), déjà préchargée. */
+  customCoverImage?: string | null
   /** Couleur d'accent choisie pour cette génération uniquement (non persistée). */
   accentColor?: string
 }
 
-export default function RapportFinalPDF({ data, coverImageOverride, accentColor }: RapportFinalPDFProps) {
+export default function RapportFinalPDF({ data, coverImageOverride, customCoverImage, accentColor }: RapportFinalPDFProps) {
   const dateDebut = data.campagne.date_debut
   const dateFin = data.rapports.reduce(
     (max, r) => (r.date_rapport > max ? r.date_rapport : max),
@@ -555,6 +560,7 @@ export default function RapportFinalPDF({ data, coverImageOverride, accentColor 
         activityLabel="JOURS D'ACTIVITÉ"
         activityValue={String(data.kpis.totalJours)}
         coverImageOverride={coverImageOverride}
+        customCoverImage={customCoverImage}
         accentColor={accentColor}
       />
       <Stats data={data} accentColor={accentColor} />

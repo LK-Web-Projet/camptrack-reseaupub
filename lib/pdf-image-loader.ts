@@ -65,7 +65,7 @@ function compresserEtRedimensionnerImage(blob: Blob, maxDimension = 800): Promis
 }
 
 /** Convertit une URL d'image en data URI base64 compressé via le proxy serveur */
-async function imgToBase64ViaProxy(url: string): Promise<string> {
+async function imgToBase64ViaProxy(url: string, maxDimension = 800): Promise<string> {
   try {
     if (!url || url.startsWith('data:')) return url
     const proxyUrl = `/api/image-proxy?url=${encodeURIComponent(url)}`
@@ -77,7 +77,7 @@ async function imgToBase64ViaProxy(url: string): Promise<string> {
     }
     const blob = await response.blob()
     // Compresse l'image si elle provient du blob
-    return await compresserEtRedimensionnerImage(blob, 800)
+    return await compresserEtRedimensionnerImage(blob, maxDimension)
   } catch (e) {
     console.warn(`[pdf-image-loader] Erreur pour: ${url}`, e)
     return url
@@ -101,6 +101,17 @@ export async function chargerUrlsEnBase64(
   return résultats
 }
 
+/**
+ * Pré-charge l'image de garde enregistrée (campagne ou service) en data URI, pour qu'elle
+ * s'affiche dans le PDF (react-pdf ne gère pas bien les images distantes / CORS).
+ * Résolution plus élevée que les photos : elle occupe toute la page de garde.
+ */
+export async function prechargerImageCouverture(url?: string | null): Promise<string | undefined> {
+  if (!url || url.trim() === "") return undefined
+  const b64 = await imgToBase64ViaProxy(url, 1600)
+  return b64 || undefined
+}
+
 // ── Types de données de rapport ───────────────────────────────────────────────
 
 export interface SaisieAvecUrls {
@@ -122,7 +133,7 @@ export interface EvidenceAvecUrl {
  */
 export async function prechargerImagesTerrainRapport<
   S extends { urls: string[]; url_photo_lieu?: string | null },
-  T extends { saisies: S[] },
+  T extends { saisies: S[]; imageCouverture?: string | null },
 >(data: T): Promise<T> {
   // Collecter toutes les URLs
   const toutesLesUrls: string[] = []
@@ -132,10 +143,14 @@ export async function prechargerImagesTerrainRapport<
     if (saisie.url_photo_lieu) toutesLesUrls.push(saisie.url_photo_lieu)
   }
 
-  const résultats = await chargerUrlsEnBase64(toutesLesUrls)
+  const [résultats, imageCouverture] = await Promise.all([
+    chargerUrlsEnBase64(toutesLesUrls),
+    prechargerImageCouverture(data.imageCouverture),
+  ])
 
   return {
     ...data,
+    imageCouverture: imageCouverture ?? data.imageCouverture,
     saisies: data.saisies.map((saisie) => ({
       ...saisie,
       urls: (Array.isArray(saisie.urls) ? saisie.urls : []).map(

@@ -48,21 +48,32 @@ export async function GET(req: Request) {
 
     const { type, date_reference, date_debut, date_fin, duree_jours, id_campagne, lieu_nom } = value
 
+    // Campagne sélectionnée (facultative, sauf pour le type "campagne") : ses dates servent de
+    // période/ancre, et son image de garde (sinon celle du service) est réutilisée sur le PDF.
+    const campagne = id_campagne
+      ? await prisma.campagne.findUnique({
+          where: { id_campagne },
+          select: {
+            date_debut: true,
+            date_fin: true,
+            image_couverture: true,
+            service: { select: { nom: true, image_couverture: true } },
+          },
+        })
+      : null
+    if (type === 'campagne' && !campagne) return NextResponse.json({ message: 'Campagne non trouvée' }, { status: 404 })
+
+    const serviceNom = campagne?.service?.nom ?? undefined
+    const imageCouverture = campagne?.image_couverture || campagne?.service?.image_couverture || null
+
     // Le type "campagne" ignore toute fenêtre de date — on prend l'historique complet de la
-    // campagne (id_campagne obligatoire, imposé par le schéma) et la période affichée devient
-    // les dates réelles de la campagne plutôt qu'un jour/semaine/mois calculé.
+    // campagne et la période affichée devient les dates réelles de la campagne plutôt qu'un
+    // jour/semaine/mois calculé.
     let debut: Date, fin: Date
-    let serviceNom: string | undefined
 
     if (type === 'campagne') {
-      const campagne = await prisma.campagne.findUnique({
-        where: { id_campagne },
-        select: { date_debut: true, date_fin: true, service: { select: { nom: true } } },
-      })
-      if (!campagne) return NextResponse.json({ message: 'Campagne non trouvée' }, { status: 404 })
-      debut = campagne.date_debut
-      fin = campagne.date_fin
-      serviceNom = campagne.service?.nom ?? undefined
+      debut = campagne!.date_debut
+      fin = campagne!.date_fin
     } else if (type === 'personnalise') {
       debut = startOfDay(new Date(date_debut))
       fin = endOfDay(new Date(date_fin))
@@ -73,24 +84,7 @@ export async function GET(req: Request) {
     } else {
       // journalier / hebdomadaire / mensuel : si une campagne est sélectionnée, sa date de
       // début sert d'ancre pour aligner le "mois" (voir getAnchoredMonthRange).
-      let anchor: Date | undefined
-      if (id_campagne) {
-        const campagne = await prisma.campagne.findUnique({
-          where: { id_campagne },
-          select: { date_debut: true, service: { select: { nom: true } } },
-        })
-        anchor = campagne?.date_debut
-        serviceNom = campagne?.service?.nom ?? undefined
-      }
-      ;({ debut, fin } = getDateRange(type, new Date(date_reference), anchor))
-    }
-
-    if (id_campagne && (type === 'personnalise' || type === 'duree')) {
-      const campagne = await prisma.campagne.findUnique({
-        where: { id_campagne },
-        select: { service: { select: { nom: true } } },
-      })
-      serviceNom = campagne?.service?.nom ?? undefined
+      ;({ debut, fin } = getDateRange(type, new Date(date_reference), campagne?.date_debut))
     }
 
     const where: Record<string, unknown> = type === 'campagne' ? {} : { date_prise: { gte: debut, lte: fin } }
@@ -108,7 +102,7 @@ export async function GET(req: Request) {
 
     const totalPhotos = saisies.reduce((acc, s) => acc + (Array.isArray(s.urls) ? (s.urls as string[]).length : 0), 0)
 
-    return NextResponse.json({ type, periode: { debut, fin }, totalSaisies: saisies.length, totalPhotos, saisies, serviceNom })
+    return NextResponse.json({ type, periode: { debut, fin }, totalSaisies: saisies.length, totalPhotos, saisies, serviceNom, imageCouverture })
   } catch (error) {
     return handleApiError(error)
   }

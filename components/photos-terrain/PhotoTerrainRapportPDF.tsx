@@ -152,6 +152,8 @@ export interface RapportTerrainData {
   totalPhotos:  number
   saisies:      Saisie[]
   serviceNom?:  string
+  /** Image de garde enregistrée sur la campagne sélectionnée (sinon celle du service). */
+  imageCouverture?: string | null
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -192,7 +194,8 @@ const Cover = ({
   const debut    = fmt(data.periode.debut)
   const fin      = fmt(data.periode.fin)
   const isJour   = data.type === "journalier"
-  const coverImg = coverImageOverride || getServiceCoverImage(data.serviceNom ?? "")
+  // Priorité : image choisie dans le modal > image de la campagne/du service > image par défaut
+  const coverImg = coverImageOverride || getServiceCoverImage(data.serviceNom ?? "", data.imageCouverture)
   const palette  = accentColor ? deriveReportPalette(accentColor) : null
   return (
     <Page size="A4" orientation="landscape" style={S.page}>
