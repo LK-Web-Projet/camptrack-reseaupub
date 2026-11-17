@@ -55,7 +55,10 @@ export async function requireAuth(req: Request): Promise<AuthResult> {
     try {
       payload = verifyAccessToken(token) as TokenPayloadShape;
     } catch (err) {
-      console.error("❌ Token invalide:", err);
+      // Un jeton expiré est le cas normal (le front le renouvelle via le refresh token) : pas de
+      // pile d'erreur. Seuls les jetons réellement invalides (signature, format) sont signalés.
+      const estExpire = err instanceof Error && err.message === "ACCESS_TOKEN_EXPIRED";
+      if (!estExpire) console.error("❌ Token invalide:", err);
       return {
         ok: false,
         response: NextResponse.json({ error: "Token invalide ou expiré" }, { status: 401 }),
