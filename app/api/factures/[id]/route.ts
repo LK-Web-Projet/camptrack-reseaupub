@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles, requirePermission } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { deleteFromCloudinary } from "@/lib/cloudinary";
@@ -173,7 +173,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requirePermission(request, "paiements.suppression");
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;

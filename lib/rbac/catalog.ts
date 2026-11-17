@@ -77,6 +77,9 @@ export const PERMISSIONS_CATALOG: PermissionDefinition[] = [
   { code: "prestataires.export", nom: "Exporter la liste des prestataires (Excel)", module: "prestataires", type: "ACTION" },
   { code: "prestataires.export_momo", nom: "Exporter les colonnes financières / comptes MoMo", module: "prestataires", type: "ACTION" },
   { code: "prestataires.fusion", nom: "Fusionner des fiches prestataires en doublon", module: "prestataires", type: "ACTION" },
+  // Changer le numéro / nom du compte MoMo redirige les paiements du prestataire : droit séparé de la
+  // simple modification de fiche (admin seul par défaut, attribuable depuis l'écran Rôles).
+  { code: "prestataires.modification_momo", nom: "Modifier le compte MoMo d'un prestataire", module: "prestataires", type: "ACTION" },
 
   // --- Clients ---
   { code: "clients.lecture", nom: "Consulter les clients", module: "clients", type: "ACTION" },
@@ -115,6 +118,7 @@ export const PERMISSIONS_CATALOG: PermissionDefinition[] = [
   // --- Paiements ---
   { code: "paiements.lecture", nom: "Consulter les paiements", module: "paiements", type: "ACTION" },
   { code: "paiements.ecriture", nom: "Créer ou valider un paiement", module: "paiements", type: "ACTION" },
+  { code: "paiements.suppression", nom: "Annuler un paiement en attente / supprimer une facture", module: "paiements", type: "ACTION" },
   { code: "paiements.lots_export", nom: "Préparer et exporter un paiement groupé", module: "paiements", type: "ACTION" },
   { code: "paiements.lots_validation", nom: "Valider ou annuler un paiement groupé", module: "paiements", type: "ACTION" },
   { code: "configurations_paiement.lecture", nom: "Consulter les configurations de paiement", module: "paiements", type: "ACTION" },

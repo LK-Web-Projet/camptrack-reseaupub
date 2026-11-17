@@ -5,6 +5,36 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-17 — Rôles : routes encore verrouillées « admin » malgré les permissions
+
+**Pourquoi :** un superviseur à qui on avait donné « Modifier un prestataire » recevait « Accès refusé - Admin
+requis ». `PUT` et `DELETE /api/prestataires/[id]` appelaient `requireAdmin`, qui ne regarde que le rôle ADMIN
+et ignore la matrice de permissions. Le rôle Superviseur par défaut avait pourtant déjà
+`prestataires.modification` dans le catalogue. Côté interface, les boutons Modifier et Supprimer suivaient
+`prestataires.ecriture` (« Créer / Assigner »), ce qui n'est pas la bonne permission.
+
+**Quoi :** chaque route `requireAdmin` passée en revue (17 au total).
+- Passées sur la permission du catalogue (`requirePermission`) :
+  - prestataire : `PUT` → `prestataires.modification`, `DELETE` → `prestataires.suppression` ;
+  - `POST /api/campagnes/manual` → `campagnes.ecriture` ;
+  - configurations de paiement (`POST`, `PUT`, `DELETE`) → `configurations_paiement.ecriture` ;
+  - `DELETE /api/factures/[id]` et `DELETE /api/paiements/detail/[id]` → nouvelle permission `paiements.suppression`.
+- Nouvelles permissions `paiements.suppression` et `prestataires.modification_momo`, attribuées à **aucun**
+  rôle par défaut : l'admin seul les a, et on peut les donner depuis l'écran Rôles. Aucun rôle existant ne
+  gagne de droit sans le vouloir.
+- **Compte MoMo protégé** : ouvrir la modification de fiche aux superviseurs aurait permis de rediriger les
+  paiements d'un prestataire. Changer `numero_momo` ou `nom_compte_momo` demande donc
+  `prestataires.modification_momo`. La règle est contrôlée par l'API (seul un vrai changement de valeur est
+  bloqué) et les champs sont grisés dans le formulaire.
+- Interface alignée sur les mêmes permissions que les routes : boutons Modifier et Supprimer d'un
+  prestataire, annulation d'un paiement en attente, « + Campagne manuelle » (visible jusqu'ici pour tous),
+  remplacement de la photo d'affichage depuis l'agrandissement (réservé à l'admin, alors que « Ajouter
+  photo » appelle la même route).
+- **Volontairement réservés à l'admin**, sans changement : gestion des utilisateurs (`/api/users/*`), export
+  d'administration, réaffectation du superviseur d'une campagne (un superviseur ne doit pas se réaffecter une
+  campagne), vidéo originale, et `PUT /api/paiements/[id_campagne]/[id_prestataire]` (ancienne route que
+  l'interface n'appelle plus).
+
 ## 2026-11-17 — Rapport client : format tableau pour les services sans véhicule
 
 **Pourquoi :** pour les vélos, les moving boards, les hôtesses, etc., la page « Numéros matricules » n'a pas de

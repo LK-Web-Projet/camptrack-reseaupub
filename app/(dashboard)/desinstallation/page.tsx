@@ -42,7 +42,8 @@ interface Campagne {
 }
 
 export default function DesinstallationPage() {
-    const { apiClient } = useAuth();
+    const { apiClient, hasPermission } = useAuth();
+    const peutCreerCampagne = hasPermission("campagnes.ecriture");
     const [campagnes, setCampagnes] = useState<Campagne[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState("");
@@ -181,12 +182,14 @@ export default function DesinstallationPage() {
                             <Download className="w-4 h-4" />
                             <span>{exportingId === "all" ? "Export..." : "Exporter (.xlsx)"}</span>
                         </button>
-                        <button
-                            onClick={() => setIsManualModalOpen(true)}
-                            className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm whitespace-nowrap"
-                        >
-                            <span>+ Campagne manuelle</span>
-                        </button>
+                        {peutCreerCampagne && (
+                            <button
+                                onClick={() => setIsManualModalOpen(true)}
+                                className="flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white px-4 h-9 rounded-lg transition text-sm font-medium shadow-sm whitespace-nowrap"
+                            >
+                                <span>+ Campagne manuelle</span>
+                            </button>
+                        )}
                     </div>
                 </div>
 

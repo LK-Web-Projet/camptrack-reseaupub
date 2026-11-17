@@ -303,6 +303,9 @@ export default function PrestataireTable() {
 
   const { user, hasPermission } = useAuth()
   const canWrite = hasPermission("prestataires.ecriture")
+  // Même permission que la route appelée (PUT / DELETE /api/prestataires/[id])
+  const canEdit = hasPermission("prestataires.modification")
+  const canDelete = hasPermission("prestataires.suppression")
   const canExport = hasPermission("prestataires.export")
   const canFusion = hasPermission("prestataires.fusion")
 
@@ -599,21 +602,25 @@ export default function PrestataireTable() {
                             <Eye className="w-4 h-4" />
                           </button>
                         </Link>
+                        {canEdit && (
+                          <button title="Modifier" onClick={() => { setPrestaireToEdit(p); setIsEditModalOpen(true); }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                        )}
                         {canWrite && (
                           <>
-                            <button title="Modifier" onClick={() => { setPrestaireToEdit(p); setIsEditModalOpen(true); }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
-                              <Pencil className="w-4 h-4" />
-                            </button>
                             <button title="Photos" onClick={() => { setPrestaireForPhoto(p); setIsPhotoModalOpen(true); }} className="p-1.5 rounded-lg bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400 hover:bg-purple-100 dark:hover:bg-purple-900/40 transition">
                               <Camera className="w-4 h-4" />
                             </button>
                             <button title="Documents" onClick={() => { setPrestaireForFile(p); setIsFileModalOpen(true); }} className="p-1.5 rounded-lg bg-orange-50 dark:bg-orange-900/20 text-orange-600 dark:text-orange-400 hover:bg-orange-100 dark:hover:bg-orange-900/40 transition">
                               <FileText className="w-4 h-4" />
                             </button>
-                            <button title="Supprimer" onClick={() => { setPrestaireToDelete(p); setIsDeleteOpen(true); }} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
-                              <Trash2 className="w-4 h-4" />
-                            </button>
                           </>
+                        )}
+                        {canDelete && (
+                          <button title="Supprimer" onClick={() => { setPrestaireToDelete(p); setIsDeleteOpen(true); }} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         )}
                       </div>
                     </td>

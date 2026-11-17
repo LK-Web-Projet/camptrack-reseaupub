@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles, requirePermission } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions"; // Or appropriate auth check
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { z } from "zod";
@@ -16,7 +16,7 @@ const manualCampaignSchema = z.object({
 
 export async function POST(request: NextRequest) {
     try {
-        const authCheck = await requireAdmin(request);
+        const authCheck = await requirePermission(request, "campagnes.ecriture");
         if (!authCheck.ok) return authCheck.response;
 
         const body = await request.json();

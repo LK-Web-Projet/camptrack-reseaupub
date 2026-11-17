@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requirePermission, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { prestataireUpdateSchema, validateData } from "@/lib/validation/prestataireSchemas";
 import { validateDonnees } from "@/lib/validation/champsDynamiquesSchemas";
@@ -153,7 +153,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requirePermission(request, "prestataires.modification");
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;
@@ -175,6 +175,17 @@ export async function PUT(
 
     if (!existingPrestataire) {
       throw new AppError("Prestataire non trouvé", 404);
+    }
+
+    // Le compte MoMo reçoit les paiements : le changer demande un droit à part. Seul un vrai changement
+    // est contrôlé (le formulaire renvoie toujours la valeur en place).
+    const normaliser = (v: string | null | undefined) => (v ?? "").trim();
+    const momoModifie =
+      (data.numero_momo !== undefined && normaliser(data.numero_momo) !== normaliser(existingPrestataire.numero_momo)) ||
+      (data.nom_compte_momo !== undefined && normaliser(data.nom_compte_momo) !== normaliser(existingPrestataire.nom_compte_momo));
+    const ctx = authCheck.roleContext;
+    if (momoModifie && !(ctx?.isAdmin || ctx?.hasPermission("prestataires.modification_momo"))) {
+      throw new AppError("Vous n'avez pas le droit de modifier le compte MoMo d'un prestataire", 403);
     }
 
     // Service principal cible (celui envoyé s'il change, sinon celui en place) et services secondaires
@@ -323,7 +334,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requirePermission(request, "prestataires.suppression");
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;

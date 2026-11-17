@@ -618,7 +618,7 @@ export default function PaiementTable() {
                                                     )}
 
                                                     {/* Button to cancel pending payments only */}
-                                                    {paiement.statut === "EN_ATTENTE" && !lotOuvert && (
+                                                    {paiement.statut === "EN_ATTENTE" && !lotOuvert && hasPermission("paiements.suppression") && (
                                                         <button
                                                             title="Annuler paiement"
                                                             onClick={() => handleCancelPayment(paiement.id_paiement)}

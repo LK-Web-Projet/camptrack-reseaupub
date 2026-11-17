@@ -81,7 +81,9 @@ const validationSchema = Yup.object().shape({
 })
 
 export default function EditPrestaireModal({ isOpen, onClose, prestataire, services, onEditPrestataire }: EditPrestaireModalProps) {
-  const { apiClient } = useAuth()
+  const { apiClient, hasPermission } = useAuth()
+  // Le compte MoMo reçoit les paiements : modifiable seulement avec le droit dédié (contrôlé aussi par l'API)
+  const peutModifierMomo = hasPermission("prestataires.modification_momo")
   const [submitting, setSubmitting] = useState(false)
 
   // Photo states
@@ -898,7 +900,9 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
                 value={formik.values.numero_momo}
                 onChange={formik.handleChange}
                 onBlur={formik.handleBlur}
-                className="w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 border-gray-300 dark:border-gray-600"
+                disabled={!peutModifierMomo}
+                title={peutModifierMomo ? undefined : "Vous n'avez pas le droit de modifier le compte MoMo"}
+                className="w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 border-gray-300 dark:border-gray-600 disabled:opacity-60 disabled:cursor-not-allowed"
                 placeholder="Ex: 077 123 456"
               />
             </div>
@@ -910,7 +914,9 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
                 value={formik.values.nom_compte_momo}
                 onChange={formik.handleChange}
                 onBlur={formik.handleBlur}
-                className="w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 border-gray-300 dark:border-gray-600"
+                disabled={!peutModifierMomo}
+                title={peutModifierMomo ? undefined : "Vous n'avez pas le droit de modifier le compte MoMo"}
+                className="w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 border-gray-300 dark:border-gray-600 disabled:opacity-60 disabled:cursor-not-allowed"
                 placeholder="Ex: Jean Dupont"
               />
             </div>

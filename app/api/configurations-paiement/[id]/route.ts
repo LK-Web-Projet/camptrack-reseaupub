@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles, requirePermission } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import {
   configurationPaiementUpdateSchema,
@@ -41,7 +41,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requirePermission(request, "configurations_paiement.ecriture");
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;
@@ -104,7 +104,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requirePermission(request, "configurations_paiement.ecriture");
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;

@@ -157,7 +157,7 @@ function CollapsibleSection({ icon, iconBg, title, badge, action, children }: {
 }
 
 export default function DetailCampagne({ id }: { id: string }) {
-  const { apiClient, user, isAdmin, hasPermission, peutModifierCampagne } = useAuth();
+  const { apiClient, user, hasPermission, peutModifierCampagne } = useAuth();
   const [campagne, setCampagne] = useState<Campagne | null>(null);
   // Un superviseur ne modifie que les campagnes dont il est le superviseur assigné (contrôlé aussi côté API).
   const canWrite = !!campagne && peutModifierCampagne(campagne.id_superviseur);
@@ -1274,7 +1274,7 @@ export default function DetailCampagne({ id }: { id: string }) {
       {/* Lightbox */}
       {lightboxUrl && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/85 backdrop-blur-sm" onClick={() => { setLightboxUrl(null); setLightboxPrestataireId(null); }}>
-          {isAdmin && lightboxPrestataireId && (
+          {canWrite && lightboxPrestataireId && (
             <button
               type="button"
               onClick={e => {

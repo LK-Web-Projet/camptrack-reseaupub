@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles, requirePermission } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import {
   configurationPaiementCreateSchema,
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 // POST /api/configurations-paiement - Créer une configuration de paiement
 export async function POST(request: NextRequest) {
   try {
-    const authCheck = await requireAdmin(request);
+    const authCheck = await requirePermission(request, "configurations_paiement.ecriture");
     if (!authCheck.ok) return authCheck.response;
 
     const body = await request.json();
