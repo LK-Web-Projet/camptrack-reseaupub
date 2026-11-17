@@ -3,9 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
-import { X, Layers, AlertTriangle, Download, Info } from "lucide-react";
+import { X, Layers, AlertTriangle, Download, Info, Search } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { formatMoney, LIBELLES_TYPES, telechargerFichierLot } from "./outils";
+import CampagneLotPicker, { type CampagneOption } from "./CampagneLotPicker";
+
+const normaliser = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 interface Candidat {
   id_paiement: string;
@@ -45,12 +48,14 @@ interface Props {
 export default function LotPreparationModal({ isOpen, onClose, idCampagneInitial }: Props) {
   const { apiClient } = useAuth();
   const router = useRouter();
-  const [campagnes, setCampagnes] = useState<{ id_campagne: string; nom_campagne: string }[]>([]);
+  const [campagnes, setCampagnes] = useState<CampagneOption[]>([]);
+  const [chargementCampagnes, setChargementCampagnes] = useState(false);
   const [idCampagne, setIdCampagne] = useState(idCampagneInitial || "");
   const [preparation, setPreparation] = useState<Preparation | null>(null);
   const [chargement, setChargement] = useState(false);
   const [selection, setSelection] = useState<Set<string>>(new Set());
   const [filtreType, setFiltreType] = useState("TOUS");
+  const [recherche, setRecherche] = useState("");
   const [format, setFormat] = useState("");
   const [note, setNote] = useState("");
   const [envoi, setEnvoi] = useState(false);
@@ -59,14 +64,30 @@ export default function LotPreparationModal({ isOpen, onClose, idCampagneInitial
 
   useEffect(() => {
     if (!isOpen) return;
-    apiClient("/api/campagnes?limit=500")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        const liste = (d?.campagnes || []) as { id_campagne: string; nom_campagne: string }[];
-        liste.sort((a, b) => a.nom_campagne.localeCompare(b.nom_campagne, "fr", { sensitivity: "base" }));
-        setCampagnes(liste);
-      })
-      .catch(() => {});
+    let annule = false;
+    // L'API plafonne `limit` à 200 : on parcourt toutes les pages, sinon les campagnes au-delà
+    // des 200 plus récentes n'apparaîtraient jamais dans la liste.
+    (async () => {
+      setChargementCampagnes(true);
+      try {
+        const toutes: CampagneOption[] = [];
+        for (let page = 1, totalPages = 1; page <= totalPages; page++) {
+          const r = await apiClient(`/api/campagnes?limit=200&page=${page}`);
+          if (!r.ok) break;
+          const d = await r.json();
+          toutes.push(...((d?.campagnes || []) as CampagneOption[]));
+          totalPages = d?.pagination?.totalPages ?? 1;
+        }
+        if (!annule) setCampagnes(toutes);
+      } catch {
+        // liste vide : l'utilisateur verra "Aucune campagne trouvée"
+      } finally {
+        if (!annule) setChargementCampagnes(false);
+      }
+    })();
+    return () => {
+      annule = true;
+    };
   }, [isOpen, apiClient]);
 
   useEffect(() => {
@@ -84,6 +105,7 @@ export default function LotPreparationModal({ isOpen, onClose, idCampagneInitial
         // Tous les paiements exportables sont cochés par défaut
         setSelection(new Set((data.candidats as Candidat[]).filter((c) => c.anomalies.length === 0).map((c) => c.id_paiement)));
         setFiltreType("TOUS");
+        setRecherche("");
       } catch (err) {
         if (!annule) toast.error(err instanceof Error ? err.message : "Chargement impossible");
       } finally {
@@ -97,12 +119,23 @@ export default function LotPreparationModal({ isOpen, onClose, idCampagneInitial
 
   const candidats = useMemo(() => preparation?.candidats ?? [], [preparation]);
   const types = useMemo(() => [...new Set(candidats.map((c) => c.type))], [candidats]);
-  const visibles = candidats.filter((c) => filtreType === "TOUS" || c.type === filtreType);
+  // Le filtre par type délimite le lot : seuls les paiements de ce type et cochés partent dans le lot.
+  const duType = candidats.filter((c) => filtreType === "TOUS" || c.type === filtreType);
+  // La recherche, elle, ne sert qu'à naviguer : elle masque des lignes sans les retirer du lot.
+  const q = normaliser(recherche.trim());
+  const visibles = q
+    ? duType.filter((c) =>
+        normaliser(
+          [c.prestataire.nom, c.prestataire.prenom, c.prestataire.contact, c.prestataire.numero_momo,
+            c.numero_momo_normalise, c.prestataire.nom_compte_momo].filter(Boolean).join(" ")
+        ).includes(q)
+      )
+    : duType;
   const exportablesVisibles = visibles.filter((c) => c.anomalies.length === 0);
   const toutCoche = exportablesVisibles.length > 0 && exportablesVisibles.every((c) => selection.has(c.id_paiement));
 
-  // Le filtre par type ne fait qu'afficher : seuls les paiements visibles et cochés partent dans le lot
-  const choisis = visibles.filter((c) => selection.has(c.id_paiement) && c.anomalies.length === 0);
+  const choisis = duType.filter((c) => selection.has(c.id_paiement) && c.anomalies.length === 0);
+  const nbChoisisMasques = choisis.filter((c) => !visibles.includes(c)).length;
   const total = choisis.reduce((acc, c) => acc + c.reste, 0);
   const nbExclus = candidats.filter((c) => c.anomalies.length > 0).length;
 
@@ -179,21 +212,16 @@ export default function LotPreparationModal({ isOpen, onClose, idCampagneInitial
 
         {/* Choix campagne et filtre */}
         <div className="p-5 pb-3 flex flex-col sm:flex-row gap-3">
-          <select
+          <CampagneLotPicker
+            campagnes={campagnes}
             value={idCampagne}
-            onChange={(e) => {
-              setIdCampagne(e.target.value);
+            loading={chargementCampagnes}
+            onChange={(id) => {
+              if (id === idCampagne) return;
+              setIdCampagne(id);
               setPreparation(null);
             }}
-            className="h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:border-[#d61353] focus:outline-none focus:ring-2 focus:ring-[#d61353]/20 sm:w-80"
-          >
-            <option value="">Choisir une campagne…</option>
-            {campagnes.map((c) => (
-              <option key={c.id_campagne} value={c.id_campagne}>
-                {c.nom_campagne}
-              </option>
-            ))}
-          </select>
+          />
           {types.length > 1 && (
             <select
               value={filtreType}
@@ -222,6 +250,25 @@ export default function LotPreparationModal({ isOpen, onClose, idCampagneInitial
             <p className="py-16 text-center text-sm text-gray-400">Aucun paiement en attente pour cette campagne.</p>
           ) : (
             <>
+              <div className="mb-3 flex items-center gap-2 h-9 px-3 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 focus-within:border-[#d61353] focus-within:ring-2 focus-within:ring-[#d61353]/20">
+                <Search className="w-4 h-4 text-gray-400 shrink-0" />
+                <input
+                  value={recherche}
+                  onChange={(e) => setRecherche(e.target.value)}
+                  placeholder="Rechercher un prestataire : nom, contact, numéro MoMo…"
+                  className="flex-1 text-sm bg-transparent outline-none text-gray-900 dark:text-white placeholder-gray-400"
+                />
+                {recherche && (
+                  <>
+                    <span className="text-xs text-gray-400 whitespace-nowrap">
+                      {visibles.length} / {duType.length}
+                    </span>
+                    <button type="button" onClick={() => setRecherche("")} aria-label="Effacer la recherche">
+                      <X className="w-4 h-4 text-gray-400 hover:text-gray-600" />
+                    </button>
+                  </>
+                )}
+              </div>
               {nbExclus > 0 && (
                 <p className="mb-3 flex items-start gap-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-xl px-3 py-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -299,6 +346,9 @@ export default function LotPreparationModal({ isOpen, onClose, idCampagneInitial
                   })}
                 </tbody>
               </table>
+              {visibles.length === 0 && (
+                <p className="py-10 text-center text-sm text-gray-400">Aucun prestataire ne correspond à « {recherche} ».</p>
+              )}
             </>
           )}
         </div>
@@ -333,6 +383,11 @@ export default function LotPreparationModal({ isOpen, onClose, idCampagneInitial
               <span>
                 <strong className="text-gray-900 dark:text-white">{choisis.length}</strong> paiement{choisis.length > 1 ? "s" : ""} ·{" "}
                 <strong className="text-[#d61353]">{formatMoney(total)}</strong>
+                {nbChoisisMasques > 0 && (
+                  <span className="block text-xs text-blue-600 dark:text-blue-400">
+                    dont {nbChoisisMasques} masqué{nbChoisisMasques > 1 ? "s" : ""} par la recherche (toujours inclus dans le lot)
+                  </span>
+                )}
                 <span className="block text-xs text-gray-400">Ces paiements seront bloqués jusqu&apos;à la validation ou l&apos;annulation du lot.</span>
               </span>
             </p>

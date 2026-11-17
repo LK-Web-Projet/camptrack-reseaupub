@@ -5,6 +5,25 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-17 — Paiement groupé : sélecteur de campagnes (service, renouvellements, recherche) + recherche prestataires
+
+**Pourquoi :** dans « Nouveau paiement groupé », la liste des campagnes ne montrait que les noms. Deux campagnes
+de même nom mais de services différents se confondaient, les renouvellements étaient mélangés aux campagnes
+d'origine, et il n'y avait pas de recherche. La liste des prestataires n'était pas non plus filtrable.
+Autre problème : le modal demandait `limit=500` alors que `GET /api/campagnes` plafonne à 200. Au-delà des
+200 campagnes les plus récentes, les autres n'apparaissaient jamais.
+
+**Quoi :**
+- Nouveau `components/paiements/lots/CampagneLotPicker.tsx` : le service est affiché en badge devant chaque
+  campagne. Les renouvellements sont regroupés, repliables, sous leur campagne d'origine : la chaîne est
+  remontée jusqu'à la racine, donc un renouvellement de renouvellement est rangé lui aussi sous l'origine.
+  La recherche porte sur le nom, le service, le client et le numéro, sans tenir compte des accents. Un
+  renouvellement qui correspond déplie automatiquement son groupe.
+- `LotPreparationModal` charge toutes les pages de campagnes, 200 par 200.
+- Recherche de prestataires (nom, contact, numéro MoMo, nom du compte). Elle sert **seulement à naviguer** :
+  un paiement coché mais masqué par la recherche reste dans le lot, et le pied du modal l'indique. Le
+  filtre par type, lui, délimite toujours le lot, comme avant.
+
 ## 2026-11-17 — Rapport client : photos du dossier prestataire retirées ; auto-release ; logs de jetons
 
 **Rapport client — photos.** Pour un prestataire, le rapport affichait sa photo de profil ou de véhicule
