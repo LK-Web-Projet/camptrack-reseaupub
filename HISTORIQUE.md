@@ -5,6 +5,25 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-17 — Rapport client : photos du dossier prestataire retirées ; auto-release ; logs de jetons
+
+**Rapport client — photos.** Pour un prestataire, le rapport affichait sa photo de profil ou de véhicule
+au lieu de (ou en plus de) la photo finale après affichage. `GET /api/rapports/campagne/[id]` ajoutait aux
+« preuves photos » les 4 dernières photos de la fiche du prestataire (`prestataire_photos`), et le commentaire
+les présentait à tort comme des « photos terrain ». Seule `image_affiche` (photo finale de l'affectation) est
+désormais utilisée. Un prestataire sans photo finale n'a donc plus de page photo, mais il reste dans le
+récapitulatif des plaques.
+
+**Auto-release.** `autoReleaseProviders` cherchait les affectations expirées en `ACTIF` **ou** `INACTIF`, puis
+les clôturait… en `INACTIF`. Les mêmes affectations (environ 1300 en prod) étaient retraitées à chaque passage,
+avec des chiffres identiques dans les logs à chaque fois. La recherche ne prend plus que `ACTIF`.
+`INACTIF` reste le statut de clôture, comme dans le reste du code (désinstallation, vérification matériel).
+
+**Logs.** `requireAuth` n'écrit plus `❌ Token invalide` avec la pile d'appels pour un jeton simplement expiré,
+qui est un cas normal (le front le renouvelle). Les jetons réellement invalides restent journalisés.
+Non corrigé, car ça ne vient pas du code : les `Failed to find Server Action "x"` sont des scanners
+automatiques (l'app n'a aucune Server Action).
+
 ## 2026-11-17 — Rapports PDF : image de garde de la campagne partout + personnalisation du rapport d'activité
 
 **Pourquoi :** l'image de garde téléversée sur la page d'une campagne (« Image de couverture du rapport »)

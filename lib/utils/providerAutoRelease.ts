@@ -24,16 +24,16 @@ export async function autoReleaseProviders(
     try {
         const now = new Date();
 
-        // Trouver les affectations expirées (date_fin passée et encore actives/inactives)
+        // Trouver les affectations expirées encore ACTIF. Ne surtout pas inclure INACTIF : c'est
+        // le statut qu'on leur donne en les clôturant ci-dessous, elles seraient sinon retraitées
+        // (et comptées comme "libérées") à chaque exécution, indéfiniment.
         const expiredAssignments = await prisma.prestataireCampagne.findMany({
             where: {
                 date_fin: {
                     lt: now,
                     not: null
                 },
-                status: {
-                    in: ['ACTIF', 'INACTIF']
-                }
+                status: 'ACTIF'
             },
             select: {
                 id_prestataire: true,

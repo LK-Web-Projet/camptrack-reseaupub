@@ -76,11 +76,6 @@ export async function GET(
                                 modele: true,
                                 score: true,
                                 service: { select: { nom: true } },
-                                photos: {
-                                    select: { url: true, description: true, created_at: true },
-                                    take: 4,
-                                    orderBy: { created_at: "desc" },
-                                },
                             },
                         },
                         paiement: {
@@ -123,7 +118,9 @@ export async function GET(
                 ? Math.ceil((dateFin.getTime() - dateDebut.getTime()) / (1000 * 60 * 60 * 24))
                 : null;
 
-        // Collecte des preuves visuelles (images d'affiches + photos terrain)
+        // Preuves visuelles : uniquement la photo finale après affichage de chaque affectation.
+        // Les photos du dossier du prestataire (photo du prestataire / du véhicule) ne sont PAS des
+        // preuves d'affichage et ne doivent pas apparaître dans le rapport client.
         // Les URLs sont converties en absolues pour react-pdf
         const visualEvidence: Array<{ url: string; caption: string; date: string | null; prestataire: string; plaque: string | null }> = [];
         for (const a of affectations) {
@@ -137,18 +134,6 @@ export async function GET(
                     url,
                     caption: `Affiche — ${nomComplet}`,
                     date: a.date_creation ? new Date(a.date_creation).toLocaleDateString("fr-FR") : null,
-                    prestataire: nomComplet,
-                    plaque: numPlaque,
-                });
-            }
-            for (const photo of a.prestataire.photos ?? []) {
-                const url = photo.url.startsWith("http")
-                    ? photo.url
-                    : `${baseUrl}${photo.url.startsWith("/") ? "" : "/"}${photo.url}`;
-                visualEvidence.push({
-                    url,
-                    caption: photo.description || `Photo — ${nomComplet}`,
-                    date: photo.created_at ? new Date(photo.created_at).toLocaleDateString("fr-FR") : null,
                     prestataire: nomComplet,
                     plaque: numPlaque,
                 });
