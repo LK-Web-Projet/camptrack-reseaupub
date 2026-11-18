@@ -31,6 +31,8 @@ import TransactionModal from "./TransactionModal";
 import AddPaiementTiersModal from "./AddPaiementTiersModal";
 import LotPreparationModal from "./lots/LotPreparationModal";
 import AssocierFactureModal from "./AssocierFactureModal";
+import CampagneLotPicker, { type CampagneOption } from "./lots/CampagneLotPicker";
+import FactureDetailModal from "./factures/FactureDetailModal";
 
 interface Transaction {
     id_transaction: string;
@@ -72,6 +74,12 @@ interface Paiement {
 
 export default function PaiementTable() {
     const { apiClient, hasPermission } = useAuth();
+    // Un droit par action (cf. lib/rbac/catalog.ts) : le bouton n'apparaît que si l'API l'acceptera
+    const peutCreer = hasPermission("paiements.creation");
+    const peutExporter = hasPermission("paiements.export");
+    const peutVerser = hasPermission("paiements.ecriture");
+    const peutVoirFactures = hasPermission("factures.lecture");
+    const peutAssocierFacture = hasPermission("factures.ecriture");
     const [paiements, setPaiements] = useState<Paiement[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -85,6 +93,7 @@ export default function PaiementTable() {
     const [isLotModalOpen, setIsLotModalOpen] = useState(false);
     const [selectedPaiementIds, setSelectedPaiementIds] = useState<Set<string>>(new Set());
     const [isFactureModalOpen, setIsFactureModalOpen] = useState(false);
+    const [factureOuverte, setFactureOuverte] = useState<string | null>(null);
 
     const router = useRouter();
     const pathname = usePathname();
@@ -101,19 +110,31 @@ export default function PaiementTable() {
 
     const [searchInput, setSearchInput] = useState(searchFromUrl);
     const [campagneInput, setCampagneInput] = useState(campagneFromUrl);
-    const [campagnes, setCampagnes] = useState<{ id_campagne: string; nom_campagne: string }[]>([]);
+    const [campagnes, setCampagnes] = useState<CampagneOption[]>([]);
+    const [chargementCampagnes, setChargementCampagnes] = useState(true);
 
-    // Charger la liste des campagnes pour le select
+    // Charger toutes les campagnes pour le filtre (l'API plafonne à 200 par page : on parcourt
+    // toutes les pages, sinon les campagnes au-delà de la 200e n'apparaissaient pas).
     useEffect(() => {
-        apiClient(`/api/campagnes?limit=500`).then(r => r.ok ? r.json() : null)
-            .then(d => {
-                if (d) {
-                    const list = d.campagnes || [];
-                    list.sort((a: any, b: any) => a.nom_campagne.localeCompare(b.nom_campagne, 'fr', { sensitivity: 'base' }));
-                    setCampagnes(list);
+        let annule = false;
+        (async () => {
+            try {
+                const toutes: CampagneOption[] = [];
+                for (let p = 1, totalPages = 1; p <= totalPages; p++) {
+                    const r = await apiClient(`/api/campagnes?limit=200&page=${p}`);
+                    if (!r.ok) break;
+                    const d = await r.json();
+                    toutes.push(...((d?.campagnes || []) as CampagneOption[]));
+                    totalPages = d?.pagination?.totalPages ?? 1;
                 }
-            })
-            .catch(() => { });
+                if (!annule) setCampagnes(toutes);
+            } catch {
+                /* filtre indisponible : la liste des paiements reste utilisable */
+            } finally {
+                if (!annule) setChargementCampagnes(false);
+            }
+        })();
+        return () => { annule = true; };
     }, [apiClient]);
 
     useEffect(() => {
@@ -212,6 +233,7 @@ export default function PaiementTable() {
             if (campagneFromUrl) params.append("id_campagne", campagneFromUrl);
             if (dateDebutFromUrl) params.append("date_debut", dateDebutFromUrl);
             if (dateFinFromUrl) params.append("date_fin", dateFinFromUrl);
+            if (avecFactureFromUrl === "true" || avecFactureFromUrl === "false") params.append("avec_facture", avecFactureFromUrl);
 
             const res = await apiClient(`/api/paiements/export?${params.toString()}`);
             if (!res.ok) throw new Error("Erreur lors de l'export");
@@ -233,7 +255,7 @@ export default function PaiementTable() {
         } finally {
             setIsExporting(false);
         }
-    }, [apiClient, statutFromUrl, searchFromUrl, campagneFromUrl, dateDebutFromUrl, dateFinFromUrl]);
+    }, [apiClient, statutFromUrl, searchFromUrl, campagneFromUrl, dateDebutFromUrl, dateFinFromUrl, avecFactureFromUrl]);
 
     const toggleSelectPaiement = (id: string) => {
         setSelectedPaiementIds((prev) => {
@@ -366,6 +388,7 @@ export default function PaiementTable() {
                             Paiement groupé
                         </button>
                     )}
+                    {peutCreer && (
                     <button
                         onClick={() => setIsAddTiersModalOpen(true)}
                         className="flex items-center gap-2 px-4 h-9 bg-[#d61353] hover:bg-[#b01044] rounded-lg transition text-sm text-white font-medium"
@@ -373,6 +396,8 @@ export default function PaiementTable() {
                         <PlusCircle className="w-4 h-4" />
                         Paiement tiers
                     </button>
+                    )}
+                    {peutExporter && (
                     <button
                         onClick={handleExport}
                         disabled={isExporting || loading}
@@ -390,6 +415,7 @@ export default function PaiementTable() {
                             </>
                         )}
                     </button>
+                    )}
                 </div>
             </div>
 
@@ -419,21 +445,23 @@ export default function PaiementTable() {
                             <option value="false">Sans facture</option>
                         </select>
                     </div>
-                    <div className="min-w-[220px]">
-                        <select
-                            value={campagneInput}
-                            onChange={(e) => setCampagneInput(e.target.value)}
-                            className="h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg px-2.5 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:border-[#d61353] focus:outline-none focus:ring-2 focus:ring-[#d61353]/20 w-full"
-                        >
-                            <option value="">Toutes les campagnes</option>
-                            {campagnes.map(c => (
-                                <option key={c.id_campagne} value={c.id_campagne}>{c.nom_campagne}</option>
-                            ))}
-                        </select>
-                    </div>
+                    {/* Même sélecteur que le modal Paiement groupé : badge service, renouvellements en dropdown, recherche */}
+                    <CampagneLotPicker
+                        campagnes={campagnes}
+                        value={campagneInput}
+                        onChange={setCampagneInput}
+                        loading={chargementCampagnes}
+                        allowClear
+                        className="w-full sm:w-[22rem]"
+                    />
                     <div className="relative flex-1 min-w-[180px]">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                        <Input placeholder="Prestataire, client..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} className="pl-9 h-9 bg-white dark:bg-gray-700 border-gray-200 dark:border-gray-600 text-sm" />
+                        <Input placeholder="Prestataire, plaque, client, service, n° facture…" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} className="pl-9 pr-8 h-9 bg-white dark:bg-gray-700 border-gray-200 dark:border-gray-600 text-sm" />
+                        {searchInput && (
+                            <button type="button" onClick={() => setSearchInput("")} aria-label="Effacer la recherche" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-[#d61353]">
+                                <X className="w-4 h-4" />
+                            </button>
+                        )}
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -495,6 +523,7 @@ export default function PaiementTable() {
                         <table className="min-w-full">
                             <thead>
                                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
+                                    {peutAssocierFacture && (
                                     <th className="px-4 py-3 text-center w-10">
                                         <input
                                             type="checkbox"
@@ -504,6 +533,7 @@ export default function PaiementTable() {
                                             title="Tout sélectionner sur cette page"
                                         />
                                     </th>
+                                    )}
                                     {[
                                         { label: "Prestataire", align: "text-left" },
                                         { label: "Campagne", align: "text-left" },
@@ -526,6 +556,7 @@ export default function PaiementTable() {
                                     const lotOuvert = paiement.lignes_lot?.[0]?.lot;
                                     return (
                                         <tr key={paiement.id_paiement} className={`hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors ${selectedPaiementIds.has(paiement.id_paiement) ? "bg-[#d61353]/5 dark:bg-[#d61353]/10" : ""}`}>
+                                            {peutAssocierFacture && (
                                             <td className="px-4 py-3.5 text-center">
                                                 <input
                                                     type="checkbox"
@@ -534,6 +565,7 @@ export default function PaiementTable() {
                                                     className="rounded border-gray-300 dark:border-gray-600 text-[#d61353] focus:ring-[#d61353] cursor-pointer"
                                                 />
                                             </td>
+                                            )}
                                             <td className="px-4 py-3.5">
                                                 <div className="flex items-center gap-2.5">
                                                     <div className="w-8 h-8 rounded-full bg-[#d61353]/10 flex items-center justify-center shrink-0">
@@ -566,17 +598,16 @@ export default function PaiementTable() {
                                             <td className="px-4 py-3.5 text-sm text-right font-bold text-gray-900 dark:text-white">{formatMoney(paiement.paiement_final)}</td>
                                             <td className="px-4 py-3.5 text-center">
                                                 {paiement.facture ? (
-                                                    paiement.facture.fichier_url ? (
-                                                        <a
-                                                            href={paiement.facture.fichier_url}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            title={`Facture ${paiement.facture.numero_facture} (Cliquer pour ouvrir)`}
+                                                    peutVoirFactures ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setFactureOuverte(paiement.facture!.id_facture)}
+                                                            title={`Facture ${paiement.facture.numero_facture} : voir les paiements et prestataires liés`}
                                                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 hover:underline max-w-[130px] truncate"
                                                         >
                                                             <FileText className="w-3 h-3 shrink-0" />
                                                             <span className="truncate">{paiement.facture.numero_facture}</span>
-                                                        </a>
+                                                        </button>
                                                     ) : (
                                                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300 max-w-[130px] truncate">
                                                             <FileText className="w-3 h-3 shrink-0" />
@@ -611,7 +642,7 @@ export default function PaiementTable() {
                                                     <button title="Voir vérifications matérielles" onClick={() => openMaterielsForPrestataire(paiement.affectation.prestataire.id_prestataire)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
                                                         <CircleCheckBig   className="w-4 h-4" />
                                                     </button>
-                                                    {reste > 0 && paiement.statut !== "ANNULE" && !lotOuvert && (
+                                                    {peutVerser && reste > 0 && paiement.statut !== "ANNULE" && !lotOuvert && (
                                                         <button title="Ajouter un paiement" onClick={() => handleOpenTransaction(paiement.id_paiement)} className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
                                                             <DollarSign className="w-4 h-4" />
                                                         </button>
@@ -681,7 +712,7 @@ export default function PaiementTable() {
             )}
 
             {/* Barre d'action flottante pour la sélection */}
-            {selectedPaiementIds.size > 0 && (
+            {peutAssocierFacture && selectedPaiementIds.size > 0 && (
                 <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-gray-900 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-4 border border-gray-700">
                     <div className="flex items-center gap-2">
                         <span className="w-6 h-6 rounded-full bg-[#d61353] text-white text-xs font-bold flex items-center justify-center">
@@ -712,6 +743,8 @@ export default function PaiementTable() {
                     </div>
                 </div>
             )}
+
+            {factureOuverte && <FactureDetailModal idFacture={factureOuverte} onClose={() => setFactureOuverte(null)} />}
 
             {/* Modal associer facture */}
             {isFactureModalOpen && (

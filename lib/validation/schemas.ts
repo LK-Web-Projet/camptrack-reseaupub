@@ -1,7 +1,7 @@
 import Joi from 'joi'
 
 export const registerSchema = Joi.object({
-  email: Joi.string().email().trim().required().messages({
+  email: Joi.string().email().trim().lowercase().required().messages({
     'string.email': 'Email invalide',
     'any.required': 'Email requis'
   }),
@@ -19,12 +19,12 @@ export const registerSchema = Joi.object({
   }),
   type_user: Joi.string().trim().required(),
   role_id: Joi.string().trim().optional(),
-  contact: Joi.string().trim().optional(),
+  contact: Joi.string().trim().allow('').optional(),
   nom_utilisateur: Joi.string().trim().optional()
 })
 
 export const loginSchema = Joi.object({
-  email: Joi.string().email().required().messages({
+  email: Joi.string().email().trim().lowercase().required().messages({
     'string.email': 'Email invalide',
     'any.required': 'Email requis'
   }),
@@ -60,7 +60,7 @@ export const changeOwnPasswordSchema = Joi.object({
 })
 
 export const userCreateSchema = Joi.object({
-  email: Joi.string().email().trim().required().messages({
+  email: Joi.string().email().trim().lowercase().required().messages({
     'string.email': 'Email invalide',
     'any.required': 'Email requis'
   }),
@@ -78,12 +78,12 @@ export const userCreateSchema = Joi.object({
   }),
   type_user: Joi.string().trim().required(),
   role_id: Joi.string().trim().optional(),
-  contact: Joi.string().trim().optional(),
+  contact: Joi.string().trim().allow('').optional(),
   nom_utilisateur: Joi.string().trim().optional()
 })
 
 export const userUpdateSchema = Joi.object({
-  email: Joi.string().email().trim().optional().messages({
+  email: Joi.string().email().trim().lowercase().optional().messages({
     'string.email': 'Email invalide'
   }),
   nom: Joi.string().min(2).trim().optional().messages({
@@ -94,7 +94,7 @@ export const userUpdateSchema = Joi.object({
   }),
   type_user: Joi.string().trim().optional(),
   role_id: Joi.string().trim().optional(),
-  contact: Joi.string().trim().optional(),
+  contact: Joi.string().trim().allow('').optional(),
   nom_utilisateur: Joi.string().trim().optional(),
   is_active: Joi.boolean().optional()
 }).min(1).messages({

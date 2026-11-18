@@ -24,6 +24,10 @@ interface Props {
   value: string;
   onChange: (idCampagne: string) => void;
   loading?: boolean;
+  /** Utilisé comme filtre : ajoute une entrée "Toutes les campagnes" (valeur "") et un bouton d'effacement. */
+  allowClear?: boolean;
+  placeholder?: string;
+  className?: string;
 }
 
 const normaliser = (s: string) =>
@@ -79,7 +83,15 @@ function BadgeService({ nom }: { nom?: string | null }) {
   );
 }
 
-export default function CampagneLotPicker({ campagnes, value, onChange, loading = false }: Props) {
+export default function CampagneLotPicker({
+  campagnes,
+  value,
+  onChange,
+  loading = false,
+  allowClear = false,
+  placeholder,
+  className = "sm:w-[26rem]",
+}: Props) {
   const [ouvert, setOuvert] = useState(false);
   const [recherche, setRecherche] = useState("");
   const [deplies, setDeplies] = useState<Set<string>>(new Set());
@@ -148,7 +160,7 @@ export default function CampagneLotPicker({ campagnes, value, onChange, loading 
   );
 
   return (
-    <div ref={conteneur} className="relative sm:w-[26rem]">
+    <div ref={conteneur} className={`relative ${className}`}>
       <button
         type="button"
         onClick={() => setOuvert((o) => !o)}
@@ -163,9 +175,24 @@ export default function CampagneLotPicker({ campagnes, value, onChange, loading 
             <span className="truncate text-gray-900 dark:text-white">{selection.nom_campagne}</span>
           </>
         ) : (
-          <span className="text-gray-400">Choisir une campagne…</span>
+          <span className={allowClear ? "text-gray-700 dark:text-gray-200" : "text-gray-400"}>
+            {placeholder ?? (allowClear ? "Toutes les campagnes" : "Choisir une campagne…")}
+          </span>
         )}
-        <ChevronDown className="w-4 h-4 text-gray-400 ml-auto shrink-0" />
+        {allowClear && selection ? (
+          <span
+            role="button"
+            tabIndex={0}
+            aria-label="Effacer le filtre campagne"
+            onClick={(e) => { e.stopPropagation(); choisir(""); }}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); choisir(""); } }}
+            className="ml-auto shrink-0 text-gray-400 hover:text-[#d61353]"
+          >
+            <X className="w-4 h-4" />
+          </span>
+        ) : (
+          <ChevronDown className="w-4 h-4 text-gray-400 ml-auto shrink-0" />
+        )}
       </button>
 
       {ouvert && (
@@ -187,6 +214,17 @@ export default function CampagneLotPicker({ campagnes, value, onChange, loading 
           </div>
 
           <div className="max-h-80 overflow-y-auto py-1">
+            {allowClear && !q && (
+              <button
+                type="button"
+                onClick={() => choisir("")}
+                className={`w-full flex items-center gap-2 px-3 py-2 text-left text-sm border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 ${
+                  !value ? "text-[#d61353] font-semibold" : "text-gray-700 dark:text-gray-200"
+                }`}
+              >
+                Toutes les campagnes
+              </button>
+            )}
             {groupesVisibles.length === 0 ? (
               <p className="px-3 py-6 text-center text-sm text-gray-400">Aucune campagne trouvée</p>
             ) : (

@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast, ToastContainer } from "react-toastify"
-import { Plus, User as UserIcon, Search, MoreVertical, Pencil, Trash2, KeyRound } from "lucide-react"
+import { Plus, User as UserIcon, Search, MoreVertical, Pencil, Trash2, KeyRound, RotateCcw } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import AddUserModal from "@/components/user/AddUser"
 import EditUserModal from "@/components/user/EditUser"
@@ -21,6 +21,7 @@ interface User {
   email: string
   contact: string
   created_at: string
+  is_active?: boolean
 }
 
 const ROLE_CONFIG: Record<string, { label: string; className: string }> = {
@@ -38,11 +39,13 @@ function ActionMenu({
   onEdit,
   onDelete,
   onChangePassword,
+  onReactivate,
 }: {
   user: User
   onEdit: () => void
   onDelete: () => void
   onChangePassword: () => void
+  onReactivate: () => void
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -84,13 +87,23 @@ function ActionMenu({
             Changer le mot de passe
           </button>
           <div className="my-1 border-t border-gray-100 dark:border-gray-700" />
-          <button
-            onClick={() => { setOpen(false); onDelete() }}
-            className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition text-left"
-          >
-            <Trash2 className="w-4 h-4" />
-            Supprimer
-          </button>
+          {user.is_active === false ? (
+            <button
+              onClick={() => { setOpen(false); onReactivate() }}
+              className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition text-left"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Réactiver
+            </button>
+          ) : (
+            <button
+              onClick={() => { setOpen(false); onDelete() }}
+              className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition text-left"
+            >
+              <Trash2 className="w-4 h-4" />
+              Supprimer
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -155,18 +168,28 @@ export default function TableUser() {
     fetch()
   }, [apiClient, page, searchFromUrl])
 
-  const handleAddUser = async (newUser: User) => {
+  // AddUserModal a déjà fait le POST : on ajoute simplement l'utilisateur créé en tête de liste.
+  // (Un second POST ici créait une erreur trompeuse puis "existe déjà" au nouvel essai.)
+  const handleAddUser = (created: User) => {
+    setUsers(prev => [created, ...prev.filter(u => u.id_user !== created.id_user)])
+  }
+
+  const reactivateUser = async (u: User) => {
     try {
-      const res = await apiClient("/api/users", {
-        method: "POST",
+      const res = await apiClient(`/api/users/${u.id_user}`, {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newUser),
+        body: JSON.stringify({ is_active: true }),
       })
-      if (!res.ok) throw new Error()
-      const created = await res.json()
-      setUsers(prev => [...prev, created])
-      toast.success("Utilisateur ajouté avec succès")
-    } catch { toast.error("Erreur lors de l'ajout") }
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({}))
+        throw new Error(e.error || "Erreur lors de la réactivation")
+      }
+      setUsers(prev => prev.map(x => x.id_user === u.id_user ? { ...x, is_active: true } : x))
+      toast.success("Utilisateur réactivé")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erreur lors de la réactivation")
+    }
   }
 
   const handleEditUser = (updatedUser: User) => {
@@ -178,8 +201,9 @@ export default function TableUser() {
     try {
       const res = await apiClient(`/api/users/${selected.id_user}`, { method: "DELETE" })
       if (!res.ok) throw new Error()
-      setUsers(prev => prev.filter(u => u.id_user !== selected.id_user))
-      toast.success("Utilisateur supprimé avec succès")
+      // Suppression = désactivation : le compte reste en base (email réservé), on l'affiche comme désactivé
+      setUsers(prev => prev.map(u => u.id_user === selected.id_user ? { ...u, is_active: false } : u))
+      toast.success("Utilisateur désactivé avec succès")
     } catch {
       toast.error("Erreur lors de la suppression")
     } finally {
@@ -255,14 +279,19 @@ export default function TableUser() {
                 {users.map(u => {
                   const roleCfg = ROLE_CONFIG[u.type_user] ?? { label: u.role_nom || u.type_user, className: "bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400 ring-1 ring-indigo-200 dark:ring-indigo-800" }
                   return (
-                    <tr key={u.id_user} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
+                    <tr key={u.id_user} className={`hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors ${u.is_active === false ? "opacity-60" : ""}`}>
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 rounded-full bg-[#d61353]/10 flex items-center justify-center shrink-0">
                             <span className="text-xs font-bold text-[#d61353]">{u.nom?.[0]?.toUpperCase() ?? "?"}</span>
                           </div>
                           <div>
-                            <p className="text-sm font-medium text-gray-900 dark:text-white">{u.nom} {u.prenom}</p>
+                            <p className="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-2">
+                              {u.nom} {u.prenom}
+                              {u.is_active === false && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300">Désactivé</span>
+                              )}
+                            </p>
                             <p className="text-xs text-gray-400">{u.contact}</p>
                           </div>
                         </div>
@@ -282,6 +311,7 @@ export default function TableUser() {
                           onEdit={() => { setSelected(u); setIsEditOpen(true) }}
                           onDelete={() => { setSelected(u); setIsDeleteOpen(true) }}
                           onChangePassword={() => { setSelected(u); setIsPasswordOpen(true) }}
+                          onReactivate={() => reactivateUser(u)}
                         />
                       </td>
                     </tr>

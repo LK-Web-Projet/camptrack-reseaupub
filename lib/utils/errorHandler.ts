@@ -47,11 +47,24 @@ export function handleApiError(error: unknown): NextResponse {
   // Erreurs Prisma
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     switch (error.code) {
-      case 'P2002':
+      case 'P2002': {
+        // Préciser le champ en conflit quand Prisma le donne, plutôt qu'un message vague
+        const meta = JSON.stringify(error.meta ?? {})
+        const champ = (['email', 'nom_utilisateur', 'numero_facture', 'code', 'reference', 'nom'] as const)
+          .find((c) => meta.includes(`"${c}"`))
+        const libelles: Record<string, string> = {
+          email: "cet email",
+          nom_utilisateur: "ce nom d'utilisateur",
+          numero_facture: "ce numéro de facture",
+          code: "ce code",
+          reference: "cette référence",
+          nom: "ce nom",
+        }
         return NextResponse.json(
-          { error: "Un enregistrement avec ces données existe déjà" },
+          { error: champ ? `Un enregistrement avec ${libelles[champ]} existe déjà` : "Un enregistrement avec ces données existe déjà" },
           { status: 409 }
         )
+      }
       case 'P2025':
         return NextResponse.json(
           { error: "Enregistrement non trouvé" },

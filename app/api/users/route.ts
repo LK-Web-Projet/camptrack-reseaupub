@@ -16,6 +16,20 @@ type RegisterData = {
   nom_utilisateur?: string;
 };
 
+// Préfixe de l'email, suffixé (2, 3, …) si un autre utilisateur porte déjà ce nom.
+async function genererNomUtilisateurUnique(email: string): Promise<string> {
+  const base = email.split('@')[0];
+  const pris = await prisma.user.findMany({
+    where: { nom_utilisateur: { startsWith: base } },
+    select: { nom_utilisateur: true },
+  });
+  const noms = new Set(pris.map((u) => u.nom_utilisateur));
+  if (!noms.has(base)) return base;
+  let n = 2;
+  while (noms.has(`${base}${n}`)) n++;
+  return `${base}${n}`;
+}
+
 // GET /api/users - Lister tous les utilisateurs (ADMIN seulement)
 export async function GET(request: NextRequest) {
   try {
@@ -109,13 +123,21 @@ export async function POST(request: NextRequest) {
 
     const { email, password, nom, prenom, type_user, role_id, contact } = validation.data;
 
-    // Vérifier si l'email existe déjà
-    const existingUser = await prisma.user.findUnique({
-      where: { email },
+    // Vérifier si l'email existe déjà (sans tenir compte des majuscules). Un utilisateur
+    // "supprimé" est seulement désactivé : son email reste pris, on le dit clairement.
+    const existingUser = await prisma.user.findFirst({
+      where: { email: { equals: email, mode: "insensitive" } },
+      select: { nom: true, prenom: true, is_active: true },
     });
 
     if (existingUser) {
-      throw new AppError("Un utilisateur avec cet email existe déjà", 409);
+      const qui = `${existingUser.prenom} ${existingUser.nom}`.trim();
+      throw new AppError(
+        existingUser.is_active
+          ? `Cet email est déjà utilisé par ${qui}`
+          : `Cet email appartient au compte désactivé de ${qui}. Réactivez-le depuis la liste des utilisateurs au lieu d'en créer un nouveau.`,
+        409
+      );
     }
 
     // Résoudre le rôle associé
@@ -135,8 +157,11 @@ export async function POST(request: NextRequest) {
     const { hashPassword } = await import('@/lib/auth/hash');
     const hashedPassword = await hashPassword(password);
 
-    // Créer l'utilisateur
-    const user = await prisma.user.create({
+    // Créer l'utilisateur. nom_utilisateur est @unique et dérivé du préfixe de l'email :
+    // deux emails différents (jean@gmail.com / jean@reseaupub.com) donnent le même préfixe,
+    // d'où un suffixe numérique si le nom est déjà pris, et une nouvelle tentative en cas
+    // de création concurrente.
+    const creerUtilisateur = async () => prisma.user.create({
       data: {
         email,
         password: hashedPassword,
@@ -145,7 +170,7 @@ export async function POST(request: NextRequest) {
         type_user: resolvedRole.profil, // profil métier du rôle
         role_id: resolvedRole.id_role,
         contact: contact || "",
-        nom_utilisateur: email.split('@')[0],
+        nom_utilisateur: await genererNomUtilisateurUnique(email),
       },
       select: {
         id_user: true,
@@ -169,6 +194,18 @@ export async function POST(request: NextRequest) {
         updated_at: true,
       },
     });
+
+    let user: Awaited<ReturnType<typeof creerUtilisateur>> | undefined;
+    for (let essai = 1; !user; essai++) {
+      try {
+        user = await creerUtilisateur();
+      } catch (error) {
+        const cible = (error as { code?: string; meta?: { target?: unknown } });
+        const collisionNomUtilisateur =
+          cible.code === "P2002" && JSON.stringify(cible.meta?.target ?? "").includes("nom_utilisateur");
+        if (!collisionNomUtilisateur || essai >= 3) throw error;
+      }
+    }
 
     invalidatePermissionsCache(user.id_user);
 

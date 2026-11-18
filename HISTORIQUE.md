@@ -5,6 +5,62 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-18 — Paiements : un droit par action
+
+**Pourquoi :** `paiements.ecriture` couvrait à lui seul la création d'un paiement tiers, l'enregistrement
+d'un versement, le « Payer » des superviseurs, la création ou modification d'une facture et le téléversement
+de son justificatif. Impossible de donner la saisie des factures sans donner aussi le droit de marquer des
+paiements payés. Avec `paiements.lecture`, on avait aussi l'export Excel complet et les factures. Côté
+interface, « Paiement tiers », « Exporter » et « Associer une facture » s'affichaient sans vérifier aucun droit.
+
+**Quoi :**
+- Nouvelles permissions (module Paiements) : `paiements.export`, `paiements.creation`, `factures.lecture`,
+  `factures.ecriture`, `factures.suppression`. Libellés précisés pour `paiements.ecriture` (versement / marquer
+  payé), `paiements.suppression` (annuler un paiement en attente) et `paiements.lots_validation`.
+- Routes : export → `paiements.export` ; `POST /api/paiements` (paiement tiers) → `paiements.creation` ;
+  `GET /api/factures[/id]` → `factures.lecture` ; `POST`/`PATCH /api/factures`, `POST /api/factures/upload`
+  → `factures.ecriture` ; `DELETE /api/factures/[id]` → `factures.suppression`.
+- Interface : chaque bouton suit son droit. Cases à cocher et « Associer une facture » (paiements et
+  superviseurs) → `factures.ecriture`. Onglet et page Factures → `factures.lecture`.
+- Migration `20261118090000_permissions_paiements_factures` (données seulement) : chaque nouveau droit est
+  donné aux rôles (personnalisés compris) et aux clés API qui avaient le droit qui le couvrait. **Personne ne
+  perd ni ne gagne d'accès au déploiement.** Les nouveaux droits ne servent qu'à restreindre ensuite depuis
+  l'écran Rôles.
+- Inchangé : `PUT /api/paiements/[id_campagne]/[id_prestataire]` (mise à jour en masse du statut, sans
+  versement) reste admin seul. Aucun écran ne l'appelle.
+
+---
+## 2026-11-18 — Utilisateurs « existe déjà », page Factures, filtre campagne des paiements
+
+**Pourquoi (utilisateurs) :** à la création, l'interface affichait « ajouté » puis « Erreur lors de l'ajout », et
+l'utilisateur n'apparaissait pas dans la liste. Au nouvel essai : « existe déjà ». Cause : `AddUserModal` faisait
+le `POST`, puis `UserTable.handleAddUser` refaisait un second `POST` (sans mot de passe → 400). Deuxième cause :
+`nom_utilisateur` (`@unique`) était dérivé du préfixe de l'email, donc `jean@gmail.com` et `jean@reseaupub.com`
+entraient en collision (P2002 → message générique).
+
+**Quoi :**
+- Second `POST` supprimé ; l'utilisateur créé est ajouté en tête de liste.
+- `nom_utilisateur` suffixé (`jean2`, `jean3`…) s'il est pris, avec nouvelle tentative en cas de création simultanée.
+- Emails normalisés en minuscules (schémas Joi). Unicité et login **insensibles à la casse**. Vérifié avant sur
+  Supabase : aucun doublon de casse ni email avec majuscules (le VPS n'a pas été vérifié).
+- « Supprimer » = désactivation : l'email reste pris. Les comptes désactivés sont maintenant marqués dans la liste
+  avec une action **Réactiver**, et la création renvoie un message explicite si l'email appartient à un compte désactivé.
+- `PUT /api/users/[id]` : unicité de l'email (hors soi-même) et de `nom_utilisateur` contrôlées avant écriture.
+- `handleApiError` P2002 : le message nomme le champ en conflit quand Prisma le fournit.
+
+**Paiements :**
+- Nouvel onglet **Factures** (`/paiements/factures`) : liste avec recherche (n° facture, fournisseur, prestataire,
+  plaque, campagne, superviseur), bénéficiaires et montant lié. Le détail (`FactureDetailModal`) liste chaque
+  paiement avec son prestataire, sa campagne, son service, son montant et son statut, et signale l'écart avec le
+  montant de la facture. Le badge facture du tableau Paiements ouvre ce même détail.
+- Le filtre campagne de la page Paiements reprend `CampagneLotPicker` (badge service, renouvellements repliés,
+  recherche), avec la nouvelle option `allowClear` (« Toutes les campagnes »). Il charge toutes les pages :
+  l'ancien `limit=500` était plafonné à 200 par l'API, les campagnes suivantes manquaient.
+- Recherche libre partagée liste/export (`lib/business/paiementRecherche.ts`), mot par mot : ajoute plaque,
+  n° de campagne, service, entreprise du client, n° de facture et description.
+- L'export Excel applique aussi le filtre « avec / sans facture » (ignoré jusqu'ici).
+
+---
 ## 2026-11-17 — Rôles : routes encore verrouillées « admin » malgré les permissions
 
 **Pourquoi :** un superviseur à qui on avait donné « Modifier un prestataire » recevait « Accès refusé - Admin

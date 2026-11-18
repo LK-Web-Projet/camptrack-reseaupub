@@ -91,14 +91,26 @@ export async function PUT(
     // Préparer les données de mise à jour
     const updateData: any = { ...validation.data };
     
-    // Si l'email est modifié, vérifier qu'il n'existe pas déjà
+    // Si l'email est modifié, vérifier qu'aucun AUTRE utilisateur ne l'a (sans tenir compte des majuscules)
     if (updateData.email && updateData.email !== existingUser.email) {
-      const emailExists = await prisma.user.findUnique({
-        where: { email: updateData.email }
+      const emailExists = await prisma.user.findFirst({
+        where: { email: { equals: updateData.email, mode: "insensitive" }, id_user: { not: userId } },
+        select: { nom: true, prenom: true },
       });
-      
+
       if (emailExists) {
-        throw new AppError("Un utilisateur avec cet email existe déjà", 409);
+        throw new AppError(`Cet email est déjà utilisé par ${emailExists.prenom} ${emailExists.nom}`.trim(), 409);
+      }
+    }
+
+    // nom_utilisateur est unique : refuser proprement un nom déjà pris par un autre compte
+    if (updateData.nom_utilisateur && updateData.nom_utilisateur !== existingUser.nom_utilisateur) {
+      const nomPris = await prisma.user.findFirst({
+        where: { nom_utilisateur: updateData.nom_utilisateur, id_user: { not: userId } },
+        select: { id_user: true },
+      });
+      if (nomPris) {
+        throw new AppError("Ce nom d'utilisateur est déjà pris", 409);
       }
     }
 

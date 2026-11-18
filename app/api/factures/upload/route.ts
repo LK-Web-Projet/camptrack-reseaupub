@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { uploadToCloudinary } from "@/lib/cloudinary";
-import { requireRoles } from "@/lib/middleware/authMiddleware";
-import { ROLES } from "@/lib/permissions";
+import { requirePermission } from "@/lib/middleware/authMiddleware";
 import { formatAccepte, FORMATS_IMAGE, type FormatFichier } from "@/lib/utils/uploadValidation";
 
 const MAX_SIZE = 10 * 1024 * 1024; // 10 Mo
@@ -11,7 +10,7 @@ const FORMATS_DOCUMENT_FACTURE: FormatFichier[] = ["pdf"];
 
 export async function POST(request: NextRequest) {
   try {
-    const authCheck = await requireRoles(request, ROLES.paiements.ecriture);
+    const authCheck = await requirePermission(request, "factures.ecriture");
     if (!authCheck.ok) return authCheck.response;
 
     const formData = await request.formData();

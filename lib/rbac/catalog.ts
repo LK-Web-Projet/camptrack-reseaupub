@@ -116,11 +116,19 @@ export const PERMISSIONS_CATALOG: PermissionDefinition[] = [
   { code: "rapports_journaliers.rapports", nom: "Générer les synthèses journalières", module: "photos_terrain", type: "ACTION" },
 
   // --- Paiements ---
+  // Chaque action qui fait sortir de l'argent ou qui modifie une pièce comptable a son propre droit,
+  // pour pouvoir séparer qui prépare, qui paie et qui justifie (ex. un assistant qui saisit les
+  // factures sans pouvoir marquer quoi que ce soit comme payé).
   { code: "paiements.lecture", nom: "Consulter les paiements", module: "paiements", type: "ACTION" },
-  { code: "paiements.ecriture", nom: "Créer ou valider un paiement", module: "paiements", type: "ACTION" },
-  { code: "paiements.suppression", nom: "Annuler un paiement en attente / supprimer une facture", module: "paiements", type: "ACTION" },
+  { code: "paiements.export", nom: "Exporter les paiements (Excel)", module: "paiements", type: "ACTION" },
+  { code: "paiements.creation", nom: "Créer un paiement tiers", module: "paiements", type: "ACTION" },
+  { code: "paiements.ecriture", nom: "Enregistrer un versement / marquer un paiement comme payé", description: "Paiements prestataires (versement unitaire) et paiements superviseurs", module: "paiements", type: "ACTION" },
+  { code: "paiements.suppression", nom: "Annuler un paiement en attente", module: "paiements", type: "ACTION" },
   { code: "paiements.lots_export", nom: "Préparer et exporter un paiement groupé", module: "paiements", type: "ACTION" },
-  { code: "paiements.lots_validation", nom: "Valider ou annuler un paiement groupé", module: "paiements", type: "ACTION" },
+  { code: "paiements.lots_validation", nom: "Marquer payé ou annuler un paiement groupé", module: "paiements", type: "ACTION" },
+  { code: "factures.lecture", nom: "Consulter les factures et leurs paiements liés", module: "paiements", type: "ACTION" },
+  { code: "factures.ecriture", nom: "Ajouter une facture / l'associer à des paiements", module: "paiements", type: "ACTION" },
+  { code: "factures.suppression", nom: "Supprimer une facture", module: "paiements", type: "ACTION" },
   { code: "configurations_paiement.lecture", nom: "Consulter les configurations de paiement", module: "paiements", type: "ACTION" },
   { code: "configurations_paiement.ecriture", nom: "Modifier les configurations de paiement", module: "paiements", type: "ACTION", is_sensitive: true },
 
@@ -393,9 +401,13 @@ export const DEFAULT_ROLES: DefaultRoleDefinition[] = [
       "prestataires.export_momo",
       "incidents.lecture",
       "paiements.lecture",
+      "paiements.export",
+      "paiements.creation",
       "paiements.ecriture",
       "paiements.lots_export",
       "paiements.lots_validation",
+      "factures.lecture",
+      "factures.ecriture",
     ],
   },
 ];

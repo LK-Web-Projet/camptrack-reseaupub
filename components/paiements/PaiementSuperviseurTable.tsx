@@ -60,6 +60,7 @@ interface PaiementSuperviseurItem {
 export default function PaiementSuperviseurTable() {
   const { apiClient, hasPermission } = useAuth();
   const peutGerer = hasPermission("paiements.ecriture");
+  const peutAssocierFacture = hasPermission("factures.ecriture");
 
   const [paiements, setPaiements] = useState<PaiementSuperviseurItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -238,6 +239,7 @@ export default function PaiementSuperviseurTable() {
             <table className="min-w-full">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
+                  {peutAssocierFacture && (
                   <th className="px-4 py-3 text-center w-10">
                     <input
                       type="checkbox"
@@ -247,6 +249,7 @@ export default function PaiementSuperviseurTable() {
                       title="Tout sélectionner"
                     />
                   </th>
+                  )}
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Superviseur</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Campagne</th>
                   <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Période</th>
@@ -266,6 +269,7 @@ export default function PaiementSuperviseurTable() {
                       selectedIds.has(p.id_paiement_superviseur) ? "bg-[#d61353]/5 dark:bg-[#d61353]/10" : ""
                     }`}
                   >
+                    {peutAssocierFacture && (
                     <td className="px-4 py-3.5 text-center">
                       <input
                         type="checkbox"
@@ -274,6 +278,7 @@ export default function PaiementSuperviseurTable() {
                         className="rounded border-gray-300 dark:border-gray-600 text-[#d61353] focus:ring-[#d61353] cursor-pointer"
                       />
                     </td>
+                    )}
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-full bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center shrink-0">
@@ -355,7 +360,7 @@ export default function PaiementSuperviseurTable() {
       </div>
 
       {/* Barre d'action flottante pour la sélection */}
-      {selectedIds.size > 0 && (
+      {peutAssocierFacture && selectedIds.size > 0 && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-gray-900 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-4 border border-gray-700">
           <div className="flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-[#d61353] text-white text-xs font-bold flex items-center justify-center">

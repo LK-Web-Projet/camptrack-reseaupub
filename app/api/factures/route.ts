@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRoles } from "@/lib/middleware/authMiddleware";
-import { ROLES } from "@/lib/permissions";
+import { requirePermission } from "@/lib/middleware/authMiddleware";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import type { Prisma } from "@prisma/client";
 
 // GET /api/factures - Lister les factures
 export async function GET(request: NextRequest) {
   try {
-    const authCheck = await requireRoles(request, ROLES.paiements.lecture);
+    const authCheck = await requirePermission(request, "factures.lecture");
     if (!authCheck.ok) return authCheck.response;
 
     const { searchParams } = new URL(request.url);
@@ -17,14 +17,21 @@ export async function GET(request: NextRequest) {
 
     const search = searchParams.get("search")?.trim() || "";
 
-    const where: Record<string, unknown> = {};
-    if (search) {
-      where.OR = [
-        { numero_facture: { contains: search, mode: "insensitive" } },
-        { fournisseur_nom: { contains: search, mode: "insensitive" } },
-        { description: { contains: search, mode: "insensitive" } },
-      ];
-    }
+    // Recherche aussi sur les prestataires / campagnes des paiements liés, pour retrouver
+    // "la facture de tel prestataire"
+    const contient = { contains: search, mode: "insensitive" as const };
+    const where: Prisma.FactureWhereInput = search
+      ? {
+          OR: [
+            { numero_facture: contient },
+            { fournisseur_nom: contient },
+            { description: contient },
+            { paiements_prestataire: { some: { affectation: { prestataire: { OR: [{ nom: contient }, { prenom: contient }, { plaque: contient }] } } } } },
+            { paiements_prestataire: { some: { affectation: { campagne: { nom_campagne: contient } } } } },
+            { paiements_superviseur: { some: { superviseur: { OR: [{ nom: contient }, { prenom: contient }] } } } },
+          ],
+        }
+      : {};
 
     const [total, factures] = await Promise.all([
       prisma.facture.count({ where }),
@@ -37,6 +44,16 @@ export async function GET(request: NextRequest) {
               paiements_superviseur: true,
             },
           },
+          // Aperçu des bénéficiaires pour la liste (le détail complet est dans GET /api/factures/[id])
+          paiements_prestataire: {
+            select: {
+              paiement_final: true,
+              affectation: { select: { prestataire: { select: { nom: true, prenom: true } } } },
+            },
+          },
+          paiements_superviseur: {
+            select: { montant_total: true, superviseur: { select: { nom: true, prenom: true } } },
+          },
         },
         orderBy: { created_at: "desc" },
         skip,
@@ -45,7 +62,19 @@ export async function GET(request: NextRequest) {
     ]);
 
     return NextResponse.json({
-      factures,
+      factures: factures.map(({ paiements_prestataire, paiements_superviseur, ...f }) => {
+        const noms = [
+          ...paiements_prestataire.map((p) => `${p.affectation.prestataire.nom} ${p.affectation.prestataire.prenom}`.trim()),
+          ...paiements_superviseur.map((p) => `${p.superviseur.prenom} ${p.superviseur.nom}`.trim()),
+        ];
+        return {
+          ...f,
+          montant_lie:
+            paiements_prestataire.reduce((s, p) => s + p.paiement_final, 0) +
+            paiements_superviseur.reduce((s, p) => s + p.montant_total, 0),
+          beneficiaires: [...new Set(noms)],
+        };
+      }),
       pagination: {
         page,
         limit,
@@ -61,7 +90,7 @@ export async function GET(request: NextRequest) {
 // POST /api/factures - Créer une facture et lui associer un ou plusieurs paiements
 export async function POST(request: NextRequest) {
   try {
-    const authCheck = await requireRoles(request, ROLES.paiements.ecriture);
+    const authCheck = await requirePermission(request, "factures.ecriture");
     if (!authCheck.ok) return authCheck.response;
 
     const body = await request.json();

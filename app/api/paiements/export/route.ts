@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRoles } from "@/lib/middleware/authMiddleware";
-import { ROLES } from "@/lib/permissions";
+import { requirePermission } from "@/lib/middleware/authMiddleware";
 import { handleApiError } from "@/lib/utils/errorHandler";
 import * as XLSX from "xlsx";
+import type { Prisma } from "@prisma/client";
+import { conditionsRecherchePaiement } from "@/lib/business/paiementRecherche";
 
 // GET /api/paiements/export - Exporter tous les paiements (avec filtres) en Excel
 export async function GET(request: NextRequest) {
   try {
-    const authCheck = await requireRoles(request, ROLES.paiements.lecture);
+    const authCheck = await requirePermission(request, "paiements.export");
     if (!authCheck.ok) return authCheck.response;
 
     const { searchParams } = new URL(request.url);
@@ -35,24 +36,20 @@ export async function GET(request: NextRequest) {
       };
     }
 
-    const orConditions: object[] = [];
-    if (search) {
-      orConditions.push(
-        { affectation: { prestataire: { nom: { contains: search, mode: "insensitive" as const } } } },
-        { affectation: { prestataire: { prenom: { contains: search, mode: "insensitive" as const } } } },
-        { affectation: { prestataire: { contact: { contains: search, mode: "insensitive" as const } } } },
-        { affectation: { campagne: { nom_campagne: { contains: search, mode: "insensitive" as const } } } },
-        { affectation: { campagne: { client: { nom: { contains: search, mode: "insensitive" as const } } } } }
-      );
-    }
+    // Même filtre facture que la liste, sinon l'Excel ne correspond pas à l'écran
+    const avecFacture = searchParams.get("avec_facture");
+    if (avecFacture === "true") baseWhere.id_facture = { not: null };
+    else if (avecFacture === "false") baseWhere.id_facture = null;
+
+    const conditions: Prisma.PaiementPrestataireWhereInput[] = conditionsRecherchePaiement(search);
     if (campagneSearch) {
-      orConditions.push({
+      conditions.push({
         affectation: { campagne: { nom_campagne: { contains: campagneSearch, mode: "insensitive" as const } } },
       });
     }
 
-    const where =
-      orConditions.length > 0 ? { ...baseWhere, OR: orConditions } : baseWhere;
+    const where: Prisma.PaiementPrestataireWhereInput =
+      conditions.length > 0 ? { ...baseWhere, AND: conditions } : baseWhere;
 
     // Récupérer TOUS les paiements (sans pagination)
     const paiements = await prisma.paiementPrestataire.findMany({

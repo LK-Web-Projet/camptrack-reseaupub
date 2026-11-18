@@ -34,7 +34,8 @@ export async function POST(req: Request) {
 
     // Recherche utilisateur
     const user = await prisma.user.findFirst({
-      where: { email, is_active: true },
+      // Insensible à la casse : "Jean@x.com" et "jean@x.com" désignent le même compte
+      where: { email: { equals: email, mode: "insensitive" }, is_active: true },
       select: {
         id_user: true,
         nom: true,

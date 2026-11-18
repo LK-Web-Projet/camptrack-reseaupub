@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requirePermission, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import {
   paiementCreateSchema,
@@ -10,6 +10,8 @@ import {
   type PaiementQueryParams,
 } from "@/lib/validation/paiementSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import type { Prisma } from "@prisma/client";
+import { conditionsRecherchePaiement } from "@/lib/business/paiementRecherche";
 
 // GET /api/paiements - Lister tous les paiements avec filtres
 export async function GET(request: NextRequest) {
@@ -73,24 +75,16 @@ export async function GET(request: NextRequest) {
     }
 
     // Construire les critères OR de recherche (texte libre + campagne)
-    const orConditions: object[] = [];
-    if (search) {
-      orConditions.push(
-        { affectation: { prestataire: { nom: { contains: search, mode: 'insensitive' as const } } } },
-        { affectation: { prestataire: { prenom: { contains: search, mode: 'insensitive' as const } } } },
-        { affectation: { prestataire: { contact: { contains: search, mode: 'insensitive' as const } } } },
-        { affectation: { campagne: { nom_campagne: { contains: search, mode: 'insensitive' as const } } } },
-        { affectation: { campagne: { client: { nom: { contains: search, mode: 'insensitive' as const } } } } },
-      );
-    }
+    // Recherche libre (mot par mot, partagée avec l'export) + ancien filtre campagne par nom
+    const conditions: Prisma.PaiementPrestataireWhereInput[] = conditionsRecherchePaiement(search);
     if (campagneSearch) {
-      orConditions.push(
+      conditions.push(
         { affectation: { campagne: { nom_campagne: { contains: campagneSearch, mode: 'insensitive' as const } } } }
       );
     }
 
-    const where = orConditions.length > 0
-      ? { ...baseWhere, OR: orConditions }
+    const where: Prisma.PaiementPrestataireWhereInput = conditions.length > 0
+      ? { ...baseWhere, AND: conditions }
       : baseWhere;
 
     // Compter le total et récupérer les paiements paginés en parallèle
@@ -206,7 +200,7 @@ export async function GET(request: NextRequest) {
 // Ce endpoint est appelé automatiquement après la vérification du matériel
 export async function POST(request: NextRequest) {
   try {
-    const authCheck = await requireRoles(request, ROLES.paiements.ecriture);
+    const authCheck = await requirePermission(request, "paiements.creation");
     if (!authCheck.ok) return authCheck.response;
 
     const body = await request.json();

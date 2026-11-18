@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRoles, requirePermission } from "@/lib/middleware/authMiddleware";
-import { ROLES } from "@/lib/permissions";
+import { requirePermission } from "@/lib/middleware/authMiddleware";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { deleteFromCloudinary } from "@/lib/cloudinary";
 
@@ -11,7 +10,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.paiements.lecture);
+    const authCheck = await requirePermission(request, "factures.lecture");
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;
@@ -27,6 +26,9 @@ export async function GET(
                   select: {
                     id_campagne: true,
                     nom_campagne: true,
+                    numero_campagne: true,
+                    service: { select: { nom: true } },
+                    client: { select: { nom: true, entreprise: true } },
                   },
                 },
                 prestataire: {
@@ -35,6 +37,7 @@ export async function GET(
                     nom: true,
                     prenom: true,
                     contact: true,
+                    plaque: true,
                   },
                 },
               },
@@ -77,7 +80,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.paiements.ecriture);
+    const authCheck = await requirePermission(request, "factures.ecriture");
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;
@@ -173,7 +176,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requirePermission(request, "paiements.suppression");
+    const authCheck = await requirePermission(request, "factures.suppression");
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;
