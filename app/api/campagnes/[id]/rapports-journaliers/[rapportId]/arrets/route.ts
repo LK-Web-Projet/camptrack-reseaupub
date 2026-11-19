@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireCampagneLecture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { validateStrict } from "@/lib/validation/schemas";
 import { arretCreateSchema } from "@/lib/validation/rapportJournalierSchemas";
@@ -14,10 +14,10 @@ export async function POST(
   { params }: { params: Promise<{ id: string; rapportId: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.rapports_journaliers.ecriture);
+    const { id, rapportId } = await params;
+    const authCheck = await requireCampagneLecture(request, id, ROLES.rapports_journaliers.ecriture);
     if (!authCheck.ok) return authCheck.response;
 
-    const { id, rapportId } = await params;
     const rapport = await prisma.rapports_journaliers.findUnique({
       where: { id_rapport_journalier: rapportId },
       include: { _count: { select: { rapport_journalier_arrets: true } } },

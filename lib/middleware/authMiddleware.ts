@@ -3,6 +3,7 @@ import { verifyAccessToken } from "@/lib/auth/jwt";
 import { prisma } from "@/lib/prisma";
 import { getUserPermissionContext } from "@/lib/rbac/service";
 import { permissionDuGroupe } from "@/lib/permissions";
+import { estRestreintASesCampagnes, peutVoirCampagne } from "@/lib/rbac/perimetreCampagnes";
 
 type TokenPayloadShape = { jti?: string; userId?: string; sub?: string };
 
@@ -271,8 +272,7 @@ export async function requireCampagneEcriture(
     };
   }
 
-  const restreindre = authResult.user?.role?.restreindre_campagnes ?? (roleCode === "SUPERVISEUR_CAMPAGNE");
-  if (restreindre && campagne.id_superviseur !== authResult.user.id_user) {
+  if (estRestreintASesCampagnes(authResult.user) && campagne.id_superviseur !== authResult.user.id_user) {
     return {
       ok: false,
       response: NextResponse.json(
@@ -282,6 +282,29 @@ export async function requireCampagneEcriture(
     };
   }
 
+  return authResult;
+}
+
+/**
+ * Lecture d'une campagne précise : la permission, et pour un rôle restreint (superviseur) seulement
+ * les campagnes qu'il supervise ou a supervisées (voir lib/rbac/perimetreCampagnes).
+ */
+export async function requireCampagneLecture(
+  req: Request,
+  campagneId: string,
+  allowedRoles: readonly string[]
+): Promise<AuthResult> {
+  const authResult = await requireRoles(req, allowedRoles);
+  if (!authResult.ok) return authResult;
+  if (!(await peutVoirCampagne(authResult.user, campagneId))) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Accès refusé - Cette campagne ne fait pas partie de vos campagnes" },
+        { status: 403 }
+      ),
+    };
+  }
   return authResult;
 }
 

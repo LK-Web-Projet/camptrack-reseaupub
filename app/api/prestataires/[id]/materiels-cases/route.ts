@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
+import { estRestreintASesCampagnes, filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 
 // GET /api/prestataires/[id]/materiels-cases - Lister les états de matériel d'un prestataire
@@ -31,6 +32,10 @@ export async function GET(
     const where: Record<string, unknown> = { id_prestataire: id };
     if (penalite_appliquer !== null) {
       where.penalite_appliquer = penalite_appliquer === 'true';
+    }
+    // Superviseur (rôle restreint) : seulement les vérifications faites sur ses campagnes
+    if (estRestreintASesCampagnes(authCheck.user)) {
+      where.campagne = { is: filtreCampagnesVisibles(authCheck.user) };
     }
 
     // Récupérer les enregistrements

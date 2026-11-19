@@ -62,7 +62,11 @@ export const PERMISSIONS_CATALOG: PermissionDefinition[] = [
   // --- Campagnes ---
   { code: "campagnes.lecture", nom: "Consulter les campagnes", module: "campagnes", type: "ACTION" },
   { code: "campagnes.ecriture", nom: "Créer une campagne", module: "campagnes", type: "ACTION" },
-  { code: "campagnes.modification", nom: "Modifier une campagne", module: "campagnes", type: "ACTION" },
+  { code: "campagnes.modification", nom: "Modifier une campagne", description: "Description, objectif, image de couverture, statut, fichiers", module: "campagnes", type: "ACTION" },
+  // Droits séparés, réservés à l'admin par défaut (attribuables depuis l'écran Rôles) : un superviseur
+  // qui modifie « sa » campagne ne doit pas pouvoir en changer le client, les dates ni se la réattribuer.
+  { code: "campagnes.modification_infos", nom: "Modifier les informations de base d'une campagne", description: "Nom, client, service, lieu, dates, quantités, type, proforma", module: "campagnes", type: "ACTION" },
+  { code: "campagnes.superviseur", nom: "Changer le superviseur d'une campagne", module: "campagnes", type: "ACTION" },
   { code: "campagnes.renouvellement", nom: "Renouveler une campagne", module: "campagnes", type: "ACTION" },
   { code: "campagnes.suppression", nom: "Supprimer une campagne", module: "campagnes", type: "ACTION" },
   { code: "materiels_cases.lecture", nom: "Consulter les vérifications matérielles", module: "campagnes", type: "ACTION" },

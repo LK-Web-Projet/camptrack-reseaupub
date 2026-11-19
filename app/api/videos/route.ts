@@ -5,6 +5,7 @@ import { ROLES } from "@/lib/permissions";
 import { parsePagination } from "@/lib/utils/errorHandler";
 import { getVideoLectureUrl } from "@/lib/business/videoLecture";
 import { StatutAnalyseVideo, type Prisma } from "@prisma/client";
+import { estRestreintASesCampagnes, filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
 
 const STATUTS_ANALYSE_VALIDES = Object.values(StatutAnalyseVideo);
 
@@ -33,6 +34,8 @@ export async function GET(request: NextRequest) {
       ...(id_campagne ? { id_campagne } : {}),
       ...(id_lieu ? { id_lieu } : {}),
       ...(statutParam ? { statut_analyse: statutParam as StatutAnalyseVideo } : {}),
+      // Superviseur (rôle restreint) : vidéos de ses campagnes uniquement
+      ...(estRestreintASesCampagnes(authCheck.user) ? { campagne: { is: filtreCampagnesVisibles(authCheck.user) } } : {}),
     };
 
     const [total, videos] = await Promise.all([

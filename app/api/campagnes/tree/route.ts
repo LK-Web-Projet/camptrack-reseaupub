@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError } from "@/lib/utils/errorHandler";
+import { filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
 
 // Retourne toutes les campagnes organisées en arbre (racines -> renouvellements -> ...)
 export async function GET(request: NextRequest) {
@@ -27,6 +28,9 @@ export async function GET(request: NextRequest) {
     if (status) where.status = status;
     if (clientId) where.id_client = clientId;
     if (serviceId) where.id_service = serviceId;
+
+    // Superviseur (rôle restreint) : uniquement ses campagnes, actuelles ou passées
+    where.AND = [filtreCampagnesVisibles(authCheck.user)];
 
     const rows = await prisma.campagne.findMany({
       where,

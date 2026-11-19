@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
 
 export const dynamic = "force-dynamic";
 
@@ -98,6 +99,9 @@ export async function GET(request: NextRequest) {
     if (serviceId) {
       whereCampagne.id_service = serviceId;
     }
+
+    // Superviseur (rôle restreint) : uniquement ses campagnes, actuelles ou passées
+    whereCampagne.AND = [filtreCampagnesVisibles(authCheck.user)];
 
     const campagnes = await prisma.campagne.findMany({
       where: whereCampagne,

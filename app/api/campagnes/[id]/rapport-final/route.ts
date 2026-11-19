@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireCampagneLecture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError } from "@/lib/utils/errorHandler";
 import { buildRapportFinal } from "@/lib/business/rapportJournalierAggregation";
@@ -12,10 +12,10 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.rapports_journaliers.rapports);
+    const { id } = await params;
+    const authCheck = await requireCampagneLecture(request, id, ROLES.rapports_journaliers.rapports);
     if (!authCheck.ok) return authCheck.response;
 
-    const { id } = await params;
     const rapportFinal = await buildRapportFinal(id);
 
     return NextResponse.json({ rapportFinal });

@@ -42,13 +42,13 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
         apiClient("/api/clients?limit=500"),
         apiClient("/api/lieux?limit=500"),
         apiClient("/api/services?limit=500"),
-        apiClient("/api/users?type=SUPERVISEUR_CAMPAGNE"),
+        apiClient("/api/campagnes/superviseurs"),
         apiClient("/api/proformas"),
       ])
       if (cR.ok) setClients((await cR.json()).clients || [])
       if (lR.ok) setLieux((await lR.json()).lieux || [])
       if (sR.ok) setServices((await sR.json()).services || [])
-      if (suR.ok) setSuperviseurs((await suR.json()).users || [])
+      if (suR.ok) setSuperviseurs((await suR.json()).superviseurs || [])
       if (pR.ok) {
         const pData = await pR.json()
         const list = Array.isArray(pData) ? pData : (pData.proformas || pData.data || [])

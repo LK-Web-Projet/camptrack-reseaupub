@@ -9,7 +9,15 @@ import {
     Image,
 } from "@react-pdf/renderer";
 import { IMG_LOGO_MIXTE } from "@/lib/pdf-assets";
-import { getServiceCoverImage, getServiceLabels } from "@/lib/pdf-service-map";
+import { getServiceCoverImage, getServiceLabels, aUneImageDediee } from "@/lib/pdf-service-map";
+import {
+    FicheSuiviSlides,
+    PreuvesPrestatairesSlides,
+    fcfa,
+    montantPrestataire,
+    prestatairesRealises,
+    type FicheSuiviData,
+} from "@/components/reports/FicheSuiviTerrain";
 import { deriveReportPalette } from "@/lib/pdf-color";
 
 // ============================================================
@@ -532,8 +540,10 @@ export type ReportData = {
         imageCouverture?: string | null;
     };
     serviceNom: string;
-    /** Réglage du service. false → page tableau des prestataires au lieu des immatriculations et photos. */
+    /** Réglage du service. false → fiche de suivi terrain + preuves par prestataire (voir FicheSuiviTerrain). */
     necessiteVehicule?: boolean;
+    /** Fiche de suivi terrain, fournie par l'API pour les services sans véhicule. */
+    fiche?: FicheSuiviData | null;
     imageCouverture?: string | null;
     kpis: {
         nbPrestatairesCible: number | null;
@@ -546,6 +556,11 @@ export type ReportData = {
         plaque?: string | null;
         idVerification?: string | null;
         paiementFinal?: number | null;
+        /** Somme de tous les paiements non annulés de l'affectation. */
+        montantAPayer?: number | null;
+        statut?: string | null;
+        /** Photo finale après affichage (URL, puis data URI une fois préchargée). */
+        photo?: string | null;
     }>;
     visualEvidence: Array<{
         url: string;
@@ -597,21 +612,31 @@ const CoverSlide = ({
     coverImageOverride,
     customCoverImage,
     accentColor,
+    sansVehicule = false,
 }: {
     campagneNom: string;
     serviceNom: string;
     coverImageOverride?: string;
     customCoverImage?: string | null;
     accentColor?: string;
+    /** Format tableau : pas de photos dans le rapport, ni d'image tricycle par défaut. */
+    sansVehicule?: boolean;
 }) => {
-    const coverImg = coverImageOverride || customCoverImage || getServiceCoverImage(serviceNom);
     const labels   = getServiceLabels(serviceNom);
+    // Sans véhicule et sans image propre au service, l'image par défaut (un tricycle) serait hors sujet :
+    // la page de garde reste alors sur son fond de couleur.
+    const coverImg = coverImageOverride || customCoverImage
+        || (sansVehicule && !aUneImageDediee(serviceNom) ? null : getServiceCoverImage(serviceNom));
+    // Le format tableau n'a pas de photos : pas de mention de « preuves visuelles ».
+    const description = sansVehicule
+        ? `Synthèse de la campagne : indicateurs de couverture et liste nominative des ${labels.prestataires.toLowerCase()}.`
+        : labels.description;
     const palette  = accentColor ? deriveReportPalette(accentColor) : null;
     return (
         <Page size="A4" orientation="landscape" style={S.page}>
             <View style={palette ? [S.coverPage, { backgroundColor: palette.ink }] : S.coverPage}>
                 <View style={palette ? [S.coverBackground, { backgroundColor: palette.accent }] : S.coverBackground} />
-                <Image src={coverImg} style={S.coverTricycleImage} />
+                {coverImg && <Image src={coverImg} style={S.coverTricycleImage} />}
                 <View style={S.coverContent}>
                     <View>
                         <Image src={IMG_LOGO_MIXTE} style={S.coverLogo} />
@@ -619,7 +644,7 @@ const CoverSlide = ({
                     <View>
                         <Text style={S.coverMainTitle}>RAPPORT DE{'\n'}CAMPAGNE</Text>
                         <Text style={S.coverSubTitle}>{campagneNom}</Text>
-                        <Text style={S.coverDescription}>{labels.description}</Text>
+                        <Text style={S.coverDescription}>{description}</Text>
                     </View>
                     <View style={S.coverMeta}>
                         <View>
@@ -654,8 +679,14 @@ const CoverSlide = ({
 // ============================================================
 const StatsSlide = ({ data, accentColor }: { data: ReportData; accentColor?: string }) => {
     const palette = accentColor ? deriveReportPalette(accentColor) : null;
-    const tauxCouverture = ((data.kpis.totalPrestataires / (data.kpis.nbPrestatairesCible || 1)) * 100).toFixed(0);
+    // Format tableau : même décompte que le tableau des prestataires (affectations annulées exclues),
+    // pour que le client ne lise pas deux chiffres différents.
+    const deployes = data.necessiteVehicule === false
+        ? data.prestataires.filter((p) => p.statut !== "ANNULE").length
+        : data.kpis.totalPrestataires;
+    const tauxCouverture = ((deployes / (data.kpis.nbPrestatairesCible || 1)) * 100).toFixed(0);
     const labels = getServiceLabels(data.serviceNom);
+    const e = labels.feminin ? "e" : "";
 
     return (
         <Page size="A4" orientation="landscape" style={S.page}>
@@ -670,12 +701,12 @@ const StatsSlide = ({ data, accentColor }: { data: ReportData; accentColor?: str
                     {/* Première ligne - Objectifs */}
                     <View style={S.statsTableRow}>
                         <View style={S.statsTableCell}>
-                            <Text style={S.statsTableLabel}>{labels.prestataires} prévus</Text>
+                            <Text style={S.statsTableLabel}>{labels.prestataires} prévu{e}s</Text>
                             <Text style={S.statsTableValue}>{data.kpis.nbPrestatairesCible ?? "—"}</Text>
                         </View>
                         <View style={S.statsTableCell}>
-                            <Text style={S.statsTableLabel}>{labels.prestataires} déployés</Text>
-                            <Text style={accentColor ? [S.statsTableValue, S.statsTableValueAccent, { color: accentColor }] : [S.statsTableValue, S.statsTableValueAccent]}>{data.kpis.totalPrestataires}</Text>
+                            <Text style={S.statsTableLabel}>{labels.prestataires} déployé{e}s</Text>
+                            <Text style={accentColor ? [S.statsTableValue, S.statsTableValueAccent, { color: accentColor }] : [S.statsTableValue, S.statsTableValueAccent]}>{deployes}</Text>
                         </View>
                         <View style={[S.statsTableCell, S.statsTableCellLast]}>
                             <Text style={S.statsTableLabel}>Taux de couverture</Text>
@@ -818,11 +849,6 @@ const RecapPlaquesSlide = ({
 // 3 bis. TABLEAU DES PRESTATAIRES (services sans véhicule : vélos, moving board, hôtesses…)
 // Remplace la liste des immatriculations et l'album photo.
 // ============================================================
-// Séparateur de milliers = espace simple : toLocaleString("fr-FR") produit une espace fine
-// insécable que la police Helvetica du PDF n'affiche pas correctement.
-const fcfa = (n: number | null | undefined) =>
-    `${String(Math.round(n ?? 0)).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} FCFA`;
-
 const LIGNES_PAR_PAGE = 14;
 
 const PrestatairesTableSlide = ({
@@ -836,10 +862,10 @@ const PrestatairesTableSlide = ({
 }) => {
     const labels = getServiceLabels(serviceNom);
     const palette = accentColor ? deriveReportPalette(accentColor) : null;
-    const tries = [...prestataires].sort((a, b) =>
-        `${a.nom ?? ""} ${a.prenom ?? ""}`.localeCompare(`${b.nom ?? ""} ${b.prenom ?? ""}`, "fr", { sensitivity: "base" })
-    );
-    const total = tries.reduce((s, p) => s + (p.paiementFinal ?? 0), 0);
+    // Une affectation annulée n'a pas été réalisée : elle ne figure pas dans le rapport client.
+    const tries = prestatairesRealises(prestataires);
+    const montant = montantPrestataire;
+    const total = tries.reduce((s, p) => s + montant(p), 0);
     const pages: ReportData["prestataires"][] = [];
     for (let i = 0; i < tries.length; i += LIGNES_PAR_PAGE) pages.push(tries.slice(i, i + LIGNES_PAR_PAGE));
     if (pages.length === 0) pages.push([]);
@@ -850,7 +876,7 @@ const PrestatairesTableSlide = ({
         <>
             {pages.map((lignes, pageIdx) => (
                 <Page key={pageIdx} size="A4" orientation="landscape" style={S.page}>
-                    <Header title={labels.prestataires.toUpperCase()} />
+                    <Header title={`RÉCAPITULATIF DES MONTANTS — ${labels.prestataires.toUpperCase()}`} />
                     <View style={S.body}>
                         <View style={S.tableWrapper}>
                             <View style={enTete}>
@@ -866,7 +892,7 @@ const PrestatairesTableSlide = ({
                                         <Text style={[S.ptCell, S.ptColNum]}>{numero}</Text>
                                         <Text style={[S.ptCell, S.ptColNom, { fontFamily: F.bold }]}>{p.nom || "—"}</Text>
                                         <Text style={[S.ptCell, S.ptColPrenom]}>{p.prenom || "—"}</Text>
-                                        <Text style={[S.ptCell, S.ptColMontant, { fontFamily: F.bold }]}>{fcfa(p.paiementFinal)}</Text>
+                                        <Text style={[S.ptCell, S.ptColMontant, { fontFamily: F.bold }]}>{fcfa(montant(p))}</Text>
                                     </View>
                                 );
                             })}
@@ -1027,12 +1053,31 @@ export default function CampaignReport({ data, coverImageOverride, accentColor }
                 coverImageOverride={coverImageOverride}
                 customCoverImage={data.imageCouverture || data.campagne.imageCouverture}
                 accentColor={accentColor}
+                sansVehicule={data.necessiteVehicule === false}
             />
-            <StatsSlide data={data} accentColor={accentColor} />
             {data.necessiteVehicule === false ? (
-                <PrestatairesTableSlide prestataires={data.prestataires} serviceNom={data.serviceNom ?? ""} accentColor={accentColor} />
+                <>
+                    {/* Sans véhicule : fiche de suivi terrain, preuves par prestataire, récapitulatif des montants */}
+                    {data.fiche && (
+                        <FicheSuiviSlides
+                            fiche={data.fiche}
+                            campagneNom={data.campagne.nom ?? ""}
+                            serviceNom={data.serviceNom ?? ""}
+                            dateDebut={data.campagne.dateDebut}
+                            dateFin={data.campagne.dateFin}
+                            accentColor={accentColor}
+                        />
+                    )}
+                    <PreuvesPrestatairesSlides
+                        prestataires={data.prestataires}
+                        libelle={getServiceLabels(data.serviceNom ?? "").prestataires}
+                        accentColor={accentColor}
+                    />
+                    <PrestatairesTableSlide prestataires={data.prestataires} serviceNom={data.serviceNom ?? ""} accentColor={accentColor} />
+                </>
             ) : (
                 <>
+                    <StatsSlide data={data} accentColor={accentColor} />
                     <RecapPlaquesSlide prestataires={data.prestataires} serviceNom={data.serviceNom ?? ""} accentColor={accentColor} />
                     <AlbumDividerSlide accentColor={accentColor} />
                     <VisualEvidenceSlide visualEvidence={enhancedVisualEvidence} accentColor={accentColor} />

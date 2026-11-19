@@ -21,18 +21,27 @@ interface Campagne {
   lieu: { id_lieu: string; nom: string; ville?: string }
   service: { id_service: string; nom: string; description?: string }
   gestionnaire: { id_user: string; nom: string; prenom: string; email: string; type_user: string }
+  id_superviseur?: string | null
 }
+
+interface Superviseur { id_user: string; nom: string; prenom: string }
+const AUCUN = "__aucun__"
+/** Champs « informations de base » : permission campagnes.modification_infos (contrôlée aussi côté API). */
+const CHAMPS_INFOS = ["nom_campagne", "type_campagne", "id_client", "id_lieu", "id_service", "id_proforma", "date_debut", "date_fin", "quantite_service", "nbr_prestataire"] as const
 
 interface EditCampagneModalProps {
   isOpen: boolean; campagne: Campagne; onClose: () => void; onEditCampagne: () => void
 }
 
-const inputCls = "w-full px-3 h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 focus:border-[#d61353] transition"
+const inputCls = "disabled:opacity-60 disabled:cursor-not-allowed w-full px-3 h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 focus:border-[#d61353] transition"
 const labelCls = "block text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-1"
 const errCls = "text-red-500 text-xs mt-1"
 
 export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCampagne }: EditCampagneModalProps) {
-  const { apiClient } = useAuth()
+  const { apiClient, hasPermission } = useAuth()
+  const peutInfos = hasPermission("campagnes.modification_infos")
+  const peutSuperviseur = hasPermission("campagnes.superviseur")
+  const [superviseurs, setSuperviseurs] = useState<Superviseur[]>([])
   const [clients, setClients] = useState<Client[]>([])
   const [lieux, setLieux] = useState<Lieu[]>([])
   const [services, setServices] = useState<Service[]>([])
@@ -47,12 +56,14 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
   const fetchOptions = useCallback(async () => {
     setLoading(true)
     try {
-      const [cR, lR, sR, pR] = await Promise.all([
+      const [cR, lR, sR, pR, suR] = await Promise.all([
         apiClient("/api/clients?limit=500"),
         apiClient("/api/lieux?limit=500"),
         apiClient("/api/services?limit=500"),
         apiClient("/api/proformas"),
+        peutSuperviseur ? apiClient("/api/campagnes/superviseurs") : Promise.resolve(null),
       ])
+      if (suR?.ok) setSuperviseurs((await suR.json()).superviseurs || [])
       if (cR.ok) setClients((await cR.json()).clients || [])
       if (lR.ok) setLieux((await lR.json()).lieux || [])
       if (sR.ok) setServices((await sR.json()).services || [])
@@ -87,7 +98,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
       }
     } catch { /* ignore */ }
     finally { setLoading(false) }
-  }, [apiClient, campagne.id_proforma])
+  }, [apiClient, campagne.id_proforma, peutSuperviseur])
 
   useEffect(() => { if (isOpen) { fetchOptions(); setProformaSearch("") } }, [isOpen, fetchOptions])
 
@@ -113,6 +124,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
       id_proforma: campagne.id_proforma || "",
       quantite_service: campagne.quantite_service?.toString() || "",
       nbr_prestataire: campagne.nbr_prestataire?.toString() || "",
+      id_superviseur: campagne.id_superviseur || AUCUN,
     },
     validationSchema: Yup.object({
       nom_campagne: Yup.string().required("Champ obligatoire"),
@@ -127,15 +139,24 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
       nbr_prestataire: Yup.number().typeError("Nombre requis").nullable(),
     }),
     onSubmit: async (values) => {
+      // N'envoie que ce que l'utilisateur a le droit de modifier : les champs verrouillés ne partent
+      // pas (sinon une date renvoyée au format jour pourrait être vue comme « modifiée » par l'API).
+      const corpsRequete = (v: typeof values) => {
+        const { id_superviseur, ...reste } = v
+        const corps: Record<string, unknown> = {
+          ...reste,
+          quantite_service: v.quantite_service ? parseInt(v.quantite_service) : null,
+          nbr_prestataire: v.nbr_prestataire ? parseInt(v.nbr_prestataire) : null,
+        }
+        if (!peutInfos) for (const c of CHAMPS_INFOS) delete corps[c]
+        if (peutSuperviseur) corps.id_superviseur = id_superviseur === AUCUN ? null : id_superviseur
+        return corps
+      }
       setSubmitting(true)
       try {
         const res = await apiClient(`/api/campagnes/${campagne.id_campagne}`, {
           method: "PUT", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ...values,
-            quantite_service: values.quantite_service ? parseInt(values.quantite_service) : null,
-            nbr_prestataire: values.nbr_prestataire ? parseInt(values.nbr_prestataire) : null,
-          }),
+          body: JSON.stringify(corpsRequete(values)),
         })
         if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b?.error || `Erreur ${res.status}`) }
         toast.success("Campagne modifiée avec succès")
@@ -178,16 +199,42 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
         ) : (
           <form onSubmit={formik.handleSubmit} className="flex flex-col flex-1 overflow-hidden">
             <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
+              {!peutInfos && (
+                <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2">
+                  Les champs grisés (nom, client, service, lieu, dates, quantités, proforma) demandent la permission
+                  « Modifier les informations de base d&apos;une campagne ».
+                </p>
+              )}
+
+              {peutSuperviseur && (
+                <div>
+                  <label className={labelCls}>Superviseur</label>
+                  <Select value={formik.values.id_superviseur} onValueChange={v => formik.setFieldValue("id_superviseur", v)}>
+                    <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={AUCUN}>Aucun superviseur</SelectItem>
+                      {superviseurs.map(u => <SelectItem key={u.id_user} value={u.id_user}>{u.prenom} {u.nom}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  {formik.values.id_superviseur !== (campagne.id_superviseur || AUCUN) && (
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                      {campagne.id_superviseur
+                        ? "Changement en cours de campagne : l'ancien superviseur est payé jusqu'à hier et garde la campagne en lecture seule ; le nouveau est payé à partir d'aujourd'hui."
+                        : "Le paiement du superviseur sera créé pour toute la période de la campagne."}
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Nom *</label>
-                  <input type="text" name="nom_campagne" value={formik.values.nom_campagne} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                  <input type="text" name="nom_campagne" disabled={!peutInfos} value={formik.values.nom_campagne} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
                   {formik.touched.nom_campagne && formik.errors.nom_campagne && <p className={errCls}>{formik.errors.nom_campagne}</p>}
                 </div>
                 <div>
                   <label className={labelCls}>Type *</label>
-                  <Select value={formik.values.type_campagne} onValueChange={v => formik.setFieldValue("type_campagne", v)}>
+                  <Select disabled={!peutInfos} value={formik.values.type_campagne} onValueChange={v => formik.setFieldValue("type_campagne", v)}>
                     <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
                     <SelectContent><SelectItem value="MASSE">Masse</SelectItem><SelectItem value="PROXIMITE">Proximité</SelectItem></SelectContent>
                   </Select>
@@ -198,7 +245,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Client *</label>
-                  <Select value={formik.values.id_client} onValueChange={v => formik.setFieldValue("id_client", v)}>
+                  <Select disabled={!peutInfos} value={formik.values.id_client} onValueChange={v => formik.setFieldValue("id_client", v)}>
                     <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
                     <SelectContent>{clients.map(c => <SelectItem key={c.id_client} value={c.id_client}>{c.nom} {c.prenom}{c.entreprise ? ` (${c.entreprise})` : ""}</SelectItem>)}</SelectContent>
                   </Select>
@@ -221,7 +268,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Lieu *</label>
-                  <Select value={formik.values.id_lieu} onValueChange={v => formik.setFieldValue("id_lieu", v)}>
+                  <Select disabled={!peutInfos} value={formik.values.id_lieu} onValueChange={v => formik.setFieldValue("id_lieu", v)}>
                     <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
                     <SelectContent>{lieux.map(l => <SelectItem key={l.id_lieu} value={l.id_lieu}>{l.nom}{l.ville ? ` (${l.ville})` : ""}</SelectItem>)}</SelectContent>
                   </Select>
@@ -229,7 +276,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
                 </div>
                 <div>
                   <label className={labelCls}>Service *</label>
-                  <Select value={formik.values.id_service} onValueChange={v => formik.setFieldValue("id_service", v)}>
+                  <Select disabled={!peutInfos} value={formik.values.id_service} onValueChange={v => formik.setFieldValue("id_service", v)}>
                     <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
                     <SelectContent>{services.map(s => <SelectItem key={s.id_service} value={s.id_service}>{s.nom}</SelectItem>)}</SelectContent>
                   </Select>
@@ -255,6 +302,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
                     <button
                       type="button"
                       title="Détacher cette proforma"
+                      disabled={!peutInfos}
                       onClick={() => formik.setFieldValue("id_proforma", "")}
                       className="shrink-0 w-7 h-7 flex items-center justify-center rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition"
                     >
@@ -263,7 +311,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
                   </div>
                 ) : (
                   <>
-                    <Select value={formik.values.id_proforma} onValueChange={v => formik.setFieldValue("id_proforma", v)}>
+                    <Select disabled={!peutInfos} value={formik.values.id_proforma} onValueChange={v => formik.setFieldValue("id_proforma", v)}>
                       <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder={proformasError ? "Indisponible" : "Sélectionner"} /></SelectTrigger>
                       <SelectContent>
                         <div className="sticky top-0 z-10 bg-white dark:bg-gray-800 p-1.5" onKeyDown={e => e.stopPropagation()}>
@@ -303,12 +351,12 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Date début *</label>
-                  <input type="date" name="date_debut" value={formik.values.date_debut} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                  <input type="date" name="date_debut" disabled={!peutInfos} value={formik.values.date_debut} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
                   {formik.touched.date_debut && formik.errors.date_debut && <p className={errCls}>{formik.errors.date_debut}</p>}
                 </div>
                 <div>
                   <label className={labelCls}>Date fin *</label>
-                  <input type="date" name="date_fin" value={formik.values.date_fin} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                  <input type="date" name="date_fin" disabled={!peutInfos} value={formik.values.date_fin} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
                   {formik.touched.date_fin && formik.errors.date_fin && <p className={errCls}>{formik.errors.date_fin}</p>}
                 </div>
               </div>
@@ -316,12 +364,12 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelCls}>Quantité de service</label>
-                  <input type="number" name="quantite_service" value={formik.values.quantite_service} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                  <input type="number" name="quantite_service" disabled={!peutInfos} value={formik.values.quantite_service} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
                   {formik.touched.quantite_service && formik.errors.quantite_service && <p className={errCls}>{formik.errors.quantite_service}</p>}
                 </div>
                 <div>
                   <label className={labelCls}>Nombre de prestataires</label>
-                  <input type="number" name="nbr_prestataire" value={formik.values.nbr_prestataire} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                  <input type="number" name="nbr_prestataire" disabled={!peutInfos} value={formik.values.nbr_prestataire} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
                   {formik.touched.nbr_prestataire && formik.errors.nbr_prestataire && <p className={errCls}>{formik.errors.nbr_prestataire}</p>}
                 </div>
               </div>

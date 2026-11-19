@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { confirmUninstallation } from "@/lib/business/uninstallation";
 import { AppError } from "@/lib/utils/errorHandler";
-import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireRoles, requireCampagneEcriture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { z } from "zod";
 
@@ -27,6 +27,10 @@ export async function POST(req: NextRequest) {
         }
 
         const { id_campagne, id_prestataire, mode } = validation.data;
+
+        // Superviseur (rôle restreint) : seulement sur la campagne qu'il supervise
+        const accesCampagne = await requireCampagneEcriture(req, id_campagne, ROLES.desinstallation.ecriture);
+        if (!accesCampagne.ok) return accesCampagne.response;
 
         const result = await confirmUninstallation(id_campagne, id_prestataire, mode);
 

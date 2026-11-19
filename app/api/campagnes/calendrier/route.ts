@@ -4,6 +4,7 @@ import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError } from "@/lib/utils/errorHandler";
 import { Prisma } from "@prisma/client";
+import { filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
 
 /**
  * GET /api/campagnes/calendrier?year=YYYY
@@ -27,6 +28,9 @@ export async function GET(request: NextRequest) {
         { date_fin: { gte: start, lt: end } },
       ],
     };
+
+    // Superviseur (rôle restreint) : uniquement ses campagnes, actuelles ou passées
+    where.AND = [filtreCampagnesVisibles(authCheck.user)];
 
     const campagnes = await prisma.campagne.findMany({
       where,

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireCampagneLecture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { validateStrict } from "@/lib/validation/schemas";
 import {
@@ -30,10 +30,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.rapports_journaliers.lecture);
-    if (!authCheck.ok) return authCheck.response;
-
     const { id } = await params;
+    const authCheck = await requireCampagneLecture(request, id, ROLES.rapports_journaliers.lecture);
+    if (!authCheck.ok) return authCheck.response;
 
     const { searchParams } = new URL(request.url);
     const v = validateStrict(rapportJournalierFilterSchema, {
@@ -82,10 +81,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.rapports_journaliers.ecriture);
-    if (!authCheck.ok) return authCheck.response;
-
     const { id } = await params;
+    const authCheck = await requireCampagneLecture(request, id, ROLES.rapports_journaliers.ecriture);
+    if (!authCheck.ok) return authCheck.response;
 
     const campagne = await prisma.campagne.findUnique({
       where: { id_campagne: id },

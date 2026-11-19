@@ -40,11 +40,13 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
 };
 
 export default function CampagneTreeTable() {
-  const { apiClient, hasPermission, isAdmin } = useAuth();
+  const { apiClient, hasPermission, peutModifierCampagne } = useAuth();
   const peutCreer = hasPermission("campagnes.ecriture");
   const peutSupprimer = hasPermission("campagnes.suppression");
-  // La modification des informations de base d'une campagne est réservée à l'ADMIN (contrôlé côté API).
-  const canEdit = (_c: CampagneNode) => isAdmin;
+  // Même règle que l'API (requireCampagneEcriture) : permission « Modifier une campagne », et pour un
+  // superviseur seulement les campagnes dont il est le superviseur actuel. Le formulaire grise ensuite
+  // les informations de base sans la permission « Modifier les informations de base ».
+  const canEdit = (c: CampagneNode) => peutModifierCampagne(c.id_superviseur);
 
   const [roots, setRoots] = useState<CampagneNode[]>([]);
   const [loading, setLoading] = useState(false);

@@ -1,0 +1,60 @@
+import { UserType } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { AppError } from "@/lib/utils/errorHandler";
+import {
+  genererPaiementSuperviseur,
+  reassignerSuperviseur,
+  retirerSuperviseur,
+} from "@/lib/business/paiementSuperviseur";
+
+/**
+ * Change le superviseur d'une campagne (ou le retire avec `null`) en tenant le paiement superviseur à
+ * jour :
+ *  - première affectation : paiement pour toute la période ;
+ *  - changement en cours de campagne : l'ancien est payé jusqu'à la veille, le nouveau à partir
+ *    d'aujourd'hui (reassignerSuperviseur). L'ancien garde ainsi la campagne dans son historique
+ *    et peut encore la consulter (voir lib/rbac/perimetreCampagnes) ;
+ *  - retrait : l'ancien est payé pour les jours déjà faits (jusqu'à la veille) ;
+ *  - après la fin de campagne : correction, le nouveau reprend la période de l'ancien (refusé si déjà payée).
+ * Un paiement déjà réglé n'est jamais modifié (voir lib/business/paiementSuperviseur).
+ * Partagé par PATCH /api/campagnes/[id]/superviseur et le formulaire de modification (PUT).
+ */
+export async function changerSuperviseurCampagne(idCampagne: string, nouvelId: string | null) {
+  const campagne = await prisma.campagne.findUnique({
+    where: { id_campagne: idCampagne },
+    select: {
+      date_debut: true,
+      date_fin: true,
+      id_superviseur: true,
+      service: { select: { tarif_journalier_superviseur: true } },
+    },
+  });
+  if (!campagne) throw new AppError("Campagne non trouvée", 404);
+
+  const ancienId = campagne.id_superviseur;
+  if (ancienId === nouvelId) return; // rien ne change, paiements intacts
+
+  if (nouvelId) {
+    const user = await prisma.user.findUnique({ where: { id_user: nouvelId }, select: { type_user: true, is_active: true } });
+    if (!user) throw new AppError("Superviseur non trouvé", 404);
+    if (user.type_user !== UserType.SUPERVISEUR_CAMPAGNE) {
+      throw new AppError("L'utilisateur choisi n'est pas un superviseur", 400);
+    }
+    if (!user.is_active) throw new AppError("Ce superviseur est désactivé", 400);
+  }
+
+  const tarif = campagne.service?.tarif_journalier_superviseur ?? 0;
+  const debut = campagne.date_debut ? new Date(campagne.date_debut) : new Date();
+  const fin = campagne.date_fin ? new Date(campagne.date_fin) : new Date();
+
+  if (!nouvelId) {
+    if (ancienId) await retirerSuperviseur(prisma, idCampagne, ancienId, new Date());
+  } else if (ancienId) {
+    await reassignerSuperviseur(prisma, idCampagne, ancienId, nouvelId, debut, fin, tarif, new Date());
+  } else {
+    await genererPaiementSuperviseur(prisma, idCampagne, nouvelId, debut, fin, tarif);
+  }
+
+  // Après les paiements : un refus (ex. campagne terminée déjà payée) laisse la campagne inchangée
+  await prisma.campagne.update({ where: { id_campagne: idCampagne }, data: { id_superviseur: nouvelId } });
+}

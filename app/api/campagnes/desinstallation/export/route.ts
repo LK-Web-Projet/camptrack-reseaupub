@@ -3,6 +3,7 @@ import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError } from "@/lib/utils/errorHandler";
 import { getCampaignsForUninstallation } from "@/lib/business/uninstallation";
+import { filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
 import * as XLSX from "xlsx";
 
 // GET /api/campagnes/desinstallation/export - Exporter en Excel les prestataires
@@ -17,7 +18,7 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get("search")?.trim().toLowerCase() || "";
     const id_campagne = searchParams.get("id_campagne") || undefined;
 
-    const campagnes = await getCampaignsForUninstallation();
+    const campagnes = await getCampaignsForUninstallation(filtreCampagnesVisibles(authCheck.user));
 
     const fmtDate = (d: Date | string | null | undefined): string =>
       d ? new Date(d).toLocaleDateString("fr-FR") : "—";

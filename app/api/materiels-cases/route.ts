@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
-import { UserType } from "@prisma/client";
 import {
   materielsCaseCreateSchema,
   materielsCaseQuerySchema,
@@ -12,6 +11,7 @@ import {
 } from "@/lib/validation/materielsCaseSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { getConfigurationPaiement } from "@/lib/services/paiementConfig";
+import { estRestreintASesCampagnes, filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
 
 // GET /api/materiels-cases - Lister tous les états de matériel
 export async function GET(request: NextRequest) {
@@ -49,6 +49,8 @@ export async function GET(request: NextRequest) {
     const where: Record<string, unknown> = {};
 
     if (id_campagne) where.id_campagne = id_campagne;
+    // Superviseur (rôle restreint) : vérifications de ses campagnes uniquement
+    if (estRestreintASesCampagnes(authCheck.user)) where.campagne = { is: filtreCampagnesVisibles(authCheck.user) };
     if (id_prestataire) where.id_prestataire = id_prestataire;
     if (etat) where.etat = etat;
     if (penalite_appliquer !== undefined) {
@@ -168,8 +170,9 @@ export async function POST(request: NextRequest) {
         throw new AppError("Campagne non trouvée", 404);
       }
 
-      // Si l'utilisateur n'est pas ADMIN, vérifier qu'il est le superviseur assigné à cette campagne
-      if (authCheck.user.type_user !== UserType.ADMIN) {
+      // Rôle restreint (superviseur) : seulement sur la campagne qu'il supervise. Les autres rôles
+      // qui ont la permission materiels_cases.ecriture (contrôleur, opérationnel…) passent.
+      if (estRestreintASesCampagnes(authCheck.user)) {
         if (campagne.id_superviseur !== authCheck.user.id_user) {
           throw new AppError("Accès refusé - Vous n'êtes pas le superviseur de cette campagne", 403);
         }
@@ -177,7 +180,7 @@ export async function POST(request: NextRequest) {
 
       // Bloque tôt si aucune configuration de paiement n'existe pour ce service + type de client
       configPaiement = await getConfigurationPaiement(campagne.id_service, campagne.client.type_client);
-    } else if (authCheck.user.type_user !== UserType.ADMIN) {
+    } else if (estRestreintASesCampagnes(authCheck.user)) {
       throw new AppError("Une campagne est requise pour enregistrer un état de matériel", 400);
     }
 

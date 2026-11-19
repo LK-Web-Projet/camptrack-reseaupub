@@ -5,6 +5,120 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-19 — Paiements superviseur : corrections de calcul
+
+**Règle confirmée par l'utilisateur :** montant = tarif journalier du service × tous les jours calendaires de
+la période (bornes incluses, week-ends compris). Un paiement par superviseur et par période.
+
+**Corrigé (`lib/business/paiementSuperviseur.ts`) :**
+- Jours comptés à l'heure du Bénin (UTC+1) : le serveur tourne en UTC et les dates de campagne sont à minuit
+  local (23:00Z la veille), un changement fait le soir pouvait tomber sur le mauvais jour.
+- Changement de superviseur en cours de campagne : l'ancien était compté depuis le début de la CAMPAGNE, faux
+  dès le deuxième changement. Il est maintenant compté depuis le début de SA période.
+- Changement après la fin de campagne : l'ancien était payé au-delà de la fin et le nouveau recevait 1 jour.
+  C'est maintenant une correction (le nouveau reprend la période de l'ancien), refusée si elle est déjà payée.
+- Retrait du superviseur : annulait tout. Il est maintenant payé pour les jours faits (jusqu'à la veille),
+  annulé seulement avant le début, inchangé après la fin.
+- Un paiement PAYÉ ou PARTIEL n'est plus jamais modifié : note « Trop-perçu à régulariser » pour les jours
+  en moins, paiement complémentaire pour les jours en plus.
+- Nouveau `recalculerPaiementsSuperviseur` appelé quand les dates ou le statut d'une campagne changent (PUT
+  campagne, changement de statut) : le premier paiement suit le nouveau début, le dernier la nouvelle fin,
+  montants recalculés ; campagne annulée → paiements en attente annulés.
+- Le superviseur de la campagne n'est enregistré qu'après la mise à jour des paiements (un refus laisse la
+  campagne inchangée).
+
+**Reste à faire côté données :** les tarifs superviseur des services sont à 0 F (sauf SERVICEJOUR) : tout
+paiement superviseur créé vaut 0 F tant qu'ils ne sont pas renseignés dans la fiche de chaque service.
+
+---
+## 2026-11-19 — Données de démonstration (base Supabase de test)
+
+**Pourquoi :** les données de la base de test étaient presque toutes passées (34 campagnes terminées sur 35),
+impossible de tester les campagnes en cours, les paiements en attente ou le périmètre des superviseurs.
+
+`scripts/seed-demo.ts` ajoute un jeu réaliste centré sur le 19/11/2026 (Cotonou, FCFA) : 8 comptes de test
+(un par rôle, 4 superviseurs, mot de passe `Demo@2026`), 8 clients, 8 lieux, 151 prestataires, 15 campagnes
+(en cours, planifiées, terminées, annulée, un renouvellement, une campagne sans superviseur, un changement de
+superviseur le 14/11), affectations, paiements (en attente, partiels, payés, annulés), vérifications
+matérielles, rapports journaliers, une fiche de suivi, appels et incidents. Ajoute aussi les configurations
+de paiement manquantes (sans écraser les existantes). Repérage : e-mails `@demo.camptrack.bj`, prestataires
+`DEMO-…`. `scripts/seed-demo-nettoyage.ts` supprime tout ce jeu. Migrations du 17 et du 18/11 appliquées sur
+Supabase le même jour. **Ne pas lancer sur la base de production.**
+
+---
+## 2026-11-19 — Permissions campagnes : périmètre du superviseur, modification, superviseur, vérification matériel
+
+**Pourquoi :** plusieurs droits cochés dans l'écran Rôles n'avaient aucun effet, et un superviseur voyait
+toutes les campagnes.
+
+**Causes trouvées :**
+- Liste et détail des campagnes : aucun filtre pour les rôles « restreints à leurs campagnes ». Seule
+  l'écriture l'appliquait.
+- Liste des campagnes : bouton « Modifier » réservé à l'admin (`canEdit = isAdmin`), quel que soit le droit.
+- PUT campagne : nom, client, service, lieu, dates et quantités réservés à `type_user === ADMIN` en dur.
+- Vérification matériel (POST / PUT `/api/materiels-cases`) : tout non-admin devait être le superviseur
+  de la campagne, même un contrôleur à qui l'admin avait donné `materiels_cases.ecriture`.
+- Fiche campagne : les boutons (assigner, statut, photo, EquiTrack, vérification matériel, désinstallation,
+  renouvellement) dépendaient tous de `campagnes.modification` alors que l'API demande `prestataires.ecriture`,
+  `materiels_cases.ecriture`, `desinstallation.ecriture` ou `campagnes.renouvellement`.
+- Aucun champ superviseur dans le formulaire de modification ; la route qui le change (et répartit le
+  paiement) n'était appelée nulle part. Le formulaire de création chargeait les superviseurs via
+  `/api/users`, réservé à l'admin.
+
+**Règles retenues (validées par l'utilisateur) :**
+- Rôle restreint (profil superviseur, réglage « restreindre aux campagnes ») : voit les campagnes dont il est
+  le superviseur actuel, **et en lecture seule** celles qu'il a supervisées avant un changement (paiement
+  superviseur non annulé = jours effectués). N'écrit que sur sa campagne actuelle.
+- `campagnes.modification` : description, objectif, statut, image, fichiers.
+- Nouveau `campagnes.modification_infos` : nom, client, service, lieu, dates, quantités, type, proforma.
+- Nouveau `campagnes.superviseur` : changer le superviseur (formulaire de modification ou PATCH dédié).
+- Les deux nouveaux droits ne sont donnés à aucun rôle existant (admin seul par défaut), attribuables dans
+  l'écran Rôles.
+
+**Mise en œuvre :** `lib/rbac/perimetreCampagnes.ts` (`estRestreintASesCampagnes`, `filtreCampagnesVisibles`,
+`peutVoirCampagne`) + `requireCampagneLecture` dans le middleware. Appliqué à toutes les routes
+`/api/campagnes/[id]/…`, au rapport client, aux listes (campagnes, arbre, calendrier, statistiques, client,
+lieu, désinstallation, rapports journaliers multi-campagnes), aux photos terrain, vidéos et vérifications
+matérielles. Changement de superviseur factorisé dans `lib/business/changementSuperviseur.ts` (paiement de
+l'ancien jusqu'à la veille, du nouveau à partir du jour). Nouvelle route `GET /api/campagnes/superviseurs`.
+Front : `peutAgirSurCampagne(permission, idSuperviseur)` dans AuthContext ; chaque bouton demande le même
+droit que sa route. Upload des photos de vérification matériel : `materiels_cases.ecriture` (avant : tout
+utilisateur connecté). Désinstallation : un superviseur ne peut désinstaller que sur sa campagne.
+
+**Non modifié volontairement :** rapports journaliers, arrêts, photos terrain et envois vidéo restent
+modifiables par leur auteur ou l'admin (règle de propriété, pas de permission). Statistiques globales du
+tableau de bord non filtrées.
+
+---
+## 2026-11-19 — Fiche de suivi terrain : saisie avant génération + enregistrement en base
+
+**Pourquoi :** ne plus compléter la fiche à la main après impression. La personne qui génère le rapport client
+(services sans véhicule) remplit les champs dans la fenêtre de génération ; ils sont imprimés dans la fiche et
+gardés sur la campagne pour être retrouvés plus tard.
+
+**Base :** table `fiches_suivi_campagne` (modèle `FicheSuiviCampagne`, une ligne par campagne, suppression en
+cascade avec la campagne), migration `20261119143935_fiche_suivi_campagne` (création de table uniquement,
+appliquée au démarrage du conteneur). Champs texte : heures de début/fin, itinéraire, matériel, état avant,
+état après, visibilité, réaction du public, incidents, recommandations, retards, commentaire ; `flux`
+(FAIBLE / MOYEN / ELEVE) ; `id_utilisateur` = dernière personne à l'avoir modifiée.
+
+**API :** `GET` / `PUT /api/campagnes/[id]/fiche-suivi`, même droit que le rapport client
+(`statistiques.lecture`) : c'est la personne qui génère le rapport qui remplit la fiche. `PUT` nettoie la
+saisie (`lib/fiche-suivi.ts` : champs connus, 2 000 caractères max, vide → null). `GET /api/rapports/campagne/[id]`
+renvoie aussi `fiche.saisie`.
+
+**Interface :** le bouton « Rapport client » charge d'abord les données (« Préparation… »). Pour un service sans
+véhicule, la fenêtre « Personnaliser le rapport » s'élargit avec le formulaire (`FicheSuiviForm`), pré-rempli
+avec la dernière saisie, sinon avec les valeurs calculées (heures des rapports journaliers, matériel Equitrack,
+itinéraires). Bouton « Enregistrer et générer » : si l'enregistrement échoue, rien n'est généré et le
+formulaire reste ouvert. Le format avec véhicule ne change pas.
+
+**PDF :** saisie prioritaire sur les valeurs calculées ; un champ vide reste une ligne pointillée, et la
+mention « à compléter à la main » n'apparaît que s'il en reste. Section 4 en pleine largeur et sécable : un
+long texte continue sur une page de suite au lieu de déborder. Les caractères absents d'Helvetica (flèches,
+guillemets typographiques, emojis) sont convertis ou retirés. Cadres « Visa » retirés.
+
+---
 ## 2026-11-18 — Paiements : un droit par action
 
 **Pourquoi :** `paiements.ecriture` couvrait à lui seul la création d'un paiement tiers, l'enregistrement
@@ -61,6 +175,59 @@ entraient en collision (P2002 → message générique).
 - L'export Excel applique aussi le filtre « avec / sans facture » (ignoré jusqu'ici).
 
 ---
+## 2026-11-18 — Rapport client sans véhicule : fiche de suivi terrain + preuves par prestataire
+
+**Pourquoi :** le client veut, pour les services sans véhicule (vélos, flyers, moving board, hôtesses…), une
+« Fiche de suivi & rapport — Campagne terrain » imprimable, complétée à la main sur le terrain, suivie des
+preuves de déploiement (prestataires, montants, photos).
+
+**Nouvel ordre des pages (sans véhicule) :** page de garde → fiche de suivi (2 pages) → preuves de
+déploiement (une carte par prestataire : photo finale, nom, prénom, montant ; 4 par page ; total en bas) →
+récapitulatif des montants (tableau) → conclusion. La page « Indicateurs clés » est retirée de ce format,
+puisque la fiche la remplace. Le format avec véhicule ne change pas.
+
+**Fiche (`components/reports/FicheSuiviTerrain.tsx`)** : cinq sections (informations générales, équipe
+terrain, détail du déploiement, observations terrain, preuves). Ce que la plateforme connaît est pré-rempli,
+le reste donne des lignes pointillées ou des cases à cocher :
+- client, nom, période, superviseur et son téléphone, nombre d'agents (affectations non annulées), quantité
+  (`quantite_service`), type de support (`getServiceSupport` : Flyers, Vélos, Moving board…) ;
+- zone / lieux : lieu de la campagne, plus les lieux des itinéraires et des arrêts des rapports journaliers ;
+- heures de début et de fin : la plus tôt et la plus tardive des rapports journaliers, sinon à remplir ;
+- itinéraire : itinéraires des rapports journaliers, sinon à remplir ;
+- matériel utilisé et état après déploiement : équipements Equitrack de l'affectation (`equitrack_equipment_nom`,
+  `return_condition`) s'il y en a, sinon à remplir ;
+- photo Oui/Non (photo d'affichage, photo terrain ou photo d'arrêt) et vidéo Oui/Non (vidéo envoyée en entier),
+  cochés automatiquement ;
+- flux observé (Faible / Moyen / Élevé), visibilité, incidents, recommandations, retards : à la main.
+  Réaction du public et commentaire : à la main pour l'instant. Le PDF affiche déjà `reactionPublic` et
+  `commentaire` s'ils sont fournis, prévus pour une future saisie sur la plateforme.
+- Ajout non demandé : deux cadres « Visa du superviseur » et « Visa du client » sous la section 5 (retirés le
+  2026-11-19).
+
+**API** : `GET /api/rapports/campagne/[id]` renvoie `fiche` (calculée seulement sans véhicule : 3 requêtes de
+plus) et, pour chaque prestataire, `photo` (photo finale en URL absolue). Le bouton précharge ces photos.
+**react-pdf** : `Font.registerHyphenationCallback` désactive la coupure des mots avec tiret (« DÉ-PLOIEMENT »).
+Le réglage est global à tous les PDF générés après le chargement du module.
+
+## 2026-11-18 — Rapport client (format tableau) : annulés, montants, hôtesses, page de garde
+
+**Pourquoi :** points relevés à la relecture du format tableau (services sans véhicule) livré le 2026-11-17.
+
+**Quoi :**
+- **Affectations annulées exclues** du tableau, du total et du compteur « déployés » des indicateurs clés,
+  pour que les deux pages donnent le même chiffre. Le format avec véhicule ne change pas.
+- **Montant à payer** : somme de **tous** les paiements non annulés de l'affectation (`montantAPayer`, calculé
+  par `GET /api/rapports/campagne/[id]`). Avant, seul le premier paiement était lu (`paiement[0]`) : un bonus
+  ou un second paiement manquait au total.
+- **Hôtesses** : un service dont le nom contient « hôtesse » a maintenant ses propres libellés (« Hôtesses »,
+  accordés au féminin : prévues, déployées), au lieu du générique « Prestataires ».
+- **Page de garde** : la description ne parle plus de « preuves visuelles », puisque ce format n'a pas de photos.
+  Sans image choisie, sans image de campagne ni de service, et sans image propre au service (hôtesses ou
+  service inconnu), l'image par défaut du tricycle n'est plus affichée : la page reste sur son fond de couleur.
+  Pour avoir une image, on peut en téléverser une sur la campagne ou sur le service.
+- Pas de dédoublonnage : un prestataire ne peut être affecté qu'une fois par campagne (clé
+  `id_campagne + id_prestataire`).
+
 ## 2026-11-17 — Rôles : routes encore verrouillées « admin » malgré les permissions
 
 **Pourquoi :** un superviseur à qui on avait donné « Modifier un prestataire » recevait « Accès refusé - Admin

@@ -6,8 +6,10 @@ import { FileDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import CampaignReport from "@/components/reports/CampaignReport";
 import type { ReportData } from "@/components/reports/CampaignReport";
+import type { FicheSuiviData } from "@/components/reports/FicheSuiviTerrain";
+import type { FicheSaisie } from "@/lib/fiche-suivi";
 import ReportCustomizationModal, { type ReportCustomization } from "@/components/reports/ReportCustomizationModal";
-import { prechargerImagesCampagneRapport } from "@/lib/pdf-image-loader";
+import { prechargerImagesCampagneRapport, chargerUrlsEnBase64 } from "@/lib/pdf-image-loader";
 
 interface DownloadReportButtonProps {
     campagneId: string;
@@ -16,25 +18,85 @@ interface DownloadReportButtonProps {
     apiClient: (url: string, options?: RequestInit) => Promise<Response>;
 }
 
+type FicheEnregistree = FicheSaisie & { updated_at?: string | null; utilisateur?: { nom?: string | null; prenom?: string | null } | null };
+type DonneesBrutes = ReportData & { service?: { nom?: string } };
+
+/** Valeurs du formulaire : la saisie enregistrée, sinon ce que la plateforme a calculé. */
+function saisieInitiale(fiche: FicheSuiviData): FicheSaisie {
+    const s = (fiche.saisie ?? {}) as FicheSaisie;
+    const auto = (v: string[]) => (v.length ? v.join(", ") : null);
+    return {
+        ...s,
+        heure_debut: s.heure_debut ?? fiche.heureDebut,
+        heure_fin: s.heure_fin ?? fiche.heureFin,
+        materiel: s.materiel ?? auto(fiche.materiel),
+        etat_apres: s.etat_apres ?? auto(fiche.etatApres),
+        itineraire: s.itineraire ?? (fiche.itineraires.length ? fiche.itineraires.join(" | ") : null),
+    };
+}
+
+function infoEnregistrement(fiche: FicheEnregistree | null | undefined) {
+    if (!fiche?.updated_at) return null;
+    const qui = [fiche.utilisateur?.prenom, fiche.utilisateur?.nom].filter(Boolean).join(" ");
+    return `Dernière modification le ${new Date(fiche.updated_at).toLocaleDateString("fr-FR")}${qui ? ` par ${qui}` : ""}.`;
+}
+
 export default function DownloadReportButton({
     campagneId,
     campagneName,
     apiClient,
 }: DownloadReportButtonProps) {
     const [isGenerating, setIsGenerating] = useState(false);
-    const [showCustomization, setShowCustomization] = useState(false);
+    const [preparation, setPreparation] = useState(false);
+    const [enregistrement, setEnregistrement] = useState(false);
+    const [donnees, setDonnees] = useState<DonneesBrutes | null>(null);
 
-    const handleDownload = async (customization: ReportCustomization) => {
-        setShowCustomization(false);
-        setIsGenerating(true);
+    // 1. Données du rapport d'abord : elles disent si la fiche de suivi (sans véhicule) est à remplir
+    const ouvrir = async () => {
+        setPreparation(true);
         try {
-            // 1. Récupérer les données agrégées depuis l'API
             const res = await apiClient(`/api/rapports/campagne/${campagneId}?t=${Date.now()}`);
             if (!res.ok) {
                 const body = await res.json().catch(() => ({}));
                 throw new Error(body.error || `Erreur ${res.status} lors de la récupération des données du rapport`);
             }
-            const raw: ReportData & { service?: { nom?: string } } = (await res.json()).reportData;
+            setDonnees((await res.json()).reportData);
+        } catch (err) {
+            console.error("Erreur préparation rapport :", err);
+            alert(err instanceof Error ? err.message : "Une erreur est survenue lors de la préparation du rapport.");
+        } finally {
+            setPreparation(false);
+        }
+    };
+
+    const handleDownload = async (customization: ReportCustomization) => {
+        if (!donnees) return;
+        let raw = donnees;
+
+        // 2. Enregistrer la fiche de suivi sur la campagne avant de générer
+        if (customization.ficheSaisie && raw.fiche) {
+            setEnregistrement(true);
+            try {
+                const res = await apiClient(`/api/campagnes/${campagneId}/fiche-suivi`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(customization.ficheSaisie),
+                });
+                const body = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(body.error || `Erreur ${res.status} lors de l'enregistrement de la fiche`);
+                raw = { ...raw, fiche: { ...raw.fiche, saisie: body.fiche } };
+            } catch (err) {
+                console.error("Erreur enregistrement fiche de suivi :", err);
+                alert(err instanceof Error ? err.message : "La fiche de suivi n'a pas pu être enregistrée.");
+                return; // le formulaire reste ouvert, rien n'est perdu
+            } finally {
+                setEnregistrement(false);
+            }
+        }
+
+        setDonnees(null);
+        setIsGenerating(true);
+        try {
             const reportData: ReportData = {
                 ...raw,
                 serviceNom: raw.serviceNom || raw.service?.nom || "",
@@ -42,10 +104,23 @@ export default function DownloadReportButton({
                 visualEvidence: raw.necessiteVehicule === false ? [] : raw.visualEvidence,
             };
 
-            // 2. Pré-charger toutes les images via le proxy serveur (résout CORS + images noires)
-            const reportDataAvecImages = await prechargerImagesCampagneRapport(reportData);
+            // 3. Pré-charger toutes les images via le proxy serveur (résout CORS + images noires)
+            let reportDataAvecImages = await prechargerImagesCampagneRapport(reportData);
+            // Sans véhicule : les photos sont sur les cartes des prestataires (pas dans visualEvidence)
+            if (reportData.necessiteVehicule === false) {
+                const photos = await chargerUrlsEnBase64(
+                    reportData.prestataires.map((p) => p.photo).filter((u): u is string => !!u && !u.startsWith("data:"))
+                );
+                reportDataAvecImages = {
+                    ...reportDataAvecImages,
+                    prestataires: reportDataAvecImages.prestataires.map((p) => ({
+                        ...p,
+                        photo: p.photo ? (photos.get(p.photo) ?? p.photo) : p.photo,
+                    })),
+                };
+            }
 
-            // 3. Générer le PDF côté client avec React-PDF, avec les personnalisations choisies
+            // 4. Générer le PDF côté client avec React-PDF, avec les personnalisations choisies
             const blob = await pdf(
                 <CampaignReport
                     data={reportDataAvecImages}
@@ -54,7 +129,7 @@ export default function DownloadReportButton({
                 />
             ).toBlob();
 
-            // 4. Déclencher le téléchargement
+            // 5. Déclencher le téléchargement
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
@@ -74,16 +149,16 @@ export default function DownloadReportButton({
     return (
         <>
             <Button
-                onClick={() => setShowCustomization(true)}
-                disabled={isGenerating}
+                onClick={ouvrir}
+                disabled={isGenerating || preparation}
                 variant="outline"
                 className="flex items-center gap-2 border-[#d61353] text-[#d61353] hover:bg-[#d61353]/10 hover:text-[#d61353]"
                 id="download-report-btn"
             >
-                {isGenerating ? (
+                {isGenerating || preparation ? (
                     <>
                         <Loader2 className="w-4 h-4 animate-spin" />
-                        Génération…
+                        {preparation ? "Préparation…" : "Génération…"}
                     </>
                 ) : (
                     <>
@@ -92,9 +167,15 @@ export default function DownloadReportButton({
                     </>
                 )}
             </Button>
-            {showCustomization && (
+            {donnees && (
                 <ReportCustomizationModal
-                    onCancel={() => setShowCustomization(false)}
+                    ficheSuivi={
+                        donnees.necessiteVehicule === false && donnees.fiche
+                            ? { initiale: saisieInitiale(donnees.fiche), info: infoEnregistrement(donnees.fiche.saisie as FicheEnregistree) }
+                            : undefined
+                    }
+                    enCours={enregistrement}
+                    onCancel={() => setDonnees(null)}
                     onConfirm={handleDownload}
                 />
             )}

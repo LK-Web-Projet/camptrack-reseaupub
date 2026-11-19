@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRoles, requireCampagneEcriture } from "@/lib/middleware/authMiddleware";
+import { getUserPermissionContext } from "@/lib/rbac/service";
+import { changerSuperviseurCampagne } from "@/lib/business/changementSuperviseur";
+import { recalculerPaiementsSuperviseur } from "@/lib/business/paiementSuperviseur";
+import { requireCampagneEcriture, requireCampagneLecture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { campagneUpdateSchema, validateData } from "@/lib/validation/campagneSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
-import { UserType } from "@prisma/client";
 import { getProforma } from "@/lib/integrations/proformaClient";
 import { genererNumeroRenouvellement } from "@/lib/business/numeroCampagne";
 import { syncEquitrackEquipementStatus } from "@/lib/business/equitrackSync";
@@ -15,10 +17,10 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.campagnes.lecture);
+    const { id } = await params;
+    const authCheck = await requireCampagneLecture(request, id, ROLES.campagnes.lecture);
     if (!authCheck.ok) return authCheck.response;
 
-    const { id } = await params;
     const campagneId = id;
 
     const campagne = await prisma.campagne.findUnique({
@@ -255,9 +257,12 @@ export async function PUT(
       throw new AppError("Campagne non trouvée", 404);
     }
 
-    // Seul l'ADMIN peut modifier les informations de base de la campagne (nom, client, service, lieu, dates, prestataire/quantité, etc.).
-    // Le superviseur ne peut modifier que les éléments opérationnels (description, objectif, image de couverture).
-    if (authCheck.user.type_user !== UserType.ADMIN) {
+    // Informations de base (nom, client, service, lieu, dates, quantités…) : droit séparé
+    // `campagnes.modification_infos` (admin seul par défaut). Avec `campagnes.modification` seul, on ne
+    // modifie que les éléments opérationnels (description, objectif, statut, image de couverture).
+    const permCtx = await getUserPermissionContext(authCheck.user.id_user);
+    const peut = (code: string) => permCtx.isAdmin || permCtx.hasPermission(code);
+    if (!peut("campagnes.modification_infos")) {
       const BASE_FIELDS = [
         'nom_campagne',
         'id_client',
@@ -281,32 +286,20 @@ export async function PUT(
       });
 
       if (modifiedBaseFields.length > 0) {
-        throw new AppError("Seul un administrateur peut modifier les informations de base de la campagne", 403);
+        throw new AppError(
+          "Vous n'avez pas le droit de modifier les informations de base de la campagne (permission « Modifier les informations de base d'une campagne »)",
+          403
+        );
       }
     }
 
-    // Seul l'ADMIN réaffecte une campagne : un superviseur pourrait sinon la céder ou se l'attribuer.
-    if (
-      authCheck.user.type_user !== UserType.ADMIN &&
-      validation.data.id_superviseur !== undefined &&
-      validation.data.id_superviseur !== existingCampagne.id_superviseur
-    ) {
-      throw new AppError("Seul un administrateur peut changer le superviseur d'une campagne", 403);
-    }
-
-    // Vérifier le superviseur si fourni dans la mise à jour
-    if (validation.data.id_superviseur) {
-      const superviseur = await prisma.user.findUnique({
-        where: { id_user: validation.data.id_superviseur }
-      });
-
-      if (!superviseur) {
-        throw new AppError("Superviseur non trouvé", 404);
-      }
-
-      if (superviseur.type_user !== UserType.SUPERVISEUR_CAMPAGNE) {
-        throw new AppError("L'utilisateur spécifié n'est pas un superviseur", 400);
-      }
+    // Changement de superviseur : droit `campagnes.superviseur` (admin seul par défaut). Traité à part
+    // pour tenir le paiement superviseur à jour (répartition entre l'ancien et le nouveau).
+    const { id_superviseur: nouveauSuperviseur, ...donnees } = validation.data;
+    const superviseurChange =
+      nouveauSuperviseur !== undefined && (nouveauSuperviseur || null) !== existingCampagne.id_superviseur;
+    if (superviseurChange && !peut("campagnes.superviseur")) {
+      throw new AppError("Vous n'avez pas le droit de changer le superviseur d'une campagne", 403);
     }
 
     // Vérifier que la proforma existe si fournie
@@ -314,9 +307,13 @@ export async function PUT(
       await getProforma(validation.data.id_proforma);
     }
 
+    if (superviseurChange) {
+      await changerSuperviseurCampagne(campagneId, nouveauSuperviseur || null);
+    }
+
     const updatedCampagne = await prisma.campagne.update({
       where: { id_campagne: campagneId },
-      data: validation.data,
+      data: donnees,
       select: {
         id_campagne: true,
         nom_campagne: true,
@@ -356,6 +353,15 @@ export async function PUT(
       }
     });
 
+    // Dates ou statut changés : les paiements superviseur suivent (période, montants, annulation)
+    const datesOuStatutChanges =
+      (donnees.date_debut !== undefined && new Date(donnees.date_debut).getTime() !== existingCampagne.date_debut.getTime()) ||
+      (donnees.date_fin !== undefined && new Date(donnees.date_fin).getTime() !== existingCampagne.date_fin.getTime()) ||
+      (donnees.status !== undefined && donnees.status !== existingCampagne.status);
+    if (datesOuStatutChanges) {
+      await recalculerPaiementsSuperviseur(prisma, campagneId);
+    }
+
     return NextResponse.json({
       message: "Campagne modifiée avec succès",
       campagne: updatedCampagne
@@ -372,10 +378,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.campagnes.suppression);
+    const { id } = await params;
+    const authCheck = await requireCampagneLecture(request, id, ROLES.campagnes.suppression);
     if (!authCheck.ok) return authCheck.response;
 
-    const { id } = await params;
     const campagneId = id;
 
     const existingCampagne = await prisma.campagne.findUnique({

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import { AppError } from "@/lib/utils/errorHandler";
 import { getConfigurationPaiement } from "@/lib/services/paiementConfig";
 
@@ -209,7 +210,8 @@ export async function confirmUninstallation(
 /**
  * Récupère les campagnes terminées nécessitant une désinstallation.
  */
-export async function getCampaignsForUninstallation() {
+/** `filtre` : restriction supplémentaire (ex. périmètre d'un superviseur, voir lib/rbac/perimetreCampagnes). */
+export async function getCampaignsForUninstallation(filtre: Prisma.CampagneWhereInput = {}) {
   const now = new Date();
 
   // On cherche les campagnes terminées ou dont la date de fin est passée
@@ -228,7 +230,8 @@ export async function getCampaignsForUninstallation() {
       // Mais idéalement on veut celles qui ont au moins une affectation
       affectations: {
         some: {}
-      }
+      },
+      AND: [filtre],
     },
     include: {
       client: {

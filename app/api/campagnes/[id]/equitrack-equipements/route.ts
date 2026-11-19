@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireCampagneLecture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { listAvailableEquipment } from "@/lib/integrations/equitrackClient";
@@ -12,10 +12,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.prestataires.ecriture);
-    if (!authCheck.ok) return authCheck.response;
-
     const { id } = await params;
+    const authCheck = await requireCampagneLecture(request, id, ROLES.prestataires.ecriture);
+    if (!authCheck.ok) return authCheck.response;
 
     const campagne = await prisma.campagne.findUnique({
       where: { id_campagne: id },

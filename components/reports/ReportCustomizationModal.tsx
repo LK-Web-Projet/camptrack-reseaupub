@@ -1,19 +1,27 @@
 "use client"
 
 import { useState } from "react"
-import { X, RotateCcw } from "lucide-react"
+import { X, RotateCcw, Loader2 } from "lucide-react"
 import PhotoZone, { type PhotoPreview } from "@/components/shared/PhotoZone"
 import { isValidHexColor } from "@/lib/pdf-color"
+import FicheSuiviForm from "@/components/reports/FicheSuiviForm"
+import type { FicheSaisie } from "@/lib/fiche-suivi"
 
 export interface ReportCustomization {
   /** Data URI (base64) de l'image de couverture choisie — jamais envoyée/stockée côté serveur. */
   coverImageDataUrl?: string
   /** Couleur d'accent hexadécimale, uniquement si différente de la valeur par défaut. */
   accentColor?: string
+  /** Fiche de suivi terrain saisie (rapport client sans véhicule uniquement) — enregistrée sur la campagne. */
+  ficheSaisie?: FicheSaisie
 }
 
 export interface ReportCustomizationModalProps {
   defaultAccentColor?: string
+  /** Affiche le formulaire de la fiche de suivi terrain, pré-rempli avec ces valeurs. */
+  ficheSuivi?: { initiale: FicheSaisie; info?: string | null }
+  /** Enregistrement / génération en cours : boutons désactivés. */
+  enCours?: boolean
   onCancel: () => void
   onConfirm: (customization: ReportCustomization) => void
 }
@@ -31,11 +39,14 @@ function fileToDataUrl(file: File): Promise<string> {
 
 export default function ReportCustomizationModal({
   defaultAccentColor = DEFAULT_REPORT_ACCENT_COLOR,
+  ficheSuivi,
+  enCours = false,
   onCancel,
   onConfirm,
 }: ReportCustomizationModalProps) {
   const [preview, setPreview] = useState<PhotoPreview | null>(null)
   const [accentColor, setAccentColor] = useState(defaultAccentColor)
+  const [fiche, setFiche] = useState<FicheSaisie>(ficheSuivi?.initiale ?? {})
 
   function handleAddPhoto(files: File[]) {
     const file = files[0]
@@ -54,25 +65,29 @@ export default function ReportCustomizationModal({
       coverImageDataUrl,
       // Une saisie manuelle invalide retombe sur la couleur par défaut
       accentColor: accentColor !== defaultAccentColor && isValidHexColor(accentColor) ? accentColor.trim() : undefined,
+      ficheSaisie: ficheSuivi ? fiche : undefined,
     })
   }
 
+  // Image et couleur par défaut ; la fiche saisie est gardée
   function handleUseDefaults() {
     if (preview) URL.revokeObjectURL(preview.preview)
-    onConfirm({})
+    onConfirm({ ficheSaisie: ficheSuivi ? fiche : undefined })
   }
 
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-md w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+      <div className={`bg-white dark:bg-gray-800 rounded-xl shadow-xl ${ficheSuivi ? "max-w-2xl" : "max-w-md"} w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto`}>
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-gray-900 dark:text-white">Personnaliser le rapport</h3>
-          <button type="button" onClick={onCancel} className="text-gray-400 hover:text-gray-600 transition">
+          <button type="button" onClick={onCancel} disabled={enCours} className="text-gray-400 hover:text-gray-600 transition disabled:opacity-50">
             <X className="w-5 h-5" />
           </button>
         </div>
         <p className="text-sm text-gray-500 dark:text-gray-400 -mt-3">
-          Ces réglages s&apos;appliquent uniquement à ce PDF — rien n&apos;est enregistré.
+          {ficheSuivi
+            ? "L'image et la couleur s'appliquent uniquement à ce PDF. La fiche de suivi est enregistrée sur la campagne."
+            : "Ces réglages s'appliquent uniquement à ce PDF — rien n'est enregistré."}
         </p>
 
         <PhotoZone
@@ -115,20 +130,29 @@ export default function ReportCustomizationModal({
           </div>
         </div>
 
+        {ficheSuivi && (
+          <div className="border-t border-gray-100 dark:border-gray-700 pt-5">
+            <FicheSuiviForm valeur={fiche} onChange={setFiche} infoEnregistrement={ficheSuivi.info} />
+          </div>
+        )}
+
         <div className="flex items-center justify-end gap-2 pt-2">
           <button
             type="button"
+            disabled={enCours}
             onClick={handleUseDefaults}
-            className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition"
+            className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition disabled:opacity-50"
           >
             Valeurs par défaut
           </button>
           <button
             type="button"
+            disabled={enCours}
             onClick={handleConfirm}
-            className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] text-white text-sm font-semibold rounded-lg shadow-sm transition"
+            className="px-5 h-9 inline-flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white text-sm font-semibold rounded-lg shadow-sm transition disabled:opacity-60"
           >
-            Générer le rapport
+            {enCours && <Loader2 className="w-4 h-4 animate-spin" />}
+            {ficheSuivi ? "Enregistrer et générer" : "Générer le rapport"}
           </button>
         </div>
       </div>

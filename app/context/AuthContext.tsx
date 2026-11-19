@@ -40,6 +40,8 @@ export type AuthContextType = {
   hasPermission: (permission: string) => boolean
   can: (module: string, action: string) => boolean
   peutModifierCampagne: (idSuperviseur: string | null | undefined) => boolean
+  /** Action d'écriture sur une campagne : la permission, et pour un superviseur seulement sa campagne. */
+  peutAgirSurCampagne: (permission: string, idSuperviseur: string | null | undefined) => boolean
   permissions: string[]
   isAdmin: boolean
 }
@@ -265,11 +267,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Même règle que requireCampagneEcriture côté serveur : la permission, et pour un rôle restreint
   // (superviseur) seulement les campagnes dont il est le superviseur.
-  const peutModifierCampagne = useCallback((idSuperviseur: string | null | undefined): boolean => {
+  const peutAgirSurCampagne = useCallback((permission: string, idSuperviseur: string | null | undefined): boolean => {
     if (isAdmin) return true;
-    if (!hasPermission("campagnes.modification")) return false;
+    if (!hasPermission(permission)) return false;
     return !user?.restreindre_campagnes || (!!idSuperviseur && idSuperviseur === user.id_user);
   }, [isAdmin, hasPermission, user]);
+
+  const peutModifierCampagne = useCallback(
+    (idSuperviseur: string | null | undefined): boolean => peutAgirSurCampagne("campagnes.modification", idSuperviseur),
+    [peutAgirSurCampagne]
+  );
 
   return (
     <AuthContext.Provider
@@ -283,6 +290,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         hasPermission,
         can,
         peutModifierCampagne,
+        peutAgirSurCampagne,
         permissions,
         isAdmin,
       }}

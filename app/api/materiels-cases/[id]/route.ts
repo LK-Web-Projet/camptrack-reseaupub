@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
-import { UserType } from "@prisma/client";
+import { estRestreintASesCampagnes, peutVoirCampagne } from "@/lib/rbac/perimetreCampagnes";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { materielsCaseUpdateSchema, validateData } from "@/lib/validation/materielsCaseSchemas";
 import { getConfigurationPaiement } from "@/lib/services/paiementConfig";
@@ -56,6 +56,14 @@ export async function GET(
       throw new AppError("État de matériel non trouvé", 404);
     }
 
+    // Superviseur (rôle restreint) : seulement les vérifications de ses campagnes
+    if (
+      estRestreintASesCampagnes(authCheck.user) &&
+      !(materiels_case.id_campagne && (await peutVoirCampagne(authCheck.user, materiels_case.id_campagne)))
+    ) {
+      throw new AppError("Accès refusé - Cette campagne ne fait pas partie de vos campagnes", 403);
+    }
+
     return NextResponse.json({ materiels_case });
 
   } catch (error) {
@@ -90,17 +98,18 @@ export async function PUT(
       throw new AppError("État de matériel non trouvé", 404);
     }
 
-    // Si l'utilisateur n'est pas ADMIN, vérifier qu'il est le superviseur assigné à la campagne
-    if (authCheck.user.type_user !== UserType.ADMIN) {
-      const campagneId = validation.data.id_campagne ?? existingRecord.id_campagne;
-      if (!campagneId) {
+    // Rôle restreint (superviseur) : seulement sur la campagne qu'il supervise (avant ET après
+    // modification). Les autres rôles qui ont materiels_cases.ecriture passent.
+    if (estRestreintASesCampagnes(authCheck.user)) {
+      const campagneIds = [...new Set([existingRecord.id_campagne, validation.data.id_campagne ?? existingRecord.id_campagne])];
+      if (campagneIds.some((c) => !c)) {
         throw new AppError("Accès refusé", 403);
       }
-      const camp = await prisma.campagne.findUnique({
-        where: { id_campagne: campagneId },
+      const camps = await prisma.campagne.findMany({
+        where: { id_campagne: { in: campagneIds as string[] } },
         select: { id_superviseur: true }
       });
-      if (camp?.id_superviseur !== authCheck.user.id_user) {
+      if (camps.length !== campagneIds.length || camps.some((c) => c.id_superviseur !== authCheck.user.id_user)) {
         throw new AppError("Accès refusé - Vous n'êtes pas le superviseur de cette campagne", 403);
       }
     }

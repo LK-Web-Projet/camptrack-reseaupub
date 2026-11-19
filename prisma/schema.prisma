@@ -21,6 +21,7 @@ model User {
   created_at                  DateTime               @default(now())
   updated_at                  DateTime               @updatedAt
   appels                      Appel[]
+  fiches_suivi                FicheSuiviCampagne[]
   campagnes                   Campagne[]
   campagnes_supervisees       Campagne[]             @relation("CampagneSuperviseur")
   documents                   DocumentService[]
@@ -259,11 +260,38 @@ model Campagne {
   videos               Video[]
   lots_paiement        LotPaiement[]
   paiements_superviseur PaiementSuperviseur[]
+  fiche_suivi          FicheSuiviCampagne?
 
   @@index([status])
   @@index([date_fin])
   @@index([status, date_fin])
   @@map("campagnes")
+}
+
+/// Fiche de suivi terrain du rapport client (services sans véhicule) : ce que la personne qui génère
+/// le rapport saisit à la place de l'écriture à la main. Une par campagne, réutilisée à chaque génération.
+model FicheSuiviCampagne {
+  id_campagne      String    @id
+  heure_debut      String?
+  heure_fin        String?
+  itineraire       String?
+  materiel         String?
+  etat_avant       String?
+  etat_apres       String?
+  flux             String?   // FAIBLE | MOYEN | ELEVE
+  visibilite       String?
+  reaction_public  String?
+  incidents        String?
+  recommandations  String?
+  retards          String?
+  commentaire      String?
+  id_utilisateur   String?   // dernière personne à l'avoir modifiée
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+  campagne         Campagne  @relation(fields: [id_campagne], references: [id_campagne], onDelete: Cascade)
+  utilisateur      User?     @relation(fields: [id_utilisateur], references: [id_user], onDelete: SetNull)
+
+  @@map("fiches_suivi_campagne")
 }
 
 model PrestataireCampagne {

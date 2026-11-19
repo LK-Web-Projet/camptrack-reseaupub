@@ -4,6 +4,7 @@ import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, parsePagination, AppError } from "@/lib/utils/errorHandler";
 import { Prisma, CampagneStatus } from "@prisma/client";
+import { filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
 
 // GET /api/clients/[id]/campagnes - Lister les campagnes d'un client
 export async function GET(
@@ -40,6 +41,8 @@ export async function GET(
       }
     }
 
+    // Superviseur (rôle restreint) : uniquement ses campagnes, actuelles ou passées
+    where.AND = [filtreCampagnesVisibles(authCheck.user)];
     const total = await prisma.campagne.count({ where });
 
     const campagnes = await prisma.campagne.findMany({

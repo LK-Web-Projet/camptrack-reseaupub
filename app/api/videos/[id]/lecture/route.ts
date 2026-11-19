@@ -4,6 +4,7 @@ import { requireAuth, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { getPresignedReadUrl } from "@/lib/storage";
 import { getVideoLectureUrl } from "@/lib/business/videoLecture";
+import { estRestreintASesCampagnes, peutVoirCampagne } from "@/lib/rbac/perimetreCampagnes";
 
 export async function GET(
   request: NextRequest,
@@ -41,6 +42,10 @@ export async function GET(
 
     if (!video) {
       return NextResponse.json({ error: "Vidéo non trouvée" }, { status: 404 });
+    }
+    // Superviseur (rôle restreint) : seulement les vidéos de ses campagnes
+    if (estRestreintASesCampagnes(auth.user) && !(video.id_campagne && (await peutVoirCampagne(auth.user, video.id_campagne)))) {
+      return NextResponse.json({ error: "Accès refusé" }, { status: 403 });
     }
 
     const derniereAnalyseTerminee = [...video.analyses]

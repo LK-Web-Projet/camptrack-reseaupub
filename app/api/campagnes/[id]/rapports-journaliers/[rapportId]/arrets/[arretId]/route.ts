@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireCampagneLecture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { validateStrict } from "@/lib/validation/schemas";
 import { arretUpdateSchema } from "@/lib/validation/rapportJournalierSchemas";
@@ -32,10 +32,10 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string; rapportId: string; arretId: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.rapports_journaliers.modification);
+    const { id, rapportId, arretId } = await params;
+    const authCheck = await requireCampagneLecture(request, id, ROLES.rapports_journaliers.modification);
     if (!authCheck.ok) return authCheck.response;
 
-    const { id, rapportId, arretId } = await params;
     await loadArretAutorise(id, rapportId, arretId, authCheck.user);
 
     const body = await request.json();
@@ -72,10 +72,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; rapportId: string; arretId: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.rapports_journaliers.modification);
+    const { id, rapportId, arretId } = await params;
+    const authCheck = await requireCampagneLecture(request, id, ROLES.rapports_journaliers.modification);
     if (!authCheck.ok) return authCheck.response;
 
-    const { id, rapportId, arretId } = await params;
     await loadArretAutorise(id, rapportId, arretId, authCheck.user);
 
     await prisma.rapport_journalier_arrets.delete({ where: { id_arret: arretId } });

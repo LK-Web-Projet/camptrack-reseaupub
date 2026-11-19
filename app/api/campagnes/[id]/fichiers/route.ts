@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from "uuid";
 import path from "path";
 import { prisma } from "@/lib/prisma";
 import { uploadToCloudinary } from "@/lib/cloudinary";
-import { requireRoles, requireCampagneEcriture } from "@/lib/middleware/authMiddleware";
+import { requireCampagneEcriture, requireCampagneLecture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { Prisma, TypeFichier } from "@prisma/client";
@@ -27,10 +27,10 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.campagnes.lecture);
+    const { id } = await params;
+    const authCheck = await requireCampagneLecture(request, id, ROLES.campagnes.lecture);
     if (!authCheck.ok) return authCheck.response;
 
-    const { id } = await params;
     const campagneId = id;
 
     // Vérifier que la campagne existe

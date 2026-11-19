@@ -5,6 +5,7 @@ import { handleApiError } from '@/lib/utils/errorHandler'
 import { ROLES } from '@/lib/permissions'
 import { photoTerrainRapportSchema } from '@/lib/validation/photoTerrainSchemas'
 import { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, addMonths, addDays, subDays, differenceInCalendarMonths } from 'date-fns'
+import { estRestreintASesCampagnes, filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes"
 
 export const dynamic = 'force-dynamic'
 
@@ -89,6 +90,8 @@ export async function GET(req: Request) {
 
     const where: Record<string, unknown> = type === 'campagne' ? {} : { date_prise: { gte: debut, lte: fin } }
     if (id_campagne) where.id_campagne = id_campagne
+    // Superviseur (rôle restreint) : photos de ses campagnes uniquement
+    if (estRestreintASesCampagnes(authResult.user)) where.campagne = filtreCampagnesVisibles(authResult.user)
     if (lieu_nom)    where.lieu_nom    = { contains: lieu_nom, mode: 'insensitive' }
 
     const saisies = await prisma.photoTerrain.findMany({

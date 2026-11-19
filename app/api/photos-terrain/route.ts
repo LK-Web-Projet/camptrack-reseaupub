@@ -4,6 +4,7 @@ import { requireRoles } from '@/lib/middleware/authMiddleware'
 import { handleApiError } from '@/lib/utils/errorHandler'
 import { ROLES } from '@/lib/permissions'
 import { photoTerrainCreateSchema, photoTerrainFilterSchema } from '@/lib/validation/photoTerrainSchemas'
+import { estRestreintASesCampagnes, filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes"
 
 interface JoiSchema<T = unknown> {
   validate(data: unknown, options?: object): { error?: { details: { message: string }[] }; value: T }
@@ -38,6 +39,8 @@ export async function GET(req: Request) {
 
     const where: Record<string, unknown> = {}
     if (id_campagne) where.id_campagne = id_campagne
+    // Superviseur (rôle restreint) : photos de ses campagnes uniquement
+    if (estRestreintASesCampagnes(authResult.user)) where.campagne = filtreCampagnesVisibles(authResult.user)
     if (id_auteur)   where.id_auteur   = id_auteur
     if (lieu_nom)    where.lieu_nom    = { contains: lieu_nom, mode: 'insensitive' }
     if (date_debut || date_fin) {

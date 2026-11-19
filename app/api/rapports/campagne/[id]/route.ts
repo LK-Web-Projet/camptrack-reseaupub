@@ -1,8 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireCampagneLecture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { toItinerairePdfSafe } from "@/lib/utils/itineraireFormat";
+
+// Heures stockées en DateTime dont l'heure UTC porte la valeur saisie (voir lib/utils/plageHoraire).
+const minutesUTC = (d: Date) => d.getUTCHours() * 60 + d.getUTCMinutes();
+const fmtMinutes = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}h${String(m % 60).padStart(2, "0")}`;
+const sansDoublon = (valeurs: (string | null | undefined)[]) => {
+    const vus = new Map<string, string>();
+    for (const v of valeurs) {
+        const t = v?.trim();
+        if (t && !vus.has(t.toLowerCase())) vus.set(t.toLowerCase(), t);
+    }
+    return [...vus.values()];
+};
 
 export const dynamic = "force-dynamic";
 
@@ -15,10 +28,9 @@ export async function GET(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const authCheck = await requireRoles(request, ROLES.statistiques.lecture);
-        if (!authCheck.ok) return authCheck.response;
-
         const { id } = await params;
+        const authCheck = await requireCampagneLecture(request, id, ROLES.statistiques.lecture);
+        if (!authCheck.ok) return authCheck.response;
 
         // Construire l'URL de base pour les images (react-pdf nécessite des URLs absolues)
         const protocol = request.headers.get("x-forwarded-proto") || "http";
@@ -55,13 +67,14 @@ export async function GET(
                 lieu: { select: { nom: true, ville: true } },
                 service: { select: { nom: true, description: true, image_couverture: true, necessite_vehicule: true } },
                 gestionnaire: { select: { nom: true, prenom: true, email: true } },
-                superviseur: { select: { nom: true, prenom: true, email: true } },
+                superviseur: { select: { nom: true, prenom: true, email: true, contact: true } },
                 affectations: {
                     select: {
                         date_creation: true,
                         date_fin: true,
                         status: true,
                         image_affiche: true,
+                        equipements: { select: { equitrack_equipment_nom: true, return_condition: true } },
                         prestataire: {
                             select: {
                                 id_prestataire: true,
@@ -100,6 +113,81 @@ export async function GET(
         });
 
         if (!campagne) throw new AppError("Campagne non trouvée", 404);
+
+        const absolue = (url: string) =>
+            url.startsWith("http") || url.startsWith("data:") ? url : `${baseUrl}${url.startsWith("/") ? "" : "/"}${url}`;
+        const necessiteVehicule = campagne.service?.necessite_vehicule ?? true;
+
+        // Fiche de suivi terrain : uniquement pour le format sans véhicule (requêtes en plus inutiles sinon).
+        // Ce que la plateforme ne connaît pas est saisi dans le formulaire de génération (`saisie`, enregistré
+        // en base) ; un champ laissé vide reste une ligne à compléter à la main dans le PDF.
+        let fiche = null;
+        if (!necessiteVehicule) {
+            const [rapports, nbPhotosTerrain, nbVideos, saisie] = await Promise.all([
+                prisma.rapports_journaliers.findMany({
+                    where: { id_campagne: id },
+                    select: {
+                        heure_debut: true,
+                        heure_fin: true,
+                        itineraire: true,
+                        itineraire_lieux: { select: { ordre: true, lieu: { select: { nom: true } } }, orderBy: { ordre: "asc" } },
+                        rapport_journalier_arrets: { select: { lieu_nom: true, urls: true } },
+                    },
+                    orderBy: { date_rapport: "asc" },
+                }),
+                prisma.photoTerrain.count({ where: { id_campagne: id } }),
+                prisma.video.count({ where: { id_campagne: id, statut_upload: "TERMINE" } }),
+                // Saisie faite lors d'une génération précédente (pré-remplit le formulaire)
+                prisma.ficheSuiviCampagne.findUnique({
+                    where: { id_campagne: id },
+                    select: {
+                        heure_debut: true, heure_fin: true, itineraire: true, materiel: true,
+                        etat_avant: true, etat_apres: true, flux: true, visibilite: true,
+                        reaction_public: true, incidents: true, recommandations: true,
+                        retards: true, commentaire: true, updated_at: true,
+                        utilisateur: { select: { nom: true, prenom: true } },
+                    },
+                }),
+            ]);
+
+            const debuts = rapports.map((r) => r.heure_debut).filter((d): d is Date => !!d).map(minutesUTC);
+            const fins = rapports.map((r) => r.heure_fin).filter((d): d is Date => !!d).map(minutesUTC);
+            const arrets = rapports.flatMap((r) => r.rapport_journalier_arrets);
+            const affectationsRealisees = campagne.affectations.filter((a) => a.status !== "ANNULE");
+            const equipements = affectationsRealisees.flatMap((a) => a.equipements);
+
+            fiche = {
+                client:
+                    campagne.client?.entreprise ||
+                    [campagne.client?.nom, campagne.client?.prenom].filter(Boolean).join(" ") ||
+                    null,
+                lieux: sansDoublon([
+                    campagne.lieu ? [campagne.lieu.nom, campagne.lieu.ville].filter(Boolean).join(", ") : null,
+                    ...rapports.flatMap((r) => r.itineraire_lieux.map((l) => l.lieu.nom)),
+                    ...arrets.map((a) => a.lieu_nom),
+                ]),
+                // Plus tôt / plus tard sur l'ensemble des jours (campagne sur une journée : ses heures exactes)
+                heureDebut: debuts.length ? fmtMinutes(Math.min(...debuts)) : null,
+                heureFin: fins.length ? fmtMinutes(Math.max(...fins)) : null,
+                superviseur: campagne.superviseur
+                    ? {
+                          nom: [campagne.superviseur.prenom, campagne.superviseur.nom].filter(Boolean).join(" "),
+                          contact: campagne.superviseur.contact || null,
+                      }
+                    : null,
+                nbAgents: affectationsRealisees.length,
+                materiel: sansDoublon(equipements.map((e) => e.equitrack_equipment_nom)),
+                etatApres: sansDoublon(equipements.map((e) => e.return_condition)),
+                quantite: campagne.quantite_service ?? null,
+                itineraires: sansDoublon(rapports.map((r) => (r.itineraire ? toItinerairePdfSafe(r.itineraire) : null))),
+                photos:
+                    affectationsRealisees.some((a) => !!a.image_affiche) ||
+                    nbPhotosTerrain > 0 ||
+                    arrets.some((a) => Array.isArray(a.urls) && a.urls.length > 0),
+                videos: nbVideos > 0,
+                saisie,
+            };
+        }
 
         const affectations = campagne.affectations ?? [];
         const totalPrestataires = affectations.length;
@@ -156,7 +244,8 @@ export async function GET(
             serviceNom: campagne.service?.nom ?? "",
             // Services avec véhicule (tricycle, mini bus, VTC…) : rapport avec immatriculations + une photo
             // par page. Les autres (vélos, moving board, hôtesses…) : tableau des prestataires.
-            necessiteVehicule: campagne.service?.necessite_vehicule ?? true,
+            necessiteVehicule,
+            fiche,
             imageCouverture: campagne.image_couverture || campagne.service?.image_couverture || null,
             imageCouvertureCampagne: campagne.image_couverture || null,
             imageCouvertureService: campagne.service?.image_couverture || null,
@@ -195,6 +284,12 @@ export async function GET(
                 statut: a.status,
                 paiementBase: a.paiement?.[0]?.paiement_base ?? 0,
                 paiementFinal: a.paiement?.[0]?.paiement_final ?? 0,
+                // Tous les paiements de l'affectation (installation, bonus…), sauf les annulés —
+                // `paiementFinal` ne lit que le premier.
+                photo: a.image_affiche ? absolue(a.image_affiche) : null,
+                montantAPayer: (a.paiement ?? [])
+                    .filter((p) => p.statut !== "ANNULE")
+                    .reduce((s, p) => s + (p.paiement_final ?? 0), 0),
                 sanction: a.paiement?.[0]?.sanction_montant ?? 0,
                 statutPaiement: a.paiement?.[0]?.statut ?? null,
             })),

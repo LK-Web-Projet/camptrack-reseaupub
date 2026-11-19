@@ -4,6 +4,7 @@ import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError } from "@/lib/utils/errorHandler";
 import { Prisma } from "@prisma/client";
+import { filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
 
 /**
  * GET /api/campagnes/statistiques
@@ -35,6 +36,9 @@ export async function GET(request: NextRequest) {
             if (dateDebut) where.date_debut.gte = new Date(dateDebut);
             if (dateFin) where.date_debut.lte = new Date(dateFin);
         }
+
+        // Superviseur (rôle restreint) : uniquement ses campagnes, actuelles ou passées
+        where.AND = [filtreCampagnesVisibles(authCheck.user)];
 
         // Agrégation par status et type en parallèle
         const [

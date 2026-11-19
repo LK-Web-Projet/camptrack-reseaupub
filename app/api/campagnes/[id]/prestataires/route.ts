@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRoles, requireCampagneEcriture } from "@/lib/middleware/authMiddleware";
+import { requireCampagneEcriture, requireCampagneLecture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { couvreService } from "@/lib/business/servicesPrestataire";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
@@ -39,10 +39,10 @@ export async function GET(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const authCheck = await requireRoles(request, ROLES.campagnes.lecture);
+        const { id } = await params;
+        const authCheck = await requireCampagneLecture(request, id, ROLES.campagnes.lecture);
         if (!authCheck.ok) return authCheck.response;
 
-        const { id } = await params;
         const campagneId = id;
 
         // Vérifier que la campagne existe

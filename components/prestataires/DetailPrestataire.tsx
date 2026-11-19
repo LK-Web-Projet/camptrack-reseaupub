@@ -77,6 +77,8 @@ const InfoRow = ({ icon, label, value }: { icon: React.ReactNode; label: string;
 export default function DetailPrestataire({ id }: { id: string }) {
   const { apiClient, hasPermission } = useAuth()
   const canWrite = hasPermission("prestataires.ecriture")
+  // Même droit que POST /api/materiels-cases (un superviseur reste limité à ses campagnes côté API)
+  const canVerifierMateriel = hasPermission("materiels_cases.ecriture")
   // EQUIPE a accès en lecture seule à la fiche prestataire, mais peut déclarer un incident
   const canAddIncident = hasPermission("incidents.ecriture")
   const [prestataire, setPrestataire] = useState<Prestataire | null>(null)
@@ -505,7 +507,7 @@ export default function DetailPrestataire({ id }: { id: string }) {
             <h2 className="text-sm font-bold text-gray-800 dark:text-white">Dommages et cas matériels</h2>
             <span className="text-xs text-gray-400">{prestataire._count?.dommages ?? 0}</span>
           </div>
-          {canWrite && (
+          {canVerifierMateriel && (
             <button onClick={() => setIsMaterielCaseModalOpen(true)} className="flex items-center gap-1.5 px-3 h-8 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-xs font-medium transition">
               <Wrench className="w-3.5 h-3.5" /> Vérification
             </button>

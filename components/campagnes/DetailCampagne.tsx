@@ -157,10 +157,17 @@ function CollapsibleSection({ icon, iconBg, title, badge, action, children }: {
 }
 
 export default function DetailCampagne({ id }: { id: string }) {
-  const { apiClient, user, hasPermission, peutModifierCampagne } = useAuth();
+  const { apiClient, user, hasPermission, peutModifierCampagne, peutAgirSurCampagne } = useAuth();
   const [campagne, setCampagne] = useState<Campagne | null>(null);
   // Un superviseur ne modifie que les campagnes dont il est le superviseur assigné (contrôlé aussi côté API).
-  const canWrite = !!campagne && peutModifierCampagne(campagne.id_superviseur);
+  // Chaque bouton demande la même permission que la route API qu'il appelle (et, pour un superviseur,
+  // d'être le superviseur actuel de la campagne — voir requireCampagneEcriture).
+  const peutSurCampagne = (permission: string) => !!campagne && peutAgirSurCampagne(permission, campagne.id_superviseur);
+  const canWrite = peutSurCampagne("campagnes.modification"); // fichiers, image de couverture
+  const canRenouveler = peutSurCampagne("campagnes.renouvellement");
+  const canGererPrestataires = peutSurCampagne("prestataires.ecriture"); // assigner, statut, photo, matériel EquiTrack
+  const canVerifierMateriel = peutSurCampagne("materiels_cases.ecriture");
+  const canDesinstaller = peutSurCampagne("desinstallation.ecriture");
   const [loading, setLoading] = useState(true);
 
   const [isUnassignModalOpen, setIsUnassignModalOpen] = useState(false);
@@ -565,7 +572,7 @@ export default function DetailCampagne({ id }: { id: string }) {
             <DownloadExcelButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
             <DownloadReportButton campagneId={id} campagneName={campagne.nom_campagne || "campagne"} apiClient={apiClient} />
             {/* Renouvellement accessible à l'ADMIN et au superviseur assigné */}
-            {["TERMINEE", "EN_COURS", "PLANIFIEE"].includes(campagne.status || "") && canWrite && (
+            {["TERMINEE", "EN_COURS", "PLANIFIEE"].includes(campagne.status || "") && canRenouveler && (
               <button onClick={() => setIsRenewModalOpen(true)} className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-4 h-9 rounded-lg text-sm font-medium transition shadow-sm">
                 <RefreshCw className="w-4 h-4" />
                 Renouveler
@@ -769,7 +776,7 @@ export default function DetailCampagne({ id }: { id: string }) {
               <input type="text" value={assignmentsSearchQuery} onChange={e => setAssignmentsSearchQuery(e.target.value)}
                 placeholder="Rechercher..." className="pl-8 pr-3 h-7 text-xs rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 w-36" />
             </div>
-            {canWrite && (
+            {canGererPrestataires && (
               <button onClick={() => { if (!prestataires.length) fetchPrestataires(); setIsAssignDialogOpen(true); }}
                 className="flex items-center gap-1.5 bg-[#d61353] hover:bg-[#b01044] text-white px-3 h-7 rounded-lg text-xs font-medium transition shadow-sm whitespace-nowrap">
                 <PlusCircle className="w-3 h-3" />Assigner
@@ -863,7 +870,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                   }
 
                   const heures = a.date_creation ? (Date.now() - new Date(a.date_creation).getTime()) / (1000 * 60 * 60) : Infinity;
-                  const peutDesassigner = heures <= 24 && !a.image_affiche && !hasPaiement && canWrite;
+                  const peutDesassigner = heures <= 24 && !a.image_affiche && !hasPaiement && canGererPrestataires;
 
                   return (
                     <tr key={idx} className={`transition-colors ${a.status === "INACTIF" ? "opacity-50 bg-gray-50/80 dark:bg-gray-800/60" : "hover:bg-gray-50/70 dark:hover:bg-gray-700/20"}`}>
@@ -918,7 +925,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                               {eq.equitrack_equipment_nom}
                             </span>
                           ))}
-                          {canWrite && a.status !== "INACTIF" && (
+                          {canGererPrestataires && a.status !== "INACTIF" && (
                             <button
                               type="button"
                               title="Attribuer du matériel EquiTrack"
@@ -938,7 +945,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                         {a.date_fin ? new Date(a.date_fin).toLocaleDateString("fr-FR") : "—"}
                       </td>
                       <td className="px-4 py-3">
-                        {canWrite ? (
+                        {canGererPrestataires ? (
                           <select
                             value={a.status ?? ""}
                             disabled={updatingStatusId === a.prestataire.id_prestataire}
@@ -987,7 +994,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
                           {/* Actions masquées pour les prestataires inactifs sauf voir profil */}
-                          {a.status !== "INACTIF" && canWrite && !a.image_affiche && (
+                          {a.status !== "INACTIF" && canGererPrestataires && !a.image_affiche && (
                             <button
                               title="Ajouter photo"
                               onClick={() => { setSelectedPrestataireForPhoto({ id: a.prestataire.id_prestataire, photo_url: a.image_affiche || null }); setIsPhotoModalOpen(true); }}
@@ -996,7 +1003,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                               <Camera className="w-3.5 h-3.5" />
                             </button>
                           )}
-                          {a.status !== "INACTIF" && canWrite && !hasPaiement && (
+                          {a.status !== "INACTIF" && canVerifierMateriel && !hasPaiement && (
                             <button
                               title="Vérification matériel"
                               onClick={() => { setSelectedPrestataireForMateriel({ id: a.prestataire.id_prestataire, nom: a.prestataire.nom || "", prenom: a.prestataire.prenom || "" }); setIsMaterielCaseModalOpen(true); }}
@@ -1010,7 +1017,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                           </button>
                           {/* Bouton désinstallation — visible si campagne TERMINEE et pas encore désinstallé et ACTIF */}
                           {/* Small cross-button to trigger désinstallation (explicit) - visible to writers when assignment is active */}
-                                                    {a.status !== "INACTIF" && canWrite && !a.date_desinstallation && (
+                                                    {a.status !== "INACTIF" && canDesinstaller && !a.date_desinstallation && (
                                                       <button
                                                         title="Désinstaller"
                                                         onClick={() => {
@@ -1028,7 +1035,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                                                     )}
 
                                                     {/* If campaign is finished we keep the package open CTA as well for clarity (keeps previous behaviour) */}
-                                                    {campagne.status === "TERMINEE" && canWrite && !a.date_desinstallation && a.status !== "INACTIF" && (
+                                                    {campagne.status === "TERMINEE" && canDesinstaller && !a.date_desinstallation && a.status !== "INACTIF" && (
                                                       <button
                                                         title="Désinstaller (via fin de campagne)"
                                                         onClick={() => {
@@ -1274,7 +1281,7 @@ export default function DetailCampagne({ id }: { id: string }) {
       {/* Lightbox */}
       {lightboxUrl && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/85 backdrop-blur-sm" onClick={() => { setLightboxUrl(null); setLightboxPrestataireId(null); }}>
-          {canWrite && lightboxPrestataireId && (
+          {canGererPrestataires && lightboxPrestataireId && (
             <button
               type="button"
               onClick={e => {

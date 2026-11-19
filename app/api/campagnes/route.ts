@@ -8,6 +8,7 @@ import { ROLES } from "@/lib/permissions";
 import { getProforma } from "@/lib/integrations/proformaClient";
 import { genererNumeroMere, creerAvecNumeroUnique } from "@/lib/business/numeroCampagne";
 import { genererPaiementSuperviseur } from "@/lib/business/paiementSuperviseur";
+import { filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
 
 // GET /api/campagnes - Lister toutes les campagnes
 export async function GET(request: NextRequest) {
@@ -45,6 +46,9 @@ export async function GET(request: NextRequest) {
         { service: { nom: { contains: search, mode: 'insensitive' } } },
       ];
     }
+
+    // Superviseur (rôle restreint) : uniquement ses campagnes, actuelles ou passées
+    where.AND = [filtreCampagnesVisibles(authCheck.user)];
 
     // Exécuter count et findMany en parallèle pour réduire la latence
     const [total, campagnes] = await Promise.all([

@@ -4,6 +4,8 @@ import {
   genererPaiementSuperviseur,
   reassignerSuperviseur,
   annulerPaiementSuperviseur,
+  retirerSuperviseur,
+  recalculerPaiementsSuperviseur,
 } from './paiementSuperviseur';
 import { StatutPaiement } from '@prisma/client';
 
@@ -58,80 +60,148 @@ describe('genererPaiementSuperviseur', () => {
   });
 });
 
+// Dates à minuit heure du Bénin, comme en base (ex. 2026-06-01 → 2026-05-31T23:00Z)
+const j = (iso: string) => new Date(`${iso}T00:00:00+01:00`);
+
+/** Faux client Prisma : un paiement actif (ou aucun) pour l'ancien superviseur. */
+function prismaAvec(paiement: Record<string, unknown> | null) {
+  return {
+    paiementSuperviseur: {
+      findFirst: vi.fn().mockResolvedValue(paiement),
+      update: vi.fn().mockImplementation(({ data }) => Promise.resolve({ ...paiement, ...data })),
+      create: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id_paiement_superviseur: 'ps-new', ...data })),
+    },
+  } as any;
+}
+const paiementAncien = (statut: StatutPaiement, debut = '2026-06-01', fin = '2026-06-10') => ({
+  id_paiement_superviseur: 'ps-old', id_campagne: 'camp-1', id_superviseur: 'sup-old', tarif_journalier: 10000,
+  date_debut: j(debut), date_fin: j(fin), nb_jours: 10, montant_total: 100000, statut, description: null,
+});
+
 describe('reassignerSuperviseur', () => {
-  it('annule l\'ancien et crée le nouveau pour la période complète si réassigné avant début', async () => {
-    const mockPrisma = {
-      paiementSuperviseur: {
-        findFirst: vi.fn().mockResolvedValue({
-          id_paiement_superviseur: 'ps-old',
-          id_campagne: 'camp-1',
-          id_superviseur: 'sup-old',
-          montant_total: 50000,
-          statut: StatutPaiement.EN_ATTENTE,
-        }),
-        update: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id_paiement_superviseur: 'ps-old', ...data })),
-        create: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id_paiement_superviseur: 'ps-new', ...data })),
-      },
-    } as any;
-
-    const debut = new Date('2026-05-10');
-    const fin = new Date('2026-05-20');
-    const dateReassign = new Date('2026-05-05'); // Avant le début
-
-    const { ancien, nouveau } = await reassignerSuperviseur(
-      mockPrisma,
-      'camp-1',
-      'sup-old',
-      'sup-new',
-      debut,
-      fin,
-      5000,
-      dateReassign
-    );
-
-    expect(ancien.statut).toBe(StatutPaiement.ANNULE);
-    expect(ancien.montant_total).toBe(0);
+  it("annule l'ancien et crée le nouveau pour la période complète si réassigné avant début", async () => {
+    const prisma = prismaAvec(paiementAncien(StatutPaiement.EN_ATTENTE, '2026-05-10', '2026-05-20'));
+    const { ancien, nouveau } = await reassignerSuperviseur(prisma, 'camp-1', 'sup-old', 'sup-new', j('2026-05-10'), j('2026-05-20'), 5000, j('2026-05-05'));
+    expect(ancien?.statut).toBe(StatutPaiement.ANNULE);
+    expect(ancien?.montant_total).toBe(0);
     expect(nouveau.nb_jours).toBe(11);
     expect(nouveau.montant_total).toBe(55000);
   });
 
-  it('scinde le paiement au prorata des jours si réassigné en cours de campagne', async () => {
-    const mockPrisma = {
-      paiementSuperviseur: {
-        findFirst: vi.fn().mockResolvedValue({
-          id_paiement_superviseur: 'ps-old',
-          id_campagne: 'camp-1',
-          id_superviseur: 'sup-old',
-          montant_total: 50000,
-          statut: StatutPaiement.EN_ATTENTE,
-        }),
-        update: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id_paiement_superviseur: 'ps-old', ...data })),
-        create: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id_paiement_superviseur: 'ps-new', ...data })),
-      },
-    } as any;
-
-    const debut = new Date('2026-06-01');
-    const fin = new Date('2026-06-10'); // 10 jours au total
-    const dateReassign = new Date('2026-06-06'); // Au 6ème jour
-
-    const { ancien, nouveau } = await reassignerSuperviseur(
-      mockPrisma,
-      'camp-1',
-      'sup-old',
-      'sup-new',
-      debut,
-      fin,
-      10000,
-      dateReassign
-    );
-
-    // Ancien : du 01/06 au 05/06 inclus = 5 jours = 50 000 FCFA
-    expect(ancien.nb_jours).toBe(5);
-    expect(ancien.montant_total).toBe(50000);
-
-    // Nouveau : du 06/06 au 10/06 inclus = 5 jours = 50 000 FCFA
-    expect(nouveau.nb_jours).toBe(5);
+  it('scinde le paiement si réassigné en cours de campagne (ancien jusqu\'à la veille)', async () => {
+    const prisma = prismaAvec(paiementAncien(StatutPaiement.EN_ATTENTE));
+    const { ancien, nouveau } = await reassignerSuperviseur(prisma, 'camp-1', 'sup-old', 'sup-new', j('2026-06-01'), j('2026-06-10'), 10000, new Date('2026-06-06T10:00:00Z'));
+    expect(ancien?.nb_jours).toBe(5); // 01 → 05/06
+    expect(ancien?.montant_total).toBe(50000);
+    expect(nouveau.nb_jours).toBe(5); // 06 → 10/06
     expect(nouveau.montant_total).toBe(50000);
+  });
+
+  it("compte le jour à l'heure du Bénin (changement à 23h30 le 05/06 = le 06/06 au Bénin)", async () => {
+    const prisma = prismaAvec(paiementAncien(StatutPaiement.EN_ATTENTE));
+    const { ancien } = await reassignerSuperviseur(prisma, 'camp-1', 'sup-old', 'sup-new', j('2026-06-01'), j('2026-06-10'), 10000, new Date('2026-06-05T23:30:00Z'));
+    expect(ancien?.nb_jours).toBe(5);
+  });
+
+  it('second changement : l\'ancien est compté depuis le début de SA période, pas de la campagne', async () => {
+    const prisma = prismaAvec(paiementAncien(StatutPaiement.EN_ATTENTE, '2026-06-04', '2026-06-10'));
+    const { ancien, nouveau } = await reassignerSuperviseur(prisma, 'camp-1', 'sup-old', 'sup-new', j('2026-06-01'), j('2026-06-10'), 10000, j('2026-06-08'));
+    expect(ancien?.nb_jours).toBe(4); // 04 → 07/06
+    expect(nouveau.nb_jours).toBe(3); // 08 → 10/06
+  });
+
+  it("ne modifie jamais un paiement déjà payé : note de trop-perçu à la place", async () => {
+    const prisma = prismaAvec(paiementAncien(StatutPaiement.PAYE));
+    const { ancien, nouveau } = await reassignerSuperviseur(prisma, 'camp-1', 'sup-old', 'sup-new', j('2026-06-01'), j('2026-06-10'), 10000, j('2026-06-06'));
+    const data = prisma.paiementSuperviseur.update.mock.calls[0][0].data;
+    expect(Object.keys(data)).toEqual(['description']);
+    expect(data.description).toContain('Trop-perçu à régulariser : 5 j (50');
+    expect(ancien?.montant_total).toBe(100000);
+    expect(nouveau.nb_jours).toBe(5);
+  });
+
+  it('après la fin de campagne : correction, le nouveau reprend la période de l\'ancien', async () => {
+    const prisma = prismaAvec(paiementAncien(StatutPaiement.EN_ATTENTE));
+    const { ancien, nouveau } = await reassignerSuperviseur(prisma, 'camp-1', 'sup-old', 'sup-new', j('2026-06-01'), j('2026-06-10'), 10000, j('2026-06-15'));
+    expect(ancien?.statut).toBe(StatutPaiement.ANNULE);
+    expect(nouveau.id_superviseur).toBe('sup-new');
+    expect(nouveau.nb_jours).toBe(10);
+    expect(nouveau.montant_total).toBe(100000);
+  });
+
+  it('après la fin de campagne, refus si l\'ancien est déjà payé', async () => {
+    const prisma = prismaAvec(paiementAncien(StatutPaiement.PAYE));
+    await expect(
+      reassignerSuperviseur(prisma, 'camp-1', 'sup-old', 'sup-new', j('2026-06-01'), j('2026-06-10'), 10000, j('2026-06-15'))
+    ).rejects.toThrow(/déjà payé/);
+    expect(prisma.paiementSuperviseur.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('retirerSuperviseur', () => {
+  it('en cours de campagne : payé pour les jours déjà faits', async () => {
+    const prisma = prismaAvec(paiementAncien(StatutPaiement.EN_ATTENTE));
+    const res = await retirerSuperviseur(prisma, 'camp-1', 'sup-old', j('2026-06-04'));
+    expect(res?.statut).toBe(StatutPaiement.EN_ATTENTE);
+    expect(res?.nb_jours).toBe(3); // 01 → 03/06
+    expect(res?.montant_total).toBe(30000);
+  });
+
+  it('avant le début : paiement annulé', async () => {
+    const prisma = prismaAvec(paiementAncien(StatutPaiement.EN_ATTENTE));
+    const res = await retirerSuperviseur(prisma, 'camp-1', 'sup-old', j('2026-05-28'));
+    expect(res?.statut).toBe(StatutPaiement.ANNULE);
+  });
+
+  it('après la fin : paiement inchangé', async () => {
+    const prisma = prismaAvec(paiementAncien(StatutPaiement.EN_ATTENTE));
+    await retirerSuperviseur(prisma, 'camp-1', 'sup-old', j('2026-06-20'));
+    expect(prisma.paiementSuperviseur.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('recalculerPaiementsSuperviseur', () => {
+  const prismaCampagne = (campagne: Record<string, unknown>, paiements: Record<string, unknown>[]) => ({
+    campagne: { findUnique: vi.fn().mockResolvedValue(campagne) },
+    paiementSuperviseur: {
+      findMany: vi.fn().mockResolvedValue(paiements),
+      update: vi.fn().mockResolvedValue({}),
+      create: vi.fn().mockImplementation(({ data }) => Promise.resolve(data)),
+    },
+  }) as any;
+
+  it('campagne prolongée : le paiement en attente suit la nouvelle fin', async () => {
+    const prisma = prismaCampagne({ date_debut: j('2026-06-01'), date_fin: j('2026-06-15'), status: 'EN_COURS' }, [paiementAncien(StatutPaiement.EN_ATTENTE)]);
+    await recalculerPaiementsSuperviseur(prisma, 'camp-1');
+    const data = prisma.paiementSuperviseur.update.mock.calls[0][0].data;
+    expect(data.nb_jours).toBe(15);
+    expect(data.montant_total).toBe(150000);
+  });
+
+  it('changement de superviseur puis campagne raccourcie : seul le dernier paiement est réduit', async () => {
+    const a = { ...paiementAncien(StatutPaiement.EN_ATTENTE, '2026-06-01', '2026-06-05'), id_paiement_superviseur: 'ps-a' };
+    const b = { ...paiementAncien(StatutPaiement.EN_ATTENTE, '2026-06-06', '2026-06-10'), id_paiement_superviseur: 'ps-b' };
+    const prisma = prismaCampagne({ date_debut: j('2026-06-01'), date_fin: j('2026-06-08'), status: 'EN_COURS' }, [a, b]);
+    await recalculerPaiementsSuperviseur(prisma, 'camp-1');
+    expect(prisma.paiementSuperviseur.update).toHaveBeenCalledOnce();
+    const appel = prisma.paiementSuperviseur.update.mock.calls[0][0];
+    expect(appel.where.id_paiement_superviseur).toBe('ps-b');
+    expect(appel.data.nb_jours).toBe(3); // 06 → 08/06
+  });
+
+  it('paiement déjà payé et campagne prolongée : complément créé, paiement payé intact', async () => {
+    const prisma = prismaCampagne({ date_debut: j('2026-06-01'), date_fin: j('2026-06-12'), status: 'TERMINEE' }, [paiementAncien(StatutPaiement.PAYE)]);
+    await recalculerPaiementsSuperviseur(prisma, 'camp-1');
+    expect(prisma.paiementSuperviseur.update).not.toHaveBeenCalled();
+    const cree = prisma.paiementSuperviseur.create.mock.calls[0][0].data;
+    expect(cree.nb_jours).toBe(2); // 11 → 12/06
+    expect(cree.montant_total).toBe(20000);
+  });
+
+  it('campagne annulée : paiement en attente annulé', async () => {
+    const prisma = prismaCampagne({ date_debut: j('2026-06-01'), date_fin: j('2026-06-10'), status: 'ANNULEE' }, [paiementAncien(StatutPaiement.EN_ATTENTE)]);
+    await recalculerPaiementsSuperviseur(prisma, 'camp-1');
+    expect(prisma.paiementSuperviseur.update.mock.calls[0][0].data.statut).toBe(StatutPaiement.ANNULE);
   });
 });
 

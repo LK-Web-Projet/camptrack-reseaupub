@@ -4,6 +4,7 @@ import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { getVideoLectureUrl } from "@/lib/business/videoLecture";
+import { estRestreintASesCampagnes, peutVoirCampagne } from "@/lib/rbac/perimetreCampagnes";
 
 // GET /api/videos/[id] — détail d'une vidéo pour la page résultats : statut, métadonnées, et
 // l'historique complet de ses analyses (une vidéo peut être analysée plusieurs fois, voir
@@ -30,6 +31,10 @@ export async function GET(
       },
     });
     if (!video) throw new AppError("Vidéo non trouvée", 404);
+    // Superviseur (rôle restreint) : seulement les vidéos de ses campagnes
+    if (estRestreintASesCampagnes(authCheck.user) && !(video.id_campagne && (await peutVoirCampagne(authCheck.user, video.id_campagne)))) {
+      throw new AppError("Accès refusé - Cette vidéo ne fait pas partie de vos campagnes", 403);
+    }
 
     const url_lecture = await getVideoLectureUrl(video);
 

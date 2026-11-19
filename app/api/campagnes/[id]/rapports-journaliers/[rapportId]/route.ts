@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { requireCampagneLecture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { validateStrict } from "@/lib/validation/schemas";
 import { rapportJournalierUpdateSchema, validateDonnees } from "@/lib/validation/rapportJournalierSchemas";
@@ -50,10 +50,10 @@ export async function GET(
   { params }: { params: Promise<{ id: string; rapportId: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.rapports_journaliers.lecture);
+    const { id, rapportId } = await params;
+    const authCheck = await requireCampagneLecture(request, id, ROLES.rapports_journaliers.lecture);
     if (!authCheck.ok) return authCheck.response;
 
-    const { id, rapportId } = await params;
     const rapport = await prisma.rapports_journaliers.findUnique({
       where: { id_rapport_journalier: rapportId },
       include: INCLUDE_DEFAULT,
@@ -73,10 +73,10 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string; rapportId: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.rapports_journaliers.modification);
+    const { id, rapportId } = await params;
+    const authCheck = await requireCampagneLecture(request, id, ROLES.rapports_journaliers.modification);
     if (!authCheck.ok) return authCheck.response;
 
-    const { id, rapportId } = await params;
     const existing = await prisma.rapports_journaliers.findUnique({
       where: { id_rapport_journalier: rapportId },
       include: {
@@ -170,10 +170,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; rapportId: string }> }
 ) {
   try {
-    const authCheck = await requireRoles(request, ROLES.rapports_journaliers.modification);
+    const { id, rapportId } = await params;
+    const authCheck = await requireCampagneLecture(request, id, ROLES.rapports_journaliers.modification);
     if (!authCheck.ok) return authCheck.response;
 
-    const { id, rapportId } = await params;
     const rapport = await prisma.rapports_journaliers.findUnique({ where: { id_rapport_journalier: rapportId } });
     if (!rapport || rapport.id_campagne !== id) throw new AppError("Rapport non trouvé", 404);
 
