@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "react-toastify";
+import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { FileText, Search, X, Eye, ExternalLink, Trash2 } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { Input } from "@/components/ui/input";
@@ -25,6 +26,7 @@ interface FactureLigne {
 
 export default function FacturesTable() {
   const { apiClient, hasPermission } = useAuth();
+  const confirmer = useConfirm();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -74,7 +76,7 @@ export default function FacturesTable() {
   }, [fetchFactures]);
 
   const supprimer = async (f: FactureLigne) => {
-    if (!confirm(`Supprimer la facture ${f.numero_facture} ? Les paiements liés seront dissociés (ils ne sont pas supprimés).`)) return;
+    if (!(await confirmer({ titre: "Supprimer la facture", message: `Supprimer la facture ${f.numero_facture} ? Les paiements liés seront dissociés (ils ne sont pas supprimés).`, libelleConfirmer: "Supprimer", danger: true }))) return;
     setSuppression(f.id_facture);
     try {
       const res = await apiClient(`/api/factures/${f.id_facture}`, { method: "DELETE" });
@@ -176,7 +178,7 @@ export default function FacturesTable() {
                       </td>
                       <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-center gap-1.5">
-                          <button title="Voir les paiements et prestataires" onClick={() => setOuverte(f.id_facture)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
+                          <button title="Voir les paiements et prestataires" aria-label="Voir les paiements et prestataires" onClick={() => setOuverte(f.id_facture)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
                             <Eye className="w-4 h-4" />
                           </button>
                           {f.fichier_url && (
@@ -185,7 +187,7 @@ export default function FacturesTable() {
                             </a>
                           )}
                           {hasPermission("factures.suppression") && (
-                            <button title="Supprimer la facture" disabled={suppression === f.id_facture} onClick={() => supprimer(f)} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition disabled:opacity-50">
+                            <button title="Supprimer la facture" aria-label="Supprimer la facture" disabled={suppression === f.id_facture} onClick={() => supprimer(f)} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition disabled:opacity-50">
                               <Trash2 className="w-4 h-4" />
                             </button>
                           )}

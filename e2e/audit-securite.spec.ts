@@ -65,7 +65,7 @@ test.describe("Contrôle d'accès — API sans token", () => {
 
   test("GET /api/image-proxy n'est pas un proxy ouvert (SSRF)", async ({ request, baseURL }) => {
     // On demande au serveur d'aller chercher une URL interne : il ne doit pas le faire.
-    const cible = encodeURIComponent(`${baseURL}/api/materiels/inspection`);
+    const cible = encodeURIComponent(`${baseURL}/api/auth/me`);
     const res = await request.get(`/api/image-proxy?url=${cible}`);
     expect([400, 401, 403], `statut reçu ${res.status()} : le serveur a relayé une URL interne`).toContain(res.status());
   });

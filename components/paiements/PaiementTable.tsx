@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { toast } from "react-toastify";
+import { useConfirm } from "@/components/providers/ConfirmProvider";
 import {
     CreditCard,
     Download,
@@ -74,6 +75,7 @@ interface Paiement {
 
 export default function PaiementTable() {
     const { apiClient, hasPermission } = useAuth();
+    const confirmer = useConfirm();
     // Un droit par action (cf. lib/rbac/catalog.ts) : le bouton n'apparaît que si l'API l'acceptera
     const peutCreer = hasPermission("paiements.creation");
     const peutExporter = hasPermission("paiements.export");
@@ -310,7 +312,7 @@ export default function PaiementTable() {
     const [deletingId, setDeletingId] = useState<string | null>(null);
 
     const handleCancelPayment = async (id: string) => {
-        if (!confirm("Confirmez-vous l\'annulation de ce paiement ? Cette action ne peut pas être annulée.")) return;
+        if (!(await confirmer({ titre: "Annuler le paiement", message: "Confirmez-vous l'annulation de ce paiement ? Cette action ne peut pas être annulée.", libelleConfirmer: "Annuler le paiement", libelleAnnuler: "Retour", danger: true }))) return;
         try {
             setDeletingId(id);
             const res = await apiClient(`/api/paiements/detail/${id}`, { method: "DELETE" });
@@ -636,14 +638,14 @@ export default function PaiementTable() {
                                             </td>
                                             <td className="px-4 py-3.5">
                                                 <div className="flex items-center justify-center gap-1.5">
-                                                    <button title="Voir détails" onClick={() => handleViewDetails(paiement.id_paiement)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
+                                                    <button title="Voir détails" aria-label="Voir détails" onClick={() => handleViewDetails(paiement.id_paiement)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
                                                         <Eye className="w-4 h-4" />
                                                     </button>
-                                                    <button title="Voir vérifications matérielles" onClick={() => openMaterielsForPrestataire(paiement.affectation.prestataire.id_prestataire)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
+                                                    <button title="Voir vérifications matérielles" aria-label="Voir vérifications matérielles" onClick={() => openMaterielsForPrestataire(paiement.affectation.prestataire.id_prestataire)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
                                                         <CircleCheckBig   className="w-4 h-4" />
                                                     </button>
                                                     {peutVerser && reste > 0 && paiement.statut !== "ANNULE" && !lotOuvert && (
-                                                        <button title="Ajouter un paiement" onClick={() => handleOpenTransaction(paiement.id_paiement)} className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
+                                                        <button title="Ajouter un paiement" aria-label="Ajouter un paiement" onClick={() => handleOpenTransaction(paiement.id_paiement)} className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
                                                             <DollarSign className="w-4 h-4" />
                                                         </button>
                                                     )}

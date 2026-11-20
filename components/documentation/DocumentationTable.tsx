@@ -228,12 +228,12 @@ export default function DocumentationTable() {
                       </button>
                     </Link>
                     <a href={doc.url_fichier} target="_blank" rel="noopener noreferrer">
-                      <button title="Télécharger" className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
+                      <button title="Télécharger" aria-label="Télécharger" className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
                         <Download className="w-4 h-4" />
                       </button>
                     </a>
                     {canUpload && (
-                      <button title="Supprimer" onClick={() => { setSelected(doc); setIsDeleteOpen(true) }} className="p-2 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
+                      <button title="Supprimer" aria-label="Supprimer" onClick={() => { setSelected(doc); setIsDeleteOpen(true) }} className="p-2 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     )}

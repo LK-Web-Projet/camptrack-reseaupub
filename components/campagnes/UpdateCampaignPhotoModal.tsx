@@ -48,6 +48,15 @@ export default function UpdateCampaignPhotoModal({
     const streamRef = useRef<MediaStream | null>(null);
     const nativeCameraInputRef = useRef<HTMLInputElement>(null);
 
+    // Déclarée avant les effets qui l'appellent (sinon l'effet capture une variable non initialisée).
+    const stopCamera = () => {
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach(track => track.stop());
+            streamRef.current = null;
+        }
+        setIsCameraActive(false);
+    };
+
     useEffect(() => {
         if (isOpen) {
             setPreviewUrl(initialPhotoUrl || null);
@@ -83,14 +92,6 @@ export default function UpdateCampaignPhotoModal({
             toast.info("Caméra inapprochable, ouverture de l'appareil photo natif...");
             nativeCameraInputRef.current?.click();
         }
-    };
-
-    const stopCamera = () => {
-        if (streamRef.current) {
-            streamRef.current.getTracks().forEach(track => track.stop());
-            streamRef.current = null;
-        }
-        setIsCameraActive(false);
     };
 
     const capturePhoto = () => {

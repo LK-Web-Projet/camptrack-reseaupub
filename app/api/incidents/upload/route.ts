@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { uploadToCloudinary } from "@/lib/cloudinary";
-import { requireAuth } from "@/lib/middleware/authMiddleware";
+import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { ROLES } from "@/lib/permissions";
 import { formatAccepte, FORMATS_IMAGE_WEB } from "@/lib/utils/uploadValidation";
 
 const MAX_SIZE = 10 * 1024 * 1024; // 10 Mo
 
 export async function POST(request: NextRequest) {
     try {
-        const authCheck = await requireAuth(request);
+        const authCheck = await requireRoles(request, ROLES.incidents.ecriture);
         if (!authCheck.ok) return authCheck.response;
 
         const formData = await request.formData();

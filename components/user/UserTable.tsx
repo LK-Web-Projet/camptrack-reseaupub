@@ -151,7 +151,7 @@ export default function TableUser() {
       try {
         const params = new URLSearchParams()
         params.set("page", String(page))
-        params.set("limit", "7")
+        params.set("limit", "20")
         if (searchFromUrl) params.set("search", searchFromUrl)
         const res = await apiClient(`/api/users?${params}`)
         if (!res.ok) throw new Error()

@@ -51,10 +51,8 @@ jobs:
       - name: Tests unitaires
         run: pnpm test
 
-      # Informatif tant que les erreurs ESLint existantes ne sont pas corrigées (audit 2026-10-20) :
-      # retirer continue-on-error une fois `pnpm lint` à zéro erreur pour le rendre bloquant.
-      - name: ESLint (non bloquant)
+      # Bloquant depuis le 2026-11-20 (zéro erreur). Les avertissements ne bloquent pas.
+      - name: ESLint
         run: pnpm lint
-        continue-on-error: true
 
       # Les tests Playwright (e2e/) ne tournent pas ici : ils ont besoin d'une base de données.

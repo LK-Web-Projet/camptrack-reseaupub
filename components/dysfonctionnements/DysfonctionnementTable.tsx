@@ -63,7 +63,9 @@ const PRIORITE_COLORS: Record<string, string> = {
 }
 
 export default function DysfonctionnementTable() {
-  const { apiClient } = useAuth()
+  const { apiClient, hasPermission } = useAuth()
+  // Même permission que PUT/DELETE /api/dysfonctionnements/[id]
+  const peutGerer = hasPermission("dysfonctionnements.validation")
   const [dysfonctionnements, setDysfonctionnements] = useState<Dysfonctionnement[]>([])
   const [services, setServices] = useState<Service[]>([])
   const [loading, setLoading] = useState(false)
@@ -266,16 +268,18 @@ export default function DysfonctionnementTable() {
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-1.5">
                         <Link href={`/dysfonctionnements/${d.id_dysfonctionnement}`}>
-                          <button title="Voir" className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
+                          <button title="Voir" aria-label="Voir" className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
                             <Eye className="w-4 h-4" />
                           </button>
                         </Link>
-                        <button title="Modifier" onClick={() => { setSelected(d); setIsEditOpen(true) }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
+                        {peutGerer && (<>
+                        <button title="Modifier" aria-label="Modifier" onClick={() => { setSelected(d); setIsEditOpen(true) }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
                           <Pencil className="w-4 h-4" />
                         </button>
-                        <button title="Supprimer" onClick={() => { setSelected(d); setIsDeleteOpen(true) }} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
+                        <button title="Supprimer" aria-label="Supprimer" onClick={() => { setSelected(d); setIsDeleteOpen(true) }} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition">
                           <Trash2 className="w-4 h-4" />
                         </button>
+                        </>)}
                       </div>
                     </td>
                   </tr>

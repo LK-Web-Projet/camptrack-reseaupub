@@ -53,7 +53,7 @@ export async function compressImage(file: File, maxDim = 1200, quality = 0.6): P
       setTimeout(() => rej(new Error('Image load timeout')), 5000);
     })
 
-    let { width, height } = img
+    const { width, height } = img
     URL.revokeObjectURL(url)
 
     // Determine new size - réduit davantage sur mobile

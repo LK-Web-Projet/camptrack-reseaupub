@@ -116,6 +116,15 @@ export default function AddIncidentModal({
         }
     }, [apiClient]);
 
+    // Déclarée avant les effets qui l'appellent (sinon l'effet capture une variable non initialisée).
+    const stopCamera = () => {
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach(track => track.stop());
+            streamRef.current = null;
+        }
+        setIsCameraActive(false);
+    };
+
     useEffect(() => {
         if (isOpen) {
             fetchTypesIncident();
@@ -168,14 +177,6 @@ export default function AddIncidentModal({
             console.error("Impossible d'accéder à la caméra", err);
             toast.error("Erreur d'accès à la caméra.");
         }
-    };
-
-    const stopCamera = () => {
-        if (streamRef.current) {
-            streamRef.current.getTracks().forEach(track => track.stop());
-            streamRef.current = null;
-        }
-        setIsCameraActive(false);
     };
 
     const capturePhoto = () => {

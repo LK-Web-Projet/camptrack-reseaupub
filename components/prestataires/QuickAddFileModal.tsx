@@ -282,7 +282,7 @@ export default function QuickAddFileModal({ isOpen, onClose, prestataireId, onFi
                                 <UploadCloud size={16} className="text-[#d61353]" />
                                 Parcourir les fichiers
                             </button>
-                            <p className="text-[11px] text-gray-400">PDF, Word (.doc, .docx), Excel (.xls, .xlsx) jusqu'à 10 Mo</p>
+                            <p className="text-[11px] text-gray-400">PDF, Word (.doc, .docx), Excel (.xls, .xlsx) jusqu&apos;à 10 Mo</p>
                             <input
                                 ref={fileInputRef}
                                 type="file"

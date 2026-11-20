@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ThemeProvider } from "./context/ThemeContext";
 import { AuthProvider } from "./context/AuthContext";
 import ToastProvider from "@/components/providers/ToastProvider";
+import { ConfirmProvider } from "@/components/providers/ConfirmProvider";
 import { GlobalLinkLoader } from "@/components/ui/GlobalLinkLoader";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 
@@ -16,15 +17,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="antialiased bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100">
         <ThemeProvider>
           <AuthProvider>
+            <ConfirmProvider>
             <ToastProvider />
             <Suspense fallback={null}>
               <GlobalLinkLoader />
             </Suspense>
             {children}
             <SpeedInsights />
+            </ConfirmProvider>
           </AuthProvider>
         </ThemeProvider>
       </body>
-    </html >
+    </html>
   );
 }

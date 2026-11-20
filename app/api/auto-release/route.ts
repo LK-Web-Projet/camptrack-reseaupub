@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
     const authCheck = await requireRoles(request, TOUS);
     if (!authCheck.ok) return authCheck.response;
 
-    let terminationResult = {
+    const terminationResult = {
       success: true,
       campaignsTerminated: 0,
       providersReleased: 0,
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
       terminatedCampaignIds: [] as string[]
     };
     
-    let releaseResult = {
+    const releaseResult = {
       success: true,
       providersReleased: 0,
       affectationsClosed: 0,

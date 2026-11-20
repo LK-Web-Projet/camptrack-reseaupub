@@ -5,6 +5,47 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-20 — Audit complet : droits, session, dépendances, front
+
+**Pourquoi :** audit de toute l'application à la demande de l'utilisateur ; corrections des points
+prioritaires dans la foulée.
+
+**Sécurité :**
+- Routes qui ne vérifiaient que la connexion (n'importe quel compte pouvait supprimer) : DELETE
+  `documentation/[id]` → `documentation.ecriture` ; GET documentation → `documentation.lecture` ; PUT/DELETE
+  `dysfonctionnements/[id]` → `dysfonctionnements.validation` (boutons masqués côté front pour les autres) ;
+  `types-incidents` : GET exige une connexion (était public), POST → `incidents.ecriture` (le formulaire de
+  déclaration propose « Nouveau type »), PUT/DELETE → `incidents.modification` ; uploads Cloudinary alignés
+  sur la route appelée ensuite (campagnes → `prestataires.ecriture`, prestataires → `prestataires.lecture`,
+  incidents → `incidents.ecriture`).
+- Le refresh token n'est plus renvoyé dans le JSON de login/refresh (il reste dans le cookie httpOnly ; le
+  renvoyer le rendait lisible par un script injecté). Le front ne l'utilisait pas.
+- `/api/docs` et `/api/docs/ui` : 404 en production sauf `ENABLE_API_DOCS=true` (carte complète de l'API).
+- `proxy.ts` couvre toutes les pages privées (avant : seulement `/dashboard/*`). Bloc de redirection « / »
+  retiré (jamais exécuté, le matcher ne couvrait pas « / »).
+- Supprimés : `api/rapports/route.ts` et `api/materiels/inspection/route.ts` (renvoyaient `{status:"ok"}`),
+  page orpheline `app/dashboard/dashboard/admin/types-incident` (hors layout protégé, liée nulle part) et
+  son `AddTypeIncidentForm`. `videotest.mp4` retiré du suivi git (`*.mp4` ignoré).
+- Dépendances : next 16.1.4 → 16.4.6 (la branche 16.1 n'a pas les correctifs), zod 4.6.7, joi 18.3.2,
+  mammoth 1.13, overrides pnpm pour `@xmldom/xmldom` et `browserslist`. Audit : 78 → 4 vulnérabilités, 0
+  critique. Restent `xlsx` (pas de correctif publié ; ne lire que des fichiers de confiance) et
+  `effect`/`deepmerge-ts` (CLI Prisma seulement, partiront avec Prisma 7).
+
+**Front :**
+- `ConfirmProvider` + `useConfirm()` remplacent les 5 `confirm()` natifs (thème sombre, clavier) ; les 3
+  `alert()` du rapport PDF passent en toast.
+- `app/(dashboard)/error.tsx`, `app/global-error.tsx`, `app/not-found.tsx` : plus d'écran d'erreur brut.
+- 34 boutons à `title` seul reçoivent un `aria-label` ; utilisateurs : 20 par page au lieu de 7.
+
+**Qualité :** ESLint à 0 erreur et bloquant en CI. `react-hooks/set-state-in-effect` (57 cas, chargement
+de données dans useEffect) passé en avertissement le temps de migrer vers SWR/TanStack Query ; corrigés :
+`prefer-const`, fonctions utilisées avant déclaration (stopCamera, fetchOptions), `Date.now()` au rendu.
+
+**Reste à faire :** purge de l'historique git (dump SQL) + rotation des secrets JWT ; montants `Float` →
+`Decimal` ; CSP ; migration du chargement de données ; découpage des gros composants ; pagination des API
+appels/incidents.
+
+---
 ## 2026-11-19 — Paiements superviseur : corrections de calcul
 
 **Règle confirmée par l'utilisateur :** montant = tarif journalier du service × tous les jours calendaires de

@@ -1,7 +1,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAuth } from "@/lib/middleware/authMiddleware";
+import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { ROLES } from "@/lib/permissions";
 import { typeIncidentCreateSchema, validateData } from "@/lib/validation/schemas";
 
 // PUT /api/types-incidents/[id] - Modifier un type d'incident
@@ -10,7 +11,7 @@ export async function PUT(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const authResult = await requireAuth(request);
+        const authResult = await requireRoles(request, ROLES.incidents.modification);
         if (!authResult.ok) {
             return authResult.response;
         }
@@ -52,7 +53,7 @@ export async function DELETE(
     { params }: { params: Promise<{ id: string }> }
 ) {
     try {
-        const authResult = await requireAuth(request);
+        const authResult = await requireRoles(request, ROLES.incidents.modification);
         if (!authResult.ok) {
             return authResult.response;
         }

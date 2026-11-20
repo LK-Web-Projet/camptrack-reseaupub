@@ -1,11 +1,18 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma'; // Assuming prisma client is initialized here
-import { requireAuth } from '@/lib/middleware/authMiddleware'; // Corrected to requireAuth
+import { prisma } from '@/lib/prisma';
+import { requireAuth, requireRoles } from '@/lib/middleware/authMiddleware';
+import { ROLES } from '@/lib/permissions';
 import { typeIncidentCreateSchema, validateData } from '@/lib/validation/schemas';
 
-export async function GET() {
+// GET /api/types-incidents - Liste des types (formulaire de déclaration d'incident)
+export async function GET(req: Request) {
   try {
-    const typesIncident = await prisma.typeIncident.findMany();
+    const authResult = await requireAuth(req);
+    if (!authResult.ok) {
+      return authResult.response;
+    }
+
+    const typesIncident = await prisma.typeIncident.findMany({ orderBy: { nom: 'asc' } });
     return NextResponse.json(typesIncident, { status: 200 });
   } catch (error) {
     console.error('Error fetching incident types:', error);
@@ -13,11 +20,13 @@ export async function GET() {
   }
 }
 
+// POST /api/types-incidents - Créer un type. Même droit que la déclaration d'incident, car le
+// formulaire de déclaration propose « Nouveau type » (components/prestataires/AddIncidentModal.tsx).
 export async function POST(req: Request) {
   try {
-    const authResult = await requireAuth(req); // Corrected to requireAuth
+    const authResult = await requireRoles(req, ROLES.incidents.ecriture);
     if (!authResult.ok) {
-      return authResult.response; // Return the authentication error response
+      return authResult.response;
     }
 
     const body = await req.json();

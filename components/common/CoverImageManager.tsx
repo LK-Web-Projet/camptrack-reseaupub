@@ -4,6 +4,7 @@ import { useState, useRef } from "react";
 import Image from "next/image";
 import { Upload, Trash2, Image as ImageIcon, Loader2, Sparkles } from "lucide-react";
 import { toast } from "react-toastify";
+import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { useAuth } from "@/app/context/AuthContext";
 
 interface CoverImageManagerProps {
@@ -30,6 +31,7 @@ export default function CoverImageManager({
   onCoverUpdated,
 }: CoverImageManagerProps) {
   const { apiClient } = useAuth();
+  const confirmer = useConfirm();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -83,7 +85,7 @@ export default function CoverImageManager({
   };
 
   const handleDelete = async () => {
-    if (!confirm("Voulez-vous supprimer cette image de couverture personnalisée et revenir à l'image par défaut ?")) {
+    if (!(await confirmer({ titre: "Supprimer la couverture", message: "Voulez-vous supprimer cette image de couverture personnalisée et revenir à l'image par défaut ?", libelleConfirmer: "Supprimer", danger: true }))) {
       return;
     }
 
@@ -188,7 +190,8 @@ export default function CoverImageManager({
             {/* Image de fond floutée pour les bordures */}
             <img
               src={displayUrl}
-              alt="Aperçu couverture"
+              alt=""
+              aria-hidden="true"
               className="absolute inset-0 w-full h-full object-cover filter blur-xl opacity-30 scale-110"
             />
             {/* Image principale centrée */}

@@ -17,6 +17,7 @@ import {
   Settings2,
 } from "lucide-react";
 import { toast } from "react-toastify";
+import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { PROFILS_ATTRIBUABLES } from "@/lib/rbac/catalog";
 
 interface PermissionItem {
@@ -92,6 +93,7 @@ export default function RoleMatrixEditor({
   onSave,
   onCancel,
 }: RoleMatrixEditorProps) {
+  const confirmer = useConfirm();
   const [nom, setNom] = useState(role.nom);
   const [description, setDescription] = useState(role.description || "");
   const [isActive, setIsActive] = useState(role.is_active);
@@ -205,8 +207,8 @@ export default function RoleMatrixEditor({
     setSelectedPermissions(new Set(role.permissions));
   };
 
-  const quitter = () => {
-    if (nbModifications > 0 && !window.confirm("Des modifications ne sont pas enregistrées. Quitter quand même ?")) {
+  const quitter = async () => {
+    if (nbModifications > 0 && !(await confirmer({ titre: "Modifications non enregistrées", message: "Des modifications ne sont pas enregistrées. Quitter quand même ?", libelleConfirmer: "Quitter", libelleAnnuler: "Rester", danger: true }))) {
       return;
     }
     onCancel();

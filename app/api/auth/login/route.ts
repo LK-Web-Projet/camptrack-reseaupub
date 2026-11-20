@@ -109,7 +109,8 @@ export async function POST(req: Request) {
       success: true,
       user: userWithoutPassword,
       accessToken,
-      refreshToken,
+      // Le refresh token reste uniquement dans le cookie httpOnly : le renvoyer dans le JSON
+      // le rendrait lisible par un script injecté dans la page.
     });
 
     // Cookies sécurisés

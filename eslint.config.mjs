@@ -12,13 +12,19 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Client Prisma généré (ex-.eslintignore)
+    "app/generated/**",
   ]),
   {
     rules: {
       "@typescript-eslint/no-explicit-any": "warn",
       "@typescript-eslint/no-unused-vars": "warn",
       "react-hooks/exhaustive-deps": "warn",
-      "@next/next/no-img-element": "warn"
+      "@next/next/no-img-element": "warn",
+      // Chargement de données dans useEffect + setState : ~57 occurrences (schéma historique du
+      // projet). Avertissement le temps de migrer écran par écran vers une bibliothèque de
+      // chargement (SWR / TanStack Query) ; repasser en "error" quand la liste est vide.
+      "react-hooks/set-state-in-effect": "warn"
     }
   }
 ]);

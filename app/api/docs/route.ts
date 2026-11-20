@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { refusDocsApi } from "@/lib/utils/apiDocsAccess";
 
 const openApi = {
   openapi: "3.0.0",
@@ -40,7 +41,7 @@ const openApi = {
                   password: {
                     type: "string",
                     format: "password",
-                    example: "admin123",
+                    example: "VotreMotDePasse",
                   },
                 },
               },
@@ -9130,5 +9131,7 @@ const openApi = {
 }
 
 export async function GET() {
+  const refus = refusDocsApi();
+  if (refus) return refus;
   return NextResponse.json(openApi);
 }

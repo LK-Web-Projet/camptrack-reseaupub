@@ -275,7 +275,7 @@ export async function POST(
 
             const dateCreationIso = new Date().toISOString();
             // Calculer la date de fin en se basant sur la durée de la campagne (inclusif)
-            let dateFinPrestataire = computeAssignmentEndDate((campagneWithDates as any).date_debut, (campagneWithDates as any).date_fin, new Date()) ?? campagneWithDates.date_fin;
+            const dateFinPrestataire = computeAssignmentEndDate((campagneWithDates as any).date_debut, (campagneWithDates as any).date_fin, new Date()) ?? campagneWithDates.date_fin;
 
             const created = await tx.prestataireCampagne.createMany({
                 data: prestatairesToAssign.map(pid => ({

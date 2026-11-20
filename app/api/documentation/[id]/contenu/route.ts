@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server"
 import mammoth from "mammoth"
 import { prisma } from "@/lib/prisma"
-import { requireAuth } from "@/lib/middleware/authMiddleware"
+import { requireRoles } from "@/lib/middleware/authMiddleware"
+import { ROLES } from "@/lib/permissions"
 import { handleApiError, AppError } from "@/lib/utils/errorHandler"
 import { sanitizeDocumentHtml } from "@/lib/utils/sanitizeDocumentHtml"
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const authCheck = await requireAuth(request)
+    const authCheck = await requireRoles(request, ROLES.documentation.lecture)
     if (!authCheck.ok) return authCheck.response
 
     const { id } = await params

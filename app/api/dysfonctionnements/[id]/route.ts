@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { requireAuth } from "@/lib/middleware/authMiddleware"
+import { requireRoles } from "@/lib/middleware/authMiddleware"
+import { ROLES } from "@/lib/permissions"
 import { dysfonctionnementUpdateSchema, validateData } from "@/lib/validation/dysfonctionnementSchemas"
 import { handleApiError, AppError } from "@/lib/utils/errorHandler"
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const authCheck = await requireAuth(request)
+    const authCheck = await requireRoles(request, ROLES.dysfonctionnements.lecture)
     if (!authCheck.ok) return authCheck.response
 
     const { id } = await params
@@ -29,7 +30,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const authCheck = await requireAuth(request)
+    const authCheck = await requireRoles(request, ROLES.dysfonctionnements.validation)
     if (!authCheck.ok) return authCheck.response
     const user = authCheck.user!
 
@@ -76,7 +77,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const authCheck = await requireAuth(request)
+    const authCheck = await requireRoles(request, ROLES.dysfonctionnements.validation)
     if (!authCheck.ok) return authCheck.response
 
     const { id } = await params

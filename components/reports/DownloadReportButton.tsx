@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "react-toastify";
 import { pdf } from "@react-pdf/renderer";
 import { FileDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -63,7 +64,7 @@ export default function DownloadReportButton({
             setDonnees((await res.json()).reportData);
         } catch (err) {
             console.error("Erreur préparation rapport :", err);
-            alert(err instanceof Error ? err.message : "Une erreur est survenue lors de la préparation du rapport.");
+            toast.error(err instanceof Error ? err.message : "Une erreur est survenue lors de la préparation du rapport.");
         } finally {
             setPreparation(false);
         }
@@ -87,7 +88,7 @@ export default function DownloadReportButton({
                 raw = { ...raw, fiche: { ...raw.fiche, saisie: body.fiche } };
             } catch (err) {
                 console.error("Erreur enregistrement fiche de suivi :", err);
-                alert(err instanceof Error ? err.message : "La fiche de suivi n'a pas pu être enregistrée.");
+                toast.error(err instanceof Error ? err.message : "La fiche de suivi n'a pas pu être enregistrée.");
                 return; // le formulaire reste ouvert, rien n'est perdu
             } finally {
                 setEnregistrement(false);
@@ -140,7 +141,7 @@ export default function DownloadReportButton({
             URL.revokeObjectURL(url);
         } catch (err) {
             console.error("Erreur génération rapport :", err);
-            alert(err instanceof Error ? err.message : "Une erreur est survenue lors de la génération du rapport.");
+            toast.error(err instanceof Error ? err.message : "Une erreur est survenue lors de la génération du rapport.");
         } finally {
             setIsGenerating(false);
         }

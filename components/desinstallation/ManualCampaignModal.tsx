@@ -61,12 +61,6 @@ export default function ManualCampaignModal({ isOpen, onClose, onSuccess }: Manu
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
-    useEffect(() => {
-        if (isOpen) {
-            fetchOptions();
-        }
-    }, [isOpen]);
-
     const fetchOptions = async () => {
         setLoading(true);
         try {
@@ -100,6 +94,13 @@ export default function ManualCampaignModal({ isOpen, onClose, onSuccess }: Manu
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        if (isOpen) {
+            fetchOptions();
+        }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chargement à l'ouverture uniquement
+    }, [isOpen]);
 
     const formik = useFormik({
         initialValues: {

@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast, ToastContainer } from "react-toastify";
+import { useConfirm } from "@/components/providers/ConfirmProvider";
 import "react-toastify/dist/ReactToastify.css";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import AddMaterielCaseModal from "@/components/prestataires/AddMaterielCaseModal";
@@ -158,6 +159,10 @@ function CollapsibleSection({ icon, iconBg, title, badge, action, children }: {
 
 export default function DetailCampagne({ id }: { id: string }) {
   const { apiClient, user, hasPermission, peutModifierCampagne, peutAgirSurCampagne } = useAuth();
+  const confirmer = useConfirm();
+  // Heure de référence figée au chargement (Date.now() pendant le rendu rend l'affichage instable).
+  // Sert au délai de 24 h pour désassigner un prestataire.
+  const [maintenant] = useState(() => Date.now());
   const [campagne, setCampagne] = useState<Campagne | null>(null);
   // Un superviseur ne modifie que les campagnes dont il est le superviseur assigné (contrôlé aussi côté API).
   // Chaque bouton demande la même permission que la route API qu'il appelle (et, pour un superviseur,
@@ -306,7 +311,7 @@ export default function DetailCampagne({ id }: { id: string }) {
   };
 
   const handleFileDelete = async (fichier: Fichier) => {
-    if (!window.confirm(`Supprimer définitivement le fichier « ${fichier.nom_fichier ?? "Fichier"} » ?`)) return;
+    if (!(await confirmer({ titre: "Supprimer le fichier", message: `Supprimer définitivement le fichier « ${fichier.nom_fichier ?? "Fichier"} » ?`, libelleConfirmer: "Supprimer", danger: true }))) return;
     setDeletingFileId(fichier.id_fichier);
     try {
       const res = await apiClient(`/api/campagnes/${id}/fichiers/${fichier.id_fichier}`, { method: "DELETE" });
@@ -869,7 +874,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                     }
                   }
 
-                  const heures = a.date_creation ? (Date.now() - new Date(a.date_creation).getTime()) / (1000 * 60 * 60) : Infinity;
+                  const heures = a.date_creation ? (maintenant - new Date(a.date_creation).getTime()) / (1000 * 60 * 60) : Infinity;
                   const peutDesassigner = heures <= 24 && !a.image_affiche && !hasPaiement && canGererPrestataires;
 
                   return (
@@ -1012,7 +1017,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                               <ClipboardList className="w-3.5 h-3.5" />
                             </button>
                           )}
-                          <button title="Voir vérifications matérielles" onClick={() => { setSelectedPrestataireIdForMateriels(a.prestataire.id_prestataire); setIsPrestataireMaterielsModalOpen(true); }} className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
+                          <button title="Voir vérifications matérielles" aria-label="Voir vérifications matérielles" onClick={() => { setSelectedPrestataireIdForMateriels(a.prestataire.id_prestataire); setIsPrestataireMaterielsModalOpen(true); }} className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
                             <CircleCheckBig className="w-3.5 h-3.5" />
                           </button>
                           {/* Bouton désinstallation — visible si campagne TERMINEE et pas encore désinstallé et ACTIF */}

@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { deleteFromCloudinary } from "@/lib/cloudinary"
-import { requireAuth } from "@/lib/middleware/authMiddleware"
+import { requireRoles } from "@/lib/middleware/authMiddleware"
+import { ROLES } from "@/lib/permissions"
 import { handleApiError, AppError } from "@/lib/utils/errorHandler"
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const authCheck = await requireAuth(request)
+    const authCheck = await requireRoles(request, ROLES.documentation.lecture)
     if (!authCheck.ok) return authCheck.response
 
     const { id } = await params
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const authCheck = await requireAuth(request)
+    const authCheck = await requireRoles(request, ROLES.documentation.ecriture)
     if (!authCheck.ok) return authCheck.response
 
     const { id } = await params

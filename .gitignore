@@ -50,3 +50,6 @@ next-env.d.ts
 # sauvegardes et exports de données (contiennent des données personnelles et des hashes)
 /backups/
 /data/
+
+# vidéos de test locales
+*.mp4

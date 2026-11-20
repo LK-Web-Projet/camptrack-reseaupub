@@ -1,6 +1,9 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
+import { refusDocsApi } from '@/lib/utils/apiDocsAccess';
 
-export async function GET(request: NextRequest) {
+export async function GET() {
+  const refus = refusDocsApi();
+  if (refus) return refus;
   const html = `
 <!DOCTYPE html>
 <html>

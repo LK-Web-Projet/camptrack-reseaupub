@@ -40,7 +40,9 @@ const fmtDate = (d: string) => new Date(d).toLocaleDateString("fr-FR", { day: "2
 const fmtDateTime = (d: string) => new Date(d).toLocaleString("fr-FR", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })
 
 export default function DetailDysfonctionnement({ id }: { id: string }) {
-  const { apiClient } = useAuth()
+  const { apiClient, hasPermission } = useAuth()
+  // Même permission que PUT/DELETE /api/dysfonctionnements/[id]
+  const peutGerer = hasPermission("dysfonctionnements.validation")
   const router = useRouter()
   const [data, setData] = useState<Dysfonctionnement | null>(null)
   const [services, setServices] = useState<Service[]>([])
@@ -107,6 +109,7 @@ export default function DetailDysfonctionnement({ id }: { id: string }) {
               <h1 className="text-sm font-bold text-gray-900 dark:text-white truncate">{data.titre}</h1>
             </div>
           </div>
+          {peutGerer && (
           <div className="flex items-center gap-2 shrink-0">
             <button onClick={() => setIsEditOpen(true)} className="flex items-center gap-1.5 px-3 h-8 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-xs font-medium transition">
               <Pencil className="w-3.5 h-3.5" /> Modifier
@@ -115,6 +118,7 @@ export default function DetailDysfonctionnement({ id }: { id: string }) {
               <Trash2 className="w-3.5 h-3.5" /> Supprimer
             </button>
           </div>
+          )}
         </div>
       </div>
 

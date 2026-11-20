@@ -97,7 +97,7 @@ export default function MaterielsServiceManager({ idService, materiels, onChange
                   >
                     {materiel.actif ? "Désactiver" : "Réactiver"}
                   </button>
-                  <button title="Modifier" onClick={() => { setMaterielToEdit(materiel); setIsModalOpen(true); }}
+                  <button title="Modifier" aria-label="Modifier" onClick={() => { setMaterielToEdit(materiel); setIsModalOpen(true); }}
                     className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
                     <Pencil className="w-3.5 h-3.5" />
                   </button>

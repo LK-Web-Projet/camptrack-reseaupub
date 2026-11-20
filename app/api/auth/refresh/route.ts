@@ -157,7 +157,8 @@ export async function POST(req: Request) {
     const response = NextResponse.json({
       success: true,
       accessToken: newAccessToken,
-      refreshToken: newRefreshToken
+      // Le refresh token reste uniquement dans le cookie httpOnly : le renvoyer dans le JSON
+      // le rendrait lisible par un script injecté dans la page.
     });
 
     // Mettre à jour les cookies
