@@ -135,7 +135,10 @@ export default function PaiementSuperviseurTable() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ statut: "PAYE" }),
       });
-      if (!res.ok) throw new Error("Erreur lors de la validation");
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Erreur lors de la validation");
+      }
       toast.success("Paiement superviseur marqué comme payé !");
       fetchPaiements();
     } catch (err) {

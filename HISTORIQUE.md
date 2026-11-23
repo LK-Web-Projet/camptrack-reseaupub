@@ -5,21 +5,34 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
-## 2026-11-23 — Fix : échec du déploiement (ERR_PNPM_LOCKFILE_CONFIG_MISMATCH)
+## 2026-11-23 — Paiements : fermeture des chemins qui contournaient les contrôles + rapport terrain client
 
-**Pourquoi :** le déploiement du commit `8a64559` a échoué à l'étape « Build & Push », sur
-`pnpm install --frozen-lockfile` dans l'image Docker : « The current "overrides" configuration doesn't match
-the value found in the lockfile ».
+**Pourquoi :** une revue du circuit des paiements a trouvé des routes qui changeaient un statut de paiement
+sans versement, sans caisse Finance et sans tenir compte des lots. Côté rapport terrain, l'utilisateur ne veut
+plus montrer au client le nombre de saisies (c'est une donnée interne).
 
-**Cause :** depuis `9f6fada` (mises à jour de sécurité des dépendances), les `overrides` (`@xmldom/xmldom`,
-`browserslist`) sont déclarés dans `pnpm-workspace.yaml` et enregistrés dans `pnpm-lock.yaml`. Le Dockerfile
-ne copiait que `package.json` et `pnpm-lock.yaml` avant l'installation, et utilisait pnpm 9, qui ne lit pas
-ce fichier. pnpm voyait donc des overrides vides, différents de ceux du lockfile. La CI ne l'a pas détecté :
-elle a tout le dépôt et utilise pnpm 10.
+- `PUT /api/paiements/[id_campagne]/[id_prestataire]` **supprimé** (route et doc API). Réservé à l'Admin, il
+  passait `statut_paiement` à vrai pour toute une affectation, sans transaction ni dépense de caisse, en
+  ignorant le verrou des lots. Aucun écran ne l'appelait.
+- `POST /api/paiements` (paiement tiers) : le paiement est toujours créé `EN_ATTENTE`. `date_paiement` est
+  retiré du schéma : avant, il créait un paiement déjà PAYE avec une transaction « SYSTEM » sans dépense de
+  caisse. Les pénalités matériel ne s'appliquent plus qu'à INSTALLATION / RENOUVELLEMENT (même règle que la
+  vérification matériel), et non plus à un paiement AUTRE ou DESINSTALLATION. Il n'y a qu'un seul paiement
+  INSTALLATION / DESINSTALLATION / RENOUVELLEMENT par affectation, garanti par le serveur (409).
+- `PATCH /api/paiements-superviseur/[id]` : les transitions de statut sont encadrées. EN_ATTENTE peut passer à
+  PAYE ou ANNULE, PARTIEL à PAYE ; PAYE et ANNULE sont définitifs, il n'y a plus de retour en arrière possible
+  et donc plus de double paiement. L'écriture est conditionnelle sur l'ancien statut (409 si un collègue l'a
+  changé entre-temps). La date de paiement ne se pose qu'en marquant payé. Audit `PAIEMENT_SUPERVISEUR_STATUT`.
+- Factures (`POST /api/factures`, `PATCH /api/factures/[id]`) : un paiement déjà rattaché à une **autre**
+  facture est refusé (409, avec la liste des paiements concernés). Avant, il était déplacé sans prévenir.
+  Les ids inconnus sont refusés (400). Contrôle commun : `lib/business/factureAssociation.ts`.
+- Rapport photos terrain : le nombre de saisies est retiré du PDF client (carte « Saisies » de la synthèse) et
+  de l'aperçu à l'écran. Restent les photos, les lieux couverts et les campagnes.
 
-- `infra/Dockerfile` : `pnpm-workspace.yaml` est copié avec le lockfile, et l'image passe à pnpm 10, la même
-  version que la CI et le poste de dev. Erreur reproduite sans le fichier et résolue avec lui
-  (`pnpm install --frozen-lockfile --lockfile-only`).
+**Non traité (décision à prendre) :** le paiement superviseur n'enregistre toujours pas de dépense dans la
+caisse Finance. Le versement prestataire à l'unité passe toujours par `cash-journal/depenses`, et non par
+`lots-paiement`. Les verrous anti double-clic restent en mémoire, ce qui suffit tant que l'app tourne en un
+seul conteneur.
 
 ---
 ## 2026-11-23 — Fix : photos de la vérification matérielle qui disparaissent

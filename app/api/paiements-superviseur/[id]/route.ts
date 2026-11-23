@@ -6,6 +6,15 @@ import { getUserPermissionContext } from "@/lib/rbac/service";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { StatutPaiement, UserType } from "@prisma/client";
 
+// Changements de statut permis. Un paiement payé ou annulé est définitif : pas de retour en arrière
+// (sinon un superviseur payé pourrait réapparaître « en attente » et être payé deux fois).
+const TRANSITIONS_SUPERVISEUR: Record<StatutPaiement, StatutPaiement[]> = {
+  [StatutPaiement.EN_ATTENTE]: [StatutPaiement.PAYE, StatutPaiement.ANNULE],
+  [StatutPaiement.PARTIEL]: [StatutPaiement.PAYE],
+  [StatutPaiement.PAYE]: [],
+  [StatutPaiement.ANNULE]: [],
+};
+
 // GET /api/paiements-superviseur/[id]
 export async function GET(
   request: NextRequest,
@@ -108,30 +117,77 @@ export async function PATCH(
     }
 
     const dataToUpdate: Record<string, unknown> = {};
+    const nouveauStatut = body.statut as StatutPaiement | undefined;
 
-    if (body.statut !== undefined) {
-      if (!Object.values(StatutPaiement).includes(body.statut)) {
+    if (nouveauStatut !== undefined && nouveauStatut !== existing.statut) {
+      if (!Object.values(StatutPaiement).includes(nouveauStatut)) {
         throw new AppError("Statut de paiement invalide", 400);
       }
-      dataToUpdate.statut = body.statut;
-      dataToUpdate.statut_paiement = body.statut === StatutPaiement.PAYE;
-
-      if (body.statut === StatutPaiement.PAYE && !body.date_paiement && !existing.date_paiement) {
-        dataToUpdate.date_paiement = new Date();
+      const autorises = TRANSITIONS_SUPERVISEUR[existing.statut];
+      if (!autorises.includes(nouveauStatut)) {
+        throw new AppError(
+          existing.statut === StatutPaiement.PAYE
+            ? "Ce paiement est déjà payé : son statut ne peut plus changer. Régularisez à la main si besoin."
+            : existing.statut === StatutPaiement.ANNULE
+              ? "Ce paiement est annulé : il ne peut plus être modifié."
+              : "Changement de statut non autorisé",
+          400
+        );
       }
-    }
-
-    if (body.date_paiement !== undefined) {
-      dataToUpdate.date_paiement = body.date_paiement ? new Date(body.date_paiement) : null;
+      if (nouveauStatut === StatutPaiement.PAYE && existing.montant_total <= 0) {
+        throw new AppError("Montant nul : rien à payer pour ce paiement", 400);
+      }
+      dataToUpdate.statut = nouveauStatut;
+      dataToUpdate.statut_paiement = nouveauStatut === StatutPaiement.PAYE;
+      if (nouveauStatut === StatutPaiement.PAYE) {
+        dataToUpdate.date_paiement = body.date_paiement ? new Date(body.date_paiement) : existing.date_paiement ?? new Date();
+      }
+    } else if (body.date_paiement !== undefined) {
+      // La date de paiement n'a de sens qu'au moment où le paiement est marqué payé
+      throw new AppError("La date de paiement se renseigne en marquant le paiement comme payé", 400);
     }
 
     if (body.description !== undefined) {
+      if (body.description !== null && typeof body.description !== "string") {
+        throw new AppError("Description invalide", 400);
+      }
       dataToUpdate.description = body.description;
     }
 
-    const updated = await prisma.paiementSuperviseur.update({
-      where: { id_paiement_superviseur: id },
+    if (Object.keys(dataToUpdate).length === 0) {
+      throw new AppError("Aucune modification demandée", 400);
+    }
+
+    // Écriture conditionnelle : si un collègue a changé le statut entre-temps (double-clic, deux
+    // comptables), rien n'est écrit et on le signale.
+    const { count } = await prisma.paiementSuperviseur.updateMany({
+      where: { id_paiement_superviseur: id, statut: existing.statut },
       data: dataToUpdate,
+    });
+    if (count === 0) {
+      throw new AppError("Ce paiement vient d'être modifié par quelqu'un d'autre. Rechargez la page.", 409);
+    }
+
+    if (dataToUpdate.statut) {
+      await prisma.auditLog
+        .create({
+          data: {
+            user_id: authCheck.user!.id_user,
+            action: "PAIEMENT_SUPERVISEUR_STATUT",
+            ressource: "PAIEMENT",
+            details: {
+              id_paiement_superviseur: id,
+              ancien_statut: existing.statut,
+              nouveau_statut: dataToUpdate.statut as string,
+              montant_total: existing.montant_total,
+            },
+          },
+        })
+        .catch((e: unknown) => console.error("[PAIEMENT_SUPERVISEUR] Échec de l'audit", e));
+    }
+
+    const updated = await prisma.paiementSuperviseur.findUniqueOrThrow({
+      where: { id_paiement_superviseur: id },
       include: {
         superviseur: {
           select: {

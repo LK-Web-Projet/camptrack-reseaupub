@@ -239,7 +239,6 @@ const Stats = ({ data, accentColor }: { data: RapportTerrainData; accentColor?: 
         <Text style={accentColor ? [S.sectionTitle, { borderBottomColor: accentColor }] : S.sectionTitle}>INDICATEURS</Text>
         <View style={S.statsRow}>
           {[
-            { lbl: "Saisies",            val: String(data.totalSaisies), accent: false },
             { lbl: "Photos",             val: String(data.totalPhotos),  accent: true  },
             { lbl: "Lieux couverts",     val: String(lieuxSet.size),     accent: false },
             { lbl: "Campagnes",          val: String(campagnesSet.size), accent: false },

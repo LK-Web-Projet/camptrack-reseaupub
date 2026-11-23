@@ -36,9 +36,6 @@ export const paiementCreateSchema = Joi.object({
     'number.min': 'Le paiement de base ne peut pas être négatif',
     'any.required': 'Paiement de base requis'
   }),
-  date_paiement: Joi.date().optional().allow(null).messages({
-    'date.base': 'La date de paiement doit être une date valide'
-  }),
   type: Joi.string().valid('INSTALLATION', 'DESINSTALLATION', 'AUTRE', 'RENOUVELLEMENT').optional().default('INSTALLATION'),
   description: Joi.string().optional().allow('', null)
 })
@@ -51,17 +48,6 @@ export const paiementQuerySchema = Joi.object({
   id_prestataire: Joi.string().optional(),
   statut_paiement: Joi.boolean().optional(),
   statut: Joi.string().valid('EN_ATTENTE', 'PARTIEL', 'PAYE', 'ANNULE').optional().allow('')
-})
-
-// Schéma pour mettre à jour le statut du paiement
-export const paiementUpdateStatusSchema = Joi.object({
-  statut_paiement: Joi.boolean().required().messages({
-    'any.required': 'Statut du paiement requis'
-  }),
-  date_paiement: Joi.date().required().messages({
-    'date.base': 'La date de paiement doit être une date valide',
-    'any.required': 'Date de paiement requise'
-  })
 })
 
 // Types pour Transaction
