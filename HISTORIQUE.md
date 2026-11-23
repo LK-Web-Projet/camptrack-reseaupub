@@ -5,6 +5,23 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-23 — Fix : échec du déploiement (ERR_PNPM_LOCKFILE_CONFIG_MISMATCH)
+
+**Pourquoi :** le déploiement du commit `8a64559` a échoué à l'étape « Build & Push », sur
+`pnpm install --frozen-lockfile` dans l'image Docker : « The current "overrides" configuration doesn't match
+the value found in the lockfile ».
+
+**Cause :** depuis `9f6fada` (mises à jour de sécurité des dépendances), les `overrides` (`@xmldom/xmldom`,
+`browserslist`) sont déclarés dans `pnpm-workspace.yaml` et enregistrés dans `pnpm-lock.yaml`. Le Dockerfile
+ne copiait que `package.json` et `pnpm-lock.yaml` avant l'installation, et utilisait pnpm 9, qui ne lit pas
+ce fichier. pnpm voyait donc des overrides vides, différents de ceux du lockfile. La CI ne l'a pas détecté :
+elle a tout le dépôt et utilise pnpm 10.
+
+- `infra/Dockerfile` : `pnpm-workspace.yaml` est copié avec le lockfile, et l'image passe à pnpm 10, la même
+  version que la CI et le poste de dev. Erreur reproduite sans le fichier et résolue avec lui
+  (`pnpm install --frozen-lockfile --lockfile-only`).
+
+---
 ## 2026-11-23 — Fix : photos de la vérification matérielle qui disparaissent
 
 **Pourquoi :** signalé par l'utilisateur. La photo choisie s'affichait puis disparaissait aussitôt, ou après un
