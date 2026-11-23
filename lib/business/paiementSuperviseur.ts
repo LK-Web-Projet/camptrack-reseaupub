@@ -17,7 +17,7 @@
  * stockées à minuit local (ex. 2026-11-09T23:00Z = 10/11), et le serveur tourne en UTC.
  */
 
-import { PrismaClient, PaiementSuperviseur, StatutPaiement } from '@prisma/client';
+import { Prisma, PrismaClient, PaiementSuperviseur, StatutPaiement } from '@prisma/client';
 import { AppError } from '@/lib/utils/errorHandler';
 
 // ── Jours (heure du Bénin) ─────────────────────────────────────────────────────────────────────
@@ -313,4 +313,41 @@ export async function recalculerPaiementsSuperviseur(prisma: PrismaClient, idCam
       },
     });
   }
+}
+
+/**
+ * Applique le tarif journalier actuel d'un service à ses paiements superviseur EN_ATTENTE :
+ * tarif_journalier = tarif, montant_total = tarif × nb_jours (le nombre de jours ne change pas).
+ * Cas d'usage : paiements générés quand le service n'avait pas encore de tarif (0 F), ou tarif revu.
+ *
+ * Jamais touchés : PAYE / PARTIEL (argent versé), ANNULE, et les paiements rattachés à une facture
+ * (le montant figure sur une pièce comptable ; ils sont comptés à part pour être régularisés à la main).
+ */
+export async function appliquerTarifAuxPaiementsEnAttente(
+  db: Pick<PrismaClient, 'paiementSuperviseur'> | Prisma.TransactionClient,
+  idService: string,
+  tarif: number
+): Promise<{ mis_a_jour: number; factures_ignores: number }> {
+  const enAttente = await db.paiementSuperviseur.findMany({
+    where: { statut: StatutPaiement.EN_ATTENTE, campagne: { id_service: idService } },
+    select: { id_paiement_superviseur: true, nb_jours: true, tarif_journalier: true, montant_total: true, id_facture: true },
+  });
+
+  let mis_a_jour = 0;
+  let factures_ignores = 0;
+  for (const p of enAttente) {
+    const montant = tarif * p.nb_jours;
+    if (p.tarif_journalier === tarif && p.montant_total === montant) continue;
+    if (p.id_facture) {
+      factures_ignores++;
+      continue;
+    }
+    // Conditionnel sur le statut : un paiement marqué payé entre-temps n'est pas modifié
+    const { count } = await db.paiementSuperviseur.updateMany({
+      where: { id_paiement_superviseur: p.id_paiement_superviseur, statut: StatutPaiement.EN_ATTENTE, id_facture: null },
+      data: { tarif_journalier: tarif, montant_total: montant },
+    });
+    mis_a_jour += count;
+  }
+  return { mis_a_jour, factures_ignores };
 }

@@ -5,6 +5,25 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-23 — Paiements superviseur : appliquer le tarif du service aux paiements déjà générés
+
+**Pourquoi :** les paiements superviseur ont été générés à 0 F, car les services n'avaient pas encore de tarif
+journalier. Le tarif n'était lu qu'à la génération (création ou renouvellement de campagne, changement de
+superviseur), donc le renseigner ensuite ne changeait rien aux paiements existants.
+
+- `appliquerTarifAuxPaiementsEnAttente` (`lib/business/paiementSuperviseur.ts`) : pour les paiements
+  **EN_ATTENTE** des campagnes du service, `tarif_journalier = tarif` et `montant_total = tarif × nb_jours`
+  (le nombre de jours ne change pas). Ne sont jamais touchés : PAYE / PARTIEL, ANNULE, et les paiements
+  rattachés à une facture. Ces derniers sont comptés et signalés, à régulariser à la main. L'écriture est
+  conditionnelle sur le statut.
+- Automatique : `PUT /api/services/[id]` l'appelle quand le tarif superviseur change. La réponse contient
+  `paiementsSuperviseur`.
+- Rattrapage : bouton « Appliquer ce tarif aux paiements en attente » sur la fiche service, qui appelle
+  `POST /api/services/[id]/appliquer-tarif-superviseur` (droit `services.modification`, audit
+  `TARIF_SUPERVISEUR_APPLIQUE`). Il sert pour les tarifs déjà saisis, qui ne redéclenchent pas le PUT. Il
+  fonctionne en production sans script à lancer sur le VPS.
+
+---
 ## 2026-11-23 — Paiements : fermeture des chemins qui contournaient les contrôles + rapport terrain client
 
 **Pourquoi :** une revue du circuit des paiements a trouvé des routes qui changeaient un statut de paiement
