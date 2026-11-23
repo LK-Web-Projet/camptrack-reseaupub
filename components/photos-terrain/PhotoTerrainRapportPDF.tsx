@@ -231,7 +231,6 @@ const Cover = ({
 const Stats = ({ data, accentColor }: { data: RapportTerrainData; accentColor?: string }) => {
   const campagnesSet = new Set(data.saisies.map(s => s.campagne.nom_campagne))
   const lieuxSet     = new Set(data.saisies.map(s => s.lieu_nom))
-  const moy = data.totalSaisies > 0 ? (data.totalPhotos / data.totalSaisies).toFixed(1) : "0"
 
   return (
     <Page size="A4" orientation="landscape" style={S.page}>
@@ -242,7 +241,6 @@ const Stats = ({ data, accentColor }: { data: RapportTerrainData; accentColor?: 
           {[
             { lbl: "Saisies",            val: String(data.totalSaisies), accent: false },
             { lbl: "Photos",             val: String(data.totalPhotos),  accent: true  },
-            { lbl: "Moy. photos/saisie", val: moy,                       accent: false },
             { lbl: "Lieux couverts",     val: String(lieuxSet.size),     accent: false },
             { lbl: "Campagnes",          val: String(campagnesSet.size), accent: false },
           ].map(({ lbl, val, accent }) => (

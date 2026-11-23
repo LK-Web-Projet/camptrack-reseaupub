@@ -66,7 +66,8 @@ export async function GET(
             description: true,
             image_couverture: true,
             mode_rapport: true,
-            mot_renouvellement: true
+            mot_renouvellement: true,
+            necessite_vehicule: true
           }
         },
         gestionnaire: {
@@ -171,7 +172,9 @@ export async function GET(
             affectations: true,
             fichiers: true,
             dommages: true,
-            rapports_journaliers: true
+            rapports_journaliers: true,
+            // Renouvellements directs : affiche le bouton « Rapport global » sur la campagne d'origine
+            renouvellements: true
           }
         }
       }

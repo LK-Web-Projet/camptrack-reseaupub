@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { totalPenalites } from "@/lib/business/verificationMateriel";
 import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
@@ -60,19 +61,9 @@ export async function GET(
     );
     const paiement_base = configPaiement.montant_base;
 
-    // 3. Récupérer les pénalités appliquées pour cette campagne
-    const penalites = await prisma.materielsCase.aggregate({
-      where: {
-        id_campagne,
-        etat: "MAUVAIS",
-        penalite_appliquer: true,
-      },
-      _sum: {
-        montant_penalite: true,
-      },
-    });
-
-    const sanction_montant = penalites._sum.montant_penalite || 0;
+    // 3. Pénalités appliquées pour CE prestataire sur cette campagne (avant : celles de tous les
+    // prestataires de la campagne étaient additionnées)
+    const sanction_montant = await totalPenalites(prisma, id_campagne, id_prestataire);
 
     // 4. Calculer le paiement final
     const paiement_final = Math.max(0, paiement_base - sanction_montant);

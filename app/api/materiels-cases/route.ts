@@ -12,6 +12,7 @@ import {
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { getConfigurationPaiement } from "@/lib/services/paiementConfig";
 import { estRestreintASesCampagnes, filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
+import { exigerPaiementModifiable, penaliteSelonEtat, synchroniserPaiementVerification } from "@/lib/business/verificationMateriel";
 
 // GET /api/materiels-cases - Lister tous les états de matériel
 export async function GET(request: NextRequest) {
@@ -227,167 +228,86 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // ========================================================================
-    // CALCUL AUTOMATIQUE DE LA PÉNALITÉ
-    // ========================================================================
-    // Si l'état est MAUVAIS, appliquer automatiquement une pénalité. Le montant vient du matériel
-    // configuré (materiels_service) s'il y en a un, sinon de la configuration de paiement globale
-    // (service + type de client) comme auparavant. Pour BON ou MOYEN, aucune pénalité n'est appliquée.
-    // ========================================================================
-    let penaliteCalculee = 0;
-    let penaliteAppliquer = false;
-
-    if (etat === 'MAUVAIS' && (materielConfigure || configPaiement)) {
-      penaliteCalculee = materielConfigure ? materielConfigure.montant_penalite : configPaiement!.montant_penalite;
-      penaliteAppliquer = true; // Appliquer automatiquement pour état MAUVAIS
+    // Paiement déjà engagé (versement, lot, facture) : on refuse avant toute écriture, une nouvelle
+    // ligne changerait la sanction d'un paiement figé.
+    if (id_campagne && id_prestataire) {
+      await exigerPaiementModifiable(prisma, id_campagne, id_prestataire, "enregistrer cette vérification");
     }
 
-    // Créer l'enregistrement. Relations passées via `connect` (plutôt que les scalaires
-    // id_campagne/id_prestataire/id_materiel_service bruts) : avec 3 relations optionnelles sur ce
-    // modèle, le client (extension Accelerate) valide parfois les scalaires bruts contre la mauvaise
-    // des deux formes possibles ("Checked"/"Unchecked") — `connect` est sans ambiguïté dans les deux cas.
-    const materiels_case = await prisma.materielsCase.create({
-      data: {
-        ...(id_campagne ? { campagne: { connect: { id_campagne } } } : {}),
-        ...(id_prestataire ? { prestataire: { connect: { id_prestataire } } } : {}),
-        nom_materiel: nomMaterielFinal,
-        etat,
-        description,
-        montant_penalite: penaliteCalculee,
-        penalite_appliquer: penaliteAppliquer,
-        photo_url: photo_url || null,
-        preuve_media: preuve_media || null,
-        ...(id_materiel_service ? { materiel_service: { connect: { id_materiel_service } } } : {})
-      },
-      include: {
-        campagne: {
-          select: {
-            id_campagne: true,
-            nom_campagne: true,
-          }
-        },
-        prestataire: {
-          select: {
-            id_prestataire: true,
-            nom: true,
-            prenom: true,
-            contact: true
-          }
-        }
-      }
-    });
+    // Pénalité : seulement pour l'état MAUVAIS. Le montant vient du matériel configuré
+    // (materiels_service) s'il y en a un, sinon de la configuration de paiement globale.
+    const { montant_penalite: penaliteCalculee, penalite_appliquer: penaliteAppliquer } = penaliteSelonEtat(
+      etat,
+      materielConfigure ? materielConfigure.montant_penalite : configPaiement?.montant_penalite ?? null
+    );
 
-    // ========================================================================
-    // GESTION AUTOMATIQUE DU PAIEMENT
-    // ========================================================================
-    // Le paiement est créé automatiquement lors de l'enregistrement du matériel casé,
-    // peu importe l'état (BON, MOYEN, MAUVAIS).
-    // Les pénalités sont calculées uniquement pour l'état MAUVAIS avec penalite_appliquer = true.
-    // ========================================================================
-    if (id_campagne && id_prestataire) {
-      try {
-        // 1. Vérifier que l'affectation existe
-        const affectation = await prisma.prestataireCampagne.findUnique({
-          where: {
-            id_campagne_id_prestataire: {
-              id_campagne,
-              id_prestataire
-            }
-          }
+    // Enregistrement + libération éventuelle du prestataire + paiement dans une seule transaction :
+    // plus de vérification enregistrée sans son paiement (ou l'inverse) si une étape échoue.
+    // Relations passées via `connect` (plutôt que les scalaires bruts) : avec 3 relations optionnelles
+    // sur ce modèle, le client (extension Accelerate) valide parfois les scalaires bruts contre la
+    // mauvaise des deux formes possibles ("Checked"/"Unchecked") — `connect` est sans ambiguïté.
+    const materiels_case = await prisma.$transaction(async (tx) => {
+      const cree = await tx.materielsCase.create({
+        data: {
+          ...(id_campagne ? { campagne: { connect: { id_campagne } } } : {}),
+          ...(id_prestataire ? { prestataire: { connect: { id_prestataire } } } : {}),
+          nom_materiel: nomMaterielFinal,
+          etat,
+          description,
+          montant_penalite: penaliteCalculee,
+          penalite_appliquer: penaliteAppliquer,
+          photo_url: photo_url || null,
+          preuve_media: preuve_media || null,
+          ...(id_materiel_service ? { materiel_service: { connect: { id_materiel_service } } } : {})
+        },
+        include: {
+          campagne: { select: { id_campagne: true, nom_campagne: true } },
+          prestataire: { select: { id_prestataire: true, nom: true, prenom: true, contact: true } }
+        }
+      });
+
+      if (id_campagne && id_prestataire && campagne && configPaiement) {
+        const affectation = await tx.prestataireCampagne.findUnique({
+          where: { id_campagne_id_prestataire: { id_campagne, id_prestataire } }
         });
 
         if (!affectation) {
-          // Si pas d'affectation, on log mais on ne bloque pas (très improbable ici)
+          // Paiement impossible sans affectation (clé étrangère) : la vérification reste enregistrée.
           console.warn(`Affectation non trouvée pour paiement: cmp=${id_campagne}, prest=${id_prestataire}`);
         } else {
           // Libération différée : à la clôture d'une campagne, seuls les prestataires dont la
           // vérification matérielle était déjà faite sont marqués INACTIF (voir libererPrestataires
-          // dans lib/business/uninstallation.ts) — les autres restent ACTIF. Cette vérification qu'on
-          // vient de créer peut donc être celle qui manquait : si la campagne est déjà terminée (ou sa
-          // date de fin dépassée) et que l'affectation est encore ACTIF, on la libère maintenant.
-          const campagneTerminee = campagne?.status === "TERMINEE" || (campagne && new Date(campagne.date_fin) < new Date());
+          // dans lib/business/uninstallation.ts). Si cette vérification est celle qui manquait et que
+          // la campagne est terminée, on libère maintenant.
+          const campagneTerminee = campagne.status === "TERMINEE" || new Date(campagne.date_fin) < new Date();
           if (campagneTerminee && affectation.status === "ACTIF") {
-            await prisma.prestataireCampagne.update({
+            await tx.prestataireCampagne.update({
               where: { id_campagne_id_prestataire: { id_campagne, id_prestataire } },
               data: { status: "INACTIF" }
             });
-            await prisma.prestataire.update({
-              where: { id_prestataire },
-              data: { disponible: true }
+            await tx.prestataire.update({ where: { id_prestataire }, data: { disponible: true } });
+          }
+
+          // Renouvellement : date_creation de l'affectation remise à la date de la vérification
+          if (campagne.id_campagne_parent) {
+            await tx.prestataireCampagne.update({
+              where: { id_campagne_id_prestataire: { id_campagne, id_prestataire } },
+              data: { date_creation: new Date() }
             });
           }
 
-          // Si la campagne a un parent (renouvellement), mettre à jour date_creation à la date actuelle
-          if (campagne?.id_campagne_parent) {
-            await prisma.prestataireCampagne.update({
-              where: {
-                id_campagne_id_prestataire: {
-                  id_campagne,
-                  id_prestataire
-                }
-              },
-              data: {
-                date_creation: new Date()
-              }
-            });
-          }
-
-          const paiementBase = configPaiement!.montant_base;
-
-          // 3. Calculer la somme totale des pénalités appliquées
-          const penalitesAgg = await prisma.materielsCase.aggregate({
-            where: {
-              id_campagne: id_campagne,
-              id_prestataire: id_prestataire,
-              etat: 'MAUVAIS',
-              penalite_appliquer: true
-            },
-            _sum: { montant_penalite: true }
-          });
-
-          const totalPenalites = penalitesAgg._sum.montant_penalite ?? 0;
-          const paiementFinal = Math.max(0, paiementBase - totalPenalites);
-
-          // 4. Créer ou mettre à jour le paiement
-          const existingPaiement = await prisma.paiementPrestataire.findFirst({
-            where: {
-              id_campagne,
-              id_prestataire
+          // Paiement d'installation / renouvellement (jamais celui de désinstallation) créé ou recalculé
+          await synchroniserPaiementVerification(tx, id_campagne, id_prestataire, {
+            creation: {
+              paiement_base: configPaiement.montant_base,
+              type: campagne.id_campagne_parent ? "RENOUVELLEMENT" : "INSTALLATION"
             }
           });
-
-          if (existingPaiement) {
-            // Mettre à jour le paiement existant
-            await prisma.paiementPrestataire.update({
-              where: {
-                id_paiement: existingPaiement.id_paiement
-              },
-              data: {
-                sanction_montant: totalPenalites,
-                paiement_final: paiementFinal
-              }
-            });
-          } else {
-            // Créer un nouveau paiement
-            await prisma.paiementPrestataire.create({
-              data: {
-                id_campagne,
-                id_prestataire,
-                paiement_base: paiementBase,
-                paiement_final: paiementFinal,
-                sanction_montant: totalPenalites,
-                statut_paiement: false,
-                type: campagne?.id_campagne_parent ? "RENOUVELLEMENT" : "INSTALLATION"
-              }
-            });
-          }
         }
-      } catch (err) {
-        // Log l'erreur mais ne pas empêcher la réponse de succès pour la création du matériel
-
-        console.error('Erreur lors de la gestion du paiement après création MaterielsCase:', err);
       }
-    }
+
+      return cree;
+    });
 
     return NextResponse.json({
       message: "État de matériel enregistré avec succès",

@@ -358,13 +358,19 @@ const CARTES_PAR_PAGE = 4;
 export const PreuvesPrestatairesSlides = ({
     prestataires,
     libelle,
+    periode,
     accentColor,
 }: {
     prestataires: PrestatairePreuve[];
     /** Ex. « Vélos publicitaires », « Hôtesses ». */
     libelle: string;
+    /** Rapport global : nom de la période (« Campagne initiale », « … (Renouvellement 2) »). */
+    periode?: string;
     accentColor?: string;
 }) => {
+    // Nom de période coupé pour que l'en-tête tienne sur une ligne à côté du logo
+    const nomPeriode = periode ? pdfSafe(periode.length > 45 ? `${periode.slice(0, 44)}…` : periode) : "";
+    const suffixe = nomPeriode ? ` · ${nomPeriode.toUpperCase()}` : "";
     const palette = accentColor ? deriveReportPalette(accentColor) : null;
     const liste = prestatairesRealises(prestataires);
     if (liste.length === 0) return null;
@@ -376,7 +382,7 @@ export const PreuvesPrestatairesSlides = ({
         <>
             {pages.map((cartes, pageIdx) => (
                 <Page key={pageIdx} size="A4" orientation="landscape" style={S.page}>
-                    <Header title={`PREUVES DE DÉPLOIEMENT — ${libelle.toUpperCase()}`} />
+                    <Header title={`PREUVES DE DÉPLOIEMENT — ${libelle.toUpperCase()}${suffixe}`} />
                     <View style={S.body}>
                         <View style={S.grid}>
                             {cartes.map((p, i) => {

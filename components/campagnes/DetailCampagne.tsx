@@ -33,11 +33,11 @@ import { getServiceCoverImage } from "@/lib/pdf-service-map";
 
 interface Client { id_client?: string; nom?: string; prenom?: string; entreprise?: string | null; contact?: string | null; mail?: string | null; }
 interface Lieu { id_lieu?: string; nom?: string; ville?: string; }
-interface Service { id_service?: string; nom?: string; description?: string | null; mode_rapport?: string | null; image_couverture?: string | null; }
+interface Service { id_service?: string; nom?: string; description?: string | null; mode_rapport?: string | null; image_couverture?: string | null; necessite_vehicule?: boolean | null; }
 interface Gestionnaire { id_user?: string; nom?: string; prenom?: string; email?: string; }
 interface Affectation {
   prestataire: { id_prestataire: string; nom?: string; prenom?: string; contact?: string; service?: { nom?: string } | null; };
-  paiement?: Array<{ id_paiement?: string; paiement_base?: number; sanction_montant?: number; paiement_final?: number; date_paiement?: string | null; statut_paiement?: boolean; transactions?: Array<{ montant: number; date_transaction?: string; created_at?: string }>; }> | null;
+  paiement?: Array<{ id_paiement?: string; paiement_base?: number; sanction_montant?: number; paiement_final?: number; date_paiement?: string | null; statut_paiement?: boolean; type?: string; transactions?: Array<{ montant: number; date_transaction?: string; created_at?: string }>; }> | null;
   date_creation?: string;
   date_fin?: string;
   status?: string;
@@ -70,7 +70,7 @@ interface Campagne {
   image_couverture?: string | null;
   client?: Client | null; lieu?: Lieu | null; service?: Service | null; gestionnaire?: Gestionnaire | null;
   affectations?: Affectation[] | null; fichiers?: Fichier[] | null;
-  _count?: { affectations?: number; fichiers?: number; dommages?: number; rapports_journaliers?: number };
+  _count?: { affectations?: number; fichiers?: number; dommages?: number; rapports_journaliers?: number; renouvellements?: number };
   id_campagne_parent?: string | null;
   campagne_parent?: { id_campagne: string; nom_campagne: string } | null;
   id_proforma?: string | null;
@@ -172,6 +172,7 @@ export default function DetailCampagne({ id }: { id: string }) {
   const canRenouveler = peutSurCampagne("campagnes.renouvellement");
   const canGererPrestataires = peutSurCampagne("prestataires.ecriture"); // assigner, statut, photo, matériel EquiTrack
   const canVerifierMateriel = peutSurCampagne("materiels_cases.ecriture");
+  const canSupprimerVerification = peutSurCampagne("materiels_cases.suppression");
   const canDesinstaller = peutSurCampagne("desinstallation.ecriture");
   const [loading, setLoading] = useState(true);
 
@@ -576,6 +577,11 @@ export default function DetailCampagne({ id }: { id: string }) {
             <DownloadPhotosButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
             <DownloadExcelButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
             <DownloadReportButton campagneId={id} campagneName={campagne.nom_campagne || "campagne"} apiClient={apiClient} />
+            {/* Rapport global (campagne + tous ses renouvellements) : sur la campagne d'origine
+                uniquement, pour les services sans véhicule */}
+            {!campagne.id_campagne_parent && (campagne._count?.renouvellements ?? 0) > 0 && campagne.service?.necessite_vehicule === false && (
+              <DownloadReportButton global campagneId={id} campagneName={campagne.nom_campagne || "campagne"} apiClient={apiClient} />
+            )}
             {/* Renouvellement accessible à l'ADMIN et au superviseur assigné */}
             {["TERMINEE", "EN_COURS", "PLANIFIEE"].includes(campagne.status || "") && canRenouveler && (
               <button onClick={() => setIsRenewModalOpen(true)} className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-4 h-9 rounded-lg text-sm font-medium transition shadow-sm">
@@ -857,6 +863,8 @@ export default function DetailCampagne({ id }: { id: string }) {
                   const totalPaye = a.paiement?.[0]?.transactions?.reduce((s, t) => s + t.montant, 0) ?? 0;
                   const reste = Math.max(0, paiementFinal - totalPaye);
                   const hasPaiement = (a.paiement?.length ?? 0) > 0;
+                  // Paiement créé par la vérification matérielle (le paiement de désinstallation ne compte pas)
+                  const hasPaiementVerification = (a.paiement ?? []).some((p) => p.type === "INSTALLATION" || p.type === "RENOUVELLEMENT");
 
                   // Déterminer la date de paiement pour l'affectation : privilégier date_paiement sinon dernière transaction
                   let paiementDate: string | null = null;
@@ -1008,7 +1016,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                               <Camera className="w-3.5 h-3.5" />
                             </button>
                           )}
-                          {a.status !== "INACTIF" && canVerifierMateriel && !hasPaiement && (
+                          {a.status !== "INACTIF" && canVerifierMateriel && !hasPaiementVerification && (
                             <button
                               title="Vérification matériel"
                               onClick={() => { setSelectedPrestataireForMateriel({ id: a.prestataire.id_prestataire, nom: a.prestataire.nom || "", prenom: a.prestataire.prenom || "" }); setIsMaterielCaseModalOpen(true); }}
@@ -1330,6 +1338,9 @@ export default function DetailCampagne({ id }: { id: string }) {
           isOpen={isPrestataireMaterielsModalOpen}
           prestataireId={selectedPrestataireIdForMateriels}
           onClose={() => { setIsPrestataireMaterielsModalOpen(false); setSelectedPrestataireIdForMateriels(null); }}
+          campagneId={id}
+          peutSupprimer={canSupprimerVerification}
+          onChange={fetchCampagne}
         />
       )}
 

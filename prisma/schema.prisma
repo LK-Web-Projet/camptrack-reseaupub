@@ -22,6 +22,7 @@ model User {
   updated_at                  DateTime               @updatedAt
   appels                      Appel[]
   fiches_suivi                FicheSuiviCampagne[]
+  fiches_suivi_globales       FicheSuiviGlobale[]
   campagnes                   Campagne[]
   campagnes_supervisees       Campagne[]             @relation("CampagneSuperviseur")
   documents                   DocumentService[]
@@ -261,6 +262,7 @@ model Campagne {
   lots_paiement        LotPaiement[]
   paiements_superviseur PaiementSuperviseur[]
   fiche_suivi          FicheSuiviCampagne?
+  fiche_suivi_globale  FicheSuiviGlobale?
 
   @@index([status])
   @@index([date_fin])
@@ -292,6 +294,33 @@ model FicheSuiviCampagne {
   utilisateur      User?     @relation(fields: [id_utilisateur], references: [id_user], onDelete: SetNull)
 
   @@map("fiches_suivi_campagne")
+}
+
+/// Fiche de suivi du rapport client GLOBAL (campagne d'origine + tous ses renouvellements, services
+/// sans véhicule). Rattachée à la campagne d'origine ; distincte de la fiche de chaque période
+/// (FicheSuiviCampagne), qui reste celle du rapport d'une seule période. Mêmes champs.
+model FicheSuiviGlobale {
+  id_campagne      String    @id   // campagne d'origine (id_campagne_parent null)
+  heure_debut      String?
+  heure_fin        String?
+  itineraire       String?
+  materiel         String?
+  etat_avant       String?
+  etat_apres       String?
+  flux             String?   // FAIBLE | MOYEN | ELEVE
+  visibilite       String?
+  reaction_public  String?
+  incidents        String?
+  recommandations  String?
+  retards          String?
+  commentaire      String?
+  id_utilisateur   String?   // dernière personne à l'avoir modifiée
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+  campagne         Campagne  @relation(fields: [id_campagne], references: [id_campagne], onDelete: Cascade)
+  utilisateur      User?     @relation(fields: [id_utilisateur], references: [id_user], onDelete: SetNull)
+
+  @@map("fiches_suivi_globales")
 }
 
 model PrestataireCampagne {

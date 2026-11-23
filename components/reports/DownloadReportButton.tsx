@@ -17,6 +17,11 @@ interface DownloadReportButtonProps {
     campagneName: string;
     /** Fonction apiClient du contexte Auth pour les appels authentifiés */
     apiClient: (url: string, options?: RequestInit) => Promise<Response>;
+    /**
+     * Rapport global : campagne d'origine + tous ses renouvellements (services sans véhicule).
+     * `campagneId` doit alors être la campagne d'origine.
+     */
+    global?: boolean;
 }
 
 type FicheEnregistree = FicheSaisie & { updated_at?: string | null; utilisateur?: { nom?: string | null; prenom?: string | null } | null };
@@ -46,7 +51,11 @@ export default function DownloadReportButton({
     campagneId,
     campagneName,
     apiClient,
+    global = false,
 }: DownloadReportButtonProps) {
+    const urlDonnees = global ? `/api/rapports/campagne/${campagneId}/global` : `/api/rapports/campagne/${campagneId}`;
+    // Fiche globale enregistrée à part : elle ne remplace pas celle de la campagne d'origine seule
+    const urlFiche = global ? `/api/campagnes/${campagneId}/fiche-suivi-globale` : `/api/campagnes/${campagneId}/fiche-suivi`;
     const [isGenerating, setIsGenerating] = useState(false);
     const [preparation, setPreparation] = useState(false);
     const [enregistrement, setEnregistrement] = useState(false);
@@ -56,7 +65,7 @@ export default function DownloadReportButton({
     const ouvrir = async () => {
         setPreparation(true);
         try {
-            const res = await apiClient(`/api/rapports/campagne/${campagneId}?t=${Date.now()}`);
+            const res = await apiClient(`${urlDonnees}?t=${Date.now()}`);
             if (!res.ok) {
                 const body = await res.json().catch(() => ({}));
                 throw new Error(body.error || `Erreur ${res.status} lors de la récupération des données du rapport`);
@@ -78,7 +87,7 @@ export default function DownloadReportButton({
         if (customization.ficheSaisie && raw.fiche) {
             setEnregistrement(true);
             try {
-                const res = await apiClient(`/api/campagnes/${campagneId}/fiche-suivi`, {
+                const res = await apiClient(urlFiche, {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(customization.ficheSaisie),
@@ -108,15 +117,25 @@ export default function DownloadReportButton({
             // 3. Pré-charger toutes les images via le proxy serveur (résout CORS + images noires)
             let reportDataAvecImages = await prechargerImagesCampagneRapport(reportData);
             // Sans véhicule : les photos sont sur les cartes des prestataires (pas dans visualEvidence)
+            // (rapport global : aussi les cartes de chaque période ; une même URL n'est chargée qu'une fois)
             if (reportData.necessiteVehicule === false) {
-                const photos = await chargerUrlsEnBase64(
-                    reportData.prestataires.map((p) => p.photo).filter((u): u is string => !!u && !u.startsWith("data:"))
-                );
+                const toutes = [
+                    ...reportData.prestataires,
+                    ...(reportData.periodes ?? []).flatMap((periode) => periode.prestataires),
+                ];
+                const photos = await chargerUrlsEnBase64([
+                    ...new Set(toutes.map((p) => p.photo).filter((u): u is string => !!u && !u.startsWith("data:"))),
+                ]);
+                const avecPhoto = <T extends { photo?: string | null }>(p: T): T => ({
+                    ...p,
+                    photo: p.photo ? (photos.get(p.photo) ?? p.photo) : p.photo,
+                });
                 reportDataAvecImages = {
                     ...reportDataAvecImages,
-                    prestataires: reportDataAvecImages.prestataires.map((p) => ({
-                        ...p,
-                        photo: p.photo ? (photos.get(p.photo) ?? p.photo) : p.photo,
+                    prestataires: reportDataAvecImages.prestataires.map(avecPhoto),
+                    periodes: reportDataAvecImages.periodes?.map((periode) => ({
+                        ...periode,
+                        prestataires: periode.prestataires.map(avecPhoto),
                     })),
                 };
             }
@@ -134,7 +153,7 @@ export default function DownloadReportButton({
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
-            a.download = `rapport-${campagneName.replace(/\s+/g, "_").toLowerCase()}-${new Date().toISOString().slice(0, 10)}.pdf`;
+            a.download = `rapport-${global ? "global-" : ""}${campagneName.replace(/\s+/g, "_").toLowerCase()}-${new Date().toISOString().slice(0, 10)}.pdf`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -154,7 +173,8 @@ export default function DownloadReportButton({
                 disabled={isGenerating || preparation}
                 variant="outline"
                 className="flex items-center gap-2 border-[#d61353] text-[#d61353] hover:bg-[#d61353]/10 hover:text-[#d61353]"
-                id="download-report-btn"
+                id={global ? "download-global-report-btn" : "download-report-btn"}
+                title={global ? "Un seul rapport pour la campagne initiale et tous ses renouvellements" : undefined}
             >
                 {isGenerating || preparation ? (
                     <>
@@ -164,7 +184,7 @@ export default function DownloadReportButton({
                 ) : (
                     <>
                         <FileDown className="w-4 h-4" />
-                        Rapport client
+                        {global ? "Rapport global" : "Rapport client"}
                     </>
                 )}
             </Button>

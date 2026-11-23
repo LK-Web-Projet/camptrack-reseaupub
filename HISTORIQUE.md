@@ -5,6 +5,63 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-23 — Suppression d'une vérification matérielle + corrections du lien vérification ↔ paiement
+
+**Pourquoi :** demande de l'utilisateur : il n'existait aucun moyen de supprimer une vérification matérielle
+depuis l'interface. L'API `DELETE /api/materiels-cases/[id]` supprimait la ligne sans recalculer le paiement
+(la pénalité restait déduite). Une revue de tout le flux a aussi trouvé les bugs corrigés ci-dessous.
+
+- Nouveau `lib/business/verificationMateriel.ts` : règles communes (pénalité selon l'état, total des pénalités
+  MAUVAIS + `penalite_appliquer`, paiement figé, recalcul/création/suppression du paiement). Tests :
+  `verificationMateriel.test.ts`.
+- **Paiement figé** : si le paiement d'installation/renouvellement a un versement, est PAYE/PARTIEL, est dans
+  un lot non annulé ou sur une facture, création / modification / suppression de vérification → 409.
+- `DELETE /api/campagnes/[id]/prestataires/[prestataireId]/verification-materiel` (permission
+  `materiels_cases.suppression`, périmètre superviseur) : supprime toutes les lignes ; le paiement en
+  attente est supprimé s'il ne reste aucune ligne (le bouton « Vérification matériel » réapparaît).
+  `DELETE /api/materiels-cases/[id]` recalcule désormais le paiement. Le statut de l'affectation n'est pas
+  remis à ACTIF (prestataire possiblement déjà réaffecté).
+- Interface : dans « Voir vérifications matérielles » de la fiche campagne, liste limitée à la campagne,
+  bouton « Supprimer la vérification » + suppression par ligne.
+- Bug : POST/PUT mettaient à jour le **premier paiement trouvé** de l'affectation, y compris celui de
+  DÉSINSTALLATION. Seuls INSTALLATION/RENOUVELLEMENT sont maintenant concernés ; idem pour l'affichage du
+  bouton « Vérification matériel » (un paiement de désinstallation ne le masque plus).
+- Bug : `GET /api/paiements/calculer/[campagne]/[prestataire]` additionnait les pénalités de **tous** les
+  prestataires de la campagne.
+- Bug : PUT ne recalculait pas la pénalité quand l'état changeait (MAUVAIS → BON gardait la pénalité), ne
+  filtrait pas sur MAUVAIS, et ne recalculait pas l'ancien paiement si la ligne changeait de prestataire/campagne.
+- POST et PUT : écriture de la ligne + libération + paiement dans une transaction (avant, une erreur de
+  paiement était seulement loguée et laissait une vérification sans paiement).
+
+---
+## 2026-11-20 — Rapport client global (campagne + renouvellements), services sans véhicule
+
+**Pourquoi :** certaines campagnes sans véhicule sont renouvelées plusieurs fois ; le client recevait un rapport
+par période. Demande de l'utilisateur : un seul rapport pour toute la campagne, bouton **sur la campagne
+d'origine uniquement**.
+
+**Choix validés :** fiche de suivi globale enregistrée à part (ne remplace pas celle de chaque période) ; une
+ligne par prestataire (montants additionnés + nombre de périodes) ; services sans véhicule seulement.
+
+- Bouton « Rapport global » (DetailCampagne) : campagne d'origine (`id_campagne_parent` null) qui a au moins un
+  renouvellement, service `necessite_vehicule = false`. GET campagne renvoie `_count.renouvellements` et
+  `service.necessite_vehicule`.
+- `GET /api/rapports/campagne/[id]/global` : parcourt tout l'arbre (un renouvellement peut être renouvelé),
+  exclut les renouvellements annulés, applique le périmètre superviseur (`filtreCampagnesVisibles`), même
+  permission que le rapport d'une période (`statistiques.lecture`).
+- Construction d'une période extraite dans `lib/business/rapportCampagne.ts` (route existante inchangée dans son
+  résultat, + `idPrestataire` sur chaque prestataire) ; fusion pure et testée dans
+  `lib/business/fusionRapportGlobal.ts` (période complète, heures min/max, lieux/matériel/itinéraires sans
+  doublon, quantités et montants additionnés, superviseur de la dernière période).
+- Fiche globale : table `fiches_suivi_globales` (migration `20261120150300_fiche_suivi_globale`),
+  `PUT /api/campagnes/[id]/fiche-suivi-globale`.
+- PDF : couverture « Rapport global », nouvelle page « Récapitulatif des périodes », preuves regroupées par
+  période, colonne « Périodes » dans le récapitulatif des montants.
+
+**À faire :** appliquer la migration sur Supabase (le VPS l'applique au redémarrage) ; sans elle le bouton
+renvoie une erreur 500.
+
+---
 ## 2026-11-20 — Audit complet : droits, session, dépendances, front
 
 **Pourquoi :** audit de toute l'application à la demande de l'utilisateur ; corrections des points

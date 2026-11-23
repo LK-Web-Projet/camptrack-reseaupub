@@ -6,6 +6,13 @@ import { estRestreintASesCampagnes, peutVoirCampagne } from "@/lib/rbac/perimetr
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { materielsCaseUpdateSchema, validateData } from "@/lib/validation/materielsCaseSchemas";
 import { getConfigurationPaiement } from "@/lib/services/paiementConfig";
+import {
+  exigerPaiementModifiable,
+  penaliteSelonEtat,
+  supprimerVerificationMateriel,
+  synchroniserPaiementVerification,
+  trouverPaiementVerification
+} from "@/lib/business/verificationMateriel";
 
 // GET /api/materiels-cases/[id] - Récupérer un état de matériel spécifique
 export async function GET(
@@ -133,110 +140,94 @@ export async function PUT(
       }
     }
 
-    // Si un nouveau paiement devra être créé après la mise à jour (aucun paiement existant
-    // pour cette affectation), on valide la configuration de paiement AVANT de modifier
-    // l'enregistrement, pour bloquer franchement sans laisser d'état incohérent.
     const finalIdCampagne = validation.data.id_campagne ?? existingRecord.id_campagne;
     const finalIdPrestataire = validation.data.id_prestataire ?? existingRecord.id_prestataire;
-    let configPaiement: { montant_base: number } | null = null;
-    let isRenouvellement = false;
+    const paireChange =
+      finalIdCampagne !== existingRecord.id_campagne || finalIdPrestataire !== existingRecord.id_prestataire;
 
-    if (finalIdCampagne && finalIdPrestataire) {
-      const existingPaiementCheck = await prisma.paiementPrestataire.findFirst({
-        where: { id_campagne: finalIdCampagne, id_prestataire: finalIdPrestataire }
+    // Paiement déjà engagé (versement, lot, facture) : modification refusée, sur l'ancienne paire
+    // campagne/prestataire comme sur la nouvelle.
+    if (existingRecord.id_campagne && existingRecord.id_prestataire) {
+      await exigerPaiementModifiable(prisma, existingRecord.id_campagne, existingRecord.id_prestataire, "modifier cette vérification");
+    }
+    if (paireChange && finalIdCampagne && finalIdPrestataire) {
+      await exigerPaiementModifiable(prisma, finalIdCampagne, finalIdPrestataire, "déplacer cette vérification");
+    }
+
+    // Configuration de paiement de la campagne finale : base d'un paiement à créer, et montant de
+    // pénalité par défaut. Résolue AVANT la mise à jour pour bloquer franchement si elle manque.
+    let configPaiement: { montant_base: number; montant_penalite: number } | null = null;
+    let isRenouvellement = false;
+    if (finalIdCampagne) {
+      const campagneForConfig = await prisma.campagne.findUnique({
+        where: { id_campagne: finalIdCampagne },
+        select: { id_service: true, id_campagne_parent: true, client: { select: { type_client: true } } }
+      });
+      if (campagneForConfig) {
+        isRenouvellement = !!campagneForConfig.id_campagne_parent;
+        const paiementExistant = finalIdPrestataire
+          ? await trouverPaiementVerification(prisma, finalIdCampagne, finalIdPrestataire)
+          : null;
+        const etatChange = validation.data.etat !== undefined && validation.data.etat !== existingRecord.etat;
+        if (!paiementExistant || etatChange) {
+          configPaiement = await getConfigurationPaiement(campagneForConfig.id_service, campagneForConfig.client.type_client);
+        }
+      }
+    }
+
+    // Changement d'état sans pénalité explicite : la pénalité suit l'état (MAUVAIS → montant du
+    // matériel configuré ou de la configuration globale ; BON/MOYEN → aucune pénalité). Avant, passer
+    // une ligne de MAUVAIS à BON laissait la pénalité appliquée.
+    const data: Record<string, unknown> = { ...validation.data };
+    if (
+      validation.data.etat !== undefined &&
+      validation.data.etat !== existingRecord.etat &&
+      validation.data.montant_penalite === undefined &&
+      validation.data.penalite_appliquer === undefined
+    ) {
+      let montantConfigure: number | null = configPaiement?.montant_penalite ?? null;
+      if (existingRecord.id_materiel_service) {
+        const materiel = await prisma.materiels_service.findUnique({
+          where: { id_materiel_service: existingRecord.id_materiel_service },
+          select: { montant_penalite: true }
+        });
+        if (materiel) montantConfigure = materiel.montant_penalite;
+      }
+      Object.assign(data, penaliteSelonEtat(validation.data.etat, montantConfigure));
+    }
+
+    // Mise à jour + recalcul du (des) paiement(s) concerné(s) dans une seule transaction
+    const updatedRecord = await prisma.$transaction(async (tx) => {
+      const maj = await tx.materielsCase.update({
+        where: { id_materiels_case: id },
+        data,
+        include: {
+          campagne: { select: { id_campagne: true, nom_campagne: true } },
+          prestataire: { select: { id_prestataire: true, nom: true, prenom: true, contact: true } }
+        }
       });
 
-      if (!existingPaiementCheck) {
-        const campagneForConfig = await prisma.campagne.findUnique({
-          where: { id_campagne: finalIdCampagne },
-          select: { id_service: true, id_campagne_parent: true, client: { select: { type_client: true } } }
+      if (maj.id_campagne && maj.id_prestataire) {
+        const affectation = await tx.prestataireCampagne.findUnique({
+          where: { id_campagne_id_prestataire: { id_campagne: maj.id_campagne, id_prestataire: maj.id_prestataire } },
+          select: { id_campagne: true }
         });
-        if (campagneForConfig) {
-          configPaiement = await getConfigurationPaiement(
-            campagneForConfig.id_service,
-            campagneForConfig.client.type_client
-          );
-          isRenouvellement = !!campagneForConfig.id_campagne_parent;
+        if (affectation) {
+          await synchroniserPaiementVerification(tx, maj.id_campagne, maj.id_prestataire, {
+            creation: configPaiement
+              ? { paiement_base: configPaiement.montant_base, type: isRenouvellement ? "RENOUVELLEMENT" : "INSTALLATION" }
+              : undefined
+          });
         }
       }
-    }
 
-    // Mettre à jour l'enregistrement
-    const updatedRecord = await prisma.materielsCase.update({
-      where: { id_materiels_case: id },
-      data: validation.data,
-      include: {
-        campagne: {
-          select: {
-            id_campagne: true,
-            nom_campagne: true
-          }
-        },
-        prestataire: {
-          select: {
-            id_prestataire: true,
-            nom: true,
-            prenom: true,
-            contact: true
-          }
-        }
+      // La ligne a quitté son ancienne paire : l'ancien paiement perd cette pénalité
+      if (paireChange && existingRecord.id_campagne && existingRecord.id_prestataire) {
+        await synchroniserPaiementVerification(tx, existingRecord.id_campagne, existingRecord.id_prestataire, { supprimerSiVide: true });
       }
+
+      return maj;
     });
-
-    // Après mise à jour, recalculer les pénalités et mettre à jour/créer le paiement lié
-    const id_campagne = updatedRecord.id_campagne;
-    const id_prestataire = updatedRecord.id_prestataire;
-
-    if (id_campagne && id_prestataire) {
-      try {
-        const penalitesAgg = await prisma.materielsCase.aggregate({
-          where: {
-            id_campagne: id_campagne,
-            id_prestataire: id_prestataire,
-            penalite_appliquer: true
-          },
-          _sum: { montant_penalite: true }
-        });
-
-        const totalPenalites = penalitesAgg._sum.montant_penalite ?? 0;
-
-        const existingPaiement = await prisma.paiementPrestataire.findFirst({
-          where: {
-            id_campagne: id_campagne,
-            id_prestataire: id_prestataire
-          }
-        });
-
-        if (existingPaiement) {
-          const nouveauFinal = Math.max(0, existingPaiement.paiement_base - totalPenalites);
-          await prisma.paiementPrestataire.update({
-            where: { id_paiement: existingPaiement.id_paiement },
-            data: { sanction_montant: totalPenalites, paiement_final: nouveauFinal }
-          });
-        } else {
-          // configPaiement a été résolu plus haut (avant la mise à jour) puisqu'aucun
-          // paiement n'existait encore pour cette affectation.
-          const paiementBase = configPaiement?.montant_base ?? 0;
-          const paiementFinal = Math.max(0, paiementBase - totalPenalites);
-
-          await prisma.paiementPrestataire.create({
-            data: {
-              id_campagne,
-              id_prestataire,
-              paiement_base: paiementBase,
-              paiement_final: paiementFinal,
-              sanction_montant: totalPenalites,
-              statut_paiement: false,
-              type: isRenouvellement ? "RENOUVELLEMENT" : "INSTALLATION"
-            }
-          });
-        }
-      } catch (err) {
-        // Log and continue
-         
-        console.error('Erreur lors de la mise à jour du paiement après modification MaterielsCase:', err);
-      }
-    }
 
     return NextResponse.json({
       message: "État de matériel modifié avec succès",
@@ -259,19 +250,36 @@ export async function DELETE(
 
     const { id } = await params;
 
-    // Vérifier que l'enregistrement existe
     const existingRecord = await prisma.materielsCase.findUnique({
-      where: { id_materiels_case: id }
+      where: { id_materiels_case: id },
+      select: { id_campagne: true, id_prestataire: true }
     });
 
     if (!existingRecord) {
       throw new AppError("État de matériel non trouvé", 404);
     }
 
-    // Supprimer l'enregistrement
-    await prisma.materielsCase.delete({
-      where: { id_materiels_case: id }
-    });
+    // Rôle restreint (superviseur), si la matrice lui donne ce droit : seulement sur ses campagnes
+    if (estRestreintASesCampagnes(authCheck.user)) {
+      const camp = existingRecord.id_campagne
+        ? await prisma.campagne.findUnique({ where: { id_campagne: existingRecord.id_campagne }, select: { id_superviseur: true } })
+        : null;
+      if (!camp || camp.id_superviseur !== authCheck.user.id_user) {
+        throw new AppError("Accès refusé - Vous n'êtes pas le superviseur de cette campagne", 403);
+      }
+    }
+
+    // Ligne rattachée à une affectation : suppression + recalcul (ou suppression) du paiement,
+    // refusée si le paiement est déjà engagé. Sinon, simple suppression.
+    if (existingRecord.id_campagne && existingRecord.id_prestataire) {
+      await supprimerVerificationMateriel({
+        id_campagne: existingRecord.id_campagne,
+        id_prestataire: existingRecord.id_prestataire,
+        id_materiels_case: id
+      });
+    } else {
+      await prisma.materielsCase.delete({ where: { id_materiels_case: id } });
+    }
 
     return NextResponse.json({
       message: "État de matériel supprimé avec succès"

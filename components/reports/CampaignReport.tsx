@@ -366,6 +366,12 @@ const S = StyleSheet.create({
     ptColNom: { flex: 1.2 },
     ptColPrenom: { flex: 1.4 },
     ptColMontant: { width: 150, textAlign: "right" },
+    ptColPeriodes: { width: 80, textAlign: "center" },
+    // Récapitulatif des périodes (rapport global)
+    rpColPeriode: { flex: 2.4 },
+    rpColDate: { width: 92 },
+    rpColJours: { width: 56, textAlign: "center" },
+    rpColAgents: { width: 64, textAlign: "center" },
 
     // ----- PAGE PHOTOS AVEC DÉGRADÉ -----
     photosPage: {
@@ -561,13 +567,30 @@ export type ReportData = {
         statut?: string | null;
         /** Photo finale après affichage (URL, puis data URI une fois préchargée). */
         photo?: string | null;
+        /** Rapport global : nombre de périodes effectuées par la personne. */
+        nbPeriodes?: number;
     }>;
+    /** Rapport global (campagne d'origine + renouvellements) : une entrée par période, dans l'ordre. */
+    periodes?: PeriodePdf[];
+    global?: { nbRenouvellements: number };
     visualEvidence: Array<{
         url: string;
         caption: string;
         plaque: string | null;
         prestataire: string;
     }>;
+};
+
+export type PeriodePdf = {
+    id: string;
+    nom: string | null;
+    libelle: string | null;
+    dateDebut: string | Date | null;
+    dateFin: string | Date | null;
+    dureeJours: number | null;
+    nbAgents: number;
+    montant: number;
+    prestataires: ReportData["prestataires"];
 };
 
 const fmt = (d: string | Date | null | undefined) => {
@@ -613,6 +636,7 @@ const CoverSlide = ({
     customCoverImage,
     accentColor,
     sansVehicule = false,
+    nbRenouvellements,
 }: {
     campagneNom: string;
     serviceNom: string;
@@ -621,6 +645,8 @@ const CoverSlide = ({
     accentColor?: string;
     /** Format tableau : pas de photos dans le rapport, ni d'image tricycle par défaut. */
     sansVehicule?: boolean;
+    /** Rapport global : nombre de renouvellements réunis avec la campagne initiale. */
+    nbRenouvellements?: number;
 }) => {
     const labels   = getServiceLabels(serviceNom);
     // Sans véhicule et sans image propre au service, l'image par défaut (un tricycle) serait hors sujet :
@@ -628,7 +654,9 @@ const CoverSlide = ({
     const coverImg = coverImageOverride || customCoverImage
         || (sansVehicule && !aUneImageDediee(serviceNom) ? null : getServiceCoverImage(serviceNom));
     // Le format tableau n'a pas de photos : pas de mention de « preuves visuelles ».
-    const description = sansVehicule
+    const description = nbRenouvellements
+        ? `Rapport global : campagne initiale et ${nbRenouvellements} renouvellement${nbRenouvellements > 1 ? "s" : ""}, réunis en un seul document.`
+        : sansVehicule
         ? `Synthèse de la campagne : indicateurs de couverture et liste nominative des ${labels.prestataires.toLowerCase()}.`
         : labels.description;
     const palette  = accentColor ? deriveReportPalette(accentColor) : null;
@@ -642,7 +670,7 @@ const CoverSlide = ({
                         <Image src={IMG_LOGO_MIXTE} style={S.coverLogo} />
                     </View>
                     <View>
-                        <Text style={S.coverMainTitle}>RAPPORT DE{'\n'}CAMPAGNE</Text>
+                        <Text style={S.coverMainTitle}>{nbRenouvellements ? "RAPPORT GLOBAL" : "RAPPORT"} DE{'\n'}CAMPAGNE</Text>
                         <Text style={S.coverSubTitle}>{campagneNom}</Text>
                         <Text style={S.coverDescription}>{description}</Text>
                     </View>
@@ -871,6 +899,8 @@ const PrestatairesTableSlide = ({
     if (pages.length === 0) pages.push([]);
 
     const enTete = palette ? [S.ptHeadRow, { backgroundColor: palette.ink }] : S.ptHeadRow;
+    // Rapport global : une ligne par personne, avec le nombre de périodes effectuées
+    const avecPeriodes = tries.some((p) => p.nbPeriodes != null);
 
     return (
         <>
@@ -883,6 +913,7 @@ const PrestatairesTableSlide = ({
                                 <Text style={[S.ptHeadText, S.ptColNum]}>N°</Text>
                                 <Text style={[S.ptHeadText, S.ptColNom]}>Nom</Text>
                                 <Text style={[S.ptHeadText, S.ptColPrenom]}>Prénom</Text>
+                                {avecPeriodes && <Text style={[S.ptHeadText, S.ptColPeriodes]}>Périodes</Text>}
                                 <Text style={[S.ptHeadText, S.ptColMontant]}>Montant à payer</Text>
                             </View>
                             {lignes.map((p, i) => {
@@ -892,6 +923,7 @@ const PrestatairesTableSlide = ({
                                         <Text style={[S.ptCell, S.ptColNum]}>{numero}</Text>
                                         <Text style={[S.ptCell, S.ptColNom, { fontFamily: F.bold }]}>{p.nom || "—"}</Text>
                                         <Text style={[S.ptCell, S.ptColPrenom]}>{p.prenom || "—"}</Text>
+                                        {avecPeriodes && <Text style={[S.ptCell, S.ptColPeriodes]}>{p.nbPeriodes ?? 1}</Text>}
                                         <Text style={[S.ptCell, S.ptColMontant, { fontFamily: F.bold }]}>{fcfa(montant(p))}</Text>
                                     </View>
                                 );
@@ -909,6 +941,70 @@ const PrestatairesTableSlide = ({
                                         TOTAL — {tries.length} {labels.prestataires.toLowerCase()}
                                     </Text>
                                     <Text style={[S.ptHeadText, S.ptColMontant]}>{fcfa(total)}</Text>
+                                </View>
+                            )}
+                        </View>
+                    </View>
+                    <Footer />
+                </Page>
+            ))}
+        </>
+    );
+};
+
+// ============================================================
+// 3 bis. RÉCAPITULATIF DES PÉRIODES (rapport global)
+// ============================================================
+const RecapPeriodesSlide = ({
+    periodes,
+    serviceNom,
+    accentColor,
+}: {
+    periodes: PeriodePdf[];
+    serviceNom: string;
+    accentColor?: string;
+}) => {
+    const labels = getServiceLabels(serviceNom);
+    const palette = accentColor ? deriveReportPalette(accentColor) : null;
+    const enTete = palette ? [S.ptHeadRow, { backgroundColor: palette.ink }] : S.ptHeadRow;
+    const totalJours = periodes.reduce((s, p) => s + (p.dureeJours ?? 0), 0);
+    const totalMontant = periodes.reduce((s, p) => s + p.montant, 0);
+    const pages: PeriodePdf[][] = [];
+    for (let i = 0; i < periodes.length; i += LIGNES_PAR_PAGE) pages.push(periodes.slice(i, i + LIGNES_PAR_PAGE));
+
+    return (
+        <>
+            {pages.map((lignes, pageIdx) => (
+                <Page key={pageIdx} size="A4" orientation="landscape" style={S.page}>
+                    <Header title="RÉCAPITULATIF DES PÉRIODES" />
+                    <View style={S.body}>
+                        <View style={S.tableWrapper}>
+                            <View style={enTete}>
+                                <Text style={[S.ptHeadText, S.ptColNum]}>N°</Text>
+                                <Text style={[S.ptHeadText, S.rpColPeriode]}>Période</Text>
+                                <Text style={[S.ptHeadText, S.rpColDate]}>Du</Text>
+                                <Text style={[S.ptHeadText, S.rpColDate]}>Au</Text>
+                                <Text style={[S.ptHeadText, S.rpColJours]}>Jours</Text>
+                                <Text style={[S.ptHeadText, S.rpColAgents]}>{labels.prestataires}</Text>
+                                <Text style={[S.ptHeadText, S.ptColMontant]}>Montant</Text>
+                            </View>
+                            {lignes.map((p, i) => (
+                                <View key={p.id} style={i % 2 === 1 ? [S.ptRow, S.tableCellAlt] : S.ptRow}>
+                                    <Text style={[S.ptCell, S.ptColNum]}>{pageIdx * LIGNES_PAR_PAGE + i + 1}</Text>
+                                    <Text style={[S.ptCell, S.rpColPeriode, { fontFamily: F.bold }]}>{p.libelle || p.nom || "—"}</Text>
+                                    <Text style={[S.ptCell, S.rpColDate]}>{fmt(p.dateDebut)}</Text>
+                                    <Text style={[S.ptCell, S.rpColDate]}>{fmt(p.dateFin)}</Text>
+                                    <Text style={[S.ptCell, S.rpColJours]}>{p.dureeJours ?? "—"}</Text>
+                                    <Text style={[S.ptCell, S.rpColAgents]}>{p.nbAgents}</Text>
+                                    <Text style={[S.ptCell, S.ptColMontant, { fontFamily: F.bold }]}>{fcfa(p.montant)}</Text>
+                                </View>
+                            ))}
+                            {pageIdx === pages.length - 1 && (
+                                <View style={palette ? [S.ptTotalRow, { backgroundColor: palette.ink }] : S.ptTotalRow}>
+                                    <Text style={[S.ptHeadText, { flex: 1 }]}>
+                                        TOTAL — {periodes.length} périodes · {totalJours} jours
+                                    </Text>
+                                    <Text style={[S.ptHeadText, S.ptColMontant]}>{fcfa(totalMontant)}</Text>
                                 </View>
                             )}
                         </View>
@@ -1054,6 +1150,7 @@ export default function CampaignReport({ data, coverImageOverride, accentColor }
                 customCoverImage={data.imageCouverture || data.campagne.imageCouverture}
                 accentColor={accentColor}
                 sansVehicule={data.necessiteVehicule === false}
+                nbRenouvellements={data.global?.nbRenouvellements}
             />
             {data.necessiteVehicule === false ? (
                 <>
@@ -1068,11 +1165,27 @@ export default function CampaignReport({ data, coverImageOverride, accentColor }
                             accentColor={accentColor}
                         />
                     )}
-                    <PreuvesPrestatairesSlides
-                        prestataires={data.prestataires}
-                        libelle={getServiceLabels(data.serviceNom ?? "").prestataires}
-                        accentColor={accentColor}
-                    />
+                    {data.periodes?.length ? (
+                        <>
+                            {/* Rapport global : récapitulatif, puis les preuves période par période */}
+                            <RecapPeriodesSlide periodes={data.periodes} serviceNom={data.serviceNom ?? ""} accentColor={accentColor} />
+                            {data.periodes.map((periode) => (
+                                <PreuvesPrestatairesSlides
+                                    key={periode.id}
+                                    prestataires={periode.prestataires}
+                                    libelle={getServiceLabels(data.serviceNom ?? "").prestataires}
+                                    periode={periode.libelle ?? periode.nom ?? undefined}
+                                    accentColor={accentColor}
+                                />
+                            ))}
+                        </>
+                    ) : (
+                        <PreuvesPrestatairesSlides
+                            prestataires={data.prestataires}
+                            libelle={getServiceLabels(data.serviceNom ?? "").prestataires}
+                            accentColor={accentColor}
+                        />
+                    )}
                     <PrestatairesTableSlide prestataires={data.prestataires} serviceNom={data.serviceNom ?? ""} accentColor={accentColor} />
                 </>
             ) : (
