@@ -31,6 +31,12 @@ const INCIDENT_CASES = [
     { id: "fixation_defaillante", label: "Fixation Défaillante (État Moyen)", baseEtat: "MOYEN", color: "bg-yellow-100 text-yellow-800 border-yellow-300" },
 ] as const;
 
+/**
+ * Checklist par matériel configuré sur le service (Paramètres > Services > Matériels à vérifier).
+ * false = toujours l'ancien formulaire (cas cochés + photos). Repasser à true pour la réactiver.
+ */
+const CHECKLIST_MATERIELS_ACTIVE = false;
+
 interface Affectation {
     campagne: {
         id_campagne: string;
@@ -129,23 +135,42 @@ export default function AddMaterielCaseModal({
         }
     }, [isCameraActive]);
 
-    // Reset form when opening
+    // Remise à zéro du formulaire UNIQUEMENT à l'ouverture (passage fermé → ouvert).
+    // Avant, l'effet se relançait à chaque nouveau rendu du parent (la fiche campagne passe un
+    // tableau `affectations` recréé à chaque rendu) : au retour de la galerie / de l'appareil photo,
+    // le profil est rechargé, la fiche se re-rend et les photos choisies étaient effacées.
+    const etaitOuvert = useRef(false);
     useEffect(() => {
-        if (isOpen) {
-            if (affectations.length > 0) {
-                setSelectedCampagne(affectations[0].campagne.id_campagne);
-            }
-            setEtat("BON");
-            setSelectedCases(["tout_bon"]); // Défaut
-            setDescription("");
-            clearPhotos();
-            setChecklistPhotos(prev => {
-                Object.values(prev).forEach(p => URL.revokeObjectURL(p.preview));
-                return {};
-            });
+        const vientDOuvrir = isOpen && !etaitOuvert.current;
+        etaitOuvert.current = isOpen;
+        if (!isOpen) { stopCamera(); return; }
+        if (!vientDOuvrir) {
+            // Déjà ouvert : seulement choisir une campagne si aucune valide n'est sélectionnée
+            setSelectedCampagne(prev =>
+                affectations.some(a => a.campagne.id_campagne === prev) ? prev : (affectations[0]?.campagne.id_campagne ?? prev)
+            );
+            return;
         }
-        return () => { stopCamera(); };
+        if (affectations.length > 0) {
+            setSelectedCampagne(affectations[0].campagne.id_campagne);
+        }
+        setEtat("BON");
+        setSelectedCases(["tout_bon"]); // Défaut
+        setDescription("");
+        clearPhotos();
+        setChecklistPhotos(prev => {
+            Object.values(prev).forEach(p => URL.revokeObjectURL(p.preview));
+            return {};
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen, affectations]);
+
+    // Caméra coupée quand le formulaire est démonté (avant : coupée à chaque nouveau rendu du parent,
+    // ce qui faisait « clignoter » la vue caméra).
+    useEffect(() => () => {
+        streamRef.current?.getTracks().forEach(track => track.stop());
+        streamRef.current = null;
+    }, []);
 
     function openPhotoPickerFor(idMaterielService: string) {
         setPendingPhotoTarget(idMaterielService);
@@ -175,8 +200,10 @@ export default function AddMaterielCaseModal({
     }
 
     // Charge la checklist de matériels configurés pour le service, si fourni.
+    // Désactivée (CHECKLIST_MATERIELS_ACTIVE = false) : à la demande de l'utilisateur, la vérification
+    // utilise toujours l'ancien formulaire (cas cochés + photos), quel que soit le service.
     useEffect(() => {
-        if (!isOpen || !idService) { setMaterielsConfigures([]); return; }
+        if (!CHECKLIST_MATERIELS_ACTIVE || !isOpen || !idService) { setMaterielsConfigures([]); return; }
         (async () => {
             try {
                 const res = await apiClient(`/api/services/${idService}/materiels-service`);

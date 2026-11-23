@@ -5,6 +5,35 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-23 — Fix : photos de la vérification matérielle qui disparaissent
+
+**Pourquoi :** signalé par l'utilisateur. La photo choisie s'affichait puis disparaissait aussitôt, ou après un
+moment, et la vue caméra « clignotait ».
+
+**Cause :** au retour de la galerie ou de l'appareil photo, l'onglet redevient visible et `AuthContext`
+recharge le profil (`/api/auth/me`). Il appelait `setUser` avec un nouvel objet, même identique, donc toute la
+page se re-rendait. La fiche campagne passe `affectations={[...]}`, un tableau recréé à chaque rendu. L'effet
+de remise à zéro de `AddMaterielCaseModal` se relançait alors, vidait les photos et coupait la caméra.
+
+- `AddMaterielCaseModal` : remise à zéro seulement au passage fermé → ouvert (ref `etaitOuvert`). La caméra
+  n'est coupée qu'à la fermeture ou au démontage.
+- `AuthContext` : l'utilisateur n'est remplacé que si le profil a réellement changé. Cela évite le même effet
+  sur les autres formulaires ouverts.
+
+---
+## 2026-11-23 — Retour à l'ancien formulaire de vérification matérielle
+
+**Pourquoi :** demande de l'utilisateur, qui veut toujours le même formulaire. Depuis le 2026-08-16, la
+checklist par matériel configuré remplaçait l'ancien formulaire (cas cochés + photos) dès qu'un service avait
+des matériels à vérifier.
+
+- `AddMaterielCaseModal` : constante `CHECKLIST_MATERIELS_ACTIVE = false`. La checklist n'est plus chargée et
+  l'ancien formulaire est utilisé partout (fiche campagne et fiche prestataire). Le code de la checklist est
+  gardé : repasser la constante à `true` la réactive.
+- Conséquence : la pénalité d'un état MAUVAIS est celle de la configuration de paiement (service + type de
+  client), pas celle de chaque matériel configuré. Les vérifications déjà enregistrées ne changent pas.
+
+---
 ## 2026-11-23 — Suppression d'une vérification matérielle + corrections du lien vérification ↔ paiement
 
 **Pourquoi :** demande de l'utilisateur : il n'existait aucun moyen de supprimer une vérification matérielle

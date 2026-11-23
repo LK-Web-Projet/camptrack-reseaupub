@@ -139,7 +139,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
         if (res.ok) {
           const data = await res.json()
-          if (data.user) setUser(data.user)
+          // Ne remplacer l'utilisateur que si le profil a vraiment changé : sinon chaque retour sur
+          // l'onglet (ex. après la galerie / l'appareil photo sur mobile) re-rendait toute la page
+          // et pouvait vider les formulaires ouverts.
+          if (data.user) setUser(prev => (JSON.stringify(prev) === JSON.stringify(data.user) ? prev : data.user))
         }
       } catch {}
     }
