@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/middleware/authMiddleware";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import type { Prisma } from "@prisma/client";
+import { verifierPaiementsAssociables } from "@/lib/business/factureAssociation";
 
 // GET /api/factures - Lister les factures
 export async function GET(request: NextRequest) {
@@ -138,18 +139,25 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      const { prestataires, superviseurs } = await verifierPaiementsAssociables(
+        tx,
+        null,
+        paiement_ids,
+        paiement_superviseur_ids
+      );
+
       // Associer les paiements prestataires
-      if (Array.isArray(paiement_ids) && paiement_ids.length > 0) {
+      if (prestataires.length > 0) {
         await tx.paiementPrestataire.updateMany({
-          where: { id_paiement: { in: paiement_ids } },
+          where: { id_paiement: { in: prestataires }, id_facture: null },
           data: { id_facture: created.id_facture },
         });
       }
 
       // Associer les paiements superviseurs
-      if (Array.isArray(paiement_superviseur_ids) && paiement_superviseur_ids.length > 0) {
+      if (superviseurs.length > 0) {
         await tx.paiementSuperviseur.updateMany({
-          where: { id_paiement_superviseur: { in: paiement_superviseur_ids } },
+          where: { id_paiement_superviseur: { in: superviseurs }, id_facture: null },
           data: { id_facture: created.id_facture },
         });
       }

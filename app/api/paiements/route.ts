@@ -12,6 +12,7 @@ import {
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import type { Prisma } from "@prisma/client";
 import { conditionsRecherchePaiement } from "@/lib/business/paiementRecherche";
+import { TYPES_PAIEMENT_VERIFICATION, calculerPaiementFinal, totalPenalites } from "@/lib/business/verificationMateriel";
 
 // GET /api/paiements - Lister tous les paiements avec filtres
 export async function GET(request: NextRequest) {
@@ -197,7 +198,6 @@ export async function GET(request: NextRequest) {
 }
 
 // POST /api/paiements - Créer un paiement
-// Ce endpoint est appelé automatiquement après la vérification du matériel
 export async function POST(request: NextRequest) {
   try {
     const authCheck = await requirePermission(request, "paiements.creation");
@@ -211,8 +211,9 @@ export async function POST(request: NextRequest) {
       throw new AppError(validation.error, 400);
     }
 
-    const { id_campagne, id_prestataire, paiement_base, date_paiement, type, description } =
+    const { id_campagne, id_prestataire, paiement_base, type, description } =
       validation.data as PaiementPrestataire;
+    const typePaiement = type || "INSTALLATION";
 
     // 1. Vérifier que l'affectation existe
     const affectation = await prisma.prestataireCampagne.findUnique({
@@ -222,44 +223,34 @@ export async function POST(request: NextRequest) {
           id_prestataire,
         },
       },
-      include: {
-        campagne: {
-          select: {
-            id_client: true,
-            client: {
-              select: {
-                type_client: true,
-              },
-            },
-          },
-        },
-      },
+      select: { id_campagne: true },
     });
 
     if (!affectation) {
       throw new AppError("Affectation prestataire-campagne non trouvée", 404);
     }
 
-    // 3. Récupérer les pénalités appliquées pour CE prestataire sur CETTE campagne
-    const penalites = await prisma.materielsCase.aggregate({
-      where: {
-        id_campagne,
-        id_prestataire,
-        etat: "MAUVAIS",
-        penalite_appliquer: true,
-      },
-      _sum: {
-        montant_penalite: true,
-      },
-    });
+    // 2. Installation, désinstallation et renouvellement : un seul par affectation (le type AUTRE
+    // « tiers » est répétable). L'écran le filtre déjà ; on le garantit ici aussi.
+    if (typePaiement !== "AUTRE") {
+      const existant = await prisma.paiementPrestataire.findFirst({
+        where: { id_campagne, id_prestataire, type: typePaiement },
+        select: { id_paiement: true },
+      });
+      if (existant) {
+        throw new AppError("Ce prestataire a déjà un paiement de ce type sur cette campagne", 409);
+      }
+    }
 
-    const sanction_montant = penalites._sum.montant_penalite || 0;
+    // 3. Les pénalités matériel ne concernent que le paiement d'installation / renouvellement (même
+    // règle que la vérification matériel) : pas un paiement tiers ni une désinstallation.
+    const sanction_montant = (TYPES_PAIEMENT_VERIFICATION as readonly string[]).includes(typePaiement)
+      ? await totalPenalites(prisma, id_campagne, id_prestataire)
+      : 0;
+    const paiement_final = calculerPaiementFinal(paiement_base, sanction_montant);
 
-    // 4. Calculer le paiement final
-    const paiement_final = Math.max(0, paiement_base - sanction_montant);
-    const hasFullPayment = !!date_paiement;
-
-    // 5. Créer le paiement
+    // 4. Toujours EN_ATTENTE : un paiement se règle ensuite par un versement (dépense en caisse
+    // Finance) ou par un paiement groupé, jamais directement à la création.
     const paiement = await prisma.paiementPrestataire.create({
       data: {
         id_campagne,
@@ -267,20 +258,10 @@ export async function POST(request: NextRequest) {
         paiement_base,
         paiement_final,
         sanction_montant,
-        type: type || "INSTALLATION",
+        type: typePaiement,
         description: description || null,
-        statut_paiement: hasFullPayment, // Deprecated compatibility
-        statut: hasFullPayment ? "PAYE" : "EN_ATTENTE", // New status
-        date_paiement: date_paiement || null,
-        transactions: hasFullPayment ? {
-          create: {
-            montant: paiement_final,
-            date_transaction: new Date(date_paiement!),
-            moyen_paiement: 'AUTRE',
-            reference: 'Initial Payment',
-            created_by: 'SYSTEM'
-          }
-        } : undefined
+        statut_paiement: false,
+        statut: "EN_ATTENTE",
       },
       include: {
         transactions: true,

@@ -222,7 +222,6 @@ export default function PhotoTerrainRapport() {
                 </span>
               </div>
               <p className="text-xs text-gray-400 mt-0.5">
-                <span className="font-medium text-[#d61353]">{rapport.totalSaisies}</span> saisie(s) ·{" "}
                 <span className="font-medium text-[#d61353]">{rapport.totalPhotos}</span> photo(s)
               </p>
             </div>

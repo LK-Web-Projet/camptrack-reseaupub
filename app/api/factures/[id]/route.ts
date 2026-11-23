@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/middleware/authMiddleware";
+import { verifierPaiementsAssociables } from "@/lib/business/factureAssociation";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { deleteFromCloudinary } from "@/lib/cloudinary";
 
@@ -130,10 +131,12 @@ export async function PATCH(
         data: updateData,
       });
 
+      const ajouts = await verifierPaiementsAssociables(tx, id, ajouter_paiement_ids, ajouter_paiement_superviseur_ids);
+
       // Gérer associations prestataires
-      if (Array.isArray(ajouter_paiement_ids) && ajouter_paiement_ids.length > 0) {
+      if (ajouts.prestataires.length > 0) {
         await tx.paiementPrestataire.updateMany({
-          where: { id_paiement: { in: ajouter_paiement_ids } },
+          where: { id_paiement: { in: ajouts.prestataires }, OR: [{ id_facture: null }, { id_facture: id }] },
           data: { id_facture: id },
         });
       }
@@ -145,9 +148,9 @@ export async function PATCH(
       }
 
       // Gérer associations superviseurs
-      if (Array.isArray(ajouter_paiement_superviseur_ids) && ajouter_paiement_superviseur_ids.length > 0) {
+      if (ajouts.superviseurs.length > 0) {
         await tx.paiementSuperviseur.updateMany({
-          where: { id_paiement_superviseur: { in: ajouter_paiement_superviseur_ids } },
+          where: { id_paiement_superviseur: { in: ajouts.superviseurs }, OR: [{ id_facture: null }, { id_facture: id }] },
           data: { id_facture: id },
         });
       }
