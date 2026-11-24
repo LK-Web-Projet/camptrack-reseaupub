@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getUserPermissionContext } from "@/lib/rbac/service";
 import { changerSuperviseurCampagne } from "@/lib/business/changementSuperviseur";
-import { recalculerPaiementsSuperviseur } from "@/lib/business/paiementSuperviseur";
+import { recalculerPaiementsSuperviseur, actualiserCumulSuperviseur } from "@/lib/business/paiementSuperviseur";
 import { requireCampagneEcriture, requireCampagneLecture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { campagneUpdateSchema, validateData } from "@/lib/validation/campagneSchemas";
@@ -376,6 +376,8 @@ export async function PUT(
       (donnees.status === "ANNULEE" && existingCampagne.status !== "ANNULEE");
     if (datesOuAnnulation) {
       await recalculerPaiementsSuperviseur(prisma, campagneId);
+      // Montant au niveau des jours acquis (la période prévue reste sur le paiement)
+      await actualiserCumulSuperviseur(prisma, { idCampagne: campagneId });
     }
 
     return NextResponse.json({

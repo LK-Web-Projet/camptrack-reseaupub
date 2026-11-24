@@ -4,7 +4,7 @@ import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { renewCampaign } from "@/lib/business/renewal";
 import { prisma } from "@/lib/prisma";
-import { genererPaiementSuperviseurCampagne } from "@/lib/business/paiementSuperviseur";
+import { genererPaiementSuperviseurCampagne, actualiserCumulSuperviseur } from "@/lib/business/paiementSuperviseur";
 import { z } from "zod";
 
 // Schéma de validation pour le renouvellement
@@ -66,6 +66,8 @@ export async function POST(
                     new Date(date_fin),
                     serviceForTarif?.tarif_journalier_superviseur ?? 0
                 );
+                // Montant au niveau des jours acquis (la période prévue reste sur le paiement)
+                await actualiserCumulSuperviseur(prisma, { idCampagne: result.nouvelle_campagne.id_campagne });
             } catch (err) {
                 console.error("Erreur génération paiement superviseur renouvellement:", err);
             }

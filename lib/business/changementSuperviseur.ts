@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/utils/errorHandler";
 import {
   genererPaiementSuperviseurCampagne,
+  actualiserCumulSuperviseur,
   reassignerSuperviseur,
   retirerSuperviseur,
 } from "@/lib/business/paiementSuperviseur";
@@ -54,6 +55,8 @@ export async function changerSuperviseurCampagne(idCampagne: string, nouvelId: s
   } else {
     await genererPaiementSuperviseurCampagne(prisma, idCampagne, nouvelId, debut, fin, tarif);
   }
+  // Montant au niveau des jours acquis (la période prévue reste sur le paiement)
+  await actualiserCumulSuperviseur(prisma, { idCampagne });
 
   // Après les paiements : un refus (ex. campagne terminée déjà payée) laisse la campagne inchangée
   await prisma.campagne.update({ where: { id_campagne: idCampagne }, data: { id_superviseur: nouvelId } });

@@ -154,16 +154,20 @@ export function motifMtn(lot: LotExport): string {
   return `Paiement prestation${service ? ` ${service}` : ""} campagne ${lot.nom_campagne}`;
 }
 
-/** Lignes du fichier MTN (tableau de tableaux) : en-tête HDR puis une ligne par transaction. */
+/**
+ * Lignes du fichier MTN (tableau de tableaux) : en-tête HDR puis une ligne par transaction. 6e colonne
+ * (ajoutée le 2026-11-24 à la demande de l'utilisateur) : nom du titulaire du compte MoMo, pour contrôler
+ * chaque numéro. À retirer si la plateforme MTN refuse le fichier.
+ */
 export function lignesMtn(lot: LotExport): (string | number)[][] {
   const total = Math.round(lot.lignes.reduce((acc, l) => acc + l.montant, 0) * 100) / 100;
   const motif = motifMtn(lot);
   return [
-    ["HDR", LIBELLE_ENTETE_MTN, lot.lignes.length, total, ""],
+    ["HDR", LIBELLE_ENTETE_MTN, lot.lignes.length, total, "", ""],
     ...lot.lignes.map((l, i) => {
       const numero = numeroMtn(l.numero_momo);
       if (!numero) throw new Error(`Numéro MoMo non convertible au format MTN : ${l.beneficiaire} (${l.numero_momo})`);
-      return [i + 1, TYPE_IDENTIFIANT_MTN, Number(numero), l.montant, motif];
+      return [i + 1, TYPE_IDENTIFIANT_MTN, Number(numero), l.montant, motif, l.nom_compte_momo?.trim() ?? ""];
     }),
   ];
 }
@@ -219,7 +223,7 @@ export const FORMATS_EXPORT: Record<string, FormatExport> = {
     contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     generer: (lot) => {
       const ws = XLSX.utils.aoa_to_sheet(lignesMtn(lot));
-      ws["!cols"] = [{ wch: 6 }, { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 48 }];
+      ws["!cols"] = [{ wch: 6 }, { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 48 }, { wch: 28 }];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Feuil1");
       return XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;

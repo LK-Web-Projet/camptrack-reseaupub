@@ -4,6 +4,7 @@ import { requireAuth } from "@/lib/middleware/authMiddleware";
 import { getUserPermissionContext } from "@/lib/rbac/service";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { StatutPaiement, UserType } from "@prisma/client";
+import { actualiserCumulSuperviseur, joursPrevus } from "@/lib/business/paiementSuperviseur";
 
 // GET /api/paiements-superviseur - Lister les paiements des superviseurs
 export async function GET(request: NextRequest) {
@@ -59,6 +60,9 @@ export async function GET(request: NextRequest) {
         { campagne: { nom_campagne: { contains: search, mode: "insensitive" } } },
       ];
     }
+
+    // Montants des paiements en attente au niveau des jours acquis (un jour de plus à chaque minuit)
+    await actualiserCumulSuperviseur(prisma);
 
     const [total, paiements, aggregate] = await Promise.all([
       prisma.paiementSuperviseur.count({ where }),
@@ -123,7 +127,7 @@ export async function GET(request: NextRequest) {
     const totalMontant = aggregate._sum.montant_total ?? 0;
 
     return NextResponse.json({
-      paiements,
+      paiements: paiements.map((p) => ({ ...p, nb_jours_prevus: joursPrevus(p) })),
       pagination: {
         page,
         limit,

@@ -5,6 +5,7 @@ import { ROLES } from "@/lib/permissions";
 import { getUserPermissionContext } from "@/lib/rbac/service";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { StatutPaiement, UserType } from "@prisma/client";
+import { actualiserCumulSuperviseur, payerPaiementSuperviseur, joursPrevus } from "@/lib/business/paiementSuperviseur";
 
 // Changements de statut permis. Un paiement payé ou annulé est définitif : pas de retour en arrière
 // (sinon un superviseur payé pourrait réapparaître « en attente » et être payé deux fois).
@@ -26,6 +27,8 @@ export async function GET(
 
     const { id } = await params;
     const user = authResult.user;
+    // Montant au niveau des jours acquis à cet instant
+    await actualiserCumulSuperviseur(prisma, { idPaiement: id });
     const permCtx = await getUserPermissionContext(user.id_user);
 
     const isPaiementManager = permCtx.isAdmin || permCtx.hasPermission("paiements.lecture");
@@ -90,7 +93,7 @@ export async function GET(
       );
     }
 
-    return NextResponse.json({ paiement });
+    return NextResponse.json({ paiement: { ...paiement, nb_jours_prevus: joursPrevus(paiement) } });
   } catch (error) {
     return handleApiError(error);
   }
@@ -134,14 +137,8 @@ export async function PATCH(
           400
         );
       }
-      if (nouveauStatut === StatutPaiement.PAYE && existing.montant_total <= 0) {
-        throw new AppError("Montant nul : rien à payer pour ce paiement", 400);
-      }
       dataToUpdate.statut = nouveauStatut;
       dataToUpdate.statut_paiement = nouveauStatut === StatutPaiement.PAYE;
-      if (nouveauStatut === StatutPaiement.PAYE) {
-        dataToUpdate.date_paiement = body.date_paiement ? new Date(body.date_paiement) : existing.date_paiement ?? new Date();
-      }
     } else if (body.date_paiement !== undefined) {
       // La date de paiement n'a de sens qu'au moment où le paiement est marqué payé
       throw new AppError("La date de paiement se renseigne en marquant le paiement comme payé", 400);
@@ -158,14 +155,33 @@ export async function PATCH(
       throw new AppError("Aucune modification demandée", 400);
     }
 
-    // Écriture conditionnelle : si un collègue a changé le statut entre-temps (double-clic, deux
-    // comptables), rien n'est écrit et on le signale.
-    const { count } = await prisma.paiementSuperviseur.updateMany({
-      where: { id_paiement_superviseur: id, statut: existing.statut },
-      data: dataToUpdate,
-    });
-    if (count === 0) {
-      throw new AppError("Ce paiement vient d'être modifié par quelqu'un d'autre. Rechargez la page.", 409);
+    let montantPaye = existing.montant_total;
+    let idSuite: string | null = null;
+    if (dataToUpdate.statut === StatutPaiement.PAYE) {
+      // Paiement des jours acquis ; en cours de campagne, la suite part sur un nouveau paiement
+      const { paye, suite } = await payerPaiementSuperviseur(
+        prisma,
+        id,
+        body.date_paiement ? new Date(body.date_paiement) : existing.date_paiement ?? new Date()
+      );
+      montantPaye = paye.montant_total;
+      idSuite = suite?.id_paiement_superviseur ?? null;
+      if (dataToUpdate.description !== undefined) {
+        await prisma.paiementSuperviseur.update({
+          where: { id_paiement_superviseur: id },
+          data: { description: dataToUpdate.description as string | null },
+        });
+      }
+    } else {
+      // Écriture conditionnelle : si un collègue a changé le statut entre-temps (double-clic, deux
+      // comptables), rien n'est écrit et on le signale.
+      const { count } = await prisma.paiementSuperviseur.updateMany({
+        where: { id_paiement_superviseur: id, statut: existing.statut },
+        data: dataToUpdate,
+      });
+      if (count === 0) {
+        throw new AppError("Ce paiement vient d'être modifié par quelqu'un d'autre. Rechargez la page.", 409);
+      }
     }
 
     if (dataToUpdate.statut) {
@@ -179,7 +195,8 @@ export async function PATCH(
               id_paiement_superviseur: id,
               ancien_statut: existing.statut,
               nouveau_statut: dataToUpdate.statut as string,
-              montant_total: existing.montant_total,
+              montant_total: montantPaye,
+              ...(idSuite ? { paiement_suite: idSuite } : {}),
             },
           },
         })

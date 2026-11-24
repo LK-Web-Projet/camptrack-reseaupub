@@ -18,5 +18,22 @@ export async function register() {
     // toujours après, jamais avant.
     const { backfillVideoCampagneLieu } = await import("@/lib/business/backfillVideoCampagneLieu");
     await backfillVideoCampagneLieu();
+
+    // Paiements superviseur : un jour de plus est acquis à chaque minuit (heure du Bénin). Les écrans de
+    // paiement mettent aussi le cumul à jour à chaque lecture ; ceci tient à jour les autres lectures
+    // (tableaux de bord, rapports). Une seule minuterie par process (le rechargement à chaud en dev
+    // rappelle register()).
+    const g = globalThis as { __cumulSuperviseur?: ReturnType<typeof setInterval> };
+    if (!g.__cumulSuperviseur) {
+      const { actualiserCumulSuperviseur } = await import("@/lib/business/paiementSuperviseur");
+      const { prisma } = await import("@/lib/prisma");
+      const actualiser = () =>
+        actualiserCumulSuperviseur(prisma).catch((e) =>
+          console.error("[cumulSuperviseur] échec (non bloquant) :", e instanceof Error ? e.message : e)
+        );
+      await actualiser();
+      g.__cumulSuperviseur = setInterval(actualiser, 60 * 60 * 1000);
+      g.__cumulSuperviseur.unref?.();
+    }
   }
 }
