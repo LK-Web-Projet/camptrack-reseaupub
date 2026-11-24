@@ -5,6 +5,7 @@ import { handleApiError } from '@/lib/utils/errorHandler'
 import { ROLES } from '@/lib/permissions'
 import { photoTerrainCreateSchema, photoTerrainFilterSchema } from '@/lib/validation/photoTerrainSchemas'
 import { estRestreintASesCampagnes, filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes"
+import { bornesJourBenin } from "@/lib/utils/dateHeureBenin"
 
 interface JoiSchema<T = unknown> {
   validate(data: unknown, options?: object): { error?: { details: { message: string }[] }; value: T }
@@ -45,8 +46,9 @@ export async function GET(req: Request) {
     if (lieu_nom)    where.lieu_nom    = { contains: lieu_nom, mode: 'insensitive' }
     if (date_debut || date_fin) {
       where.created_at = {
-        ...(date_debut ? { gte: new Date(date_debut as string) } : {}),
-        ...(date_fin   ? { lte: new Date(new Date(date_fin as string).setHours(23, 59, 59, 999)) } : {}),
+        // Jours "AAAA-MM-JJ" pris à l'heure du Bénin (le serveur tourne en UTC)
+        ...(date_debut ? { gte: bornesJourBenin(date_debut as string)?.debut ?? new Date(date_debut as string) } : {}),
+        ...(date_fin   ? { lte: bornesJourBenin(date_fin as string)?.fin ?? new Date(date_fin as string) } : {}),
       }
     }
 

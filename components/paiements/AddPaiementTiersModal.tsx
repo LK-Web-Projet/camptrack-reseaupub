@@ -6,6 +6,8 @@ import { toast } from "react-toastify";
 import { X, Save, PlusCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { useConfirm } from "@/components/providers/ConfirmProvider";
+import { formatMoney } from "./lots/outils";
 
 interface AddPaiementTiersModalProps {
     isOpen: boolean;
@@ -35,6 +37,7 @@ export default function AddPaiementTiersModal({
     onSuccess,
 }: AddPaiementTiersModalProps) {
     const { apiClient } = useAuth();
+    const confirmer = useConfirm();
     const [campagnes, setCampagnes] = useState<Campagne[]>([]);
     const [selectedCampaignId, setSelectedCampaignId] = useState("");
     const [affectations, setAffectations] = useState<Affectation[]>([]);
@@ -149,6 +152,22 @@ export default function AddPaiementTiersModal({
             toast.warning("Veuillez remplir tous les champs obligatoires");
             return;
         }
+
+        const campagne = campagnes.find((c) => c.id_campagne === selectedCampaignId)?.nom_campagne;
+        const presta = selectedAffectation?.prestataire;
+        const ok = await confirmer({
+            titre: "Confirmer le paiement",
+            message: [
+                presta ? `Bénéficiaire : ${presta.prenom} ${presta.nom}` : null,
+                campagne ? `Campagne : ${campagne}` : null,
+                `Type : ${typeOptions.find((o) => o.value === type)?.label ?? type}`,
+                `Montant : ${formatMoney(parseFloat(montantBase) || 0)}`,
+                `Motif : ${description}`,
+            ].filter((l) => l !== null).join("\n"),
+            libelleConfirmer: "Créer le paiement",
+            libelleAnnuler: "Retour",
+        });
+        if (!ok) return;
 
         setLoading(true);
         try {

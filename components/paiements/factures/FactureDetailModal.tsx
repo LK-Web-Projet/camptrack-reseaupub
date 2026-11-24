@@ -5,6 +5,7 @@ import Link from "next/link";
 import { X, FileText, ExternalLink, User as UserIcon, UserCheck, AlertCircle } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { formatMoney, LIBELLES_TYPES } from "../lots/outils";
+import { ouvrirJustificatif } from "./ouvrirJustificatif";
 
 interface PaiementPrestataireLie {
   id_paiement: string;
@@ -148,9 +149,9 @@ export default function FactureDetailModal({ idFacture, onClose }: Props) {
               {(facture.fichier_url || facture.description) && (
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                   {facture.fichier_url && (
-                    <a href={facture.fichier_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[#d61353] hover:underline font-medium">
+                    <button type="button" onClick={() => ouvrirJustificatif(apiClient, facture.id_facture)} className="inline-flex items-center gap-1.5 text-[#d61353] hover:underline font-medium">
                       <ExternalLink className="w-4 h-4" /> Ouvrir le justificatif
-                    </a>
+                    </button>
                   )}
                   {facture.description && <p className="text-gray-500 dark:text-gray-400 italic">{facture.description}</p>}
                 </div>

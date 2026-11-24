@@ -3,9 +3,34 @@ import { prisma } from "@/lib/prisma";
 import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
-import { deleteFromCloudinary } from "@/lib/cloudinary";
+import { deleteFromCloudinary, urlLectureCloudinary } from "@/lib/cloudinary";
 import { unlink } from "fs/promises";
 import path from "path";
+
+// GET /api/prestataires/[id]/files/[fileId] - URL pour ouvrir un document du prestataire. Les PDF
+// stockés sur Cloudinary répondent 401 par leur URL publique : lien signé valable 10 minutes.
+export async function GET(
+    request: NextRequest,
+    { params }: { params: Promise<{ id: string; fileId: string }> }
+) {
+    try {
+        const authCheck = await requireRoles(request, ROLES.prestataires.lecture);
+        if (!authCheck.ok) return authCheck.response;
+
+        const { id, fileId } = await params;
+        const file = await prisma.prestataireFichier.findUnique({
+            where: { id_fichier: fileId },
+            select: { id_prestataire: true, url: true },
+        });
+        if (!file || file.id_prestataire !== id) {
+            throw new AppError("Fichier non trouvé", 404);
+        }
+
+        return NextResponse.json({ url: urlLectureCloudinary(file.url) });
+    } catch (error) {
+        return handleApiError(error);
+    }
+}
 
 // DELETE /api/prestataires/[id]/files/[fileId] - Supprimer un fichier d'un prestataire
 export async function DELETE(

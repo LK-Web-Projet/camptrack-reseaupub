@@ -76,6 +76,23 @@ export function combinerJourHeureBenin(jour: string, heure: string): string | nu
   return depuisSaisieBenin(`${jour}T${heure}`);
 }
 
+/** Jour "AAAA-MM-JJ" (heure du Bénin) d'un instant. Sert aussi à connaître « aujourd'hui » au Bénin. */
+export function jourBenin(valeur: string | Date = new Date()): string {
+  return new Date(new Date(valeur).getTime() + DECALAGE_BENIN).toISOString().slice(0, 10);
+}
+
+/**
+ * Début (00:00) et fin (23:59:59.999) d'un jour "AAAA-MM-JJ" à l'heure du Bénin. À utiliser côté
+ * serveur à la place de setHours(), qui coupe les journées à minuit UTC (01:00 au Bénin). null si le
+ * jour est mal formé.
+ */
+export function bornesJourBenin(jour: string): { debut: Date; fin: Date } | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(jour)) return null;
+  const debut = new Date(`${jour}T00:00:00+01:00`);
+  if (Number.isNaN(debut.getTime())) return null;
+  return { debut, fin: new Date(debut.getTime() + MS_JOUR - 1) };
+}
+
 /** "24/11/2026 08:00" (heure du Bénin). Sans heure : "24/11/2026". */
 export function formaterDateHeureBenin(valeur: string | Date | null | undefined, avecHeure = true): string {
   if (!valeur) return "-";

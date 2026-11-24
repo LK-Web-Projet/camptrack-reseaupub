@@ -66,4 +66,20 @@ export async function deleteFromCloudinary(
   await cloudinary.uploader.destroy(publicId, { resource_type: resourceType })
 }
 
+/**
+ * URL pour ouvrir un fichier Cloudinary. Les fichiers "raw" (PDF, Word…) ne sont pas servis par l'URL
+ * publique sur ce compte (HTTP 401, diffusion des PDF bloquée par Cloudinary) : on renvoie un lien de
+ * téléchargement signé par l'API, valable `dureeSecondes`. Les images et les URL externes sont rendues
+ * telles quelles.
+ */
+export function urlLectureCloudinary(url: string, dureeSecondes = 600): string {
+  const match = url.match(/^https:\/\/res\.cloudinary\.com\/[^/]+\/raw\/upload\/(?:v\d+\/)?(.+)$/)
+  if (!match) return url
+  return cloudinary.utils.private_download_url(decodeURIComponent(match[1]), '', {
+    resource_type: 'raw',
+    type: 'upload',
+    expires_at: Math.floor(Date.now() / 1000) + dureeSecondes,
+  })
+}
+
 export { cloudinary }

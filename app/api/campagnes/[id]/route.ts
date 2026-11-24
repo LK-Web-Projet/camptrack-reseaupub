@@ -366,12 +366,15 @@ export async function PUT(
       }
     });
 
-    // Dates ou statut changés : les paiements superviseur suivent (période, montants, annulation)
-    const datesOuStatutChanges =
+    // Dates changées ou campagne annulée : les paiements superviseur suivent (période, montants,
+    // annulation). Un autre changement de statut (ex. → TERMINEE) ne recalcule rien, comme
+    // PATCH /status : sinon une ancienne campagne enregistrée à 00:00 perdrait un jour en attente sans
+    // que personne n'ait touché à ses dates.
+    const datesOuAnnulation =
       (donnees.date_debut !== undefined && new Date(donnees.date_debut).getTime() !== existingCampagne.date_debut.getTime()) ||
       (donnees.date_fin !== undefined && new Date(donnees.date_fin).getTime() !== existingCampagne.date_fin.getTime()) ||
-      (donnees.status !== undefined && donnees.status !== existingCampagne.status);
-    if (datesOuStatutChanges) {
+      (donnees.status === "ANNULEE" && existingCampagne.status !== "ANNULEE");
+    if (datesOuAnnulation) {
       await recalculerPaiementsSuperviseur(prisma, campagneId);
     }
 

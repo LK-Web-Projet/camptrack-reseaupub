@@ -54,7 +54,9 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
     <ConfirmContext.Provider value={confirmer}>
       {children}
       <Dialog open={options !== null} onOpenChange={(ouvert) => { if (!ouvert) repondre(false); }}>
-        <DialogContent className="sm:max-w-md">
+        {/* z-[300] : au-dessus des modals de l'app (paiements z-[60], fin d'affectation z-[100]…),
+            sinon la confirmation demandée depuis un modal s'ouvrirait derrière lui */}
+        <DialogContent className="sm:max-w-md z-[300]" overlayClassName="z-[300]">
           <DialogHeader>
             <div className="flex items-center gap-3">
               <div
@@ -66,7 +68,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
               </div>
               <DialogTitle>{options?.titre ?? (danger ? "Confirmer l'action" : "Confirmation")}</DialogTitle>
             </div>
-            <DialogDescription className="pt-2 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+            <DialogDescription className="pt-2 text-sm leading-relaxed whitespace-pre-line text-gray-600 dark:text-gray-300">
               {options?.message}
             </DialogDescription>
           </DialogHeader>

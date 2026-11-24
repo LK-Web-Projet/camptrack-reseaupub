@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { X, Calendar, FileText, Download, Loader2, CheckCircle2, Megaphone, DollarSign, Layers } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
+import { jourBenin } from "@/lib/utils/dateHeureBenin";
 import { toast } from "react-toastify";
 import { pdf } from "@react-pdf/renderer";
 import RapportJournalierCampagnesPDF from "@/components/reports/RapportJournalierCampagnesPDF";
@@ -29,7 +30,7 @@ export default function RapportJournalierModal({
 }: RapportJournalierModalProps) {
   const { apiClient } = useAuth();
 
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => jourBenin());
   const [serviceId, setServiceId] = useState<string>("");
   const [services, setServices] = useState<ServiceOption[]>([]);
 

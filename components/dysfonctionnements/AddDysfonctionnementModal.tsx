@@ -5,6 +5,7 @@ import { useFormik } from "formik"
 import * as Yup from "yup"
 import { X } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
+import { jourBenin } from "@/lib/utils/dateHeureBenin"
 import { toast } from "react-toastify"
 import { Button } from "@/components/ui/button"
 
@@ -42,7 +43,7 @@ export default function AddDysfonctionnementModal({ isOpen, services, onClose, o
       statut: "OUVERT",
       priorite: "MOYENNE",
       solution: "",
-      date_occurrence: new Date().toISOString().split("T")[0],
+      date_occurrence: jourBenin(),
     },
     validationSchema,
     onSubmit: async (values, { resetForm }) => {

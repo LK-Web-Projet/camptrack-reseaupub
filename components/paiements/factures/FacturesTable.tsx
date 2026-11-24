@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Paginate } from "@/components/Paginate";
 import { formatMoney } from "../lots/outils";
 import FactureDetailModal from "./FactureDetailModal";
+import { ouvrirJustificatif } from "./ouvrirJustificatif";
 
 interface FactureLigne {
   id_facture: string;
@@ -182,9 +183,9 @@ export default function FacturesTable() {
                             <Eye className="w-4 h-4" />
                           </button>
                           {f.fichier_url && (
-                            <a title="Ouvrir le justificatif" href={f.fichier_url} target="_blank" rel="noopener noreferrer" className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
+                            <button type="button" title="Ouvrir le justificatif" aria-label="Ouvrir le justificatif" onClick={() => ouvrirJustificatif(apiClient, f.id_facture)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
                               <ExternalLink className="w-4 h-4" />
-                            </a>
+                            </button>
                           )}
                           {hasPermission("factures.suppression") && (
                             <button title="Supprimer la facture" aria-label="Supprimer la facture" disabled={suppression === f.id_facture} onClick={() => supprimer(f)} className="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition disabled:opacity-50">

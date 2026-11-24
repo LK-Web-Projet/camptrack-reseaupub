@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { X, Upload, FileText, AlertCircle, CheckCircle, FileCheck } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
+import { jourBenin } from "@/lib/utils/dateHeureBenin";
 import { toast } from "react-toastify";
 import { formatMoney } from "./lots/outils";
 
@@ -32,7 +33,7 @@ export default function AssocierFactureModal({
 
   const [file, setFile] = useState<File | null>(null);
   const [numeroFacture, setNumeroFacture] = useState("");
-  const [dateFacture, setDateFacture] = useState(new Date().toISOString().slice(0, 10));
+  const [dateFacture, setDateFacture] = useState(() => jourBenin());
   const [montantTotal, setMontantTotal] = useState<number>(sommeSelection);
   const [fournisseurNom, setFournisseurNom] = useState("");
   const [description, setDescription] = useState("");
@@ -69,7 +70,12 @@ export default function AssocierFactureModal({
 
         if (!uploadRes.ok) {
           const err = await uploadRes.json().catch(() => ({}));
-          throw new Error(err.message || "Erreur lors de l'upload du justificatif");
+          // Les refus de droits / session renvoient `error`, les erreurs d'upload `message` (+ `error`)
+          throw new Error(
+            uploadRes.status === 500
+              ? `Envoi du justificatif impossible : ${err.error || err.message || "erreur serveur"}`
+              : err.message || err.error || `Erreur lors de l'upload du justificatif (HTTP ${uploadRes.status})`
+          );
         }
 
         const uploadData = await uploadRes.json();
@@ -169,7 +175,15 @@ export default function AssocierFactureModal({
                 accept=".pdf,image/png,image/jpeg,image/webp"
                 className="hidden"
                 onChange={(e) => {
-                  if (e.target.files?.[0]) setFile(e.target.files[0]);
+                  const choisi = e.target.files?.[0];
+                  if (!choisi) return;
+                  // Même limite que /api/factures/upload
+                  if (choisi.size > 10 * 1024 * 1024) {
+                    toast.error("Le fichier ne doit pas dépasser 10 Mo");
+                    e.target.value = "";
+                    return;
+                  }
+                  setFile(choisi);
                 }}
               />
             </label>
