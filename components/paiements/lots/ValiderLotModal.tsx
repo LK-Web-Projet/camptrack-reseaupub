@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { X, CheckCircle } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
+import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { formatMoney } from "./outils";
 
 interface LigneBudget {
@@ -34,6 +35,7 @@ interface Props {
 
 export default function ValiderLotModal({ lot, onClose, onSuccess }: Props) {
   const { apiClient } = useAuth();
+  const confirmer = useConfirm();
   const [caisses, setCaisses] = useState<{ id: number; name: string }[]>([]);
   const [chargementCaisses, setChargementCaisses] = useState(true);
   const [cashRegisterId, setCashRegisterId] = useState("");
@@ -91,6 +93,18 @@ export default function ValiderLotModal({ lot, onClose, onSuccess }: Props) {
   const valider = async (e: React.FormEvent) => {
     e.preventDefault();
     if (envoiEnCours.current) return;
+    const ok = await confirmer({
+      titre: "Confirmer le paiement groupé",
+      message: [
+        `Lot ${lot.reference} — ${lot.campagne.nom_campagne}`,
+        `${lot.nb_lignes} bénéficiaire${lot.nb_lignes > 1 ? "s" : ""} — total ${formatMoney(lot.montant_total)}`,
+        "",
+        "Tous les paiements du lot passeront à Payé et le lot sera enregistré dans Proforma.",
+      ].join("\n"),
+      libelleConfirmer: "Confirmer le paiement",
+      libelleAnnuler: "Retour",
+    });
+    if (!ok) return;
     envoiEnCours.current = true;
     setEnvoi(true);
     try {

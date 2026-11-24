@@ -5,6 +5,16 @@ import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
 import { X, Save, DollarSign } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { useConfirm } from "@/components/providers/ConfirmProvider";
+import { formatMoney } from "./lots/outils";
+
+const LIBELLES_MOYENS: Record<string, string> = {
+    ESPECE: "Espèces",
+    MOBILE_MONEY: "Mobile Money",
+    VIREMENT: "Virement",
+    CHEQUE: "Chèque",
+    AUTRE: "Autre",
+};
 
 interface TransactionModalProps {
     isOpen: boolean;
@@ -12,6 +22,8 @@ interface TransactionModalProps {
     paiementId: string;
     onSuccess: () => void;
     resteAPayer: number;
+    /** Nom du prestataire payé, repris dans la confirmation */
+    beneficiaire?: string;
 }
 
 interface CashRegister {
@@ -25,8 +37,10 @@ export default function TransactionModal({
     paiementId,
     onSuccess,
     resteAPayer,
+    beneficiaire,
 }: TransactionModalProps) {
     const { apiClient } = useAuth();
+    const confirmer = useConfirm();
     const [montant, setMontant] = useState("");
     const [moyenPaiement, setMoyenPaiement] = useState("");
     const [reference, setReference] = useState("");
@@ -60,6 +74,27 @@ export default function TransactionModal({
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (envoiEnCours.current) return;
+
+        // Chaque paiement crée une dépense non annulable dans la caisse de l'app Finance : confirmation
+        const caisse = cashRegisters.find((c) => String(c.id) === cashRegisterId)?.name;
+        const montantSaisi = parseFloat(montant) || 0;
+        const ok = await confirmer({
+            titre: "Confirmer le paiement",
+            message: [
+                beneficiaire ? `Bénéficiaire : ${beneficiaire}` : null,
+                `Montant : ${formatMoney(montantSaisi)}`,
+                `Moyen de paiement : ${LIBELLES_MOYENS[moyenPaiement] ?? moyenPaiement}`,
+                caisse ? `Caisse : ${caisse}` : null,
+                reference ? `Référence : ${reference}` : null,
+                montantSaisi < resteAPayer ? `Paiement partiel : il restera ${formatMoney(resteAPayer - montantSaisi)} à payer.` : null,
+                "",
+                "La dépense sera enregistrée dans la caisse et ne pourra pas être annulée.",
+            ].filter((l) => l !== null).join("\n"),
+            libelleConfirmer: "Confirmer le paiement",
+            libelleAnnuler: "Retour",
+        });
+        if (!ok) return;
+
         envoiEnCours.current = true;
         setLoading(true);
 

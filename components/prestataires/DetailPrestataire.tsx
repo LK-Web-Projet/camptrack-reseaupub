@@ -8,6 +8,7 @@ import {
 import Link from "next/link"
 import { useState, useEffect, useCallback } from "react"
 import { useAuth } from "@/app/context/AuthContext"
+import { ouvrirFichierSigne } from "@/components/shared/ouvrirFichierSigne"
 import { toast } from "react-toastify"
 import AddMaterielCaseModal from "./AddMaterielCaseModal"
 import AddIncidentModal from "./AddIncidentModal"
@@ -379,7 +380,7 @@ export default function DetailPrestataire({ id }: { id: string }) {
         {prestataire.fichiers && prestataire.fichiers.length > 0 ? (
           <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {prestataire.fichiers.map((file) => (
-              <a key={file.id_fichier} href={file.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 p-3 rounded-xl border border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition">
+              <a key={file.id_fichier} href={file.url} target="_blank" rel="noopener noreferrer" onClick={(e) => { e.preventDefault(); ouvrirFichierSigne(apiClient, `/api/prestataires/${prestataire.id_prestataire}/files/${file.id_fichier}`, "Impossible d'ouvrir le document") }} className="flex items-center gap-3 p-3 rounded-xl border border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition">
                 <div className="w-9 h-9 rounded-xl bg-violet-50 dark:bg-violet-900/20 flex items-center justify-center shrink-0">
                   <FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                 </div>

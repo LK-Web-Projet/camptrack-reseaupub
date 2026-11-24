@@ -5,6 +5,102 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-24 — Confirmation avant chaque paiement
+
+**Pourquoi :** demande de l'utilisateur, une boîte de confirmation pour tous les types de paiement. Seule
+l'annulation d'un paiement en demandait une.
+
+Confirmation (`useConfirm`) avec récapitulatif avant l'envoi :
+- Paiement prestataire, quel que soit son type : installation, désinstallation, renouvellement, tiers
+  (`TransactionModal`). Affiche le bénéficiaire, le montant, le moyen, la caisse et la référence, et prévient
+  si le paiement est partiel.
+- Paiement superviseur, bouton « Payer » (`PaiementSuperviseurTable`) : superviseur, campagne, jours × tarif.
+- Paiement groupé, « Marquer le lot payé » (`ValiderLotModal`) : lot, nombre de bénéficiaires, total.
+- Création d'un paiement tiers (`AddPaiementTiersModal`) : bénéficiaire, campagne, type, montant, motif.
+- Inchangé : la fin de mission (`EndAssignmentModal`) est déjà une étape de confirmation. Elle crée un
+  paiement en attente, payé ensuite via `TransactionModal`.
+
+La boîte de confirmation passe en `z-[300]` (option `overlayClassName` ajoutée à `DialogContent`) : en
+`z-50`, elle s'ouvrait derrière les modals de paiement (`z-[60]`). Le message accepte les retours à la ligne.
+Test : `components/paiements/TransactionModal.test.tsx`. Si on revient en arrière, aucun appel ; après
+confirmation, un seul paiement est envoyé avec les bonnes valeurs.
+
+---
+## 2026-11-24 — Factures : justificatifs PDF illisibles (HTTP 401)
+
+**Pourquoi :** « impossible d'uploader le fichier de facture ». L'envoi vers Cloudinary fonctionnait, mais le
+PDF ne s'ouvrait plus : Cloudinary répond **401 à toute URL qui se termine par `.pdf`** (diffusion des PDF
+bloquée sur ce compte). `/api/factures/upload` nomme toujours le fichier `<uuid>.pdf`. Vérifié sur la base :
+la facture PDF → 401, la facture image → 200 ; documents prestataires sans extension → 200, celui en `.pdf`
+→ 401.
+
+- `urlLectureCloudinary` (`lib/cloudinary.ts`) : pour un fichier "raw", lien de téléchargement signé par
+  l'API Cloudinary (`private_download_url`, 10 min), qui passe outre ce blocage. Images et URL externes
+  inchangées.
+- `GET /api/factures/[id]/fichier` (droit `factures.lecture`) renvoie ce lien. Les boutons « Ouvrir le
+  justificatif » (liste et détail des factures, tableau des paiements superviseur) l'utilisent via
+  `components/paiements/factures/ouvrirJustificatif.ts`. L'onglet est ouvert avant l'appel réseau pour ne
+  pas être bloqué comme fenêtre surgissante.
+- `AssocierFactureModal` : affiche la vraie cause d'un échec d'envoi (les refus de droits renvoient `error`,
+  seul `message` était lu) et refuse dès le choix un fichier de plus de 10 Mo.
+
+- Documents prestataires, même correction : `GET /api/prestataires/[id]/files/[fileId]` (droit lecture
+  prestataires, le document doit appartenir au prestataire) renvoie le lien signé. Les liens de la fiche, de la
+  modification et de l'ajout rapide de documents passent par `components/shared/ouvrirFichierSigne.ts`
+  (fonction commune, aussi utilisée par `ouvrirJustificatif`). Vérifié sur la base : 5 documents Cloudinary,
+  4 lisibles avant, 5 après.
+
+Correction globale possible aussi sans code : Cloudinary → Settings → Security → « Allow delivery of PDF and
+ZIP files ». Les fichiers de campagne et la documentation des services n'ont aucun PDF "raw" en base pour
+l'instant, mais seraient touchés de la même façon.
+
+---
+## 2026-11-24 — Nettoyage : fichiers et dépendances inutilisés
+
+**Pourquoi :** alléger le projet et le dépôt. Analyse du graphe d'imports depuis les points d'entrée Next.js
+(pages, routes, layouts, proxy, instrumentation, tests, scripts), puis vérification par recherche texte.
+
+- Fichiers jamais importés, supprimés : `components/common/Can.tsx`, `hooks/usePermissions.ts`,
+  `components/ui/card.tsx`, `components/ui/dropdown-menu.tsx`, `components/ui/table.tsx`,
+  `lib/utils/image-compression.ts` (la compression passe par `components/shared/PhotoZone.tsx`).
+- Scripts ponctuels déjà exécutés, supprimés : `tmp-verif-rapport-global.ts`, `fix-provider-availability.ts`,
+  `migrate-affectations-status.ts`, `backfill-appel-utilisateur.ts` (récupérables dans l'historique git).
+- `playwright-out/` (14 Mo de captures d'un test manuel) retiré du suivi git et ajouté au `.gitignore`.
+- Dépendances retirées : `@fontsource/inter`, `@prisma/adapter-pg`, `@radix-ui/react-dropdown-menu`,
+  `browser-image-compression`.
+
+Vérifié : `tsc`, ESLint (0 erreur), 205 tests, `next build`, lockfile cohérent (`--frozen-lockfile`).
+
+**Erreur « Can't reach database server » au démarrage en local :** coupure passagère de la base Supabase
+(réseau ou projet en veille), pas un bug. Les tâches de démarrage (`instrumentation.ts`) sont non bloquantes,
+la base a de nouveau répondu ensuite. Le `unhandledRejection` affiché vient de Prisma et est intercepté par Next.
+
+---
+## 2026-11-24 — Revue avant mise en production : paiements superviseur et journées à l'heure du Bénin
+
+**Pourquoi :** revue des risques en production après le passage des campagnes à l'heure près.
+
+- `PUT /api/campagnes/[id]` : un simple changement de statut (ex. → TERMINEE depuis « Modifier ») relançait
+  `recalculerPaiementsSuperviseur`. Pour une ancienne campagne renouvelée (enregistrée à 00:00), le paiement
+  EN_ATTENTE perdait alors un jour sans que personne ait touché aux dates. Le recalcul ne se fait plus que si
+  les dates changent ou si la campagne passe en ANNULEE, comme `PATCH /status`.
+- Le serveur tourne en UTC : `setHours(0…)` coupait les journées à 01:00 heure du Bénin. Nouvelles fonctions
+  `jourBenin` et `bornesJourBenin` (`lib/utils/dateHeureBenin.ts`), utilisées par le rapport journalier des
+  campagnes (bornes, date et libellé du jour) et par le filtre par dates des photos terrain.
+- Valeur par défaut « aujourd'hui » prise au Bénin, et non en UTC, dans le rapport journalier, la déclaration de
+  dysfonctionnement et l'association de facture (entre 00:00 et 01:00, la veille était proposée).
+- Calendrier annuel : il oubliait les campagnes commencées avant l'année et finies après. Il prend maintenant
+  toutes les campagnes qui chevauchent l'année.
+
+Vérifié sans changement : toutes les routes API ont un contrôle d'accès, les erreurs 500 ne renvoient pas de
+détail au client, les colonnes de dates de campagne sont des `timestamp` (les heures sont conservées), la CI
+bloque sur les types, ESLint et les tests. `pnpm audit --prod` : 4 alertes « high », toutes dans le CLI
+`prisma` (`deepmerge-ts`, `effect`), qui n'est utilisé qu'au démarrage du conteneur.
+
+**Reste à faire (inchangé) :** purge de l'historique git + rotation des secrets JWT ; `Float` → `Decimal` ;
+CSP ; pagination des API appels/incidents ; montée de version de Prisma (alertes du CLI).
+
+---
 ## 2026-11-24 — Campagnes datées à l'heure près (début et fin = date + heure)
 
 **Pourquoi :** une campagne d'une journée devait être saisie « jour → lendemain », car le formulaire

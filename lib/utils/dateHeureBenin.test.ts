@@ -6,6 +6,8 @@ import {
   depuisSaisieBenin,
   combinerJourHeureBenin,
   formaterDateHeureBenin,
+  jourBenin,
+  bornesJourBenin,
 } from "./dateHeureBenin";
 
 // Saisie en heure du Bénin → Date
@@ -59,6 +61,18 @@ describe("saisie en heure du Bénin", () => {
   it("refuse une saisie incomplète", () => {
     expect(depuisSaisieBenin("2026-11-24")).toBeNull();
     expect(depuisSaisieBenin("")).toBeNull();
+  });
+
+  it("jour du Bénin : entre 00:00 et 01:00 au Bénin, c'est déjà le lendemain de l'UTC", () => {
+    expect(jourBenin("2026-11-24T23:30:00.000Z")).toBe("2026-11-25");
+    expect(jourBenin("2026-11-24T22:59:00.000Z")).toBe("2026-11-24");
+  });
+
+  it("bornes d'un jour à l'heure du Bénin", () => {
+    const b = bornesJourBenin("2026-11-24")!;
+    expect(b.debut.toISOString()).toBe("2026-11-23T23:00:00.000Z");
+    expect(b.fin.toISOString()).toBe("2026-11-24T22:59:59.999Z");
+    expect(bornesJourBenin("24/11/2026")).toBeNull();
   });
 
   it("formate en heure du Bénin", () => {

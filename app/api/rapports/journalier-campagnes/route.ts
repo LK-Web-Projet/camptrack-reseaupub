@@ -4,6 +4,7 @@ import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
+import { bornesJourBenin, jourBenin } from "@/lib/utils/dateHeureBenin";
 
 export const dynamic = "force-dynamic";
 
@@ -66,17 +67,20 @@ export async function GET(request: NextRequest) {
     const dateParam = searchParams.get("date");
     const serviceId = searchParams.get("service_id");
 
-    // Définir la plage de 24h pour la journée demandée (par défaut : aujourd'hui)
-    const cible = dateParam ? new Date(dateParam) : new Date();
-    if (isNaN(cible.getTime())) {
+    // Journée demandée (par défaut : aujourd'hui), de 00:00 à 23:59 heure du Bénin. Le serveur tourne en
+    // UTC : setHours() couperait la journée à 01:00 au Bénin.
+    let jour = dateParam ? dateParam.slice(0, 10) : jourBenin();
+    if (dateParam && !bornesJourBenin(jour)) {
+      const d = new Date(dateParam);
+      if (isNaN(d.getTime())) throw new AppError("Date invalide", 400);
+      jour = jourBenin(d);
+    }
+    const bornes = bornesJourBenin(jour);
+    if (!bornes) {
       throw new AppError("Date invalide", 400);
     }
-
-    const startOfDay = new Date(cible);
-    startOfDay.setHours(0, 0, 0, 0);
-
-    const endOfDay = new Date(cible);
-    endOfDay.setHours(23, 59, 59, 999);
+    const startOfDay = bornes.debut;
+    const endOfDay = bornes.fin;
 
     // Récupérer les campagnes actives ou ayant eu des activités à cette date
     const whereCampagne: Record<string, unknown> = {
@@ -269,7 +273,8 @@ export async function GET(request: NextRequest) {
       ? Math.round(((totalGlobalFaitAvant + totalGlobalFaitJour) / totalGlobalPrevu) * 100)
       : 0;
 
-    const dateFormatee = cible.toLocaleDateString("fr-FR", {
+    const dateFormatee = startOfDay.toLocaleDateString("fr-FR", {
+      timeZone: "Africa/Porto-Novo",
       weekday: "long",
       year: "numeric",
       month: "long",
@@ -277,7 +282,7 @@ export async function GET(request: NextRequest) {
     });
 
     const responseData: RapportJournalierData = {
-      date: startOfDay.toISOString().slice(0, 10),
+      date: jour,
       date_formatee: dateFormatee.charAt(0).toUpperCase() + dateFormatee.slice(1),
       totaux: {
         nb_campagnes: items.length,

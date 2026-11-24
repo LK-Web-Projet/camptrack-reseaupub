@@ -5,6 +5,7 @@ import { useFormik } from "formik"
 import * as Yup from "yup"
 import { X, UploadCloud, Image as ImageIcon, Trash2, Undo2, FileText, File as FileIcon, Camera, RotateCcw } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
+import { ouvrirFichierSigne } from "@/components/shared/ouvrirFichierSigne"
 import { toast } from "react-toastify"
 import { Button } from "@/components/ui/button"
 import { useServiceChampsPrestataire } from "@/hooks/useServiceChampsPrestataire"
@@ -938,7 +939,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
                             <FileText className="w-5 h-5 text-blue-600" />
                           </div>
                           <div className="min-w-0">
-                            <a href={file.url} target="_blank" rel="noopener noreferrer" className={`text-sm font-medium truncate hover:underline ${isDeleted ? 'line-through text-gray-500 pointer-events-none' : 'text-blue-600'}`}>
+                            <a href={file.url} target="_blank" rel="noopener noreferrer" onClick={(e) => { e.preventDefault(); ouvrirFichierSigne(apiClient, `/api/prestataires/${prestataire.id_prestataire}/files/${file.id_fichier}`, "Impossible d'ouvrir le document") }} className={`text-sm font-medium truncate hover:underline ${isDeleted ? 'line-through text-gray-500 pointer-events-none' : 'text-blue-600'}`}>
                               {file.nom}
                             </a>
                             <p className="text-xs text-gray-500">{file.type || 'Document'}</p>

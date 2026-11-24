@@ -685,6 +685,7 @@ export default function PaiementTable() {
                     isOpen={isTransactionModalOpen}
                     onClose={() => setIsTransactionModalOpen(false)}
                     paiementId={selectedPaiementId}
+                    beneficiaire={(() => { const p = paiements.find(x => x.id_paiement === selectedPaiementId)?.affectation.prestataire; return p ? `${p.prenom} ${p.nom}` : undefined; })()}
                     resteAPayer={getResteAPayer(paiements.find(p => p.id_paiement === selectedPaiementId)!) || 0}
                     onSuccess={() => { fetchPaiements(); }}
                 />

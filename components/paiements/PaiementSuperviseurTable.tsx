@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/app/context/AuthContext";
+import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { toast } from "react-toastify";
 import {
   CreditCard,
@@ -21,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import Link from "next/link";
 import { formatMoney } from "./lots/outils";
 import AssocierFactureModal from "./AssocierFactureModal";
+import { ouvrirJustificatif } from "./factures/ouvrirJustificatif";
 
 interface PaiementSuperviseurItem {
   id_paiement_superviseur: string;
@@ -59,6 +61,7 @@ interface PaiementSuperviseurItem {
 
 export default function PaiementSuperviseurTable() {
   const { apiClient, hasPermission } = useAuth();
+  const confirmer = useConfirm();
   const peutGerer = hasPermission("paiements.ecriture");
   const peutAssocierFacture = hasPermission("factures.ecriture");
 
@@ -128,6 +131,22 @@ export default function PaiementSuperviseurTable() {
 
   const handleMarquerPaye = async (id: string) => {
     if (!peutGerer) return;
+    const p = paiements.find((x) => x.id_paiement_superviseur === id);
+    const ok = await confirmer({
+      titre: "Confirmer le paiement superviseur",
+      message: p
+        ? [
+            `Superviseur : ${p.superviseur.prenom} ${p.superviseur.nom}`,
+            `Campagne : ${p.campagne.nom_campagne}`,
+            `${p.nb_jours} jour${p.nb_jours > 1 ? "s" : ""} × ${formatMoney(p.tarif_journalier)} = ${formatMoney(p.montant_total)}`,
+            "",
+            "Le paiement sera marqué comme payé.",
+          ].join("\n")
+        : "Marquer ce paiement superviseur comme payé ?",
+      libelleConfirmer: "Confirmer le paiement",
+      libelleAnnuler: "Retour",
+    });
+    if (!ok) return;
     setUpdatingId(id);
     try {
       const res = await apiClient(`/api/paiements-superviseur/${id}`, {
@@ -322,15 +341,14 @@ export default function PaiementSuperviseurTable() {
                     <td className="px-4 py-3.5 text-center">
                       {p.facture ? (
                         p.facture.fichier_url ? (
-                          <a
-                            href={p.facture.fichier_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                          <button
+                            type="button"
+                            onClick={() => ouvrirJustificatif(apiClient, p.facture!.id_facture)}
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 hover:underline max-w-[120px] truncate"
                           >
                             <FileText className="w-3 h-3 shrink-0" />
                             <span className="truncate">{p.facture.numero_facture}</span>
-                          </a>
+                          </button>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300">
                             <FileText className="w-3 h-3 shrink-0" />

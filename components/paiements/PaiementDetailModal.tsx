@@ -193,6 +193,7 @@ export default function PaiementDetailModal({
                 isOpen={isTransactionModalOpen}
                 onClose={() => setIsTransactionModalOpen(false)}
                 paiementId={paiementId}
+                beneficiaire={paiement ? `${paiement.affectation.prestataire.prenom} ${paiement.affectation.prestataire.nom}` : undefined}
                 onSuccess={() => {
                     fetchDetails();
                 }}

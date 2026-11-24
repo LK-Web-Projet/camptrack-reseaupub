@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from "react"
 import { X, UploadCloud, FileText, File as FileIcon, Trash2, ExternalLink, CheckCircle2 } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
+import { ouvrirFichierSigne } from "@/components/shared/ouvrirFichierSigne"
 import { toast } from "react-toastify"
 import { Button } from "@/components/ui/button"
 import DeletePhotoModal from "./DeletePhotoModal"
@@ -233,9 +234,10 @@ export default function QuickAddFileModal({ isOpen, onClose, prestataireId, onFi
                                         className="flex items-center justify-between p-2.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/50 hover:bg-white dark:hover:bg-gray-800 transition"
                                     >
                                         <a 
-                                            href={file.url} 
-                                            target="_blank" 
-                                            rel="noopener noreferrer" 
+                                            href={file.url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            onClick={(e) => { e.preventDefault(); ouvrirFichierSigne(apiClient, `/api/prestataires/${prestataireId}/files/${file.id_fichier}`, "Impossible d'ouvrir le document") }}
                                             className="flex items-center gap-2.5 min-w-0 flex-1 group"
                                             title="Ouvrir le document"
                                         >

@@ -8,7 +8,7 @@ import { filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
 
 /**
  * GET /api/campagnes/calendrier?year=YYYY
- * Retourne les campagnes dont le début ou la fin tombe dans l'année demandée,
+ * Retourne les campagnes en cours pendant l'année demandée (même partiellement),
  * avec uniquement les champs nécessaires à l'affichage du calendrier annuel.
  */
 export async function GET(request: NextRequest) {
@@ -22,11 +22,10 @@ export async function GET(request: NextRequest) {
     const start = new Date(Date.UTC(year, 0, 1));
     const end = new Date(Date.UTC(year + 1, 0, 1));
 
+    // Campagnes qui chevauchent l'année (y compris celles commencées avant et finies après)
     const where: Prisma.CampagneWhereInput = {
-      OR: [
-        { date_debut: { gte: start, lt: end } },
-        { date_fin: { gte: start, lt: end } },
-      ],
+      date_debut: { lt: end },
+      date_fin: { gte: start },
     };
 
     // Superviseur (rôle restreint) : uniquement ses campagnes, actuelles ou passées
