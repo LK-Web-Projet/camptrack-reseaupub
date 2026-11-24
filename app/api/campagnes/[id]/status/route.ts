@@ -5,7 +5,7 @@ import { ROLES } from "@/lib/permissions";
 import { campagneStatusSchema, validateData } from "@/lib/validation/campagneSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { libererPrestataires } from "@/lib/business/uninstallation";
-import { recalculerPaiementsSuperviseur } from "@/lib/business/paiementSuperviseur";
+import { recalculerPaiementsSuperviseur, actualiserCumulSuperviseur } from "@/lib/business/paiementSuperviseur";
 
 // PUT /api/campagnes/[id]/status - Changer le statut d'une campagne
 export async function PUT(
@@ -106,6 +106,7 @@ export async function PUT(
     // Campagne annulée : les paiements superviseur en attente sont annulés
     if (status === 'ANNULEE') {
       await recalculerPaiementsSuperviseur(prisma, campagneId);
+      await actualiserCumulSuperviseur(prisma, { idCampagne: campagneId });
     }
 
     return NextResponse.json({

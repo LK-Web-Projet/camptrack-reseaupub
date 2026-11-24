@@ -8,6 +8,10 @@ import {
   recalculerPaiementsSuperviseur,
   appliquerTarifAuxPaiementsEnAttente,
   genererPaiementSuperviseurCampagne,
+  joursAcquis,
+  joursPrevus,
+  actualiserCumulSuperviseur,
+  payerPaiementSuperviseur,
 } from './paiementSuperviseur';
 import { StatutPaiement } from '@prisma/client';
 
@@ -288,5 +292,100 @@ describe('genererPaiementSuperviseurCampagne (campagne à l\'heure près)', () =
   it('ancienne saisie « jour → lendemain 00:00 » : le lendemain n\'est plus payé', async () => {
     const p = await genererPaiementSuperviseurCampagne(prismaCreate(), 'c', 's', new Date('2026-11-24T00:00:00+01:00'), new Date('2026-11-25T00:00:00+01:00'), 5000);
     expect(p.nb_jours).toBe(1);
+  });
+});
+
+// ── Cumul jour par jour ──────────────────────────────────────────────────────────────────────────
+// Campagne du 01/12 08:00 au 10/12 18:00 (heure du Bénin) : période prévue du 01/12 au 10/12 (10 jours)
+const FIN_CAMPAGNE = new Date('2026-12-10T18:00:00+01:00');
+const periode = { date_debut: new Date('2026-12-01T00:00:00+01:00'), date_fin: new Date('2026-12-10T00:00:00+01:00') };
+const instant = (iso: string) => new Date(`${iso}+01:00`);
+
+describe('joursAcquis (un jour est dû une fois terminé)', () => {
+  it('rien avant la fin du premier jour', () => {
+    expect(joursAcquis(periode, FIN_CAMPAGNE, instant('2026-11-30T12:00:00'))).toBe(0);
+    expect(joursAcquis(periode, FIN_CAMPAGNE, instant('2026-12-01T23:59:00'))).toBe(0);
+  });
+  it('un jour de plus à chaque minuit (heure du Bénin)', () => {
+    expect(joursAcquis(periode, FIN_CAMPAGNE, instant('2026-12-02T00:00:00'))).toBe(1);
+    expect(joursAcquis(periode, FIN_CAMPAGNE, instant('2026-12-05T10:00:00'))).toBe(4);
+  });
+  it("le dernier jour est dû à l'heure de fin de la campagne, pas à minuit", () => {
+    expect(joursAcquis(periode, FIN_CAMPAGNE, instant('2026-12-10T17:59:00'))).toBe(9);
+    expect(joursAcquis(periode, FIN_CAMPAGNE, instant('2026-12-10T18:00:00'))).toBe(10);
+  });
+  it('jamais plus que la période prévue', () => {
+    expect(joursAcquis(periode, FIN_CAMPAGNE, instant('2027-01-15T00:00:00'))).toBe(10);
+    expect(joursPrevus(periode)).toBe(10);
+  });
+});
+
+describe('actualiserCumulSuperviseur', () => {
+  const prismaCumul = (p: Record<string, unknown>) => ({
+    paiementSuperviseur: {
+      findMany: vi.fn().mockResolvedValue([p]),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
+  }) as any;
+
+  it('met le paiement en attente au niveau des jours acquis', async () => {
+    const prisma = prismaCumul({ id_paiement_superviseur: 'ps-1', ...periode, tarif_journalier: 5000, nb_jours: 10, montant_total: 50000, campagne: { date_fin: FIN_CAMPAGNE } });
+    expect(await actualiserCumulSuperviseur(prisma, {}, instant('2026-12-04T09:00:00'))).toBe(1);
+    const appel = prisma.paiementSuperviseur.updateMany.mock.calls[0][0];
+    expect(appel.data).toEqual({ nb_jours: 3, montant_total: 15000 });
+    // Jamais un paiement réglé entre-temps
+    expect(appel.where.statut).toBe(StatutPaiement.EN_ATTENTE);
+  });
+
+  it("n'écrit rien si le cumul est déjà à jour", async () => {
+    const prisma = prismaCumul({ id_paiement_superviseur: 'ps-1', ...periode, tarif_journalier: 5000, nb_jours: 3, montant_total: 15000, campagne: { date_fin: FIN_CAMPAGNE } });
+    expect(await actualiserCumulSuperviseur(prisma, {}, instant('2026-12-04T09:00:00'))).toBe(0);
+    expect(prisma.paiementSuperviseur.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('payerPaiementSuperviseur', () => {
+  function prismaPaiement(p: Record<string, unknown>) {
+    const tx = {
+      paiementSuperviseur: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        create: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id_paiement_superviseur: 'ps-suite', ...data })),
+        findUniqueOrThrow: vi.fn().mockResolvedValue({ id_paiement_superviseur: 'ps-1' }),
+      },
+    };
+    return {
+      tx,
+      paiementSuperviseur: {
+        findMany: vi.fn().mockResolvedValue([]),
+        findUnique: vi.fn().mockResolvedValue(p),
+      },
+      $transaction: vi.fn().mockImplementation((fn: (t: typeof tx) => unknown) => fn(tx)),
+    } as any;
+  }
+  const enAttente = { id_paiement_superviseur: 'ps-1', id_campagne: 'c', id_superviseur: 's', ...periode, tarif_journalier: 5000, statut: StatutPaiement.EN_ATTENTE, campagne: { date_fin: FIN_CAMPAGNE } };
+
+  it('en cours de campagne : paie les jours acquis et crée la suite en attente', async () => {
+    const prisma = prismaPaiement(enAttente);
+    const { suite } = await payerPaiementSuperviseur(prisma, 'ps-1', new Date(), instant('2026-12-06T10:00:00'));
+    const paye = prisma.tx.paiementSuperviseur.updateMany.mock.calls[0][0].data;
+    expect(paye).toMatchObject({ statut: StatutPaiement.PAYE, nb_jours: 5, montant_total: 25000 });
+    expect(paye.date_fin.toISOString()).toBe(instant('2026-12-05T00:00:00').toISOString());
+    expect(suite).toMatchObject({ nb_jours: 0, montant_total: 0, statut: StatutPaiement.EN_ATTENTE, tarif_journalier: 5000 });
+    expect(suite!.date_debut.toISOString()).toBe(instant('2026-12-06T00:00:00').toISOString());
+    expect(suite!.date_fin).toEqual(periode.date_fin);
+  });
+
+  it('campagne finie : paie toute la période, sans suite', async () => {
+    const prisma = prismaPaiement(enAttente);
+    const { suite } = await payerPaiementSuperviseur(prisma, 'ps-1', new Date(), instant('2026-12-11T08:00:00'));
+    expect(prisma.tx.paiementSuperviseur.updateMany.mock.calls[0][0].data).toMatchObject({ nb_jours: 10, montant_total: 50000 });
+    expect(suite).toBeNull();
+    expect(prisma.tx.paiementSuperviseur.create).not.toHaveBeenCalled();
+  });
+
+  it('refuse le paiement tant que le premier jour n\'est pas terminé', async () => {
+    const prisma = prismaPaiement(enAttente);
+    await expect(payerPaiementSuperviseur(prisma, 'ps-1', new Date(), instant('2026-12-01T15:00:00'))).rejects.toThrow(/Aucun jour acquis/);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });

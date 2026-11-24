@@ -5,6 +5,43 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-24 — Paiements superviseur cumulés jour par jour + nom du compte MoMo dans le fichier MTN
+
+**Pourquoi :** le montant superviseur était calculé pour toute la campagne dès sa création (tarif × tous
+les jours), alors que le superviseur peut changer à tout moment. Décision de l'utilisateur : le montant
+dû augmente **après chaque jour**. Seuls les superviseurs sont concernés ; les prestataires gardent leur
+montant fixe par campagne.
+
+**Règle** (`lib/business/paiementSuperviseur.ts`, section « Cumul jour par jour ») :
+- Un jour est acquis une fois terminé, à minuit heure du Bénin. Le dernier jour de la campagne est acquis à
+  l'heure de fin de la campagne. Pour passer à « dû dès le début du jour », modifier `limiteJoursAcquis`.
+- La période `date_debut → date_fin` d'un paiement reste la période **prévue**. Changement de superviseur,
+  prolongation, trop-perçu et annulation fonctionnent comme avant. Seuls `nb_jours` et `montant_total` des
+  paiements EN_ATTENTE suivent les jours acquis (`actualiserCumulSuperviseur`). Les paiements PAYE, PARTIEL
+  et ANNULE ne sont jamais touchés.
+- Mise à jour du cumul : après création, renouvellement, changement de superviseur, modification de dates
+  ou de statut ; à chaque lecture de la liste et du détail des paiements superviseur ; toutes les heures
+  par une minuterie lancée dans `instrumentation.ts`.
+- Paiement en cours de campagne (`payerPaiementSuperviseur`, appelé par `PATCH /api/paiements-superviseur/[id]`) :
+  le paiement réglé couvre les jours acquis, et sa période est arrêtée au dernier jour acquis. Un nouveau
+  paiement EN_ATTENTE est créé pour la suite (« Suite de la campagne après le paiement du … »). Le paiement
+  est refusé tant qu'aucun jour n'est acquis.
+- Écran : colonne Jours « acquis / prévus » (ex. « 3 / 10 j »). Bouton « Payer » désactivé à 0 jour. La
+  confirmation annonce le nouveau paiement pour les jours restants.
+
+**Effet sur les données :** les paiements EN_ATTENTE existants passent au montant des jours acquis dès le
+premier appel. Simulation sur Supabase : 6 paiements sur 8 changent, total en attente 625 000 F → 325 000 F
+(les campagnes à venir passent à 0 F). Les montants remontent ensuite jour après jour. À savoir : un
+paiement en attente rattaché à une facture voit aussi son montant évoluer.
+
+**Export des lots, format MTN MoMo :** 6e colonne avec le nom du compte MoMo (case vide s'il n'est pas
+renseigné). À retirer dans `lignesMtn` (`lib/business/lotPaiement.ts`) si la plateforme MTN refuse le
+fichier. Les formats Excel et CSV génériques avaient déjà cette colonne.
+
+Tests : `paiementSuperviseur.test.ts` (jours acquis, cumul, paiement en cours de campagne avec suite, refus
+à 0 jour) et `lotPaiement.test.ts` (6e colonne MTN).
+
+---
 ## 2026-11-24 — Confirmation avant chaque paiement
 
 **Pourquoi :** demande de l'utilisateur, une boîte de confirmation pour tous les types de paiement. Seule

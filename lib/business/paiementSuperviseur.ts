@@ -6,6 +6,9 @@
  *   nb_jours = tous les jours calendaires de la période, bornes incluses (week-ends compris) :
  *   tout jour de la campagne est un jour de travail possible.
  *
+ * Depuis le 2026-11-24, le montant d'un paiement EN_ATTENTE est CUMULÉ jour par jour : seuls les jours
+ * terminés sont dus (voir « Cumul jour par jour » en fin de fichier). La période reste la période prévue.
+ *
  * Un paiement couvre une période [date_debut, date_fin] pour UN superviseur. Une campagne peut en
  * avoir plusieurs à la suite (changement de superviseur en cours de campagne).
  *
@@ -376,4 +379,142 @@ export async function appliquerTarifAuxPaiementsEnAttente(
     mis_a_jour += count;
   }
   return { mis_a_jour, factures_ignores };
+}
+
+// ── Cumul jour par jour (décision du 2026-11-24) ─────────────────────────────────────────────────
+//
+// Le montant d'un paiement EN_ATTENTE ne compte que les jours ACQUIS : un jour est acquis une fois
+// terminé (à minuit, heure du Bénin) ; le dernier jour de la campagne l'est à l'heure de fin de la
+// campagne. La période date_debut → date_fin du paiement reste la période PRÉVUE du superviseur, gérée
+// par les fonctions ci-dessus ; seuls nb_jours et montant_total suivent le cumul.
+
+/**
+ * Dernier jour (numéro) acquis à l'instant `maintenant` pour une campagne qui finit à `finCampagne`.
+ * Toute la période est acquise une fois la campagne finie ; avant, seuls les jours terminés.
+ */
+export function limiteJoursAcquis(finCampagne: Date, maintenant: Date = new Date()): number {
+  return maintenant.getTime() >= new Date(finCampagne).getTime()
+    ? Number.POSITIVE_INFINITY
+    : numeroJour(maintenant) - 1;
+}
+
+/** Jours acquis d'un paiement (période prévue bornée par la limite). 0 si rien n'est encore acquis. */
+export function joursAcquis(
+  p: Pick<PaiementSuperviseur, 'date_debut' | 'date_fin'>,
+  finCampagne: Date,
+  maintenant: Date = new Date()
+): number {
+  const fin = Math.min(numeroJour(p.date_fin), limiteJoursAcquis(finCampagne, maintenant));
+  return Math.max(0, fin - numeroJour(p.date_debut) + 1);
+}
+
+/** Jours prévus d'un paiement (toute sa période, bornes incluses). */
+export const joursPrevus = (p: Pick<PaiementSuperviseur, 'date_debut' | 'date_fin'>) =>
+  Math.max(0, numeroJour(p.date_fin) - numeroJour(p.date_debut) + 1);
+
+/**
+ * Met nb_jours et montant_total des paiements EN_ATTENTE au niveau des jours acquis. À appeler après
+ * toute modification des paiements superviseur, avant de les lire, et régulièrement (instrumentation).
+ * Les paiements payés, partiels ou annulés ne sont jamais touchés. Renvoie le nombre de paiements modifiés.
+ */
+export async function actualiserCumulSuperviseur(
+  prisma: PrismaClient,
+  filtre: { idCampagne?: string; idPaiement?: string } = {},
+  maintenant: Date = new Date()
+): Promise<number> {
+  const paiements = await prisma.paiementSuperviseur.findMany({
+    where: {
+      statut: StatutPaiement.EN_ATTENTE,
+      ...(filtre.idCampagne ? { id_campagne: filtre.idCampagne } : {}),
+      ...(filtre.idPaiement ? { id_paiement_superviseur: filtre.idPaiement } : {}),
+    },
+    select: {
+      id_paiement_superviseur: true, date_debut: true, date_fin: true, tarif_journalier: true,
+      nb_jours: true, montant_total: true, campagne: { select: { date_fin: true } },
+    },
+  });
+
+  let modifies = 0;
+  for (const p of paiements) {
+    const nb = joursAcquis(p, p.campagne.date_fin, maintenant);
+    const montant = Math.round(nb * p.tarif_journalier * 100) / 100;
+    if (nb === p.nb_jours && montant === p.montant_total) continue;
+    // Conditionnel : un paiement réglé entre-temps n'est pas réécrit
+    const { count } = await prisma.paiementSuperviseur.updateMany({
+      where: { id_paiement_superviseur: p.id_paiement_superviseur, statut: StatutPaiement.EN_ATTENTE },
+      data: { nb_jours: nb, montant_total: montant },
+    });
+    modifies += count;
+  }
+  return modifies;
+}
+
+/**
+ * Marque un paiement superviseur comme payé pour les jours acquis. Si la période prévue n'est pas finie
+ * (paiement en cours de campagne), le paiement réglé est arrêté au dernier jour acquis et un nouveau
+ * paiement EN_ATTENTE est créé pour la suite, qui se remplira jour après jour.
+ */
+export async function payerPaiementSuperviseur(
+  prisma: PrismaClient,
+  idPaiement: string,
+  datePaiement: Date,
+  maintenant: Date = new Date()
+): Promise<{ paye: PaiementSuperviseur; suite: PaiementSuperviseur | null }> {
+  await actualiserCumulSuperviseur(prisma, { idPaiement }, maintenant);
+  const p = await prisma.paiementSuperviseur.findUnique({
+    where: { id_paiement_superviseur: idPaiement },
+    include: { campagne: { select: { date_fin: true } } },
+  });
+  if (!p) throw new AppError('Paiement superviseur introuvable', 404);
+  if (p.statut !== StatutPaiement.EN_ATTENTE && p.statut !== StatutPaiement.PARTIEL) {
+    throw new AppError("Ce paiement n'est plus en attente : rechargez la page.", 409);
+  }
+
+  const jDebut = numeroJour(p.date_debut);
+  const jFinPrevue = numeroJour(p.date_fin);
+  const jFinAcquis = Math.min(jFinPrevue, limiteJoursAcquis(p.campagne.date_fin, maintenant));
+  const nb = Math.max(0, jFinAcquis - jDebut + 1);
+  if (nb === 0) {
+    throw new AppError(
+      `Aucun jour acquis pour l'instant : le premier jour (${fmt(jDebut)}) sera dû à la fin de la journée.`,
+      400
+    );
+  }
+  const montant = Math.round(nb * p.tarif_journalier * 100) / 100;
+  if (montant <= 0) throw new AppError('Montant nul : rien à payer pour ce paiement', 400);
+
+  return prisma.$transaction(async (tx) => {
+    // Conditionnel : deux comptables qui paient en même temps ne créent pas deux paiements
+    const { count } = await tx.paiementSuperviseur.updateMany({
+      where: { id_paiement_superviseur: idPaiement, statut: p.statut },
+      data: {
+        statut: StatutPaiement.PAYE,
+        statut_paiement: true,
+        date_paiement: datePaiement,
+        nb_jours: nb,
+        montant_total: montant,
+        date_fin: dateDuJour(jFinAcquis),
+      },
+    });
+    if (count === 0) throw new AppError("Ce paiement vient d'être modifié par quelqu'un d'autre. Rechargez la page.", 409);
+
+    let suite: PaiementSuperviseur | null = null;
+    if (jFinAcquis < jFinPrevue) {
+      suite = await tx.paiementSuperviseur.create({
+        data: {
+          id_campagne: p.id_campagne,
+          id_superviseur: p.id_superviseur,
+          tarif_journalier: p.tarif_journalier,
+          nb_jours: 0,
+          montant_total: 0,
+          date_debut: dateDuJour(jFinAcquis + 1),
+          date_fin: p.date_fin,
+          statut: StatutPaiement.EN_ATTENTE,
+          description: `Suite de la campagne après le paiement du ${fmt(jFinAcquis)}`,
+        },
+      });
+    }
+    const paye = await tx.paiementSuperviseur.findUniqueOrThrow({ where: { id_paiement_superviseur: idPaiement } });
+    return { paye, suite };
+  });
 }

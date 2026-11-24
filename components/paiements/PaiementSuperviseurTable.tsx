@@ -30,6 +30,8 @@ interface PaiementSuperviseurItem {
   id_superviseur: string;
   tarif_journalier: number;
   nb_jours: number;
+  /** Jours de la période prévue (nb_jours = jours déjà acquis, un de plus à chaque minuit) */
+  nb_jours_prevus?: number;
   montant_total: number;
   date_debut: string;
   date_fin: string;
@@ -138,9 +140,12 @@ export default function PaiementSuperviseurTable() {
         ? [
             `Superviseur : ${p.superviseur.prenom} ${p.superviseur.nom}`,
             `Campagne : ${p.campagne.nom_campagne}`,
-            `${p.nb_jours} jour${p.nb_jours > 1 ? "s" : ""} × ${formatMoney(p.tarif_journalier)} = ${formatMoney(p.montant_total)}`,
+            `${p.nb_jours} jour${p.nb_jours > 1 ? "s" : ""} acquis × ${formatMoney(p.tarif_journalier)} = ${formatMoney(p.montant_total)}`,
             "",
             "Le paiement sera marqué comme payé.",
+            ...((p.nb_jours_prevus ?? p.nb_jours) > p.nb_jours
+              ? [`Les ${(p.nb_jours_prevus ?? 0) - p.nb_jours} jour(s) restant(s) de la période passeront sur un nouveau paiement, qui se remplira jour après jour.`]
+              : []),
           ].join("\n")
         : "Marquer ce paiement superviseur comme payé ?",
       libelleConfirmer: "Confirmer le paiement",
@@ -333,7 +338,13 @@ export default function PaiementSuperviseurTable() {
                       {formatMoney(p.tarif_journalier)}
                     </td>
                     <td className="px-4 py-3.5 text-sm text-right font-bold text-gray-700 dark:text-gray-300">
-                      {p.nb_jours} j
+                      {p.statut === "EN_ATTENTE" && (p.nb_jours_prevus ?? p.nb_jours) > p.nb_jours ? (
+                        <span title="Jours acquis / jours prévus : un jour de plus est ajouté à la fin de chaque journée">
+                          {p.nb_jours} <span className="font-normal text-gray-400">/ {p.nb_jours_prevus} j</span>
+                        </span>
+                      ) : (
+                        <>{p.nb_jours} j</>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 text-sm text-right font-bold text-gray-900 dark:text-white whitespace-nowrap">
                       {formatMoney(p.montant_total)}
@@ -364,8 +375,8 @@ export default function PaiementSuperviseurTable() {
                       {peutGerer && p.statut === "EN_ATTENTE" && (
                         <button
                           onClick={() => handleMarquerPaye(p.id_paiement_superviseur)}
-                          disabled={updatingId === p.id_paiement_superviseur}
-                          title="Marquer comme payé"
+                          disabled={updatingId === p.id_paiement_superviseur || p.nb_jours === 0}
+                          title={p.nb_jours === 0 ? "Aucun jour acquis pour l'instant (le premier jour est dû à la fin de la journée)" : "Marquer comme payé (jours acquis)"}
                           className="px-2.5 py-1 text-xs font-medium rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400 hover:bg-emerald-100 transition disabled:opacity-50"
                         >
                           {updatingId === p.id_paiement_superviseur ? "..." : "Payer"}

@@ -7,7 +7,7 @@ import { UserType } from "@prisma/client";
 import { ROLES } from "@/lib/permissions";
 import { getProforma } from "@/lib/integrations/proformaClient";
 import { genererNumeroMere, creerAvecNumeroUnique } from "@/lib/business/numeroCampagne";
-import { genererPaiementSuperviseurCampagne } from "@/lib/business/paiementSuperviseur";
+import { genererPaiementSuperviseurCampagne, actualiserCumulSuperviseur } from "@/lib/business/paiementSuperviseur";
 import { filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
 
 // GET /api/campagnes - Lister toutes les campagnes
@@ -293,6 +293,8 @@ export async function POST(request: NextRequest) {
           new Date(date_fin),
           serviceForTarif?.tarif_journalier_superviseur ?? 0
         );
+        // Montant au niveau des jours acquis (la période prévue reste sur le paiement)
+        await actualiserCumulSuperviseur(prisma, { idCampagne: campagne.id_campagne });
       } catch (err) {
         console.error("Erreur génération paiement superviseur initial:", err);
       }
