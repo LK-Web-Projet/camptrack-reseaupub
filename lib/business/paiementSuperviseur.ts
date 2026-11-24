@@ -19,6 +19,7 @@
 
 import { Prisma, PrismaClient, PaiementSuperviseur, StatutPaiement } from '@prisma/client';
 import { AppError } from '@/lib/utils/errorHandler';
+import { joursTravailles } from '@/lib/utils/dateHeureBenin';
 
 // ── Jours (heure du Bénin) ─────────────────────────────────────────────────────────────────────
 const MS_JOUR = 86_400_000;
@@ -33,6 +34,16 @@ const fmt = (n: number) => dateDuJour(n).toLocaleDateString('fr-FR', { timeZone:
 /** Nombre de jours entre deux dates (inclusif aux deux bords, minimum 1). */
 export function calculerNbJours(dateDebut: Date, dateFin: Date): number {
   return Math.max(1, numeroJour(dateFin) - numeroJour(dateDebut) + 1);
+}
+
+/**
+ * Période de paiement (premier et dernier jour, à minuit heure du Bénin) d'une campagne datée à l'heure
+ * près : chaque jour touché compte, une fin à 00:00 pile ne compte pas le jour suivant (voir
+ * joursTravailles). Les paiements gardent ensuite cette période en jours, bornes incluses.
+ */
+export function periodeCampagne(debutCampagne: Date, finCampagne: Date): { debut: Date; fin: Date } {
+  const { premier, dernier } = joursTravailles(new Date(debutCampagne), new Date(finCampagne));
+  return { debut: dateDuJour(premier), fin: dateDuJour(dernier) };
 }
 
 const estRegle = (p: Pick<PaiementSuperviseur, 'statut'>) =>
@@ -73,6 +84,20 @@ export async function genererPaiementSuperviseur(
       ...(description ? { description } : {}),
     },
   });
+}
+
+/** Paiement superviseur couvrant toute une campagne (dates de campagne à l'heure près). */
+export async function genererPaiementSuperviseurCampagne(
+  prisma: PrismaClient,
+  idCampagne: string,
+  idSuperviseur: string,
+  debutCampagne: Date,
+  finCampagne: Date,
+  tarifJournalier: number,
+  description?: string
+): Promise<PaiementSuperviseur> {
+  const periode = periodeCampagne(debutCampagne, finCampagne);
+  return genererPaiementSuperviseur(prisma, idCampagne, idSuperviseur, periode.debut, periode.fin, tarifJournalier, description);
 }
 
 /** Paiement en cours (non annulé, le plus récent) d'un superviseur sur une campagne. */
@@ -138,11 +163,13 @@ export async function reassignerSuperviseur(
   idCampagne: string,
   ancienIdSuperviseur: string,
   nouvelIdSuperviseur: string,
-  dateDebutCampagne: Date,
-  dateFinCampagne: Date,
+  debutCampagne: Date,
+  finCampagne: Date,
   tarifJournalier: number,
   dateReassignation: Date = new Date()
 ): Promise<{ ancien: PaiementSuperviseur | null; nouveau: PaiementSuperviseur }> {
+  // Dates de campagne à l'heure près → premier et dernier jour travaillés
+  const { debut: dateDebutCampagne, fin: dateFinCampagne } = periodeCampagne(debutCampagne, finCampagne);
   const ancienPaiement = await paiementActif(prisma, idCampagne, ancienIdSuperviseur);
   const jDebut = numeroJour(dateDebutCampagne);
   const jFin = numeroJour(dateFinCampagne);
@@ -259,8 +286,7 @@ export async function recalculerPaiementsSuperviseur(prisma: PrismaClient, idCam
     return;
   }
 
-  const jDebut = numeroJour(campagne.date_debut);
-  const jFin = numeroJour(campagne.date_fin);
+  const { premier: jDebut, dernier: jFin } = joursTravailles(campagne.date_debut, campagne.date_fin);
   const dernierIndex = paiements.length - 1;
 
   for (const [i, p] of paiements.entries()) {

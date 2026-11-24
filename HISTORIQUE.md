@@ -5,6 +5,38 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-24 — Campagnes datées à l'heure près (début et fin = date + heure)
+
+**Pourquoi :** une campagne d'une journée devait être saisie « jour → lendemain », car le formulaire
+n'acceptait que des dates et le serveur exige une fin strictement après le début. Le paiement superviseur
+comptait alors **2 jours** (bornes incluses) au lieu d'un. Décision de l'utilisateur : saisir la date **et
+l'heure**, sans heure préremplie. Chaque jour du calendrier touché par la campagne compte, même pour une heure
+(pas de seuil).
+
+- `lib/utils/dateHeureBenin.ts` (sans dépendance serveur) : saisie et affichage en heure du Bénin, quel que
+  soit le fuseau du navigateur (envoi avec un décalage explicite +01:00), et `joursTravailles`, la règle des
+  jours payés. Une fin à 00:00 pile ne compte pas le jour qui commence. `SEUIL_MINUTES_JOUR = 0` :
+  pour exclure plus tard un premier ou dernier jour trop court, il suffit de changer cette valeur.
+- Paiement superviseur : les dates à l'heure près sont converties en « premier → dernier jour » au point
+  d'entrée (`periodeCampagne`, `genererPaiementSuperviseurCampagne`, début de `reassignerSuperviseur` et de
+  `recalculerPaiementsSuperviseur`). Les périodes des paiements restent en jours, bornes incluses, donc le
+  reste du calcul est inchangé.
+- Formulaires : création et modification passent en `datetime-local`. La modification n'envoie les dates que
+  si elles ont changé, pour ne pas relancer le recalcul des paiements par un simple arrondi. Le
+  renouvellement ajoute une heure obligatoire à côté de chaque date. Les trois affichent « Durée payée au
+  superviseur : N jour(s) ».
+- Serveur : `PUT /api/campagnes/[id]` vérifie maintenant que la fin reste après le début, même si un seul des
+  deux change. Ce contrôle n'existait pas.
+- Affichage avec l'heure : fiche campagne (Période) et liste des campagnes.
+- La clôture automatique, la désinstallation et la vérification matériel comparaient déjà `date_fin` à
+  l'instant présent. Elles se déclenchent donc à l'heure exacte de fin, sans modification.
+
+**Données existantes :** elles ne sont pas recalculées automatiquement. Les campagnes créées par formulaire
+sont enregistrées à 01:00 (heure du Bénin) : leur comptage ne change pas. Celles créées par renouvellement
+sont à 00:00 : si leurs dates ou leur superviseur changent, elles compteront un jour de moins (c'est le
+cas « jour → lendemain » qu'on corrige). Les paiements déjà payés ne sont jamais modifiés.
+
+---
 ## 2026-11-23 — Paiements superviseur : appliquer le tarif du service aux paiements déjà générés
 
 **Pourquoi :** les paiements superviseur ont été générés à 0 F, car les services n'avaient pas encore de tarif
@@ -22,6 +54,23 @@ superviseur), donc le renseigner ensuite ne changeait rien aux paiements existan
   `POST /api/services/[id]/appliquer-tarif-superviseur` (droit `services.modification`, audit
   `TARIF_SUPERVISEUR_APPLIQUE`). Il sert pour les tarifs déjà saisis, qui ne redéclenchent pas le PUT. Il
   fonctionne en production sans script à lancer sur le VPS.
+
+---
+## 2026-11-23 — Fix : échec du déploiement (ERR_PNPM_LOCKFILE_CONFIG_MISMATCH)
+
+**Pourquoi :** le déploiement du commit `8a64559` a échoué à l'étape « Build & Push », sur
+`pnpm install --frozen-lockfile` dans l'image Docker : « The current "overrides" configuration doesn't match
+the value found in the lockfile ».
+
+**Cause :** depuis `9f6fada` (mises à jour de sécurité des dépendances), les `overrides` (`@xmldom/xmldom`,
+`browserslist`) sont déclarés dans `pnpm-workspace.yaml` et enregistrés dans `pnpm-lock.yaml`. Le Dockerfile
+ne copiait que `package.json` et `pnpm-lock.yaml` avant l'installation, et utilisait pnpm 9, qui ne lit pas
+ce fichier. pnpm voyait donc des overrides vides, différents de ceux du lockfile. La CI ne l'a pas détecté :
+elle a tout le dépôt et utilise pnpm 10.
+
+- `infra/Dockerfile` : `pnpm-workspace.yaml` est copié avec le lockfile, et l'image passe à pnpm 10, la même
+  version que la CI et le poste de dev. Erreur reproduite sans le fichier et résolue avec lui
+  (`pnpm install --frozen-lockfile --lockfile-only`).
 
 ---
 ## 2026-11-23 — Paiements : fermeture des chemins qui contournaient les contrôles + rapport terrain client

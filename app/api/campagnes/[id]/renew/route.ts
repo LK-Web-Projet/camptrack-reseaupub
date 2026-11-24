@@ -4,7 +4,7 @@ import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { renewCampaign } from "@/lib/business/renewal";
 import { prisma } from "@/lib/prisma";
-import { genererPaiementSuperviseur } from "@/lib/business/paiementSuperviseur";
+import { genererPaiementSuperviseurCampagne } from "@/lib/business/paiementSuperviseur";
 import { z } from "zod";
 
 // Schéma de validation pour le renouvellement
@@ -58,7 +58,7 @@ export async function POST(
                     where: { id_service: result.nouvelle_campagne.id_service },
                     select: { tarif_journalier_superviseur: true }
                 });
-                await genererPaiementSuperviseur(
+                await genererPaiementSuperviseurCampagne(
                     prisma,
                     result.nouvelle_campagne.id_campagne,
                     supId,

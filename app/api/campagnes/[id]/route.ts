@@ -260,6 +260,16 @@ export async function PUT(
       throw new AppError("Campagne non trouvée", 404);
     }
 
+    // Début et fin (à l'heure près) : la fin doit rester après le début, même si un seul des deux change
+    {
+      const v = validation.data as { date_debut?: string | Date; date_fin?: string | Date };
+      const debut = v.date_debut !== undefined ? new Date(v.date_debut) : existingCampagne.date_debut;
+      const fin = v.date_fin !== undefined ? new Date(v.date_fin) : existingCampagne.date_fin;
+      if ((v.date_debut !== undefined || v.date_fin !== undefined) && fin.getTime() <= debut.getTime()) {
+        throw new AppError("La fin de la campagne doit être après son début (date et heure)", 400);
+      }
+    }
+
     // Informations de base (nom, client, service, lieu, dates, quantités…) : droit séparé
     // `campagnes.modification_infos` (admin seul par défaut). Avec `campagnes.modification` seul, on ne
     // modifie que les éléments opérationnels (description, objectif, statut, image de couverture).

@@ -32,7 +32,7 @@ export const campagneCreateSchema = Joi.object({
   }),
   date_fin: Joi.date().iso().greater(Joi.ref('date_debut')).required().messages({
     'date.base': 'Date de fin invalide',
-    'date.greater': 'La date de fin doit être strictement après la date de début',
+    'date.greater': 'La fin de la campagne doit être après son début (date et heure)',
     'any.required': 'Date de fin requise'
   }),
   id_superviseur: Joi.string().optional().allow(null),

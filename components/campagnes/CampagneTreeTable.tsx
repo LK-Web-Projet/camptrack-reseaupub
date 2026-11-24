@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { formaterDateHeureBenin } from "@/lib/utils/dateHeureBenin";
 import { ChevronDown, ChevronRight, ChevronLeft, Eye, Pencil, Trash2, Plus, Megaphone, Search, Clock, LayoutGrid, FileText } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
@@ -245,8 +246,8 @@ export default function CampagneTreeTable() {
             <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${statusCfg.className}`}>{statusCfg.label}</span>
           </td>
           <td className="px-4 py-3.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
-            <div>{node.date_debut ? new Date(node.date_debut).toLocaleDateString("fr-FR") : "-"}</div>
-            <div className="text-gray-400 dark:text-gray-500">{node.date_fin ? new Date(node.date_fin).toLocaleDateString("fr-FR") : "-"}</div>
+            <div>{formaterDateHeureBenin(node.date_debut)}</div>
+            <div className="text-gray-400 dark:text-gray-500">{formaterDateHeureBenin(node.date_fin)}</div>
           </td>
           <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{node.service?.nom ?? "-"}</td>
           <td className="px-4 py-3.5">
@@ -313,8 +314,8 @@ export default function CampagneTreeTable() {
             <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${descStatusCfg.className}`}>{descStatusCfg.label}</span>
           </td>
           <td className="px-4 py-3.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
-            <div>{desc.date_debut ? new Date(desc.date_debut).toLocaleDateString("fr-FR") : "-"}</div>
-            <div className="text-gray-400 dark:text-gray-500">{desc.date_fin ? new Date(desc.date_fin).toLocaleDateString("fr-FR") : "-"}</div>
+            <div>{formaterDateHeureBenin(desc.date_debut)}</div>
+            <div className="text-gray-400 dark:text-gray-500">{formaterDateHeureBenin(desc.date_fin)}</div>
           </td>
           <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{desc.service?.nom ?? "-"}</td>
           <td className="px-4 py-3.5">

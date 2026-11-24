@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
+import { combinerJourHeureBenin, nbJoursTravailles } from "@/lib/utils/dateHeureBenin";
 import { Calendar as CalendarIcon, Loader2, AlertTriangle, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,11 @@ interface RenewCampaignModalProps {
     prestataires: PrestataireSummary[];
 }
 
+/** Jour choisi dans le calendrier + heure saisie (heure du Bénin) → date ISO, ou null. */
+function instantBenin(jour: Date, heure: string): string | null {
+    return combinerJourHeureBenin(format(jour, "yyyy-MM-dd"), heure);
+}
+
 export default function RenewCampaignModal({
     isOpen,
     onClose,
@@ -55,6 +61,9 @@ export default function RenewCampaignModal({
     const router = useRouter();
     const [dateDebut, setDateDebut] = useState<Date | undefined>(undefined);
     const [dateFin, setDateFin] = useState<Date | undefined>(undefined);
+    // Heures obligatoires, sans valeur par défaut (heure du Bénin)
+    const [heureDebut, setHeureDebut] = useState("");
+    const [heureFin, setHeureFin] = useState("");
     const [selectedPrestataires, setSelectedPrestataires] = useState<string[]>(
         prestataires.map((p) => p.id_prestataire)
     );
@@ -72,9 +81,19 @@ export default function RenewCampaignModal({
             toast.error("Veuillez sélectionner les dates de début et de fin.");
             return;
         }
+        if (!heureDebut || !heureFin) {
+            toast.error("Veuillez renseigner l'heure de début et l'heure de fin.");
+            return;
+        }
 
-        if (dateFin <= dateDebut) {
-            toast.error("La date de fin doit être après la date de début.");
+        const debutIso = instantBenin(dateDebut, heureDebut);
+        const finIso = instantBenin(dateFin, heureFin);
+        if (!debutIso || !finIso) {
+            toast.error("Date ou heure invalide.");
+            return;
+        }
+        if (new Date(finIso) <= new Date(debutIso)) {
+            toast.error("La fin doit être après le début (date et heure).");
             return;
         }
 
@@ -90,8 +109,8 @@ export default function RenewCampaignModal({
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    date_debut: dateDebut.toISOString(),
-                    date_fin: dateFin.toISOString(),
+                    date_debut: debutIso,
+                    date_fin: finIso,
                     prestataire_ids: selectedPrestataires,
                 }),
             });
@@ -127,11 +146,13 @@ export default function RenewCampaignModal({
     };
 
     // Calcul durée
+    // Jours payés au superviseur : chaque jour du calendrier touché compte
     const getDuration = () => {
-        if (!dateDebut || !dateFin) return null;
-        const diffTime = Math.abs(dateFin.getTime() - dateDebut.getTime());
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        return diffDays;
+        if (!dateDebut || !dateFin || !heureDebut || !heureFin) return null;
+        const d = instantBenin(dateDebut, heureDebut);
+        const f = instantBenin(dateFin, heureFin);
+        if (!d || !f || new Date(f) <= new Date(d)) return null;
+        return nbJoursTravailles(d, f);
     };
 
     const duration = getDuration();
@@ -165,7 +186,7 @@ export default function RenewCampaignModal({
                         </h3>
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">
-                                <Label>Date de début</Label>
+                                <Label>Début (date et heure)</Label>
                                 <Popover>
                                     <PopoverTrigger asChild>
                                         <Button
@@ -192,9 +213,17 @@ export default function RenewCampaignModal({
                                         />
                                     </PopoverContent>
                                 </Popover>
+                                <input
+                                    type="time"
+                                    required
+                                    value={heureDebut}
+                                    onChange={(e) => setHeureDebut(e.target.value)}
+                                    aria-label="Heure"
+                                    className="w-full h-9 px-3 text-sm border rounded-md bg-background"
+                                />
                             </div>
                             <div className="space-y-2">
-                                <Label>Date de fin</Label>
+                                <Label>Fin (date et heure)</Label>
                                 <Popover>
                                     <PopoverTrigger asChild>
                                         <Button
@@ -221,11 +250,19 @@ export default function RenewCampaignModal({
                                         />
                                     </PopoverContent>
                                 </Popover>
+                                <input
+                                    type="time"
+                                    required
+                                    value={heureFin}
+                                    onChange={(e) => setHeureFin(e.target.value)}
+                                    aria-label="Heure"
+                                    className="w-full h-9 px-3 text-sm border rounded-md bg-background"
+                                />
                             </div>
                         </div>
                         {duration !== null && (
                             <p className="text-sm text-muted-foreground text-right">
-                                Durée : <span className="font-medium text-foreground">{duration} jours</span>
+                                Durée payée au superviseur : <span className="font-medium text-foreground">{duration} jour{duration > 1 ? "s" : ""}</span>
                             </p>
                         )}
                     </div>
