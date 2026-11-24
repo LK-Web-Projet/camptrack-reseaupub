@@ -2,7 +2,7 @@ import { UserType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/utils/errorHandler";
 import {
-  genererPaiementSuperviseur,
+  genererPaiementSuperviseurCampagne,
   reassignerSuperviseur,
   retirerSuperviseur,
 } from "@/lib/business/paiementSuperviseur";
@@ -52,7 +52,7 @@ export async function changerSuperviseurCampagne(idCampagne: string, nouvelId: s
   } else if (ancienId) {
     await reassignerSuperviseur(prisma, idCampagne, ancienId, nouvelId, debut, fin, tarif, new Date());
   } else {
-    await genererPaiementSuperviseur(prisma, idCampagne, nouvelId, debut, fin, tarif);
+    await genererPaiementSuperviseurCampagne(prisma, idCampagne, nouvelId, debut, fin, tarif);
   }
 
   // Après les paiements : un refus (ex. campagne terminée déjà payée) laisse la campagne inchangée

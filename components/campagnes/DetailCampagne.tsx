@@ -1,5 +1,6 @@
 "use client";
 
+import { formaterDateHeureBenin } from "@/lib/utils/dateHeureBenin";
 import {
   ArrowLeft, Calendar, User, Target, Info, Building, MapPin,
   ClipboardList, Users, Paperclip, PlusCircle, Search, RefreshCw,
@@ -618,7 +619,7 @@ export default function DetailCampagne({ id }: { id: string }) {
               <p className="text-sm text-gray-500 dark:text-gray-400 mb-4 pb-3 border-b border-gray-100 dark:border-gray-700">{campagne.description}</p>
             )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
-              <InfoRow icon={<Calendar className="w-3.5 h-3.5" />} label="Période" value={`${campagne.date_debut ? new Date(campagne.date_debut).toLocaleDateString("fr-FR") : "—"} → ${campagne.date_fin ? new Date(campagne.date_fin).toLocaleDateString("fr-FR") : "—"}`} />
+              <InfoRow icon={<Calendar className="w-3.5 h-3.5" />} label="Période" value={`${formaterDateHeureBenin(campagne.date_debut)} → ${formaterDateHeureBenin(campagne.date_fin)}`} />
               <InfoRow icon={<User className="w-3.5 h-3.5" />} label="Client" value={`${campagne.client?.nom ?? ""} ${campagne.client?.prenom ?? ""}${campagne.client?.entreprise ? ` (${campagne.client.entreprise})` : ""}`} />
               <InfoRow icon={<MapPin className="w-3.5 h-3.5" />} label="Lieu" value={`${campagne.lieu?.nom ?? "—"}${campagne.lieu?.ville ? `, ${campagne.lieu.ville}` : ""}`} />
               <InfoRow icon={<ClipboardList className="w-3.5 h-3.5" />} label="Service" value={campagne.service?.nom ?? "—"} />

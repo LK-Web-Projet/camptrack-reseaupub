@@ -7,7 +7,7 @@ import { UserType } from "@prisma/client";
 import { ROLES } from "@/lib/permissions";
 import { getProforma } from "@/lib/integrations/proformaClient";
 import { genererNumeroMere, creerAvecNumeroUnique } from "@/lib/business/numeroCampagne";
-import { genererPaiementSuperviseur } from "@/lib/business/paiementSuperviseur";
+import { genererPaiementSuperviseurCampagne } from "@/lib/business/paiementSuperviseur";
 import { filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
 
 // GET /api/campagnes - Lister toutes les campagnes
@@ -285,7 +285,7 @@ export async function POST(request: NextRequest) {
           where: { id_service },
           select: { tarif_journalier_superviseur: true },
         });
-        await genererPaiementSuperviseur(
+        await genererPaiementSuperviseurCampagne(
           prisma,
           campagne.id_campagne,
           id_superviseur,

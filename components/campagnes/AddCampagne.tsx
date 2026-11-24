@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react"
 import { useFormik } from "formik"
 import * as Yup from "yup"
+import JoursSuperviseur from "./JoursSuperviseur"
+import { depuisSaisieBenin } from "@/lib/utils/dateHeureBenin"
 import { PlusCircle, X, Megaphone } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
@@ -84,7 +86,11 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
       type_campagne: Yup.string().required("Champ obligatoire"),
       status: Yup.string().required("Champ obligatoire"),
       date_debut: Yup.string().required("Champ obligatoire"),
-      date_fin: Yup.string().required("Champ obligatoire"),
+      date_fin: Yup.string().required("Champ obligatoire")
+        .test("apres-debut", "La fin doit être après le début (date et heure)", function (v) {
+          const debut = this.parent.date_debut as string | undefined
+          return !v || !debut || v > debut
+        }),
       id_client: Yup.string().required("Client obligatoire"),
       id_lieu: Yup.string().required("Lieu obligatoire"),
       id_service: Yup.string().required("Service obligatoire"),
@@ -98,6 +104,9 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             ...values,
+            // Saisie en heure du Bénin → instant exact
+            date_debut: depuisSaisieBenin(values.date_debut),
+            date_fin: depuisSaisieBenin(values.date_fin),
             quantite_service: values.quantite_service ? parseInt(values.quantite_service) : null,
             nbr_prestataire: values.nbr_prestataire ? parseInt(values.nbr_prestataire) : null,
           }),
@@ -247,15 +256,16 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className={labelCls}>Date début *</label>
-                    <input type="date" name="date_debut" value={formik.values.date_debut} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                    <label className={labelCls}>Début (date et heure) *</label>
+                    <input type="datetime-local" name="date_debut" value={formik.values.date_debut} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
                     {formik.touched.date_debut && formik.errors.date_debut && <p className={errCls}>{formik.errors.date_debut}</p>}
                   </div>
                   <div>
-                    <label className={labelCls}>Date fin *</label>
-                    <input type="date" name="date_fin" value={formik.values.date_fin} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                    <label className={labelCls}>Fin (date et heure) *</label>
+                    <input type="datetime-local" name="date_fin" value={formik.values.date_fin} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
                     {formik.touched.date_fin && formik.errors.date_fin && <p className={errCls}>{formik.errors.date_fin}</p>}
                   </div>
+                  <JoursSuperviseur debut={formik.values.date_debut} fin={formik.values.date_fin} />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
