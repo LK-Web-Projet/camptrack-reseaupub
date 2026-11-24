@@ -7,6 +7,7 @@ import {
   retirerSuperviseur,
   recalculerPaiementsSuperviseur,
   appliquerTarifAuxPaiementsEnAttente,
+  genererPaiementSuperviseurCampagne,
 } from './paiementSuperviseur';
 import { StatutPaiement } from '@prisma/client';
 
@@ -268,5 +269,24 @@ describe('appliquerTarifAuxPaiementsEnAttente', () => {
     const r = await appliquerTarifAuxPaiementsEnAttente(d as never, 'svc', 5000);
     expect(r).toEqual({ mis_a_jour: 0, factures_ignores: 1 });
     expect(d.paiementSuperviseur.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('genererPaiementSuperviseurCampagne (campagne à l\'heure près)', () => {
+  const prismaCreate = () => ({
+    paiementSuperviseur: {
+      create: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id_paiement_superviseur: 'ps-1', ...data })),
+    },
+  }) as unknown as Parameters<typeof genererPaiementSuperviseurCampagne>[0];
+
+  it('campagne d\'une journée (08:00 → 17:00) : 1 jour payé', async () => {
+    const p = await genererPaiementSuperviseurCampagne(prismaCreate(), 'c', 's', new Date('2026-11-24T08:00:00+01:00'), new Date('2026-11-24T17:00:00+01:00'), 5000);
+    expect(p.nb_jours).toBe(1);
+    expect(p.montant_total).toBe(5000);
+  });
+
+  it('ancienne saisie « jour → lendemain 00:00 » : le lendemain n\'est plus payé', async () => {
+    const p = await genererPaiementSuperviseurCampagne(prismaCreate(), 'c', 's', new Date('2026-11-24T00:00:00+01:00'), new Date('2026-11-25T00:00:00+01:00'), 5000);
+    expect(p.nb_jours).toBe(1);
   });
 });

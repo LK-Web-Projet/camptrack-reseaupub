@@ -37,6 +37,42 @@ sont à 00:00 : si leurs dates ou leur superviseur changent, elles compteront un
 cas « jour → lendemain » qu'on corrige). Les paiements déjà payés ne sont jamais modifiés.
 
 ---
+## 2026-11-23 — Paiements superviseur : appliquer le tarif du service aux paiements déjà générés
+
+**Pourquoi :** les paiements superviseur ont été générés à 0 F, car les services n'avaient pas encore de tarif
+journalier. Le tarif n'était lu qu'à la génération (création ou renouvellement de campagne, changement de
+superviseur), donc le renseigner ensuite ne changeait rien aux paiements existants.
+
+- `appliquerTarifAuxPaiementsEnAttente` (`lib/business/paiementSuperviseur.ts`) : pour les paiements
+  **EN_ATTENTE** des campagnes du service, `tarif_journalier = tarif` et `montant_total = tarif × nb_jours`
+  (le nombre de jours ne change pas). Ne sont jamais touchés : PAYE / PARTIEL, ANNULE, et les paiements
+  rattachés à une facture. Ces derniers sont comptés et signalés, à régulariser à la main. L'écriture est
+  conditionnelle sur le statut.
+- Automatique : `PUT /api/services/[id]` l'appelle quand le tarif superviseur change. La réponse contient
+  `paiementsSuperviseur`.
+- Rattrapage : bouton « Appliquer ce tarif aux paiements en attente » sur la fiche service, qui appelle
+  `POST /api/services/[id]/appliquer-tarif-superviseur` (droit `services.modification`, audit
+  `TARIF_SUPERVISEUR_APPLIQUE`). Il sert pour les tarifs déjà saisis, qui ne redéclenchent pas le PUT. Il
+  fonctionne en production sans script à lancer sur le VPS.
+
+---
+## 2026-11-23 — Fix : échec du déploiement (ERR_PNPM_LOCKFILE_CONFIG_MISMATCH)
+
+**Pourquoi :** le déploiement du commit `8a64559` a échoué à l'étape « Build & Push », sur
+`pnpm install --frozen-lockfile` dans l'image Docker : « The current "overrides" configuration doesn't match
+the value found in the lockfile ».
+
+**Cause :** depuis `9f6fada` (mises à jour de sécurité des dépendances), les `overrides` (`@xmldom/xmldom`,
+`browserslist`) sont déclarés dans `pnpm-workspace.yaml` et enregistrés dans `pnpm-lock.yaml`. Le Dockerfile
+ne copiait que `package.json` et `pnpm-lock.yaml` avant l'installation, et utilisait pnpm 9, qui ne lit pas
+ce fichier. pnpm voyait donc des overrides vides, différents de ceux du lockfile. La CI ne l'a pas détecté :
+elle a tout le dépôt et utilise pnpm 10.
+
+- `infra/Dockerfile` : `pnpm-workspace.yaml` est copié avec le lockfile, et l'image passe à pnpm 10, la même
+  version que la CI et le poste de dev. Erreur reproduite sans le fichier et résolue avec lui
+  (`pnpm install --frozen-lockfile --lockfile-only`).
+
+---
 ## 2026-11-23 — Paiements : fermeture des chemins qui contournaient les contrôles + rapport terrain client
 
 **Pourquoi :** une revue du circuit des paiements a trouvé des routes qui changeaient un statut de paiement
