@@ -68,6 +68,7 @@ export default function DetailService({ id }: { id: string }) {
   const [savingNecessiteVehicule, setSavingNecessiteVehicule] = useState(false);
   const [tarifSuperviseurInput, setTarifSuperviseurInput] = useState<number>(0);
   const [savingTarifSuperviseur, setSavingTarifSuperviseur] = useState(false);
+  const [applyingTarifSuperviseur, setApplyingTarifSuperviseur] = useState(false);
 
   const fetchService = useCallback(async () => {
     setLoading(true);
@@ -147,6 +148,14 @@ export default function DetailService({ id }: { id: string }) {
     }
   }
 
+  function annoncerPaiementsSuperviseur(r: { mis_a_jour: number; factures_ignores: number }) {
+    if (r.mis_a_jour > 0) toast.success(`${r.mis_a_jour} paiement(s) superviseur en attente recalculé(s) avec ce tarif`);
+    else toast.info("Aucun paiement superviseur en attente à recalculer");
+    if (r.factures_ignores > 0) {
+      toast.warning(`${r.factures_ignores} paiement(s) déjà rattaché(s) à une facture n'ont pas été modifiés : à régulariser à la main`);
+    }
+  }
+
   async function handleTarifSuperviseurSave() {
     if (!service) return;
     setSavingTarifSuperviseur(true);
@@ -157,12 +166,35 @@ export default function DetailService({ id }: { id: string }) {
         body: JSON.stringify({ tarif_journalier_superviseur: Number(tarifSuperviseurInput) || 0 }),
       });
       if (!res.ok) throw new Error("Erreur lors de la mise à jour");
+      const data = await res.json().catch(() => ({}));
       toast.success("Tarif journalier superviseur mis à jour");
+      if (data.paiementsSuperviseur) annoncerPaiementsSuperviseur(data.paiementsSuperviseur);
       fetchService();
     } catch {
       toast.error("Erreur lors de la mise à jour du tarif");
     } finally {
       setSavingTarifSuperviseur(false);
+    }
+  }
+
+  // Paiements déjà générés (ex. à 0 F avant que le tarif soit renseigné) : on leur applique le tarif actuel
+  async function handleAppliquerTarifSuperviseur() {
+    if (!service) return;
+    if (!window.confirm(
+      `Appliquer ${(service.tarif_journalier_superviseur ?? 0).toLocaleString("fr-FR")} F / jour à tous les paiements superviseur EN ATTENTE des campagnes de ce service ?
+
+Les paiements déjà payés, annulés ou rattachés à une facture ne changent pas.`
+    )) return;
+    setApplyingTarifSuperviseur(true);
+    try {
+      const res = await apiClient(`/api/services/${id}/appliquer-tarif-superviseur`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Erreur lors de l'application du tarif");
+      annoncerPaiementsSuperviseur(data);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erreur lors de l'application du tarif");
+    } finally {
+      setApplyingTarifSuperviseur(false);
     }
   }
 
@@ -245,6 +277,20 @@ export default function DetailService({ id }: { id: string }) {
             </button>
           )}
         </div>
+        {peutModifier && (service.tarif_journalier_superviseur ?? 0) > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleAppliquerTarifSuperviseur}
+              disabled={applyingTarifSuperviseur || savingTarifSuperviseur || tarifSuperviseurInput !== (service.tarif_journalier_superviseur ?? 0)}
+              className="px-3 h-8 text-xs font-medium rounded-lg border border-[#d61353]/40 text-[#d61353] hover:bg-[#d61353]/5 disabled:opacity-40 transition flex items-center gap-1.5"
+            >
+              {applyingTarifSuperviseur && <span className="w-3 h-3 border-2 border-[#d61353]/30 border-t-[#d61353] rounded-full animate-spin" />}
+              Appliquer ce tarif aux paiements en attente
+            </button>
+            <p className="text-xs text-gray-400">Pour les paiements déjà générés avec un ancien tarif (ou à 0 F).</p>
+          </div>
+        )}
       </div>
 
       <CoverImageManager

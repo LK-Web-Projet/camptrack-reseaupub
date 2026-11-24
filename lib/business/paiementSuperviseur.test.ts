@@ -6,7 +6,7 @@ import {
   annulerPaiementSuperviseur,
   retirerSuperviseur,
   recalculerPaiementsSuperviseur,
-  genererPaiementSuperviseurCampagne,
+  appliquerTarifAuxPaiementsEnAttente,
 } from './paiementSuperviseur';
 import { StatutPaiement } from '@prisma/client';
 
@@ -237,21 +237,36 @@ describe('annulerPaiementSuperviseur', () => {
   });
 });
 
-describe('genererPaiementSuperviseurCampagne (campagne à l\'heure près)', () => {
-  const prismaCreate = () => ({
+describe('appliquerTarifAuxPaiementsEnAttente', () => {
+  const db = (paiements: Array<Record<string, unknown>>) => ({
     paiementSuperviseur: {
-      create: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id_paiement_superviseur: 'ps-1', ...data })),
+      findMany: vi.fn().mockResolvedValue(paiements),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
-  }) as unknown as Parameters<typeof genererPaiementSuperviseurCampagne>[0];
-
-  it('campagne d\'une journée (08:00 → 17:00) : 1 jour payé', async () => {
-    const p = await genererPaiementSuperviseurCampagne(prismaCreate(), 'c', 's', new Date('2026-11-24T08:00:00+01:00'), new Date('2026-11-24T17:00:00+01:00'), 5000);
-    expect(p.nb_jours).toBe(1);
-    expect(p.montant_total).toBe(5000);
   });
 
-  it('ancienne saisie « jour → lendemain 00:00 » : le lendemain n\'est plus payé', async () => {
-    const p = await genererPaiementSuperviseurCampagne(prismaCreate(), 'c', 's', new Date('2026-11-24T00:00:00+01:00'), new Date('2026-11-25T00:00:00+01:00'), 5000);
-    expect(p.nb_jours).toBe(1);
+  it('recalcule les paiements à 0 F avec le tarif × nb_jours', async () => {
+    const d = db([{ id_paiement_superviseur: 'a', nb_jours: 10, tarif_journalier: 0, montant_total: 0, id_facture: null }]);
+    const r = await appliquerTarifAuxPaiementsEnAttente(d as never, 'svc', 5000);
+    expect(r).toEqual({ mis_a_jour: 1, factures_ignores: 0 });
+    expect(d.paiementSuperviseur.updateMany).toHaveBeenCalledWith({
+      where: { id_paiement_superviseur: 'a', statut: StatutPaiement.EN_ATTENTE, id_facture: null },
+      data: { tarif_journalier: 5000, montant_total: 50000 },
+    });
+    // Seuls les paiements EN_ATTENTE du service sont chargés
+    expect(d.paiementSuperviseur.findMany.mock.calls[0][0].where).toEqual({
+      statut: StatutPaiement.EN_ATTENTE,
+      campagne: { id_service: 'svc' },
+    });
+  });
+
+  it('ne touche ni les paiements déjà au bon tarif ni ceux rattachés à une facture', async () => {
+    const d = db([
+      { id_paiement_superviseur: 'ok', nb_jours: 3, tarif_journalier: 5000, montant_total: 15000, id_facture: null },
+      { id_paiement_superviseur: 'fac', nb_jours: 3, tarif_journalier: 0, montant_total: 0, id_facture: 'f1' },
+    ]);
+    const r = await appliquerTarifAuxPaiementsEnAttente(d as never, 'svc', 5000);
+    expect(r).toEqual({ mis_a_jour: 0, factures_ignores: 1 });
+    expect(d.paiementSuperviseur.updateMany).not.toHaveBeenCalled();
   });
 });

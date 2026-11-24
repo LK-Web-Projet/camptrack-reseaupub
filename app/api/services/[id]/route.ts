@@ -5,6 +5,7 @@ import { ROLES } from "@/lib/permissions";
 import { serviceUpdateSchema, validateData } from "@/lib/validation/serviceSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { normaliserFamille } from "@/lib/business/familleService";
+import { appliquerTarifAuxPaiementsEnAttente } from "@/lib/business/paiementSuperviseur";
 
 // GET /api/services/[id] - Récupérer un service spécifique
 export async function GET(
@@ -203,9 +204,24 @@ export async function PUT(
       }
     });
 
+    // Tarif superviseur modifié : les paiements superviseur pas encore payés de ses campagnes suivent
+    // le nouveau tarif (ceux déjà payés, annulés ou facturés ne bougent pas).
+    let paiementsSuperviseur: { mis_a_jour: number; factures_ignores: number } | null = null;
+    if (
+      updateData.tarif_journalier_superviseur !== undefined &&
+      updateData.tarif_journalier_superviseur !== existingService.tarif_journalier_superviseur
+    ) {
+      paiementsSuperviseur = await appliquerTarifAuxPaiementsEnAttente(
+        prisma,
+        serviceId,
+        updatedService.tarif_journalier_superviseur
+      );
+    }
+
     return NextResponse.json({
       message: "Service modifié avec succès",
-      service: updatedService
+      service: updatedService,
+      paiementsSuperviseur
     });
 
   } catch (error) {

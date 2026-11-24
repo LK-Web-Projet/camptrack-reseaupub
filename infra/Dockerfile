@@ -2,9 +2,13 @@
 FROM node:22-alpine AS builder
 WORKDIR /app
 
-RUN npm install -g pnpm@9
+# Même version majeure que la CI (ci.yml) et le poste de dev : pnpm 10 lit `overrides` et
+# `allowBuilds` dans pnpm-workspace.yaml, ce que pnpm 9 ne fait pas.
+RUN npm install -g pnpm@10
 
-COPY package.json pnpm-lock.yaml ./
+# pnpm-workspace.yaml contient les `overrides` enregistrés dans le lockfile : sans lui,
+# `--frozen-lockfile` échoue (ERR_PNPM_LOCKFILE_CONFIG_MISMATCH).
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN node -p "const p=require('./package.json'); (p.dependencies?.prisma || p.devDependencies?.prisma).replace(/^[\^~]/, '')" > /tmp/prisma-version
 RUN pnpm install --frozen-lockfile
 
