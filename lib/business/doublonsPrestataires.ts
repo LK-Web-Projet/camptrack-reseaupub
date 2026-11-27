@@ -5,7 +5,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/utils/errorHandler";
 import { famillesCompatibles } from "@/lib/business/familleService";
-import { normaliserTelephone, CHAMPS_COMPLETABLES } from "@/lib/business/reglesDoublons";
+import { normaliserTelephone, normaliserNomComplet, CHAMPS_COMPLETABLES } from "@/lib/business/reglesDoublons";
 
 export { normaliserTelephone } from "@/lib/business/reglesDoublons";
 
@@ -26,29 +26,132 @@ const selectFiche = {
 
 export type FicheDoublon = Prisma.PrestataireGetPayload<{ select: typeof selectFiche }>;
 
+export type CritereDoublon = "telephone" | "nom";
+
 export interface GroupeDoublons {
   cle: string;
+  /** Ce que les fiches ont en commun : même téléphone, ou même nom complet. */
+  critere: CritereDoublon;
+  /** Téléphone normalisé (critère « telephone ») ou nom normalisé (critère « nom »), pour l'affichage. */
+  valeur: string;
+  /** Conservé pour compatibilité : téléphone normalisé, vide pour un groupe par nom. */
   telephone: string;
   famille: string;
   fiches: FicheDoublon[];
 }
 
-/** Groupes de fiches qui partagent le même téléphone (normalisé) dans la même famille de services.
- *  Deux fiches de familles différentes ne sont jamais proposées : elles ne peuvent pas fusionner. */
+/** Groupes de fiches qui partagent le même téléphone (normalisé) ou le même nom complet (normalisé,
+ *  ordre nom/prénom indifférent) dans la même famille de services. Deux fiches de familles différentes ne
+ *  sont jamais proposées : elles ne peuvent pas fusionner. Un groupe par nom n'est pas proposé s'il ne fait
+ *  que répéter un groupe par téléphone (mêmes fiches). */
 export async function detecterDoublons(): Promise<GroupeDoublons[]> {
   const fiches = await prisma.prestataire.findMany({ select: selectFiche, orderBy: { created_at: "asc" } });
-  const groupes = new Map<string, GroupeDoublons>();
-  for (const fiche of fiches) {
-    const telephone = normaliserTelephone(fiche.contact);
-    if (!telephone) continue;
-    const cle = `${fiche.service.famille}|${telephone}`;
-    const groupe = groupes.get(cle) ?? { cle, telephone, famille: fiche.service.famille, fiches: [] };
+  const parTelephone = new Map<string, GroupeDoublons>();
+  const parNom = new Map<string, GroupeDoublons>();
+  const ajouter = (groupes: Map<string, GroupeDoublons>, critere: CritereDoublon, valeur: string, fiche: FicheDoublon) => {
+    const cle = `${fiche.service.famille}|${critere}|${valeur}`;
+    const groupe = groupes.get(cle) ?? {
+      cle, critere, valeur, telephone: critere === "telephone" ? valeur : "", famille: fiche.service.famille, fiches: [],
+    };
     groupe.fiches.push(fiche);
     groupes.set(cle, groupe);
+  };
+  for (const fiche of fiches) {
+    const telephone = normaliserTelephone(fiche.contact);
+    if (telephone) ajouter(parTelephone, "telephone", telephone, fiche);
+    const nom = normaliserNomComplet(fiche.nom, fiche.prenom);
+    if (nom) ajouter(parNom, "nom", nom, fiche);
   }
-  return [...groupes.values()]
-    .filter((g) => g.fiches.length > 1)
-    .sort((a, b) => b.fiches.length - a.fiches.length || a.telephone.localeCompare(b.telephone));
+
+  const groupesTelephone = [...parTelephone.values()].filter((g) => g.fiches.length > 1);
+  // Un groupe par nom déjà entièrement contenu dans un groupe par téléphone n'apporte rien.
+  const dejaCouverts = groupesTelephone.map((g) => new Set(g.fiches.map((f) => f.id_prestataire)));
+  const groupesNom = [...parNom.values()].filter(
+    (g) => g.fiches.length > 1 && !dejaCouverts.some((ids) => g.fiches.every((f) => ids.has(f.id_prestataire)))
+  );
+
+  return [...groupesTelephone, ...groupesNom].sort(
+    (a, b) =>
+      (a.critere === b.critere ? 0 : a.critere === "telephone" ? -1 : 1) ||
+      b.fiches.length - a.fiches.length ||
+      a.valeur.localeCompare(b.valeur)
+  );
+}
+
+export interface DoublonPotentiel {
+  id_prestataire: string;
+  nom: string;
+  prenom: string;
+  contact: string;
+  id_verification: string | null;
+  service: { id_service: string; nom: string };
+  /** Pourquoi la fiche ressemble à celle en cours de saisie. */
+  motifs: CritereDoublon[];
+}
+
+/** Fiches existantes de la même famille de services qui ont le même téléphone ou le même nom complet
+ *  que celle en cours de création / modification (`exclure` = la fiche modifiée elle-même). */
+export async function chercherDoublonsPotentiels(
+  client: Tx | typeof prisma,
+  saisie: { contact?: string | null; nom?: string | null; prenom?: string | null; famille: string; exclure?: string }
+): Promise<DoublonPotentiel[]> {
+  const telephone = normaliserTelephone(saisie.contact);
+  const nomComplet = normaliserNomComplet(saisie.nom, saisie.prenom);
+  if (!telephone && !nomComplet) return [];
+
+  const candidats = await client.prestataire.findMany({
+    where: {
+      service: { famille: saisie.famille },
+      ...(saisie.exclure ? { id_prestataire: { not: saisie.exclure } } : {}),
+    },
+    select: {
+      id_prestataire: true, nom: true, prenom: true, contact: true, id_verification: true,
+      service: { select: { id_service: true, nom: true } },
+    },
+    orderBy: { created_at: "asc" },
+  });
+
+  const doublons: DoublonPotentiel[] = [];
+  for (const c of candidats) {
+    const motifs: CritereDoublon[] = [];
+    if (telephone && normaliserTelephone(c.contact) === telephone) motifs.push("telephone");
+    if (nomComplet && normaliserNomComplet(c.nom, c.prenom) === nomComplet) motifs.push("nom");
+    if (motifs.length > 0) doublons.push({ ...c, motifs });
+  }
+  return doublons.slice(0, 10);
+}
+
+/** Refuse l'enregistrement d'une fiche qui ressemble à une fiche existante :
+ *  - même téléphone dans la même famille → toujours refusé (c'est la même personne : utiliser la fiche
+ *    existante et lui ajouter le service en secondaire, ou corriger le numéro) ;
+ *  - même nom seulement → refusé sauf si l'utilisateur confirme qu'il s'agit d'une autre personne
+ *    (`confirme` = true, homonyme).
+ *  L'erreur 409 porte `details.code = "DOUBLON_PRESTATAIRE"` et la liste des fiches, lue par les formulaires. */
+export async function verifierAbsenceDoublon(
+  client: Tx | typeof prisma,
+  saisie: Parameters<typeof chercherDoublonsPotentiels>[1],
+  confirme: boolean
+): Promise<void> {
+  const doublons = await chercherDoublonsPotentiels(client, saisie);
+  if (doublons.length === 0) return;
+
+  const memeTelephone = doublons.filter((d) => d.motifs.includes("telephone"));
+  if (memeTelephone.length > 0) {
+    const d = memeTelephone[0];
+    throw new AppError(
+      `Ce numéro est déjà utilisé par ${d.nom} ${d.prenom} (${d.service.nom}${d.id_verification ? ` · #${d.id_verification}` : ""}). ` +
+        "Utilisez sa fiche existante (vous pouvez lui ajouter ce service en secondaire) ou corrigez le numéro.",
+      409,
+      { code: "DOUBLON_PRESTATAIRE", bloquant: true, doublons }
+    );
+  }
+  if (!confirme) {
+    throw new AppError(
+      "Un prestataire porte déjà ce nom dans cette famille de services. Vérifiez qu'il ne s'agit pas de la même personne.",
+      409,
+      { code: "DOUBLON_PRESTATAIRE", bloquant: false, doublons }
+    );
+  }
 }
 
 /** Ce que la fusion va faire, calculé sans rien écrire (sert à la simulation ET à la fusion). */

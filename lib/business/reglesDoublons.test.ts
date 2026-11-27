@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normaliserTelephone } from "./reglesDoublons";
+import { normaliserTelephone, normaliserNomComplet } from "./reglesDoublons";
 
 describe("normaliserTelephone", () => {
   it("ignore séparateurs et espaces", () => {
@@ -21,5 +21,19 @@ describe("normaliserTelephone", () => {
     expect(normaliserTelephone("000")).toBeNull();
     expect(normaliserTelephone("")).toBeNull();
     expect(normaliserTelephone(null)).toBeNull();
+  });
+});
+
+describe("normaliserNomComplet", () => {
+  it("ignore casse, accents, tirets et ordre nom/prénom", () => {
+    expect(normaliserNomComplet("KOFFI", "Jean-Marc")).toBe("jean koffi marc");
+    expect(normaliserNomComplet("Jean Marc", "Koffi")).toBe("jean koffi marc");
+    expect(normaliserNomComplet("AKOTOGNON", "Élodie")).toBe(normaliserNomComplet("akotognon", "Elodie"));
+  });
+
+  it("ignore les noms trop courts pour identifier quelqu'un", () => {
+    expect(normaliserNomComplet("Test", "")).toBeNull();
+    expect(normaliserNomComplet("A", "B")).toBeNull();
+    expect(normaliserNomComplet(null, undefined)).toBeNull();
   });
 });

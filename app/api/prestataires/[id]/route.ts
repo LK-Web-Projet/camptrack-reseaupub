@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requirePermission, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
-import { prestataireUpdateSchema, validateData } from "@/lib/validation/prestataireSchemas";
+import { prestataireUpdateSchema, validateData, versDateExpiration, type FichierPrestataireInput } from "@/lib/validation/prestataireSchemas";
 import { validateDonnees } from "@/lib/validation/champsDynamiquesSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { Prisma, TypePanneau } from "@prisma/client";
 import { conditionPrestataireActif, enrichirStatutActivite } from "@/lib/business/statutActivite";
 import { preparerServicesPrestataire, verifierAffectationsCouvertes, filtrerDonnees } from "@/lib/business/servicesPrestataire";
+import { verifierAbsenceDoublon } from "@/lib/business/doublonsPrestataires";
+import { normaliserTelephone, normaliserNomComplet } from "@/lib/business/reglesDoublons";
 
 interface PrestataireUpdateInput {
   id_service?: string;
@@ -31,6 +33,11 @@ interface PrestataireUpdateInput {
   // Champs personnalisés du service (champs_prestataire) — voir PUT.
   donnees?: Record<string, unknown> | null;
   services_secondaires?: string[];
+  confirmer_doublon?: boolean;
+  // Documents
+  addedFiles?: FichierPrestataireInput[];
+  deletedFileIds?: string[];
+  updatedFiles?: { id_fichier: string; date_expiration?: string | null }[];
 }
 
 // GET /api/prestataires/[id] - Détails d'un prestataire
@@ -203,6 +210,28 @@ export async function PUT(
     const necessiteVehicule = targetService.necessite_vehicule;
     const serviceChanging = !!data.id_service && data.id_service !== existingPrestataire.id_service;
 
+    // Doublons : seuls les critères qui changent sont contrôlés, pour ne pas bloquer la modification d'une
+    // fiche qui avait déjà un homonyme accepté. Un changement de famille de services contrôle tout.
+    const existingService = await prisma.service.findUnique({
+      where: { id_service: existingPrestataire.id_service },
+      select: { famille: true },
+    });
+    const familleChange = existingService?.famille !== targetService.famille;
+    const nouveauContact = data.contact ?? existingPrestataire.contact;
+    const nouveauNom = data.nom ?? existingPrestataire.nom;
+    const nouveauPrenom = data.prenom ?? existingPrestataire.prenom;
+    const telephoneChange = normaliserTelephone(nouveauContact) !== normaliserTelephone(existingPrestataire.contact);
+    const nomChange = normaliserNomComplet(nouveauNom, nouveauPrenom) !== normaliserNomComplet(existingPrestataire.nom, existingPrestataire.prenom);
+    if (familleChange || telephoneChange || nomChange) {
+      await verifierAbsenceDoublon(prisma, {
+        contact: familleChange || telephoneChange ? nouveauContact : null,
+        nom: familleChange || nomChange ? nouveauNom : null,
+        prenom: familleChange || nomChange ? nouveauPrenom : null,
+        famille: targetService.famille,
+        exclure: prestataireId,
+      }, data.confirmer_doublon === true);
+    }
+
     // Pas de retrait d'un service sur lequel le prestataire a une affectation en cours.
     if (serviceChanging || secondairesModifies) {
       await verifierAffectationsCouvertes(prisma, prestataireId, [targetServiceId, ...idsSecondairesCibles]);
@@ -270,16 +299,26 @@ export async function PUT(
             ...(body.addedPhotos && { create: body.addedPhotos.map((url: string) => ({ url })) })
           }
         }),
-        // Gestion des fichiers (suppression et ajout)
-        ...((body.deletedFileIds || body.addedFiles) && {
+        // Gestion des fichiers (suppression, ajout, et date d'expiration des documents existants).
+        // updateMany filtré par prestataire : un id_fichier d'un autre prestataire ne modifie rien.
+        ...((data.deletedFileIds || data.addedFiles || data.updatedFiles) && {
           fichiers: {
-            ...(body.deletedFileIds && { deleteMany: { id_fichier: { in: body.deletedFileIds } } }),
-            ...(body.addedFiles && {
-              create: body.addedFiles.map((file: { url: string, nom: string, type: string }) => ({
+            ...(data.deletedFileIds && { deleteMany: { id_fichier: { in: data.deletedFileIds } } }),
+            ...(data.addedFiles && {
+              create: data.addedFiles.map((file) => ({
                 url: file.url,
                 nom: file.nom,
-                type: file.type
+                type: file.type || null,
+                date_expiration: versDateExpiration(file.date_expiration),
               }))
+            }),
+            ...(data.updatedFiles && data.updatedFiles.length > 0 && {
+              updateMany: data.updatedFiles
+                .filter((f) => !data.deletedFileIds?.includes(f.id_fichier))
+                .map((f) => ({
+                  where: { id_fichier: f.id_fichier },
+                  data: { date_expiration: versDateExpiration(f.date_expiration) },
+                }))
             })
           }
         })

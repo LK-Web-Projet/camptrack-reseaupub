@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { toast } from "react-toastify";
-import { Layers, PlusCircle, Clock, ChevronRight } from "lucide-react";
+import { Layers, PlusCircle, Clock, ChevronRight, Search, X } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { Paginate } from "@/components/Paginate";
 import LotPreparationModal from "./LotPreparationModal";
@@ -38,6 +38,9 @@ export default function LotsTable() {
   // Par défaut on montre ce qui reste à traiter
   const statut = searchParams?.get("statut") ?? "EN_ATTENTE";
   const page = parseInt(searchParams?.get("page") || "1", 10);
+  const recherche = searchParams?.get("search") ?? "";
+  // Texte tapé, envoyé dans l'URL (donc à l'API) après une courte pause.
+  const [saisie, setSaisie] = useState(recherche);
 
   const [lots, setLots] = useState<Lot[]>([]);
   const [enAttente, setEnAttente] = useState<{ nombre: number; montant: number } | null>(null);
@@ -50,6 +53,7 @@ export default function LotsTable() {
     try {
       const params = new URLSearchParams({ page: String(page), limit: "15" });
       if (statut) params.set("statut", statut);
+      if (recherche) params.set("search", recherche);
       const res = await apiClient(`/api/paiements/lots?${params.toString()}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Erreur lors du chargement des lots");
@@ -61,7 +65,7 @@ export default function LotsTable() {
     } finally {
       setLoading(false);
     }
-  }, [apiClient, statut, page]);
+  }, [apiClient, statut, page, recherche]);
 
   useEffect(() => {
     fetchLots();
@@ -71,8 +75,27 @@ export default function LotsTable() {
     const params = new URLSearchParams();
     params.set("statut", valeur);
     params.set("page", "1");
+    if (recherche) params.set("search", recherche);
     router.push(`${pathname}?${params.toString()}`);
   };
+
+  // L'URL fait foi (retour arrière, lien partagé) : la saisie suit ses changements.
+  useEffect(() => {
+    setSaisie((actuelle) => (actuelle.trim() === recherche ? actuelle : recherche));
+  }, [recherche]);
+
+  useEffect(() => {
+    const valeur = saisie.trim();
+    if (valeur === recherche) return;
+    const minuteur = setTimeout(() => {
+      const params = new URLSearchParams(searchParams?.toString() ?? "");
+      if (valeur) params.set("search", valeur);
+      else params.delete("search");
+      params.set("page", "1");
+      router.replace(`${pathname}?${params.toString()}`);
+    }, 350);
+    return () => clearTimeout(minuteur);
+  }, [saisie, recherche, searchParams, pathname, router]);
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6 space-y-5">
@@ -117,8 +140,9 @@ export default function LotsTable() {
         </div>
       )}
 
-      {/* Filtres */}
-      <div className="inline-flex rounded-xl border border-gray-200 dark:border-gray-700 p-1 bg-white dark:bg-gray-800 text-sm">
+      {/* Filtres + recherche */}
+      <div className="flex flex-col md:flex-row md:items-center gap-3">
+      <div className="inline-flex self-start rounded-xl border border-gray-200 dark:border-gray-700 p-1 bg-white dark:bg-gray-800 text-sm">
         {FILTRES.map((f) => (
           <button
             key={f.libelle}
@@ -133,6 +157,28 @@ export default function LotsTable() {
           </button>
         ))}
       </div>
+        <div className="relative flex-1 md:max-w-md">
+          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            value={saisie}
+            onChange={(e) => setSaisie(e.target.value)}
+            placeholder="Rechercher : référence, campagne, prestataire, numéro MoMo…"
+            aria-label="Rechercher un paiement groupé"
+            className="w-full h-10 pl-9 pr-9 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#d61353]/30"
+          />
+          {saisie && (
+            <button
+              type="button"
+              onClick={() => setSaisie("")}
+              aria-label="Effacer la recherche"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </div>
 
       {/* Liste */}
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
@@ -143,8 +189,10 @@ export default function LotsTable() {
         ) : lots.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-2 text-center px-4">
             <Layers className="w-8 h-8 text-gray-300 dark:text-gray-600" />
-            <p className="text-sm text-gray-500 dark:text-gray-400">Aucun paiement groupé ici.</p>
-            {hasPermission("paiements.lots_export") && (
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              {recherche ? `Aucun paiement groupé ne correspond à « ${recherche} ».` : "Aucun paiement groupé ici."}
+            </p>
+            {!recherche && hasPermission("paiements.lots_export") && (
               <p className="text-xs text-gray-400">
                 Cliquez sur « Nouveau paiement groupé » pour exporter les paiements d&apos;une campagne.
               </p>

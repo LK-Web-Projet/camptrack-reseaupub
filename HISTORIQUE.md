@@ -5,6 +5,41 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-27 — Date d'expiration des documents prestataire, recherche des paiements groupés, prévention des doublons
+
+**Pourquoi :** l'utilisateur veut suivre l'expiration de chaque document d'un prestataire (permis,
+assurance…), retrouver vite un paiement groupé, et ne plus pouvoir enregistrer deux fois le même
+prestataire. Constat : la création ne vérifiait que la plaque, donc deux fiches identiques (même téléphone,
+même nom) pouvaient être créées ; la page Doublons ne détectait que le même téléphone.
+
+**Documents — date d'expiration**
+- Colonne `prestataire_fichiers.date_expiration` (DATE, nullable), migration
+  `20261127083418_date_expiration_documents_prestataire` (`ADD COLUMN IF NOT EXISTS`).
+- Validation commune `fichierPrestataireSchema` / `versDateExpiration` (`lib/validation/prestataireSchemas.ts`).
+  La route PUT `/api/prestataires/[id]` valide désormais `addedFiles` (avant : `body.addedFiles` brut) et
+  accepte `updatedFiles` (date modifiée sur un document existant, limité aux fichiers du prestataire).
+- `POST /api/prestataires/[id]/files` accepte `date_expiration` ; nouveau `PATCH /api/prestataires/[id]/files/[fileId]`.
+- Écrans : date par document dans `QuickAddFileModal` (nouveaux + existants, enregistrée à la sortie du champ)
+  et `EditPrestataire` ; badge Expiré / Expire dans N j (≤ 30 j) / Valide (`BadgeExpiration.tsx`) et compteur
+  des documents expirés sur `DetailPrestataire`.
+
+**Paiements groupés — recherche**
+- `GET /api/paiements/lots?search=` : référence du lot, référence opérateur, campagne, bénéficiaire, numéro
+  ou nom du compte MoMo d'une ligne. Barre de recherche dans `LotsTable` (délai 350 ms, gardée dans l'URL,
+  combinée au filtre de statut et à la pagination).
+
+**Doublons de prestataires**
+- Règle pure `normaliserNomComplet` (casse, accents, ponctuation et ordre nom/prénom ignorés) + tests.
+- `verifierAbsenceDoublon` (`lib/business/doublonsPrestataires.ts`), appelée à la création et à la modification
+  (seulement sur les critères qui changent) dans la même famille de services :
+  même téléphone → refus 409 (utiliser la fiche existante, lui ajouter le service en secondaire) ;
+  même nom seul → refus 409 sauf `confirmer_doublon: true` (homonyme confirmé).
+  Réponse `details.code = "DOUBLON_PRESTATAIRE"`, lue par `AlerteDoublonPrestataire` dans `AddPrestataire`,
+  `EditPrestataire` et `QuickAddPrestataireModal` (lien vers la fiche existante, bouton « autre personne »).
+- Page Doublons : groupes par téléphone **et** par nom ; bouton « Supprimer » pour une fiche sans campagne,
+  appel, incident ni dommage (sinon la fusion, qui réunit les informations des deux fiches, reste le chemin).
+
+---
 ## 2026-11-24 — Paiements superviseur cumulés jour par jour + nom du compte MoMo dans le fichier MTN
 
 **Pourquoi :** le montant superviseur était calculé pour toute la campagne dès sa création (tarif × tous

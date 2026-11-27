@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react"
 import Link from "next/link"
-import { Copy, Phone, Eye, RefreshCw, EyeOff, GitMerge } from "lucide-react"
+import { Copy, Phone, Eye, RefreshCw, EyeOff, GitMerge, User, Trash2 } from "lucide-react"
 import { toast } from "react-toastify"
 import { useAuth } from "@/app/context/AuthContext"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -20,7 +20,7 @@ interface Fiche {
   services_secondaires: { service: { id_service: string; code: string; nom: string } }[]
   _count: { affectations: number; appels: number; incidents: number; dommages: number }
 }
-interface Groupe { cle: string; telephone: string; famille: string; fiches: Fiche[] }
+interface Groupe { cle: string; critere: "telephone" | "nom"; valeur: string; telephone: string; famille: string; fiches: Fiche[] }
 interface Plan {
   garde: { id: string; nom: string; service: string; id_verification: string | null }
   supprime: { id: string; nom: string; service: string; id_verification: string | null; contact: string }
@@ -43,6 +43,9 @@ const LIBELLES_DEPLACEMENTS: Record<string, string> = {
 export default function DoublonsPrestataires() {
   const { apiClient, hasPermission } = useAuth()
   const peutFusionner = hasPermission("prestataires.fusion")
+  const peutSupprimer = hasPermission("prestataires.suppression")
+  // Fiche sans historique à supprimer directement (rien à reprendre, pas besoin de fusion).
+  const [aSupprimer, setASupprimer] = useState<Fiche | null>(null)
   const [groupes, setGroupes] = useState<Groupe[]>([])
   const [loading, setLoading] = useState(true)
   // Fiche gardée choisie par groupe (par défaut : la plus ancienne, qui porte l'historique le plus long).
@@ -123,6 +126,26 @@ export default function DoublonsPrestataires() {
     }
   }
 
+  async function supprimer() {
+    if (!aSupprimer) return
+    setEnCours(true)
+    try {
+      const res = await apiClient(`/api/prestataires/${aSupprimer.id_prestataire}`, { method: "DELETE" })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || "Suppression impossible")
+      toast.success(`Fiche ${aSupprimer.nom} ${aSupprimer.prenom} supprimée`)
+      setASupprimer(null)
+      await charger()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Suppression impossible")
+    } finally {
+      setEnCours(false)
+    }
+  }
+
+  const sansHistorique = (f: Fiche) =>
+    f._count.affectations + f._count.appels + f._count.incidents + f._count.dommages === 0
+
   const visibles = groupes.filter((g) => !ecartes.has(g.cle))
 
   return (
@@ -137,7 +160,7 @@ export default function DoublonsPrestataires() {
           <div>
             <h1 className="text-lg font-bold text-gray-900 dark:text-white">Doublons de prestataires</h1>
             <p className="text-xs text-gray-400 dark:text-gray-500">
-              Fiches avec le même téléphone dans la même famille de services. Vérifiez qu&apos;il s&apos;agit bien de la même personne avant de fusionner.
+              Fiches avec le même téléphone ou le même nom dans la même famille de services. Vérifiez qu&apos;il s&apos;agit bien de la même personne, puis fusionnez (les informations des deux fiches sont réunies) ou supprimez la fiche en trop.
             </p>
           </div>
         </div>
@@ -167,7 +190,13 @@ export default function DoublonsPrestataires() {
               <div key={g.cle} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <div className="flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-white">
-                    <Phone className="w-4 h-4 text-gray-400" /> {g.telephone}
+                    {g.critere === "nom" ? (
+                      <><User className="w-4 h-4 text-gray-400" /> <span className="capitalize">{g.valeur}</span>
+                        <span className="text-xs font-normal text-gray-400">(même nom)</span></>
+                    ) : (
+                      <><Phone className="w-4 h-4 text-gray-400" /> {g.valeur ?? g.telephone}
+                        <span className="text-xs font-normal text-gray-400">(même téléphone)</span></>
+                    )}
                     <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-violet-50 text-violet-700 dark:bg-violet-900/20 dark:text-violet-400">
                       {g.famille}
                     </span>
@@ -219,13 +248,25 @@ export default function DoublonsPrestataires() {
                             Fiche à garder
                           </label>
                           {!estGardee && (
-                            <button
-                              onClick={() => simuler(idGarde, f.id_prestataire)}
-                              disabled={enCours}
-                              className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-xs font-semibold bg-[#d61353] hover:bg-[#b01044] text-white disabled:opacity-50"
-                            >
-                              <GitMerge className="w-3.5 h-3.5" /> Fusionner dans la fiche gardée…
-                            </button>
+                            <div className="flex items-center gap-1.5">
+                              {peutSupprimer && sansHistorique(f) && (
+                                <button
+                                  onClick={() => setASupprimer(f)}
+                                  disabled={enCours}
+                                  title="Fiche sans campagne, appel, incident ni dommage : elle peut être supprimée sans fusion"
+                                  className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-xs font-semibold border border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/50 dark:hover:bg-red-900/20 disabled:opacity-50"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" /> Supprimer
+                                </button>
+                              )}
+                              <button
+                                onClick={() => simuler(idGarde, f.id_prestataire)}
+                                disabled={enCours}
+                                className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-xs font-semibold bg-[#d61353] hover:bg-[#b01044] text-white disabled:opacity-50"
+                              >
+                                <GitMerge className="w-3.5 h-3.5" /> Fusionner dans la fiche gardée…
+                              </button>
+                            </div>
                           )}
                         </div>
                       </div>
@@ -237,6 +278,36 @@ export default function DoublonsPrestataires() {
           })}
         </div>
       )}
+
+      <Dialog open={!!aSupprimer} onOpenChange={(o) => { if (!o && !enCours) setASupprimer(null) }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Supprimer la fiche en double</DialogTitle>
+          </DialogHeader>
+          {aSupprimer && (
+            <div className="space-y-3 text-sm">
+              <p>
+                La fiche <strong>{aSupprimer.nom} {aSupprimer.prenom}</strong> ({aSupprimer.service.nom}
+                {aSupprimer.id_verification && <> · #{aSupprimer.id_verification}</>}) sera
+                <strong className="text-red-600"> définitivement supprimée</strong>, avec ses photos et documents.
+              </p>
+              <p className="text-xs text-gray-500">
+                Elle n&apos;a aucune campagne, appel, incident ni dommage. Si elle contient des informations absentes de
+                l&apos;autre fiche (MoMo, véhicule, documents…), préférez « Fusionner » : rien ne sera perdu.
+              </p>
+              <div className="flex justify-end gap-2 pt-2">
+                <button onClick={() => setASupprimer(null)} disabled={enCours} className="px-4 h-9 rounded-lg text-sm font-medium border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700">
+                  Annuler
+                </button>
+                <button onClick={supprimer} disabled={enCours} className="px-4 h-9 rounded-lg text-sm font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 flex items-center gap-2">
+                  {enCours && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+                  Supprimer
+                </button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!simulation} onOpenChange={(o) => { if (!o && !enCours) setSimulation(null) }}>
         <DialogContent className="max-w-lg">

@@ -1,6 +1,33 @@
 import Joi from 'joi';
 import { validateData } from './schemas';
 
+// Date d'expiration d'un document prestataire : "AAAA-MM-JJ" (valeur d'un <input type="date">), vide ou
+// null = pas d'expiration.
+export const dateExpirationSchema = Joi.string()
+  .pattern(/^\d{4}-\d{2}-\d{2}$/)
+  .allow(null, '')
+  .optional()
+  .messages({ 'string.pattern.base': "Date d'expiration invalide (format attendu AAAA-MM-JJ)" });
+
+/** "AAAA-MM-JJ" → Date à minuit UTC (colonne DATE), vide → null. */
+export function versDateExpiration(valeur: string | null | undefined): Date | null {
+  return valeur ? new Date(`${valeur}T00:00:00.000Z`) : null;
+}
+
+export const fichierPrestataireSchema = Joi.object({
+  url: Joi.string().uri().required(),
+  nom: Joi.string().required(),
+  type: Joi.string().optional().allow('', null),
+  date_expiration: dateExpirationSchema,
+});
+
+export interface FichierPrestataireInput {
+  url: string;
+  nom: string;
+  type?: string | null;
+  date_expiration?: string | null;
+}
+
 export const prestataireCreateSchema = Joi.object({
   id_service: Joi.string().required().messages({
     'any.required': 'Service requis'
@@ -41,6 +68,9 @@ export const prestataireCreateSchema = Joi.object({
   donnees: Joi.object().unknown(true).optional().allow(null),
   // Services secondaires (même famille que le service principal — contrôlé côté route).
   services_secondaires: Joi.array().items(Joi.string()).max(20).optional(),
+  // Enregistrer malgré un homonyme signalé (même nom, autre personne). Sans effet sur un téléphone déjà
+  // utilisé, qui reste refusé.
+  confirmer_doublon: Joi.boolean().optional(),
 });
 
 export const prestataireUpdateSchema = Joi.object({
@@ -69,6 +99,17 @@ export const prestataireUpdateSchema = Joi.object({
   donnees: Joi.object().unknown(true).optional().allow(null),
   // Services secondaires (même famille que le service principal — contrôlé côté route).
   services_secondaires: Joi.array().items(Joi.string()).max(20).optional(),
+  // Enregistrer malgré un homonyme signalé (même nom, autre personne). Sans effet sur un téléphone déjà
+  // utilisé, qui reste refusé.
+  confirmer_doublon: Joi.boolean().optional(),
+
+  // Documents : ajoutés, supprimés, et date d'expiration modifiée sur ceux déjà enregistrés.
+  addedFiles: Joi.array().items(fichierPrestataireSchema).max(50).optional(),
+  deletedFileIds: Joi.array().items(Joi.string()).optional(),
+  updatedFiles: Joi.array().items(Joi.object({
+    id_fichier: Joi.string().required(),
+    date_expiration: dateExpirationSchema,
+  })).max(100).optional(),
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification'
 });
