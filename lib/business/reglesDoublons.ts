@@ -25,3 +25,20 @@ export function normaliserTelephone(contact: string | null | undefined): string 
   if (chiffres.length === 8) chiffres = `01${chiffres}`;
   return chiffres.length >= 10 ? chiffres : null;
 }
+
+/** Nom complet réduit à une forme comparable : minuscules, sans accents ni ponctuation, mots triés
+ *  (« KOFFI Jean-Marc » = « jean marc Koffi »). Renvoie null si le nom est trop court pour identifier
+ *  quelqu'un (moins de deux mots, ou moins de 4 lettres au total). */
+export function normaliserNomComplet(nom: string | null | undefined, prenom: string | null | undefined): string | null {
+  const mots = `${nom ?? ""} ${prenom ?? ""}`
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean)
+    .sort();
+  if (mots.length < 2 || mots.join("").length < 4) return null;
+  return mots.join(" ");
+}

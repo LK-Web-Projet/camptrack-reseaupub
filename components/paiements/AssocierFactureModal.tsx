@@ -72,7 +72,9 @@ export default function AssocierFactureModal({
           const err = await uploadRes.json().catch(() => ({}));
           // Les refus de droits / session renvoient `error`, les erreurs d'upload `message` (+ `error`)
           throw new Error(
-            uploadRes.status === 500
+            uploadRes.status === 413
+              ? "Fichier refusé par le serveur (trop lourd pour la limite nginx du serveur). Prévenez l'administrateur."
+              : uploadRes.status === 500
               ? `Envoi du justificatif impossible : ${err.error || err.message || "erreur serveur"}`
               : err.message || err.error || `Erreur lors de l'upload du justificatif (HTTP ${uploadRes.status})`
           );

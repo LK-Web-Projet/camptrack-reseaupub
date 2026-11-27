@@ -4,16 +4,11 @@ import { requireAdmin, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import Joi from "joi";
+import { fichierPrestataireSchema, versDateExpiration, type FichierPrestataireInput } from "@/lib/validation/prestataireSchemas";
 
 // Validation schema for file addition
 const fileAddSchema = Joi.object({
-    files: Joi.array().items(
-        Joi.object({
-            url: Joi.string().uri().required(),
-            nom: Joi.string().required(),
-            type: Joi.string().optional().allow("", null)
-        })
-    ).required().min(1)
+    files: Joi.array().items(fichierPrestataireSchema).required().min(1).max(50)
 });
 
 // GET /api/prestataires/[id]/files - Récupérer les fichiers d'un prestataire
@@ -77,11 +72,12 @@ export async function POST(
 
         // Create files
         await prisma.prestataireFichier.createMany({
-            data: value.files.map((file: { url: string, nom: string, type?: string }) => ({
+            data: (value.files as FichierPrestataireInput[]).map((file) => ({
                 id_prestataire: prestataireId,
                 url: file.url,
                 nom: file.nom,
-                type: file.type || null
+                type: file.type || null,
+                date_expiration: versDateExpiration(file.date_expiration)
             }))
         });
 

@@ -19,9 +19,21 @@ export async function GET(request: NextRequest) {
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "20", 10) || 20));
 
+    // Recherche : référence du lot, référence opérateur, campagne, bénéficiaire ou numéro MoMo d'une ligne.
+    const recherche = (searchParams.get("search") || "").trim().slice(0, 100);
+    const contient = { contains: recherche, mode: "insensitive" as const };
+
     const where = {
       ...(statut && (STATUTS as readonly string[]).includes(statut) ? { statut: statut as (typeof STATUTS)[number] } : {}),
       ...(idCampagne ? { id_campagne: idCampagne } : {}),
+      ...(recherche ? {
+        OR: [
+          { reference: contient },
+          { reference_operateur: contient },
+          { campagne: { nom_campagne: contient } },
+          { lignes: { some: { OR: [{ beneficiaire: contient }, { numero_momo: contient }, { nom_compte_momo: contient }] } } },
+        ],
+      } : {}),
     };
 
     const [total, lots, enAttente] = await Promise.all([

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useFormik } from "formik"
 import * as Yup from "yup"
 import { X, Loader2 } from "lucide-react"
@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { useServiceChampsPrestataire } from "@/hooks/useServiceChampsPrestataire"
 import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
+import AlerteDoublonPrestataire, { lireAlerteDoublon, type AlerteDoublon } from "@/components/prestataires/AlerteDoublonPrestataire"
 
 interface Service {
     id_service: string
@@ -40,6 +41,11 @@ const validationSchema = Yup.object().shape({
 export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, defaultServiceId, defaultServiceName }: QuickAddPrestataireModalProps & { defaultServiceId?: string, defaultServiceName?: string }) {
     const { apiClient } = useAuth()
     const [services, setServices] = useState<Service[]>([])
+    // Fiche existante qui ressemble à la saisie (refus 409 de l'API) ; la confirmation d'un homonyme
+    // renvoie le formulaire avec confirmer_doublon.
+    const [alerteDoublon, setAlerteDoublon] = useState<AlerteDoublon | null>(null)
+    const confirmerDoublonRef = useRef(false)
+    useEffect(() => { if (!isOpen) setAlerteDoublon(null) }, [isOpen])
     const [loadingServices, setLoadingServices] = useState(false)
     const [selectedServiceId, setSelectedServiceId] = useState(defaultServiceId || "")
     const { necessiteVehicule, champsActifs } = useServiceChampsPrestataire(selectedServiceId)
@@ -116,6 +122,7 @@ export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, d
                     numero_momo: values.numero_momo || null,
                     nom_compte_momo: values.nom_compte_momo || null,
                     donnees: buildDonneesPayload(champsActifs, donneesValues),
+                    confirmer_doublon: confirmerDoublonRef.current,
                 }
 
                 const res = await apiClient("/api/prestataires", {
@@ -124,12 +131,19 @@ export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, d
                     body: JSON.stringify(body),
                 })
 
+                confirmerDoublonRef.current = false
                 if (!res.ok) {
-                    const err = await res.json()
+                    const err = await res.json().catch(() => ({}))
+                    const alerte = lireAlerteDoublon(res.status, err)
+                    if (alerte) {
+                        setAlerteDoublon(alerte)
+                        return
+                    }
                     throw new Error(err.error || "Erreur lors de la création")
                 }
 
                 const data = await res.json()
+                setAlerteDoublon(null)
                 toast.success("Prestataire ajouté rapidement !")
                 onSuccess(data.prestataire)
                 resetForm()
@@ -323,6 +337,15 @@ export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, d
                     </div>
 
                     {/* id_verification input removed */}
+
+                    {alerteDoublon && (
+                      <AlerteDoublonPrestataire
+                        alerte={alerteDoublon}
+                        onFermer={() => setAlerteDoublon(null)}
+                        onConfirmer={() => { confirmerDoublonRef.current = true; formik.submitForm() }}
+                        confirmationEnCours={formik.isSubmitting}
+                      />
+                    )}
 
                     <DialogFooter className="gap-2 pt-4">
                         <Button type="button" variant="outline" onClick={onClose}>

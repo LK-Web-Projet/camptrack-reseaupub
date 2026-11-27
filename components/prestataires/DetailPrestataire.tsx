@@ -18,6 +18,7 @@ import QuickAddFileModal from "./QuickAddFileModal"
 import DownloadHistoryButton from "./DownloadHistoryButton"
 import PrestatairesBreadcrumb from "./PrestatairesBreadcrumb"
 import GraviteBadge, { type GraviteIncident } from "./GraviteBadge"
+import BadgeExpiration, { statutExpiration } from "./BadgeExpiration"
 import type { ServiceChampPrestataire } from "@/components/services/ServiceChampPrestataireFormModal"
 
 interface Service { id_service: string; nom: string; code?: string; famille?: string; description?: string; necessite_vehicule?: boolean }
@@ -37,7 +38,7 @@ interface Incident {
   type_incident: { id_type_incident: string; nom: string; description?: string }; photos: IncidentPhoto[]
 }
 interface PrestatairePhoto { id_photo: string; url: string }
-interface PrestataireFichier { id_fichier: string; url: string; nom: string; type?: string }
+interface PrestataireFichier { id_fichier: string; url: string; nom: string; type?: string; date_expiration?: string | null }
 interface Prestataire {
   id_prestataire: string; nom: string; prenom: string; contact: string; disponible: boolean;
   type_panneau?: string | null; couleur?: string | null; marque?: string | null; modele?: string | null;
@@ -366,6 +367,16 @@ export default function DetailPrestataire({ id }: { id: string }) {
             <FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />
             <h2 className="text-sm font-bold text-gray-800 dark:text-white">Documents administratifs</h2>
             <span className="text-xs text-gray-400">({prestataire.fichiers?.length ?? 0})</span>
+            {(() => {
+              const expires = prestataire.fichiers?.filter((f) => statutExpiration(f.date_expiration) === "expire").length ?? 0
+              const bientot = prestataire.fichiers?.filter((f) => statutExpiration(f.date_expiration) === "bientot").length ?? 0
+              return (
+                <>
+                  {expires > 0 && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300">{expires} expiré{expires > 1 ? "s" : ""}</span>}
+                  {bientot > 0 && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">{bientot} bientôt expiré{bientot > 1 ? "s" : ""}</span>}
+                </>
+              )
+            })()}
           </div>
           {canWrite && (
             <button
@@ -387,6 +398,7 @@ export default function DetailPrestataire({ id }: { id: string }) {
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-gray-800 dark:text-gray-100 truncate">{file.nom}</p>
                   <p className="text-xs text-gray-400">{file.type || "Document"}</p>
+                  <BadgeExpiration date={file.date_expiration} className="mt-1" />
                 </div>
               </a>
             ))}

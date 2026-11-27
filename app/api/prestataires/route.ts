@@ -5,6 +5,7 @@ import { prestataireCreateSchema, validateData } from "@/lib/validation/prestata
 import { validateDonnees } from "@/lib/validation/champsDynamiquesSchemas";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { verifierAbsenceDoublon } from "@/lib/business/doublonsPrestataires";
 import { Prisma, TypePanneau } from "@prisma/client";
 import { conditionPrestataireActif, conditionPrestatairePassif, enrichirStatutActivite } from "@/lib/business/statutActivite";
 import { preparerServicesPrestataire, conditionPrestataireDuService } from "@/lib/business/servicesPrestataire";
@@ -46,6 +47,7 @@ interface PrestataireCreateInput {
   // Champs personnalisés du service (champs_prestataire), validés dynamiquement — voir POST.
   donnees?: Record<string, unknown> | null;
   services_secondaires?: string[];
+  confirmer_doublon?: boolean;
 }
 
 // GET /api/prestataires - Lister tous les prestataires avec filtres avancés
@@ -329,6 +331,9 @@ export async function POST(request: NextRequest) {
       if (!donneesValidation.success) {
         throw new AppError(donneesValidation.error, 400);
       }
+
+      // Pas de deuxième fiche pour la même personne (même téléphone, ou même nom sans confirmation).
+      await verifierAbsenceDoublon(tx, { contact, nom, prenom, famille: service.famille }, data.confirmer_doublon === true);
 
       // Vérifier l'unicité de la plaque si fournie (uniquement pertinent si véhicule requis)
       if (necessiteVehicule && plaque) {

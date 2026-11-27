@@ -6,6 +6,8 @@ import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { deleteFromCloudinary, urlLectureCloudinary } from "@/lib/cloudinary";
 import { unlink } from "fs/promises";
 import path from "path";
+import Joi from "joi";
+import { dateExpirationSchema, versDateExpiration } from "@/lib/validation/prestataireSchemas";
 
 // GET /api/prestataires/[id]/files/[fileId] - URL pour ouvrir un document du prestataire. Les PDF
 // stockés sur Cloudinary répondent 401 par leur URL publique : lien signé valable 10 minutes.
@@ -27,6 +29,41 @@ export async function GET(
         }
 
         return NextResponse.json({ url: urlLectureCloudinary(file.url) });
+    } catch (error) {
+        return handleApiError(error);
+    }
+}
+
+// PATCH /api/prestataires/[id]/files/[fileId] - Modifier la date d'expiration d'un document
+// Body : { date_expiration: "AAAA-MM-JJ" | null }
+export async function PATCH(
+    request: NextRequest,
+    { params }: { params: Promise<{ id: string; fileId: string }> }
+) {
+    try {
+        const authCheck = await requireRoles(request, ROLES.prestataires.ecriture);
+        if (!authCheck.ok) return authCheck.response;
+
+        const { id, fileId } = await params;
+        const body = await request.json().catch(() => ({}));
+        const { error, value } = Joi.object({ date_expiration: dateExpirationSchema.required() })
+            .validate(body);
+        if (error) throw new AppError(error.details[0].message, 400);
+
+        const file = await prisma.prestataireFichier.findUnique({
+            where: { id_fichier: fileId },
+            select: { id_prestataire: true },
+        });
+        if (!file || file.id_prestataire !== id) {
+            throw new AppError("Fichier non trouvé", 404);
+        }
+
+        const fichier = await prisma.prestataireFichier.update({
+            where: { id_fichier: fileId },
+            data: { date_expiration: versDateExpiration(value.date_expiration) },
+        });
+
+        return NextResponse.json({ message: "Date d'expiration mise à jour", fichier });
     } catch (error) {
         return handleApiError(error);
     }

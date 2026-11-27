@@ -218,6 +218,8 @@ model PrestataireFichier {
   url            String
   nom            String
   type           String?
+  // Date d'expiration du document (permis, assurance, carte grise…). Facultative : jour seul, sans heure.
+  date_expiration DateTime?  @db.Date
   created_at     DateTime    @default(now())
   prestataire    Prestataire @relation(fields: [id_prestataire], references: [id_prestataire], onDelete: Cascade)
 

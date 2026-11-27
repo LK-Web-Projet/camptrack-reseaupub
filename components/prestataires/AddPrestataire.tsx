@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
+import AlerteDoublonPrestataire, { lireAlerteDoublon, type AlerteDoublon } from "@/components/prestataires/AlerteDoublonPrestataire"
 import { useFormik } from "formik"
 import * as Yup from "yup"
 import { X, UploadCloud, Image as ImageIcon } from "lucide-react"
@@ -67,6 +68,11 @@ const validationSchema = Yup.object().shape({
 export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }: AddPrestaireModalProps) {
   const { apiClient } = useAuth()
   const [submitting, setSubmitting] = useState(false)
+  // Fiche existante qui ressemble à la saisie (refus 409 de l'API) ; la confirmation d'un homonyme
+  // renvoie le formulaire avec confirmer_doublon.
+  const [alerteDoublon, setAlerteDoublon] = useState<AlerteDoublon | null>(null)
+  const confirmerDoublonRef = useRef(false)
+  useEffect(() => { if (!isOpen) setAlerteDoublon(null) }, [isOpen])
   const [services, setServices] = useState<Service[]>([])
 
   // Photo states
@@ -211,6 +217,7 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
           nom_compte_momo: values.nom_compte_momo || null,
           // Champs personnalisés du service
           donnees: buildDonneesPayload(champsActifs, donneesValues),
+          confirmer_doublon: confirmerDoublonRef.current,
         }
 
         const res = await apiClient("/api/prestataires?page=1&limit=50", {
@@ -220,15 +227,22 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
           },
           body: JSON.stringify(body),
         })
+        confirmerDoublonRef.current = false
 
         if (!res.ok) {
           const err = await res.json().catch(() => ({})) as Record<string, unknown>
+          const alerte = lireAlerteDoublon(res.status, err)
+          if (alerte) {
+            setAlerteDoublon(alerte)
+            return
+          }
           const msg = typeof err?.error === "string" ? err.error : "Erreur lors de la création"
           throw new Error(msg)
         }
 
         const data = await res.json()
         const created: Prestataire = data.prestataire
+        setAlerteDoublon(null)
         toast.success(data.message || "Prestataire créé")
         onAddPrestataire(created)
         formik.resetForm()
@@ -608,6 +622,14 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
             </label>
           </div>
 
+          {alerteDoublon && (
+            <AlerteDoublonPrestataire
+              alerte={alerteDoublon}
+              onFermer={() => setAlerteDoublon(null)}
+              onConfirmer={() => { confirmerDoublonRef.current = true; formik.submitForm() }}
+              confirmationEnCours={submitting}
+            />
+          )}
           {/* Buttons */}
           <div className="flex justify-between gap-3 pt-4 border-t border-gray-200 dark:border-gray-700">
             <button

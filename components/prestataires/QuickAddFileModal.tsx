@@ -7,6 +7,7 @@ import { ouvrirFichierSigne } from "@/components/shared/ouvrirFichierSigne"
 import { toast } from "react-toastify"
 import { Button } from "@/components/ui/button"
 import DeletePhotoModal from "./DeletePhotoModal"
+import BadgeExpiration, { jourExpiration } from "./BadgeExpiration"
 
 interface QuickAddFileModalProps {
     isOpen: boolean
@@ -20,13 +21,23 @@ interface ExistingFile {
     url: string
     nom: string
     type?: string | null
+    date_expiration?: string | null
     created_at?: string
+}
+
+// Fichier choisi, pas encore envoyé, avec sa date d'expiration facultative ("AAAA-MM-JJ").
+interface FichierSelectionne {
+    file: File
+    date_expiration: string
 }
 
 export default function QuickAddFileModal({ isOpen, onClose, prestataireId, onFilesAdded }: QuickAddFileModalProps) {
     const { apiClient } = useAuth()
     const [submitting, setSubmitting] = useState(false)
-    const [files, setFiles] = useState<File[]>([])
+    const [files, setFiles] = useState<FichierSelectionne[]>([])
+    // Date en cours de saisie sur un document déjà enregistré, enregistrée à la sortie du champ.
+    const [datesEnCours, setDatesEnCours] = useState<Record<string, string>>({})
+    const [dateEnregistrement, setDateEnregistrement] = useState<string | null>(null)
     const fileInputRef = useRef<HTMLInputElement>(null)
 
     // Fichiers existants
@@ -49,13 +60,15 @@ export default function QuickAddFileModal({ isOpen, onClose, prestataireId, onFi
             if (!res.ok) throw new Error("Erreur chargement documents existants")
             const data = await res.json()
             const list = Array.isArray(data) ? data : (data.files || [])
-            setExistingFiles(list.map((f: { id_fichier?: string; id?: string; url: string; nom?: string; type?: string | null; created_at?: string }) => ({
+            setExistingFiles(list.map((f: { id_fichier?: string; id?: string; url: string; nom?: string; type?: string | null; date_expiration?: string | null; created_at?: string }) => ({
                 id_fichier: f.id_fichier || f.id || "",
                 url: f.url,
                 nom: f.nom || "Document",
                 type: f.type || null,
+                date_expiration: f.date_expiration || null,
                 created_at: f.created_at
             })))
+            setDatesEnCours({})
         } catch (err) {
             console.error("Erreur chargement fichiers:", err)
             toast.error("Impossible de charger les documents existants")
@@ -79,7 +92,7 @@ export default function QuickAddFileModal({ isOpen, onClose, prestataireId, onFi
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files) {
-            const newFiles = Array.from(e.target.files)
+            const newFiles = Array.from(e.target.files).map(file => ({ file, date_expiration: "" }))
             setFiles(prev => [...prev, ...newFiles])
             e.target.value = "" // réinitialiser
         }
@@ -87,6 +100,37 @@ export default function QuickAddFileModal({ isOpen, onClose, prestataireId, onFi
 
     const handleRemoveFile = (index: number) => {
         setFiles(prev => prev.filter((_, i) => i !== index))
+    }
+
+    const handleDateNouveau = (index: number, date: string) => {
+        setFiles(prev => prev.map((f, i) => i === index ? { ...f, date_expiration: date } : f))
+    }
+
+    // Enregistre la date d'expiration d'un document existant si elle a changé.
+    const enregistrerDateExistant = async (fichier: ExistingFile) => {
+        const nouvelle = datesEnCours[fichier.id_fichier]
+        if (nouvelle === undefined || nouvelle === jourExpiration(fichier.date_expiration)) return
+        setDateEnregistrement(fichier.id_fichier)
+        try {
+            const res = await apiClient(`/api/prestataires/${prestataireId}/files/${fichier.id_fichier}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ date_expiration: nouvelle || null })
+            })
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}))
+                throw new Error(errData.error || errData.message || "Erreur lors de l'enregistrement de la date")
+            }
+            setExistingFiles(prev => prev.map(f => f.id_fichier === fichier.id_fichier ? { ...f, date_expiration: nouvelle || null } : f))
+            toast.success(nouvelle ? "Date d'expiration enregistrée" : "Date d'expiration retirée")
+            onFilesAdded()
+        } catch (err) {
+            console.error(err)
+            toast.error(err instanceof Error ? err.message : "Erreur lors de l'enregistrement de la date")
+            setDatesEnCours(prev => { const reste = { ...prev }; delete reste[fichier.id_fichier]; return reste })
+        } finally {
+            setDateEnregistrement(null)
+        }
     }
 
     // Suppression d'un document existant
@@ -131,9 +175,9 @@ export default function QuickAddFileModal({ isOpen, onClose, prestataireId, onFi
         setSubmitting(true)
         try {
             // 1. Upload files first
-            const uploadedFilesData: { url: string, nom: string, type: string }[] = []
+            const uploadedFilesData: { url: string, nom: string, type: string, date_expiration: string | null }[] = []
 
-            for (const file of files) {
+            for (const { file, date_expiration } of files) {
                 const formData = new FormData()
                 formData.append("file", file)
 
@@ -151,7 +195,8 @@ export default function QuickAddFileModal({ isOpen, onClose, prestataireId, onFi
                 uploadedFilesData.push({
                     url: uploadJson.url,
                     nom: file.name,
-                    type: file.type || ""
+                    type: file.type || "",
+                    date_expiration: date_expiration || null
                 })
             }
 
@@ -248,12 +293,25 @@ export default function QuickAddFileModal({ isOpen, onClose, prestataireId, onFi
                                                 <p className="text-xs font-medium text-gray-800 dark:text-gray-200 truncate group-hover:text-[#d61353] transition">
                                                     {file.nom}
                                                 </p>
-                                                <p className="text-[10px] text-gray-400 flex items-center gap-1">
+                                                <p className="text-[10px] text-gray-400 flex items-center gap-1 flex-wrap">
                                                     {file.created_at ? new Date(file.created_at).toLocaleDateString("fr-FR") : "Document"}
                                                     <ExternalLink size={10} className="opacity-60" />
+                                                    <BadgeExpiration date={file.date_expiration} />
                                                 </p>
                                             </div>
                                         </a>
+
+                                        <label className="flex flex-col items-end shrink-0 ml-2" title="Date d'expiration du document">
+                                            <span className="text-[9px] uppercase tracking-wide text-gray-400">Expire le</span>
+                                            <input
+                                                type="date"
+                                                value={datesEnCours[file.id_fichier] ?? jourExpiration(file.date_expiration)}
+                                                onChange={(e) => setDatesEnCours(prev => ({ ...prev, [file.id_fichier]: e.target.value }))}
+                                                onBlur={() => enregistrerDateExistant(file)}
+                                                disabled={dateEnregistrement === file.id_fichier}
+                                                className="text-[11px] px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded-md bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200 disabled:opacity-50"
+                                            />
+                                        </label>
 
                                         <button
                                             type="button"
@@ -302,9 +360,9 @@ export default function QuickAddFileModal({ isOpen, onClose, prestataireId, onFi
                                     Fichiers sélectionnés ({files.length})
                                 </p>
                                 <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
-                                    {files.map((file, index) => (
-                                        <div key={index} className="flex items-center justify-between p-2.5 border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/30 dark:bg-emerald-950/20 rounded-xl">
-                                            <div className="flex items-center gap-2.5 overflow-hidden">
+                                    {files.map(({ file, date_expiration }, index) => (
+                                        <div key={index} className="flex items-center justify-between gap-2 p-2.5 border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/30 dark:bg-emerald-950/20 rounded-xl">
+                                            <div className="flex items-center gap-2.5 overflow-hidden flex-1">
                                                 <div className="p-1.5 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 rounded-lg shrink-0">
                                                     <FileText className="w-4 h-4" />
                                                 </div>
@@ -313,6 +371,15 @@ export default function QuickAddFileModal({ isOpen, onClose, prestataireId, onFi
                                                     <p className="text-[10px] text-gray-400">{(file.size / 1024).toFixed(0)} KB</p>
                                                 </div>
                                             </div>
+                                            <label className="flex flex-col items-end shrink-0" title="Date d'expiration (facultative)">
+                                                <span className="text-[9px] uppercase tracking-wide text-gray-400">Expire le (facultatif)</span>
+                                                <input
+                                                    type="date"
+                                                    value={date_expiration}
+                                                    onChange={(e) => handleDateNouveau(index, e.target.value)}
+                                                    className="text-[11px] px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 rounded-md bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200"
+                                                />
+                                            </label>
                                             <button
                                                 type="button"
                                                 onClick={() => handleRemoveFile(index)}

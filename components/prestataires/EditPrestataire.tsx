@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button"
 import { useServiceChampsPrestataire } from "@/hooks/useServiceChampsPrestataire"
 import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
 import ServicesSecondairesField, { servicesCompatibles } from "@/components/prestataires/ServicesSecondairesField"
+import BadgeExpiration, { jourExpiration } from "@/components/prestataires/BadgeExpiration"
+import AlerteDoublonPrestataire, { lireAlerteDoublon, type AlerteDoublon } from "@/components/prestataires/AlerteDoublonPrestataire"
 
 interface Service {
   id_service: string
@@ -29,6 +31,7 @@ interface PrestataireFichier {
   url: string
   nom: string
   type?: string
+  date_expiration?: string | null
 }
 
 interface Prestataire {
@@ -86,6 +89,10 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
   // Le compte MoMo reçoit les paiements : modifiable seulement avec le droit dédié (contrôlé aussi par l'API)
   const peutModifierMomo = hasPermission("prestataires.modification_momo")
   const [submitting, setSubmitting] = useState(false)
+  // Fiche existante qui ressemble à la saisie (refus 409 de l'API) ; la confirmation d'un homonyme
+  // renvoie le formulaire avec confirmer_doublon.
+  const [alerteDoublon, setAlerteDoublon] = useState<AlerteDoublon | null>(null)
+  const confirmerDoublonRef = useRef(false)
 
   // Photo states
   const [newPhotos, setNewPhotos] = useState<File[]>([])
@@ -108,6 +115,10 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
   const [newFiles, setNewFiles] = useState<File[]>([])
   const [existingFiles, setExistingFiles] = useState<PrestataireFichier[]>([])
   const [deletedFileIds, setDeletedFileIds] = useState<string[]>([])
+  // Dates d'expiration ("AAAA-MM-JJ", vide = aucune) : des nouveaux documents (même ordre que newFiles)
+  // et des documents existants modifiés (par id_fichier).
+  const [newFileDates, setNewFileDates] = useState<string[]>([])
+  const [existingFileDates, setExistingFileDates] = useState<Record<string, string>>({})
   const documentInputRef = useRef<HTMLInputElement>(null)
 
   // Champs personnalisés dynamiques du service sélectionné (voir DetailService > Champs personnalisés du prestataire)
@@ -202,7 +213,10 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
     } else {
       setExistingFiles([])
     }
+    setAlerteDoublon(null)
     setNewFiles([])
+    setNewFileDates([])
+    setExistingFileDates({})
     setDeletedFileIds([])
   }, [prestataire, isOpen])
 
@@ -277,12 +291,16 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
   // --- Document Handling ---
   const handleAddNewFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
-      setNewFiles(prev => [...prev, ...Array.from(e.target.files || [])])
+      const ajoutes = Array.from(e.target.files || [])
+      setNewFiles(prev => [...prev, ...ajoutes])
+      setNewFileDates(prev => [...prev, ...ajoutes.map(() => "")])
+      e.target.value = ""
     }
   }
 
   const handleRemoveNewFile = (indexToRemove: number) => {
     setNewFiles(prev => prev.filter((_, index) => index !== indexToRemove))
+    setNewFileDates(prev => prev.filter((_, index) => index !== indexToRemove))
   }
 
   const handleMarkFileForDeletion = (id: string) => {
@@ -347,8 +365,8 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
         }
 
         // 1.5. Upload new files
-        const addedFilesData: { url: string, nom: string, type: string }[] = []
-        for (const docFile of newFiles) {
+        const addedFilesData: { url: string, nom: string, type: string, date_expiration: string | null }[] = []
+        for (const [indexDoc, docFile] of newFiles.entries()) {
           const formData = new FormData()
           formData.append("file", docFile)
 
@@ -363,7 +381,8 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
           addedFilesData.push({
             url: uploadJson.url,
             nom: docFile.name,
-            type: docFile.type
+            type: docFile.type,
+            date_expiration: newFileDates[indexDoc] || null
           })
         }
 
@@ -388,10 +407,15 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
           numero_momo: values.numero_momo || null,
           nom_compte_momo: values.nom_compte_momo || null,
           donnees: buildDonneesPayload(champsActifs, donneesValues),
+          confirmer_doublon: confirmerDoublonRef.current,
           addedPhotos: addedPhotoUrls, // URLs of newly uploaded photos
           deletedPhotoIds: deletedPhotoIds, // IDs of photos to delete
           addedFiles: addedFilesData,
-          deletedFileIds: deletedFileIds
+          deletedFileIds: deletedFileIds,
+          // Dates d'expiration changées sur les documents déjà enregistrés
+          updatedFiles: existingFiles
+            .filter(f => existingFileDates[f.id_fichier] !== undefined && existingFileDates[f.id_fichier] !== jourExpiration(f.date_expiration))
+            .map(f => ({ id_fichier: f.id_fichier, date_expiration: existingFileDates[f.id_fichier] || null }))
         }
 
         const res = await apiClient(`/api/prestataires/${prestataire.id_prestataire}`, {
@@ -402,14 +426,21 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
           body: JSON.stringify(body),
         })
 
+        confirmerDoublonRef.current = false
         if (!res.ok) {
           const err = await res.json().catch(() => ({})) as Record<string, unknown>
+          const alerte = lireAlerteDoublon(res.status, err)
+          if (alerte) {
+            setAlerteDoublon(alerte)
+            return
+          }
           const msg = typeof err?.error === "string" ? err.error : "Erreur lors de la mise à jour"
           throw new Error(msg)
         }
 
         const data = await res.json()
         const updated: Prestataire = data.prestataire
+        setAlerteDoublon(null)
         toast.success(data.message || "Prestataire mis à jour")
         onEditPrestataire(updated)
         onClose()
@@ -942,10 +973,23 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
                             <a href={file.url} target="_blank" rel="noopener noreferrer" onClick={(e) => { e.preventDefault(); ouvrirFichierSigne(apiClient, `/api/prestataires/${prestataire.id_prestataire}/files/${file.id_fichier}`, "Impossible d'ouvrir le document") }} className={`text-sm font-medium truncate hover:underline ${isDeleted ? 'line-through text-gray-500 pointer-events-none' : 'text-blue-600'}`}>
                               {file.nom}
                             </a>
-                            <p className="text-xs text-gray-500">{file.type || 'Document'}</p>
+                            <p className="text-xs text-gray-500 flex items-center gap-1.5 flex-wrap">
+                              {file.type || 'Document'}
+                              <BadgeExpiration date={existingFileDates[file.id_fichier] ?? file.date_expiration} />
+                            </p>
                           </div>
                         </div>
-                        <div className="flex-shrink-0 ml-2">
+                        <div className="flex items-center gap-2 flex-shrink-0 ml-2">
+                          <label className="flex flex-col items-end" title="Date d'expiration du document">
+                            <span className="text-[10px] uppercase tracking-wide text-gray-400">Expire le</span>
+                            <input
+                              type="date"
+                              value={existingFileDates[file.id_fichier] ?? jourExpiration(file.date_expiration)}
+                              onChange={(e) => setExistingFileDates(prev => ({ ...prev, [file.id_fichier]: e.target.value }))}
+                              disabled={isDeleted}
+                              className="text-xs px-2 py-1 border border-gray-300 dark:border-gray-600 rounded-md dark:bg-gray-800 disabled:opacity-50"
+                            />
+                          </label>
                           {isDeleted ? (
                             <button
                               type="button"
@@ -986,6 +1030,15 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
                           <p className="text-xs text-gray-500">{(file.size / 1024).toFixed(0)} KB • Nouveau</p>
                         </div>
                       </div>
+                      <label className="flex flex-col items-end flex-shrink-0 ml-2" title="Date d'expiration (facultative)">
+                        <span className="text-[10px] uppercase tracking-wide text-gray-400">Expire le (facultatif)</span>
+                        <input
+                          type="date"
+                          value={newFileDates[index] ?? ""}
+                          onChange={(e) => setNewFileDates(prev => prev.map((d, i) => i === index ? e.target.value : d))}
+                          className="text-xs px-2 py-1 border border-gray-300 dark:border-gray-600 rounded-md dark:bg-gray-800"
+                        />
+                      </label>
                       <button
                         type="button"
                         onClick={() => handleRemoveNewFile(index)}
@@ -1056,6 +1109,14 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
             </label>
           </div>
 
+          {alerteDoublon && (
+            <AlerteDoublonPrestataire
+              alerte={alerteDoublon}
+              onFermer={() => setAlerteDoublon(null)}
+              onConfirmer={() => { confirmerDoublonRef.current = true; formik.submitForm() }}
+              confirmationEnCours={submitting}
+            />
+          )}
           <div className="flex justify-between gap-3 pt-4 border-t border-gray-200 dark:border-gray-700">
             <button
               type="button"
