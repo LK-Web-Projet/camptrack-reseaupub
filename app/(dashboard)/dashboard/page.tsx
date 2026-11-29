@@ -22,6 +22,7 @@ export interface DashboardStats {
     };
     campagnes: {
         parStatus: Record<string, number>;
+        sansProforma?: number;
     };
     prestataires: {
         total: number;
@@ -249,7 +250,7 @@ export default function DashboardPage() {
                         {/* Analyse détaillée Prestataires & Campagnes */}
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                             <PrestatairesStats prestataires={stats.prestataires} />
-                            <CampagnesStatus parStatus={stats.campagnes.parStatus} />
+                            <CampagnesStatus parStatus={stats.campagnes.parStatus} sansProforma={stats.campagnes.sansProforma} />
                         </div>
 
                         {/* Calendrier annuel des campagnes */}

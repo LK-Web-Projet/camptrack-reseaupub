@@ -15,6 +15,7 @@ import {
     verrouillerPaiement,
     deverrouillerPaiement,
 } from "@/lib/business/paiement";
+import { versModePaiementProforma } from "@/lib/business/budgetPaiement";
 import { lotOuvertDuPaiement } from "@/lib/business/lotPaiementService";
 
 // POST /api/paiements/[id]/transactions - Ajouter une transaction
@@ -41,8 +42,10 @@ export async function POST(
             throw new AppError("Une transaction est déjà en cours d'enregistrement pour ce paiement. Patientez puis rechargez.", 409);
         }
 
+        const comptableEmail = authCheck.user.email as string | undefined;
+
         try {
-            return await ajouterTransaction(id, validation.data as TransactionCreate, authCheck.user.id_user);
+            return await ajouterTransaction(id, validation.data as TransactionCreate, authCheck.user.id_user, comptableEmail);
         } finally {
             deverrouillerPaiement(id);
         }
@@ -51,8 +54,8 @@ export async function POST(
     }
 }
 
-async function ajouterTransaction(id: string, data: TransactionCreate, userId: string) {
-    const { montant, moyen_paiement, reference, note, cashRegisterId } = data;
+async function ajouterTransaction(id: string, data: TransactionCreate, userId: string, comptableEmail: string | undefined) {
+    const { montant, moyen_paiement, reference, note, cashRegisterId, ligneBudgetId } = data;
 
     // 1. Récupérer le paiement (avec de quoi construire le libellé de la dépense de caisse :
     // nom du prestataire + campagne, via l'affectation — PaiementPrestataire n'a pas de relation
@@ -87,6 +90,12 @@ async function ajouterTransaction(id: string, data: TransactionCreate, userId: s
         throw new AppError(refus, 400);
     }
 
+    // 2bis. Une ligne de budget choisie engage un email côté Proforma (séparation des tâches) — même
+    // règle que pour les paiements groupés (lots/[id]/valider).
+    if (ligneBudgetId && !comptableEmail) {
+        throw new AppError("Votre compte n'a pas d'email : Proforma en a besoin pour enregistrer le paiement", 400);
+    }
+
     // 3. Enregistrer la dépense dans le journal de caisse de l'app Finance AVANT toute écriture
     // locale — cet appel externe n'est pas annulable une fois accepté, donc on ne crée la
     // Transaction locale que si celui-ci a réussi (pas de paiement camptrack sans son pendant
@@ -98,6 +107,9 @@ async function ajouterTransaction(id: string, data: TransactionCreate, userId: s
         montant,
         libelle,
         proformaId: paiement.affectation.campagne.id_proforma ?? undefined,
+        ligneBudgetId,
+        comptableEmail,
+        modePaiement: versModePaiementProforma(moyen_paiement),
     });
     const cashJournalEntryId = String(depense.cashJournalEntry.id);
 

@@ -65,7 +65,14 @@ export async function createCashJournalDepense(payload: {
   montant: number;
   libelle: string;
   proformaId?: string;
+  /** Ligne du budget de la campagne — présente seulement si la campagne a un budget géré */
+  ligneBudgetId?: string;
+  /** Personne qui enregistre le paiement (séparation des tâches côté Proforma) — requis avec ligneBudgetId */
+  comptableEmail?: string;
+  modePaiement?: ModePaiementProforma;
 }) {
+  // ligneBudgetId/comptableEmail/modePaiement absents du payload si non fournis (JSON.stringify omet
+  // déjà les clés undefined) : le comportement actuel, sans ces champs, reste inchangé.
   const res = await fetch(`${baseUrl()}/api/integration/cash-journal/depenses`, {
     method: "POST",
     headers: baseHeaders(),
@@ -73,8 +80,8 @@ export async function createCashJournalDepense(payload: {
     body: JSON.stringify(payload),
   });
   if (res.status === 400 || res.status === 404) {
-    // Message explicite renvoyé par l'app Finance (ex: solde insuffisant, caisse introuvable) —
-    // on le propage tel quel plutôt qu'un message générique.
+    // Message explicite renvoyé par l'app Finance (ex: solde insuffisant, caisse introuvable, plafond
+    // de la ligne de budget dépassé, budget non ouvert) — on le propage tel quel.
     const data = await res.json().catch(() => ({}) as { error?: string });
     throw new AppError(data.error || "Dépense refusée par l'app Finance", res.status);
   }
@@ -84,6 +91,8 @@ export async function createCashJournalDepense(payload: {
   return res.json() as Promise<{
     cashJournalEntry: { id: number | string; montant: number; solde: number };
     paiement?: { id: string; invoiceId: string };
+    budgetDepenseId?: string | null;
+    aRattacher?: boolean;
   }>;
 }
 

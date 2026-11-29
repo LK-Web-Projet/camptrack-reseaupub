@@ -7,6 +7,7 @@ import { X, Save, DollarSign } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { formatMoney } from "./lots/outils";
+import { etatLigneBudget, type InfosBudget } from "@/lib/business/budgetPaiement";
 
 const LIBELLES_MOYENS: Record<string, string> = {
     ESPECE: "Espèces",
@@ -48,6 +49,8 @@ export default function TransactionModal({
     const [cashRegisterId, setCashRegisterId] = useState("");
     const [cashRegisters, setCashRegisters] = useState<CashRegister[]>([]);
     const [loadingCashRegisters, setLoadingCashRegisters] = useState(false);
+    const [budget, setBudget] = useState<InfosBudget | null>(null);
+    const [ligneBudgetId, setLigneBudgetId] = useState("");
     const [loading, setLoading] = useState(false);
     // Garde synchrone contre le double-clic : `loading` n'est pris en compte qu'au rendu suivant, et
     // chaque envoi crée une dépense non annulable dans la caisse de l'app Finance.
@@ -69,7 +72,26 @@ export default function TransactionModal({
         })();
     }, [isOpen, apiClient]);
 
+    useEffect(() => {
+        if (!isOpen) return;
+        (async () => {
+            setBudget(null);
+            setLigneBudgetId("");
+            try {
+                const res = await apiClient(`/api/paiements/detail/${paiementId}/budget`);
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error);
+                setBudget(data);
+            } catch {
+                // Échec silencieux : on ne bloque pas le paiement pour une campagne dont le budget
+                // n'a pas pu être vérifié (contrairement au paiement groupé, qui lui l'exige).
+            }
+        })();
+    }, [isOpen, apiClient, paiementId]);
+
     if (!isOpen) return null;
+
+    const { ligneObligatoire, blocage } = etatLigneBudget(budget);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -108,6 +130,7 @@ export default function TransactionModal({
                     reference,
                     note,
                     cashRegisterId: parseInt(cashRegisterId, 10),
+                    ligneBudgetId: ligneObligatoire ? ligneBudgetId : undefined,
                 }),
             });
 
@@ -174,6 +197,32 @@ export default function TransactionModal({
                         <p className="text-xs text-gray-500 mt-1">Cette transaction sera enregistrée comme dépense dans cette caisse.</p>
                     </div>
 
+                    {blocage && (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-900/20 p-3 text-sm text-amber-800 dark:text-amber-300">
+                            {blocage}
+                        </div>
+                    )}
+
+                    {!blocage && ligneObligatoire && (
+                        <div>
+                            <label className="block text-sm font-medium mb-1">Ligne de budget</label>
+                            <select
+                                value={ligneBudgetId}
+                                onChange={(e) => setLigneBudgetId(e.target.value)}
+                                required
+                                className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 focus:ring-[#d61353]"
+                            >
+                                <option value="">Sélectionner une ligne...</option>
+                                {budget!.lignes.map((l) => (
+                                    // Une ligne qui ne couvre pas le montant saisi serait refusée par Proforma (plafond atteint)
+                                    <option key={l.id} value={l.id} disabled={l.reste < (parseFloat(montant) || 0)}>
+                                        {l.designation} ({l.budgetNumero}) — reste {formatMoney(l.reste)}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+
                     <div>
                         <label className="block text-sm font-medium mb-1">Moyen de paiement</label>
                         <select
@@ -219,7 +268,7 @@ export default function TransactionModal({
                         </button>
                         <button
                             type="submit"
-                            disabled={loading}
+                            disabled={loading || !!blocage || (ligneObligatoire && !ligneBudgetId)}
                             className="flex items-center gap-2 px-4 py-2 text-sm rounded-lg bg-[#d61353] hover:bg-[#b01044] text-white disabled:opacity-50 transition"
                         >
                             {loading ? "Enregistrement..." : (

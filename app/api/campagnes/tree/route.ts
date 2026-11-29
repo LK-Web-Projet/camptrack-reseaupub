@@ -17,6 +17,7 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get("status") || null;
     const clientId = searchParams.get("clientId") || null;
     const serviceId = searchParams.get("serviceId") || null;
+    const sansProforma = searchParams.get("sansProforma") === "1";
 
     const where: any = {};
     if (search) {
@@ -31,6 +32,7 @@ export async function GET(request: NextRequest) {
 
     // Superviseur (rôle restreint) : uniquement ses campagnes, actuelles ou passées
     where.AND = [filtreCampagnesVisibles(authCheck.user)];
+    if (sansProforma) where.AND.push({ OR: [{ id_proforma: null }, { id_proforma: "" }] });
 
     const rows = await prisma.campagne.findMany({
       where,
