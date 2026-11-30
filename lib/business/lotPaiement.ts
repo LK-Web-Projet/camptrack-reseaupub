@@ -184,7 +184,8 @@ export function lignesMtn(lot: LotExport): (string | number)[][] {
  */
 export function construireLotProforma(params: {
   lot: { reference: string; nom_campagne: string };
-  proformaId: string;
+  /** Absent si la campagne n'est liée à aucune proforma : le lot défalque directement la caisse */
+  proformaId?: string | null;
   cashRegisterId: number;
   ligneBudgetId?: string | null;
   comptableEmail: string;
@@ -197,7 +198,7 @@ export function construireLotProforma(params: {
   return {
     reference: lot.reference,
     ...(referenceOperateur?.trim() ? { referenceOperateur: referenceOperateur.trim() } : {}),
-    proformaId,
+    ...(proformaId ? { proformaId } : {}),
     cashRegisterId,
     ...(ligneBudgetId ? { ligneBudgetId } : {}),
     comptableEmail,

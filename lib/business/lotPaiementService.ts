@@ -259,12 +259,6 @@ export async function validerLot(params: {
   if (lot.statut !== "EN_ATTENTE") {
     throw new AppError(lot.statut === "PAYE" ? "Ce lot est déjà marqué payé" : "Ce lot est annulé", 400);
   }
-  if (!lot.campagne.id_proforma) {
-    throw new AppError(
-      "Cette campagne n'est liée à aucune proforma : liez-la depuis la fiche de la campagne avant de valider le lot.",
-      400
-    );
-  }
   // Un lot déjà enregistré dans Proforma mais pas ici (erreur locale après l'envoi) peut être revalidé :
   // Proforma reconnaît la référence et ne paie pas une seconde fois. On garde alors la caisse d'origine.
   const cashRegisterId = lot.cash_journal_entry_id && lot.cash_register_id ? lot.cash_register_id : params.cashRegisterId;
@@ -297,7 +291,7 @@ export async function validerLot(params: {
   const resultat = await enregistrerLotPaiement(
     construireLotProforma({
       lot: { reference: lot.reference, nom_campagne: lot.campagne.nom_campagne },
-      proformaId: lot.campagne.id_proforma,
+      proformaId: lot.campagne.id_proforma ?? undefined,
       cashRegisterId,
       ligneBudgetId,
       comptableEmail,

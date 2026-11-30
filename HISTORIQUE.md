@@ -5,6 +5,29 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-30 — Paiements groupés autorisés sans proforma liée
+
+**Pourquoi :** la validation d'un lot de paiement refusait tout net si la campagne n'était liée à
+aucune proforma (« Cette campagne n'est liée à aucune proforma : liez-la depuis la fiche de la
+campagne avant de valider le lot. »), alors que les paiements individuels acceptaient déjà ce cas
+(`proformaId` optionnel côté Proforma — le paiement défalque directement la caisse). En attendant que
+toutes les campagnes aient une proforma liée, ce blocage empêchait de payer des lots pourtant valides.
+
+- **`lib/business/lotPaiementService.ts`** (`validerLot`) : suppression du refus `400` quand
+  `campagne.id_proforma` est absent. Le lot est toujours envoyé à Proforma (`enregistrerLotPaiement`),
+  mais sans `proformaId` ni `ligneBudgetId` : Proforma défalque la caisse sans l'attacher à une
+  proforma ni à un budget (contrat déjà géré côté Proforma : `proformaId` optionnel dans le schéma Zod
+  de `/api/integration/cash-journal/lots-paiement`).
+- **`lib/business/lotPaiement.ts`** (`construireLotProforma`) et
+  **`lib/integrations/proformaClient.ts`** (`LotPaiementProformaPayload`) : `proformaId` devient
+  optionnel, omis du payload comme `ligneBudgetId` quand absent.
+- **`components/paiements/lots/ValiderLotModal.tsx`** : suppression du blocage spécifique « sans
+  proforma » — on réutilise `etatLigneBudget` seul (même logique que `TransactionModal.tsx` pour les
+  paiements individuels : une campagne sans proforma, ou sans budget géré, n'a pas de champ ligne de
+  budget et n'est jamais bloquée). Messages de confirmation/résumé adaptés selon la présence ou non
+  d'une proforma.
+
+---
 ## 2026-11-30 — Protection anti-double-paiement des paiements individuels
 
 **Pourquoi :** un paiement individuel pouvait être payé deux fois lors d'une coupure réseau, d'un

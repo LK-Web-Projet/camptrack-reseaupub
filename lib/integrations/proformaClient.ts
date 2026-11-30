@@ -214,7 +214,8 @@ export interface LotPaiementProformaPayload {
   /** Référence du lot, unique et stable : clé anti-doublon côté Proforma (même valeur à chaque essai) */
   reference: string;
   referenceOperateur?: string;
-  proformaId: string;
+  /** Absent si la campagne n'est liée à aucune proforma : Proforma défalque directement la caisse */
+  proformaId?: string;
   cashRegisterId: number;
   /** Obligatoire si la campagne a un budget, absent sinon */
   ligneBudgetId?: string;
