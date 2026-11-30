@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import AddMaterielCaseModal from "@/components/prestataires/AddMaterielCaseModal";
 import UpdateCampaignPhotoModal from "@/components/campagnes/UpdateCampaignPhotoModal";
 import QuickAddPrestataireModal from "./QuickAddPrestataireModal";
+import CompleterChampsPrestataireModal, { lireChampsACompleter, type ChampACompleter } from "./CompleterChampsPrestataireModal";
 import GraviteBadge from "@/components/prestataires/GraviteBadge";
 import UnassignPrestataireModal from "@/components/campagnes/UnassignPrestataireModal";
 import DownloadReportButton from "@/components/reports/DownloadReportButton";
@@ -193,6 +194,8 @@ export default function DetailCampagne({ id }: { id: string }) {
   // s'ils sont sélectionnés, le service leur est ajouté en secondaire avant l'affectation.
   const [prestatairesCompatibles, setPrestatairesCompatibles] = useState<PrestataireListItem[] | null>(null);
   const [showCompatibles, setShowCompatibles] = useState(false);
+  // Prestataire dont des champs obligatoires manquent pour le service de la campagne : saisis sur place.
+  const [aCompleterChamps, setACompleterChamps] = useState<{ prestataire: PrestataireListItem; champs: ChampACompleter[] } | null>(null);
   const [isAssignDialogOpen, setIsAssignDialogOpen] = useState(false);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -376,13 +379,14 @@ export default function DetailCampagne({ id }: { id: string }) {
         });
         if (!r.ok) {
           const e = await r.json().catch(() => ({}));
+          const champs = lireChampsACompleter(r.status, e);
+          if (champs) {
+            // L'affectation reprend après la saisie (les services déjà ajoutés ne posent pas problème).
+            setACompleterChamps({ prestataire: p, champs });
+            return;
+          }
           throw new Error(e?.error || `Impossible d'ajouter le service à ${p.nom} ${p.prenom}`);
         }
-      }
-      if (aCompleter.length > 0) {
-        // Ils couvrent maintenant le service : ils rejoignent la liste principale.
-        setPrestatairesCompatibles(null);
-        setPrestataires([]);
       }
 
       // 2. Affecter
@@ -410,6 +414,8 @@ export default function DetailCampagne({ id }: { id: string }) {
       if (!res.ok) {
         const errorMessage = body?.error || body?.message || `Erreur ${res.status}`;
         console.log(`[Assignment] Error message: ${errorMessage}`);
+        // Le service a quand même été ajouté : ces prestataires passent dans la liste principale.
+        if (aCompleter.length > 0) await Promise.all([fetchPrestataires(), fetchPrestatairesCompatibles()]);
         throw new Error(errorMessage);
       }
       
@@ -424,6 +430,13 @@ export default function DetailCampagne({ id }: { id: string }) {
         });
       }
       
+      if (aCompleter.length > 0) {
+        // Listes rechargées à la prochaine ouverture : ces prestataires couvrent maintenant le service.
+        setPrestatairesCompatibles(null);
+        setShowCompatibles(false);
+        setPrestataires([]);
+      }
+
       // Attendre un peu avant de refetch pour que la DB soit à jour
       await new Promise(r => setTimeout(r, 500));
       await fetchCampagne();
@@ -1268,6 +1281,19 @@ export default function DetailCampagne({ id }: { id: string }) {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Champs obligatoires manquants pour le service de la campagne */}
+      {aCompleterChamps && campagne.service?.id_service && (
+        <CompleterChampsPrestataireModal
+          key={aCompleterChamps.prestataire.id_prestataire}
+          prestataire={aCompleterChamps.prestataire}
+          idService={campagne.service.id_service}
+          nomService={campagne.service.nom ?? ""}
+          champs={aCompleterChamps.champs}
+          onClose={() => setACompleterChamps(null)}
+          onComplete={() => { setACompleterChamps(null); performAssign(); }}
+        />
       )}
 
       {/* Avertissement : incident(s) grave(s) signalé(s) sur un prestataire sélectionné */}

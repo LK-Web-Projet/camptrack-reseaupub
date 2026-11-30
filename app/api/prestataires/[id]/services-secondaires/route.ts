@@ -1,15 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
-import { validateDonnees } from "@/lib/validation/champsDynamiquesSchemas";
+import { champsACompleter, validateDonnees } from "@/lib/validation/champsDynamiquesSchemas";
 import { preparerServicesPrestataire, filtrerDonnees } from "@/lib/business/servicesPrestataire";
 
 // POST /api/prestataires/[id]/services-secondaires — ajoute UN service secondaire à un prestataire
 // existant (utilisé depuis l'affectation à une campagne : « ajouter ce service et affecter »).
 // Mêmes règles que la fiche : même famille que le service principal, champs personnalisés
-// obligatoires du service ajouté déjà renseignés (sinon il faut passer par la fiche).
+// obligatoires renseignés. S'il en manque, la réponse 400 les liste (details.code =
+// "CHAMPS_A_COMPLETER") et le même appel peut être renvoyé avec leurs valeurs dans `donnees`. Seuls ces
+// champs sont acceptés : modifier une valeur déjà valide reste réservé à la fiche (prestataires.modification).
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -40,16 +43,48 @@ export async function POST(
     const { secondaires, champs } = await preparerServicesPrestataire(prisma, prestataire.id_service, idsSecondaires);
 
     const donnees = filtrerDonnees(prestataire.donnees as Record<string, unknown> | null, champs);
-    const validation = validateDonnees(champs, donnees);
+    const manquants = champsACompleter(champs, donnees);
+    const saisie = body?.donnees && typeof body.donnees === "object" && !Array.isArray(body.donnees) ? body.donnees : {};
+    const complements = filtrerDonnees(saisie, manquants.map((m) => m.champ));
+    const validation = validateDonnees(champs, { ...donnees, ...complements });
     if (!validation.success) {
       throw new AppError(
-        `Complétez d'abord la fiche de ${prestataire.nom} ${prestataire.prenom} : ${validation.error}`,
-        400
+        `Informations à compléter pour ${prestataire.nom} ${prestataire.prenom} : ${validation.error}`,
+        400,
+        {
+          code: "CHAMPS_A_COMPLETER",
+          champs: manquants.map(({ champ, valeur_proposee }) => ({
+            id_champ_prestataire: champ.id_champ_prestataire,
+            cle: champ.cle,
+            label: champ.label,
+            type_champ: champ.type_champ,
+            unite: champ.unite,
+            obligatoire: champ.obligatoire,
+            ordre: champ.ordre,
+            options: champ.options,
+            actif: champ.actif,
+            valeur_proposee,
+          })),
+        }
       );
     }
 
-    await prisma.prestataireServiceSecondaire.create({
-      data: { id_prestataire: id, id_service: idService },
+    // Fiche complétée et service ajouté ensemble, ou rien. Les autres valeurs de `donnees` sont conservées.
+    await prisma.$transaction(async (tx) => {
+      if (Object.keys(complements).length > 0) {
+        await tx.prestataire.update({
+          where: { id_prestataire: id },
+          data: {
+            donnees: {
+              ...((prestataire.donnees as Record<string, unknown> | null) ?? {}),
+              ...filtrerDonnees(validation.data, manquants.map((m) => m.champ)),
+            } as Prisma.InputJsonValue,
+          },
+        });
+      }
+      await tx.prestataireServiceSecondaire.create({
+        data: { id_prestataire: id, id_service: idService },
+      });
     });
 
     const service = secondaires.find((s) => s.id_service === idService);
