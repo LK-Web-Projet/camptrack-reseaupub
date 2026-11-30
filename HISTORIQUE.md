@@ -5,6 +5,46 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-29 — Proforma obligatoire à la création d'une campagne
+
+**Pourquoi :** des campagnes sans proforma liée existent déjà en base (créées avant cette règle) et doivent
+rester payables normalement (paiement direct en caisse via l'API Proforma, sans ligne de budget) — on ne
+bloque donc pas les paiements. En revanche, pour toute **nouvelle** campagne, l'utilisateur veut que la
+proforma soit obligatoire dès la création plutôt que de laisser la situation se reproduire.
+
+- `campagneCreateSchema.id_proforma` (`lib/validation/campagneSchemas.ts`) : passé de
+  `optional().allow(null, '')` à `required()`. `campagneUpdateSchema` inchangé (une campagne existante
+  reste modifiable sans forcer l'ajout d'une proforma a posteriori).
+- `AddCampagne.tsx` : champ « Proforma liée » (label « optionnel » retiré) rendu obligatoire côté formulaire
+  (`Yup.string().required(...)`), même pattern que les champs client/lieu/service.
+- Paiement individuel (`POST /api/paiements/detail/[id]/transactions`) : pas de blocage ajouté ici — une
+  campagne existante sans proforma continue de fonctionner comme avant ce changement.
+
+---
+## 2026-11-29 (suite) — Ligne de budget sur les paiements individuels, alerte « Sans proforma »
+
+**Pourquoi :** le choix d'une ligne de budget n'existait que pour les paiements groupés (lots). Pour un
+paiement individuel sur une campagne au budget géré, il fallait la même traçabilité (ligne de budget,
+email du comptable) sans pour autant bloquer les campagnes existantes qui n'ont pas de proforma.
+
+- **Paiement individuel** (`app/api/paiements/detail/[id]/transactions/route.ts`,
+  `lib/validation/paiementSchemas.ts`, `lib/integrations/proformaClient.ts`,
+  `components/paiements/TransactionModal.tsx`) : `ligneBudgetId` optionnel, obligatoire seulement si la
+  campagne a un budget géré avec des lignes utilisables ; email du compte requis dans ce cas (même règle
+  que `lots/[id]/valider`). Aucun blocage ajouté sur l'absence de proforma — comportement inchangé pour
+  les campagnes existantes sans proforma.
+- **Logique partagée** (`lib/business/budgetPaiement.ts`, testée) : `etatLigneBudget` (obligatoire/bloqué
+  selon budget et lignes dispo) et `versModePaiementProforma` (conversion du code local vers le code
+  Proforma), extraites de la duplication entre `TransactionModal` et `ValiderLotModal`.
+- **Alerte « Sans proforma »** (`components/campagnes/AlerteSansProforma.tsx`, badge clignotant via
+  `animate-pulse`) : affichée dans `CampagneTreeTable`, `CampagneLotPicker`, et en bannière sur
+  `DetailCampagne` (bouton « Lier une proforma »). Compteur cliquable sur le dashboard
+  (`app/api/statistiques/route.ts` → `campagnes.sansProforma`, `CampagnesStatus.tsx`), filtre
+  `?sansProforma=1` sur `GET /api/campagnes/tree`.
+- **Nouvelle campagne** (`lib/validation/campagneSchemas.ts`, `AddCampagne.tsx`) : proforma désormais
+  obligatoire à la création (pas pour les campagnes existantes, ni à la modification).
+
+---
 ## 2026-11-27 — Date d'expiration des documents prestataire, recherche des paiements groupés, prévention des doublons
 
 **Pourquoi :** l'utilisateur veut suivre l'expiration de chaque document d'un prestataire (permis,

@@ -36,7 +36,10 @@ export const campagneCreateSchema = Joi.object({
     'any.required': 'Date de fin requise'
   }),
   id_superviseur: Joi.string().optional().allow(null),
-  id_proforma: Joi.string().optional().allow(null, ''),
+  id_proforma: Joi.string().required().messages({
+    'any.required': 'Proforma requise : impossible de créer une campagne sans proforma liée',
+    'string.empty': 'Proforma requise : impossible de créer une campagne sans proforma liée'
+  }),
   image_couverture: Joi.string().uri().optional().allow('', null)
 })
 

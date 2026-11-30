@@ -6,20 +6,7 @@ import { X, CheckCircle } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { formatMoney } from "./outils";
-
-interface LigneBudget {
-  id: string;
-  budgetNumero: string;
-  designation: string;
-  categorie: string;
-  reste: number;
-}
-
-interface InfosBudget {
-  proforma: { id: string; numero: string | null } | null;
-  aBudget: boolean;
-  lignes: LigneBudget[];
-}
+import { etatLigneBudget, type InfosBudget } from "@/lib/business/budgetPaiement";
 
 interface Props {
   lot: {
@@ -77,17 +64,16 @@ export default function ValiderLotModal({ lot, onClose, onSuccess }: Props) {
     })();
   }, [apiClient, lot.id_lot]);
 
-  // Raison pour laquelle le lot ne peut pas partir, affichée à la place du choix de ligne
+  // Raison pour laquelle le lot ne peut pas partir, affichée à la place du choix de ligne. Un lot
+  // (contrairement au paiement individuel) exige toujours une proforma liée à la campagne.
+  const { ligneObligatoire, blocage: blocageBudget } = etatLigneBudget(budget);
   const blocage = erreurBudget
     ? erreurBudget
     : !budget
       ? null
       : !budget.proforma
         ? "Cette campagne n'est liée à aucune proforma : liez-la depuis la fiche de la campagne avant de valider le lot."
-        : budget.aBudget && budget.lignes.length === 0
-          ? "Le budget de cette campagne n'est pas encore validé, ou il est clôturé, dans Proforma : aucun paiement n'est possible pour le moment."
-          : null;
-  const ligneObligatoire = !!budget?.aBudget;
+        : blocageBudget;
   const pret = !!budget && !blocage && (!ligneObligatoire || !!ligneBudgetId);
 
   const valider = async (e: React.FormEvent) => {

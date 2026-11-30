@@ -94,6 +94,7 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
       id_client: Yup.string().required("Client obligatoire"),
       id_lieu: Yup.string().required("Lieu obligatoire"),
       id_service: Yup.string().required("Service obligatoire"),
+      id_proforma: Yup.string().required("Proforma obligatoire : impossible de créer une campagne sans proforma liée"),
       quantite_service: Yup.number().typeError("Nombre requis").positive("Doit être positif").nullable(),
       nbr_prestataire: Yup.number().typeError("Nombre requis").nullable(),
     }),
@@ -221,7 +222,7 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
                 </div>
 
                 <div>
-                  <label className={labelCls}>Proforma liée (optionnel)</label>
+                  <label className={labelCls}>Proforma liée</label>
                   <Select value={formik.values.id_proforma} onValueChange={v => formik.setFieldValue("id_proforma", v)}>
                     <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder={proformasError ? "Indisponible" : "Sélectionner"} /></SelectTrigger>
                     <SelectContent>
@@ -242,6 +243,7 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
                     </SelectContent>
                   </Select>
                   {proformasError && <p className={errCls}>Impossible de charger les proformas (app proforma indisponible).</p>}
+                  {formik.touched.id_proforma && formik.errors.id_proforma && <p className={errCls}>{formik.errors.id_proforma}</p>}
                 </div>
 
                 <div>

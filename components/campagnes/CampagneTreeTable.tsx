@@ -13,12 +13,14 @@ import DeleteCampagneModal from "@/components/campagnes/DeleteCampagne";
 import RapportJournalierModal from "@/components/campagnes/RapportJournalierModal";
 import { Input } from "@/components/ui/input";
 import { Paginate } from "@/components/Paginate";
+import AlerteSansProforma from "@/components/campagnes/AlerteSansProforma";
 
 interface CampagneNode {
   id_campagne: string;
   nom_campagne: string;
   numero_campagne?: string | null;
   id_superviseur?: string | null;
+  id_proforma?: string | null;
   date_debut?: string;
   date_fin?: string;
   status?: string;
@@ -66,6 +68,7 @@ export default function CampagneTreeTable() {
   const statusFromUrl = searchParam?.get("status") || "";
   const clientFromUrl = searchParam?.get("clientId") || "";
   const serviceFromUrl = searchParam?.get("serviceId") || "";
+  const sansProformaFromUrl = searchParam?.get("sansProforma") === "1";
   const viewFromUrl = (searchParam?.get("view") || "recent") as "recent" | "all";
 
   const router = useRouter();
@@ -88,6 +91,7 @@ export default function CampagneTreeTable() {
       if (statusFromUrl) params.set('status', statusFromUrl);
       if (clientFromUrl) params.set('clientId', clientFromUrl);
       if (serviceFromUrl) params.set('serviceId', serviceFromUrl);
+      if (sansProformaFromUrl) params.set('sansProforma', '1');
 
       const res = await apiClient(`/api/campagnes/tree?${params.toString()}`);
       if (!res.ok) {
@@ -105,9 +109,9 @@ export default function CampagneTreeTable() {
     } finally {
       setLoading(false);
     }
-  }, [apiClient, page, searchFromUrl, statusFromUrl, clientFromUrl, serviceFromUrl, viewFromUrl]);
+  }, [apiClient, page, searchFromUrl, statusFromUrl, clientFromUrl, serviceFromUrl, sansProformaFromUrl, viewFromUrl]);
 
-  useEffect(() => { fetchTree(); }, [fetchTree, page, searchFromUrl, statusFromUrl, clientFromUrl, serviceFromUrl, viewFromUrl]);
+  useEffect(() => { fetchTree(); }, [fetchTree, page, searchFromUrl, statusFromUrl, clientFromUrl, serviceFromUrl, sansProformaFromUrl, viewFromUrl]);
 
   // Load clients for filter
   useEffect(() => {
@@ -235,6 +239,7 @@ export default function CampagneTreeTable() {
               <div>
                 <div className="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-2">
                   <Link href={`/dashboard/campagnes/${node.id_campagne}`} className="hover:underline">{node.nom_campagne}</Link>
+                  {!node.id_proforma && <AlerteSansProforma compact />}
                 </div>
                 {node.numero_campagne && <p className="text-xs font-mono text-gray-400">{node.numero_campagne}</p>}
                 {node.client?.entreprise && <p className="text-xs text-gray-400">{node.client.entreprise}</p>}
@@ -303,6 +308,7 @@ export default function CampagneTreeTable() {
               <div>
                 <div className="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-2">
                   <Link href={`/dashboard/campagnes/${desc.id_campagne}`} className="hover:underline">{desc.nom_campagne}</Link>
+                  {!desc.id_proforma && <AlerteSansProforma compact />}
                 </div>
                 {desc.numero_campagne && <p className="text-xs font-mono text-gray-400">{desc.numero_campagne}</p>}
                 {desc.client?.entreprise && <p className="text-xs text-gray-400">{desc.client.entreprise}</p>}

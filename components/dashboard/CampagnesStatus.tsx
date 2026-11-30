@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Megaphone, ArrowUpRight } from "lucide-react";
+import { Megaphone, ArrowUpRight, AlertTriangle } from "lucide-react";
 
 interface Props {
     parStatus: Record<string, number>;
+    /** Nombre de campagnes sans proforma liée (paiements groupés et budget par ligne indisponibles) */
+    sansProforma?: number;
 }
 
 const STATUSES = [
@@ -46,7 +48,7 @@ const STATUSES = [
     },
 ];
 
-export default function CampagnesStatus({ parStatus }: Props) {
+export default function CampagnesStatus({ parStatus, sansProforma = 0 }: Props) {
     const total = Object.values(parStatus).reduce((sum, n) => sum + n, 0);
 
     return (
@@ -117,6 +119,21 @@ export default function CampagnesStatus({ parStatus }: Props) {
                         );
                     })}
                 </div>
+
+                {sansProforma > 0 && (
+                    <Link
+                        href="/dashboard/campagnes?sansProforma=1"
+                        className="group mt-3.5 p-3 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50/60 dark:bg-red-900/20 hover:bg-red-50 dark:hover:bg-red-900/30 transition flex items-center justify-between gap-2"
+                    >
+                        <span className="flex items-center gap-2 text-xs font-bold text-red-700 dark:text-red-300">
+                            <AlertTriangle className="w-3.5 h-3.5 animate-pulse" />
+                            Sans proforma liée
+                        </span>
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300">
+                            {sansProforma}
+                        </span>
+                    </Link>
+                )}
             </div>
 
             {/* Barre de répartition globale */}

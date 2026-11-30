@@ -20,6 +20,7 @@ export async function GET(request: NextRequest) {
             servicesCount,
             campagnesByStatus,
             campagnesByType,
+            campagnesSansProformaCount,
             prestatairesDisponibles,
             prestatairesIndisponibles,
             prestatairesActifs,
@@ -45,6 +46,9 @@ export async function GET(request: NextRequest) {
                 _count: {
                     type_campagne: true
                 }
+            }),
+            prisma.campagne.count({
+                where: { OR: [{ id_proforma: null }, { id_proforma: "" }] }
             }),
             prisma.prestataire.count({
                 where: { disponible: true }
@@ -88,7 +92,8 @@ export async function GET(request: NextRequest) {
                         acc[curr.type_campagne] = curr._count?.type_campagne ?? 0;
                     }
                     return acc;
-                }, {} as Record<string, number>)
+                }, {} as Record<string, number>),
+                sansProforma: campagnesSansProformaCount
             },
             prestataires: {
                 total: prestatairesCount,

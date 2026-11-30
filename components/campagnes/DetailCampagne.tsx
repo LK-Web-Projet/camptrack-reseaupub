@@ -30,6 +30,8 @@ import EndAssignmentModal from "@/components/campagnes/EndAssignmentModal";
 import PrestataireMaterielsModal from "@/components/paiements/PrestataireMaterielsModal";
 import AssignEquitrackEquipementModal from "@/components/campagnes/AssignEquitrackEquipementModal";
 import CoverImageManager from "@/components/common/CoverImageManager";
+import EditCampagneModal from "@/components/campagnes/EditCampagne";
+import AlerteSansProforma from "@/components/campagnes/AlerteSansProforma";
 import { getServiceCoverImage } from "@/lib/pdf-service-map";
 
 interface Client { id_client?: string; nom?: string; prenom?: string; entreprise?: string | null; contact?: string | null; mail?: string | null; }
@@ -184,6 +186,7 @@ export default function DetailCampagne({ id }: { id: string }) {
   // Prestataires sélectionnés ayant un incident GRAVE en cours — non-null = dialogue d'avertissement affiché.
   const [graveWarningList, setGraveWarningList] = useState<PrestataireListItem[] | null>(null);
   const [isRenewModalOpen, setIsRenewModalOpen] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [prestataires, setPrestataires] = useState<PrestataireListItem[]>([]);
   const [selectedPrestataires, setSelectedPrestataires] = useState<string[]>([]);
   // Prestataires de la même famille de services qui ne couvrent pas encore celui de la campagne :
@@ -593,6 +596,27 @@ export default function DetailCampagne({ id }: { id: string }) {
           </div>
         </div>
       </div>
+
+      {/* Bannière proforma manquante — bloque les paiements de lot et le budget par ligne (cf. point 1) */}
+      {!campagne.id_proforma && (
+        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/50 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlerteSansProforma />
+            <p className="text-sm text-red-700 dark:text-red-300">
+              Cette campagne n&apos;est liée à aucune proforma : les paiements groupés et le suivi par ligne de budget sont indisponibles.
+            </p>
+          </div>
+          {peutModifierCampagne(campagne.id_superviseur) && (
+            <button
+              onClick={() => setIsEditModalOpen(true)}
+              className="shrink-0 flex items-center gap-1.5 bg-red-600 hover:bg-red-700 text-white px-3 h-8 rounded-lg text-xs font-medium transition"
+            >
+              <LinkIcon className="w-3.5 h-3.5" />
+              Lier une proforma
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Image de couverture du rapport de campagne */}
       <CoverImageManager
@@ -1406,6 +1430,15 @@ export default function DetailCampagne({ id }: { id: string }) {
             contact: a.prestataire.contact || "",
             disponible: true,
           })) || []}
+        />
+      )}
+
+      {isEditModalOpen && campagne && (
+        <EditCampagneModal
+          isOpen={isEditModalOpen}
+          campagne={campagne as any}
+          onClose={() => setIsEditModalOpen(false)}
+          onEditCampagne={() => { setIsEditModalOpen(false); fetchCampagne(); }}
         />
       )}
     </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, RefreshCw, Search, X } from "lucide-react";
+import AlerteSansProforma from "@/components/campagnes/AlerteSansProforma";
 
 export interface CampagneOption {
   id_campagne: string;
@@ -9,6 +10,7 @@ export interface CampagneOption {
   numero_campagne?: string | null;
   date_debut?: string | null;
   id_campagne_parent?: string | null;
+  id_proforma?: string | null;
   service?: { nom: string } | null;
   client?: { nom?: string | null; prenom?: string | null; entreprise?: string | null } | null;
 }
@@ -153,6 +155,7 @@ export default function CampagneLotPicker({
       {estRenouvellement && <RefreshCw className="w-3 h-3 text-amber-500 shrink-0" />}
       <BadgeService nom={c.service?.nom} />
       <span className="truncate">{c.nom_campagne}</span>
+      {!c.id_proforma && <AlerteSansProforma compact />}
       <span className="ml-auto shrink-0 text-[11px] text-gray-400 font-normal">
         {c.numero_campagne || fmtDate(c.date_debut)}
       </span>
@@ -173,6 +176,7 @@ export default function CampagneLotPicker({
             <BadgeService nom={selection.service?.nom} />
             {selection.id_campagne_parent && <RefreshCw className="w-3 h-3 text-amber-500 shrink-0" />}
             <span className="truncate text-gray-900 dark:text-white">{selection.nom_campagne}</span>
+            {!selection.id_proforma && <AlerteSansProforma compact />}
           </>
         ) : (
           <span className={allowClear ? "text-gray-700 dark:text-gray-200" : "text-gray-400"}>
