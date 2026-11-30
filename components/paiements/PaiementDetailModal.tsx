@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/app/context/AuthContext";
-import { X, CreditCard, Calendar, Plus, History } from "lucide-react";
+import { X, CreditCard, Plus, History, AlertTriangle, RotateCcw } from "lucide-react";
+import { toast } from "react-toastify";
+import { useConfirm } from "@/components/providers/ConfirmProvider";
 import TransactionModal from "./TransactionModal";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
@@ -30,6 +32,8 @@ interface PaiementDetail {
     sanction_montant: number;
     statut: "EN_ATTENTE" | "PARTIEL" | "PAYE" | "ANNULE";
     transactions: Transaction[];
+    // Anti-double-paiement : tentative EN_ATTENTE sur ce paiement, à vérifier avant d'en créer une autre
+    tentatives?: { id_tentative: string; donnees_proforma: { montant?: number; cashRegisterId?: number }; motif: string | null }[];
     affectation: {
         campagne: {
             nom_campagne: string;
@@ -49,9 +53,11 @@ export default function PaiementDetailModal({
     paiementId,
 }: PaiementDetailModalProps) {
     const { apiClient } = useAuth();
+    const confirmer = useConfirm();
     const [paiement, setPaiement] = useState<PaiementDetail | null>(null);
     const [loading, setLoading] = useState(true);
     const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
+    const [reprenant, setReprenant] = useState(false);
 
     const fetchDetails = async () => {
         setLoading(true);
@@ -86,6 +92,34 @@ export default function PaiementDetailModal({
 
     const totalPaye = paiement?.transactions.reduce((acc, t) => acc + t.montant, 0) || 0;
     const resteAPayer = (paiement?.paiement_final || 0) - totalPaye;
+    const tentativeEnAttente = paiement?.tentatives?.[0];
+
+    const handleReprendre = async () => {
+        if (!paiement || !tentativeEnAttente) return;
+        const montant = tentativeEnAttente.donnees_proforma?.montant;
+        const caisse = tentativeEnAttente.donnees_proforma?.cashRegisterId;
+        if (!(await confirmer({
+            titre: "Reprendre ce paiement",
+            message: [
+                `Montant ${montant ?? "?"}, caisse ${caisse ?? "?"}.`,
+                "S'il est déjà enregistré dans Proforma, il ne sera pas payé une deuxième fois. Sinon, il sera enregistré maintenant.",
+            ].join("\n"),
+            libelleConfirmer: "Reprendre ce paiement",
+            libelleAnnuler: "Retour",
+        }))) return;
+        try {
+            setReprenant(true);
+            const res = await apiClient(`/api/paiements/detail/${paiement.id_paiement}/tentatives/${tentativeEnAttente.id_tentative}/reprendre`, { method: "POST" });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
+            toast.success(body?.message || "Transaction enregistrée");
+            await fetchDetails();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Erreur lors de la reprise du paiement");
+        } finally {
+            setReprenant(false);
+        }
+    };
 
     return (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -131,9 +165,28 @@ export default function PaiementDetailModal({
                             </div>
                         </div>
 
+                        {/* Tentative à vérifier : pas de bouton pour l'abandonner ou la supprimer (on ne sait pas si
+                            l'argent est sorti), seulement la reprendre avec exactement les mêmes données. */}
+                        {tentativeEnAttente && (
+                            <div className="flex items-center justify-between gap-3 rounded-xl border border-orange-200 dark:border-orange-900/50 bg-orange-50 dark:bg-orange-900/20 p-4">
+                                <span className="flex items-center gap-2 text-sm font-medium text-orange-700 dark:text-orange-300 animate-pulse">
+                                    <AlertTriangle className="w-4 h-4" />
+                                    Paiement à vérifier : la réponse de Proforma n&apos;est pas sûre.
+                                </span>
+                                <button
+                                    onClick={handleReprendre}
+                                    disabled={reprenant}
+                                    className="shrink-0 flex items-center gap-2 px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-lg transition shadow-sm text-sm disabled:opacity-50"
+                                >
+                                    <RotateCcw className="w-4 h-4" />
+                                    Reprendre ce paiement
+                                </button>
+                            </div>
+                        )}
+
                         {/* Actions */}
                         <div className="flex justify-end">
-                            {resteAPayer > 0 && (
+                            {resteAPayer > 0 && !tentativeEnAttente && (
                                 <button
                                     onClick={() => setIsTransactionModalOpen(true)}
                                     className="flex items-center gap-2 px-4 py-2 bg-[#d61353] hover:bg-[#b01044] text-white rounded-lg transition shadow-sm"

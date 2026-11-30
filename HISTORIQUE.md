@@ -5,6 +5,40 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-30 — Protection anti-double-paiement des paiements individuels
+
+**Pourquoi :** un paiement individuel pouvait être payé deux fois lors d'une coupure réseau, d'un
+double-clic, d'une page rechargée en plein envoi, ou d'une erreur locale après l'enregistrement
+réussi côté Proforma (aucune trace locale, mais la dépense existait déjà en caisse). Les paiements
+groupés avaient déjà ce risque limité par le lot ; les paiements individuels n'avaient aucune protection.
+
+- **`TentativePaiement`** (migration `20261130141458_ajout_tentative_paiement`, additive) : une
+  tentative est enregistrée EN_ATTENTE avant tout appel à Proforma, avec le JSON exact envoyé
+  (`donnees_proforma`, `referencePaiement = "CT-" + id_tentative`). Une seule tentative EN_ATTENTE par
+  paiement (index unique partiel ajouté à la main dans la migration).
+- **`lib/business/tentativePaiement.ts`** : `creerTentative` (verrouille le paiement en base — `FOR
+  UPDATE` —, revalide, crée la tentative, commit avant tout appel réseau) → `executerTentative` (envoie
+  `donnees_proforma` tel quel, jamais recalculé, délai 45 s, interprète la réponse : enregistré → finalise,
+  refusé/annulé → statut définitif, données différentes → reste EN_ATTENTE + alerte, tout le reste →
+  résultat non sûr, reste EN_ATTENTE) → `finaliser` (crée la Transaction locale une seule fois, même
+  après une reprise).
+- **`lib/integrations/proformaClient.ts`** : `createCashJournalDepense` ajoute `referencePaiement`,
+  délai 45 s, renvoie un résultat typé (`enregistre`/`refuse`/`annule`/`donnees_differentes`/`inconnu`)
+  au lieu de lancer la même erreur pour tous les cas.
+- **Routes** : `POST /api/paiements/detail/[id]/transactions` accepte `cleFormulaire` (UUID créé par le
+  navigateur), retrouve/reprend une tentative existante par cette clé, renvoie `etatTentative` sur toute
+  erreur ; nouvelle route `POST .../tentatives/[id]/reprendre`. Les routes de liste et de détail
+  renvoient la tentative EN_ATTENTE.
+- **Blocage tant qu'une tentative est EN_ATTENTE** (même règle que pour un lot) : création d'un lot
+  (`creerLot`, verrous `FOR UPDATE` triés par id croissant), suppression du paiement (`DELETE
+  .../detail/[id]`), et modification/suppression par la vérification matérielle
+  (`exigerPaiementModifiable`).
+- **`TransactionModal.tsx`** : `cleFormulaire` créée à l'ouverture, conservée pour tous les essais
+  (changée seulement après succès, refus ou annulation) ; après une réponse non sûre, champs verrouillés
+  et bouton « Reprendre ce paiement ». Badge « Paiement à vérifier » + bouton de reprise dans
+  `PaiementTable` et `PaiementDetailModal`.
+
+---
 ## 2026-11-30 — Affectation bloquée par des champs prestataire manquants
 
 **Pourquoi :** affecter un prestataire d'un autre service compatible (services sans véhicule) était refusé

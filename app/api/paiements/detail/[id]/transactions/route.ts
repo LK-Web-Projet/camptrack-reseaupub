@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
@@ -8,174 +9,140 @@ import {
     type TransactionCreate,
 } from "@/lib/validation/paiementSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
-import { createCashJournalDepense } from "@/lib/integrations/proformaClient";
 import {
-    calculerStatut,
-    verifierMontantTransaction,
     verrouillerPaiement,
     deverrouillerPaiement,
 } from "@/lib/business/paiement";
-import { versModePaiementProforma } from "@/lib/business/budgetPaiement";
-import { lotOuvertDuPaiement } from "@/lib/business/lotPaiementService";
+import {
+    creerTentative,
+    executerTentative,
+    interpreterTentative,
+    type DonneesProforma,
+} from "@/lib/business/tentativePaiement";
+import type { TentativePaiement } from "@prisma/client";
 
-// POST /api/paiements/[id]/transactions - Ajouter une transaction
+// POST /api/paiements/[id]/transactions - Ajouter une transaction (protégée contre le double paiement)
 export async function POST(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) {
+    const { id } = await params;
+    let cleFormulaire: string | undefined;
     try {
         const authCheck = await requireRoles(request, ROLES.paiements.ecriture);
         if (!authCheck.ok) return authCheck.response;
 
-        const { id } = await params;
         const body = await request.json();
-
-        // Valider les données
         const validation = validateData(transactionCreateSchema, body);
         if (!validation.success) {
             throw new AppError(validation.error, 400);
         }
+        const data = validation.data as TransactionCreate;
+        cleFormulaire = data.cleFormulaire;
+        const comptableEmail = authCheck.user.email as string | undefined;
 
-        // Une seule transaction à la fois par paiement : un double-clic ou deux utilisateurs
-        // simultanés créeraient sinon deux dépenses de caisse non annulables.
+        // Garde-fou local en plus de la base/Proforma : évite des appels inutiles en cas de double-clic.
         if (!verrouillerPaiement(id)) {
             throw new AppError("Une transaction est déjà en cours d'enregistrement pour ce paiement. Patientez puis rechargez.", 409);
         }
-
-        const comptableEmail = authCheck.user.email as string | undefined;
-
         try {
-            return await ajouterTransaction(id, validation.data as TransactionCreate, authCheck.user.id_user, comptableEmail);
+            return await ajouterTransaction(id, data, authCheck.user.id_user, comptableEmail);
         } finally {
             deverrouillerPaiement(id);
         }
     } catch (error) {
-        return handleApiError(error);
+        return reponseErreurAvecEtatTentative(error, cleFormulaire);
     }
 }
 
 async function ajouterTransaction(id: string, data: TransactionCreate, userId: string, comptableEmail: string | undefined) {
-    const { montant, moyen_paiement, reference, note, cashRegisterId, ligneBudgetId } = data;
+    const { montant, moyen_paiement, reference, note, cashRegisterId, ligneBudgetId, cleFormulaire } = data;
 
-    // 1. Récupérer le paiement (avec de quoi construire le libellé de la dépense de caisse :
-    // nom du prestataire + campagne, via l'affectation — PaiementPrestataire n'a pas de relation
-    // directe vers campagne/prestataire, contrairement à MaterielsCase)
-    const paiement = await prisma.paiementPrestataire.findUnique({
-        where: { id_paiement: id },
-        include: {
-            transactions: { select: { montant: true } },
-            affectation: {
-                include: {
-                    campagne: { select: { nom_campagne: true, id_proforma: true } },
-                    prestataire: { select: { nom: true, prenom: true } },
-                },
-            },
-        },
-    });
-
-    if (!paiement) {
-        throw new AppError("Paiement non trouvé", 404);
+    const existante = await prisma.tentativePaiement.findUnique({ where: { cle_formulaire: cleFormulaire } });
+    if (existante) {
+        return reponsePourTentativeExistante(existante, id, userId);
     }
 
-    // Paiement exporté dans un paiement groupé en attente : il sera réglé par la validation du lot
-    const lotOuvert = await lotOuvertDuPaiement(id);
-    if (lotOuvert) {
-        throw new AppError(`Ce paiement fait partie du paiement groupé ${lotOuvert} en attente : validez ou annulez ce lot.`, 409);
+    const autreEnAttente = await prisma.tentativePaiement.findFirst({ where: { id_paiement: id, statut: "EN_ATTENTE" } });
+    if (autreEnAttente) {
+        return reponsePaiementAVerifier(autreEnAttente);
     }
 
-    // 2. Pas de surpaiement : vérifié AVANT l'appel à l'app Finance, qui n'est pas annulable.
-    const dejaPaye = paiement.transactions.reduce((acc, t) => acc + t.montant, 0);
-    const refus = verifierMontantTransaction(montant, dejaPaye, paiement.paiement_final);
-    if (refus) {
-        throw new AppError(refus, 400);
-    }
-
-    // 2bis. Une ligne de budget choisie engage un email côté Proforma (séparation des tâches) — même
-    // règle que pour les paiements groupés (lots/[id]/valider).
-    if (ligneBudgetId && !comptableEmail) {
-        throw new AppError("Votre compte n'a pas d'email : Proforma en a besoin pour enregistrer le paiement", 400);
-    }
-
-    // 3. Enregistrer la dépense dans le journal de caisse de l'app Finance AVANT toute écriture
-    // locale — cet appel externe n'est pas annulable une fois accepté, donc on ne crée la
-    // Transaction locale que si celui-ci a réussi (pas de paiement camptrack sans son pendant
-    // en caisse).
-    const { nom, prenom } = paiement.affectation.prestataire;
-    const libelle = `Paiement prestataire ${nom} ${prenom} — campagne ${paiement.affectation.campagne.nom_campagne}`;
-    const depense = await createCashJournalDepense({
-        cashRegisterId,
-        montant,
-        libelle,
-        proformaId: paiement.affectation.campagne.id_proforma ?? undefined,
-        ligneBudgetId,
-        comptableEmail,
-        modePaiement: versModePaiementProforma(moyen_paiement),
-    });
-    const cashJournalEntryId = String(depense.cashJournalEntry.id);
-
-    // 4. Transaction locale + nouveau statut en une seule écriture atomique, total recalculé en base.
     try {
-        const { transaction, updatedPaiement } = await prisma.$transaction(async (tx) => {
-            const transaction = await tx.transaction.create({
-                data: {
-                    id_paiement: id,
-                    montant,
-                    moyen_paiement,
-                    reference,
-                    note,
-                    created_by: userId,
-                    cash_register_id: cashRegisterId,
-                    cash_journal_entry_id: cashJournalEntryId,
-                },
-            });
-
-            const somme = await tx.transaction.aggregate({
-                where: { id_paiement: id },
-                _sum: { montant: true },
-            });
-            const statut = calculerStatut(somme._sum.montant ?? 0, paiement.paiement_final);
-
-            const updatedPaiement = await tx.paiementPrestataire.update({
-                where: { id_paiement: id },
-                data: {
-                    statut,
-                    statut_paiement: statut === "PAYE", // Backward compatibility
-                    ...(statut === "PAYE" && !paiement.date_paiement ? { date_paiement: new Date() } : {})
-                },
-                include: {
-                    transactions: {
-                        orderBy: { created_at: "desc" },
-                    },
-                },
-            });
-
-            return { transaction, updatedPaiement };
+        const tentative = await creerTentative({
+            idPaiement: id, cleFormulaire, montant, cashRegisterId,
+            moyenPaiement: moyen_paiement, reference, note, ligneBudgetId, comptableEmail, userId,
         });
-
-        return NextResponse.json(
-            {
-                message: "Transaction ajoutée avec succès",
-                paiement: updatedPaiement,
-                transaction,
-            },
-            { status: 201 }
-        );
+        return reponseExecution(await executerTentative(tentative, userId));
     } catch (error) {
-        // La dépense existe dans la caisse Finance mais pas la transaction locale : on garde une
-        // trace pour le rapprochement, puis on remonte une erreur explicite.
-        console.error(`[PAIEMENT] Dépense Finance ${cashJournalEntryId} sans transaction locale (paiement ${id})`, error);
-        await prisma.auditLog.create({
-            data: {
-                user_id: userId,
-                action: "TRANSACTION_ORPHELINE",
-                ressource: "PAIEMENT",
-                details: { id_paiement: id, cash_journal_entry_id: cashJournalEntryId, montant, cash_register_id: cashRegisterId },
-            },
-        }).catch((e: unknown) => console.error("[PAIEMENT] Échec de l'audit de la transaction orpheline", e));
-        throw new AppError(
-            `La dépense a été enregistrée en caisse (écriture n°${cashJournalEntryId}) mais pas dans CampTrack. ` +
-            "Ne la ressaisissez pas : contactez un administrateur avec ce numéro.",
-            500
-        );
+        // Deux créations arrivées ensemble (double-clic, deux onglets…) : relire et appliquer les
+        // mêmes règles plutôt que de remonter une erreur de contrainte peu claire.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+            const relue = await prisma.tentativePaiement.findUnique({ where: { cle_formulaire: cleFormulaire } });
+            if (relue) return reponsePourTentativeExistante(relue, id, userId);
+            const autreRelue = await prisma.tentativePaiement.findFirst({ where: { id_paiement: id, statut: "EN_ATTENTE" } });
+            if (autreRelue) return reponsePaiementAVerifier(autreRelue);
+        }
+        throw error;
     }
+}
+
+async function reponsePourTentativeExistante(tentative: TentativePaiement, idPaiementAttendu: string, userId: string) {
+    if (tentative.id_paiement !== idPaiementAttendu) {
+        throw new AppError("Cette demande a déjà été utilisée pour un autre paiement.", 409);
+    }
+    const action = interpreterTentative(tentative);
+    if (action.action === "deja_enregistree") {
+        const transaction = action.id_transaction
+            ? await prisma.transaction.findUnique({ where: { id_transaction: action.id_transaction } })
+            : null;
+        return NextResponse.json({ message: "Transaction déjà enregistrée", transaction, etatTentative: "ENREGISTREE" }, { status: 200 });
+    }
+    if (action.action === "refusee_ou_annulee") {
+        throw new AppError(action.motif ?? "Ce paiement a été refusé ou annulé", action.statut === "ANNULEE" ? 409 : 400);
+    }
+    // EN_ATTENTE : reprendre avec les données déjà enregistrées, sans rien recalculer.
+    return reponseExecution(await executerTentative(tentative, userId));
+}
+
+function reponsePaiementAVerifier(tentative: TentativePaiement) {
+    const donnees = tentative.donnees_proforma as DonneesProforma;
+    return NextResponse.json(
+        {
+            error: `Un paiement de ${donnees.montant} est à vérifier : reprenez-le d'abord.`,
+            code: "PAIEMENT_A_VERIFIER",
+            etatTentative: "EN_ATTENTE",
+            tentative: { id: tentative.id_tentative, montant: donnees.montant, cashRegisterId: donnees.cashRegisterId, date: tentative.created_at },
+        },
+        { status: 409 }
+    );
+}
+
+function reponseExecution(resultat: Awaited<ReturnType<typeof executerTentative>>) {
+    return NextResponse.json(
+        {
+            message: resultat.dejaFinalisee ? "Transaction déjà enregistrée" : "Transaction ajoutée avec succès",
+            paiement: "updatedPaiement" in resultat ? resultat.updatedPaiement : undefined,
+            transaction: resultat.transaction,
+            etatTentative: "ENREGISTREE",
+        },
+        { status: resultat.dejaFinalisee ? 200 : 201 }
+    );
+}
+
+// Toute erreur sur cette route doit dire à l'écran où en est la tentative (EN_ATTENTE/REFUSEE/ANNULEE/
+// null) — relu en base plutôt que porté par l'exception, pour rester correct quelle que soit son origine.
+async function reponseErreurAvecEtatTentative(error: unknown, cleFormulaire: string | undefined) {
+    if (error instanceof AppError) {
+        let etatTentative: string | null = null;
+        let idTentative: string | null = null;
+        if (cleFormulaire) {
+            const t = await prisma.tentativePaiement.findUnique({ where: { cle_formulaire: cleFormulaire }, select: { statut: true, id_tentative: true } }).catch(() => null);
+            etatTentative = t?.statut ?? null;
+            idTentative = t?.id_tentative ?? null;
+        }
+        if (error.statusCode >= 500) console.error("🔴 API Error (serveur):", error.message);
+        return NextResponse.json({ error: error.message, etatTentative, idTentative }, { status: error.statusCode });
+    }
+    return handleApiError(error);
 }
