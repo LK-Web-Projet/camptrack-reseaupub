@@ -112,6 +112,12 @@ export async function GET(request: NextRequest) {
             select: { lot: { select: { id_lot: true, reference: true } } },
             take: 1,
           },
+          // Tentative à vérifier (anti-double-paiement) : bloque l'ajout d'une nouvelle transaction
+          tentatives: {
+            where: { statut: 'EN_ATTENTE' },
+            select: { id_tentative: true, donnees_proforma: true, motif: true, created_at: true },
+            take: 1,
+          },
           affectation: {
             select: {
               id_campagne: true,

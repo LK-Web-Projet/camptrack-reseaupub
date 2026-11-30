@@ -383,6 +383,7 @@ model PaiementPrestataire {
   affectation      PrestataireCampagne @relation(fields: [id_campagne, id_prestataire], references: [id_campagne, id_prestataire])
   transactions     Transaction[]
   lignes_lot       LotPaiementLigne[]
+  tentatives       TentativePaiement[]
 
   @@index([id_campagne, id_prestataire])
   @@index([statut])
@@ -406,6 +407,31 @@ model Transaction {
 
   @@index([id_paiement])
   @@map("transactions")
+}
+
+// Protection anti-double-paiement : une tentative est enregistrée AVANT l'appel à Proforma et reste
+// EN_ATTENTE jusqu'à une réponse sûre. Une seule tentative EN_ATTENTE par paiement (index unique
+// partiel ajouté à la main dans la migration — Prisma ne sait pas déclarer un index filtré).
+model TentativePaiement {
+  id_tentative          String                  @id @default(uuid())
+  cle_formulaire        String                  @unique
+  id_paiement           String
+  statut                StatutTentativePaiement @default(EN_ATTENTE)
+  // JSON exact envoyé à Proforma (referencePaiement comprise), rejoué tel quel lors d'une reprise.
+  donnees_proforma      Json
+  moyen_paiement        String?
+  reference             String?
+  note                  String?
+  motif                 String?
+  id_transaction        String?                 @unique
+  cash_journal_entry_id String?
+  created_by            String?
+  created_at            DateTime                @default(now())
+  updated_at            DateTime                @updatedAt
+  paiement              PaiementPrestataire     @relation(fields: [id_paiement], references: [id_paiement], onDelete: Cascade)
+
+  @@index([id_paiement])
+  @@map("tentatives_paiement")
 }
 
 // Paiement groupé : un export de paiements d'une campagne vers l'app de paiement tierce. Le lot reste
@@ -1119,6 +1145,13 @@ enum StatutLotPaiement {
   EN_ATTENTE
   PAYE
   ANNULE
+}
+
+enum StatutTentativePaiement {
+  EN_ATTENTE
+  ENREGISTREE
+  REFUSEE
+  ANNULEE
 }
 
 enum ModeAgregation {

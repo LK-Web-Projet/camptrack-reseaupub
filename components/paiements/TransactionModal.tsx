@@ -52,6 +52,12 @@ export default function TransactionModal({
     const [budget, setBudget] = useState<InfosBudget | null>(null);
     const [ligneBudgetId, setLigneBudgetId] = useState("");
     const [loading, setLoading] = useState(false);
+    // Identifie cette tentative de paiement pour Proforma : gardée pour tous les essais (y compris une
+    // reprise), changée seulement après un succès, un refus, une annulation, ou à la réouverture.
+    const [cleFormulaire, setCleFormulaire] = useState("");
+    // true après une réponse non sûre (coupure, délai, etc.) : champs verrouillés, "Reprendre ce
+    // paiement" renvoie exactement la même demande (même cleFormulaire, mêmes valeurs).
+    const [bloque, setBloque] = useState(false);
     // Garde synchrone contre le double-clic : `loading` n'est pris en compte qu'au rendu suivant, et
     // chaque envoi crée une dépense non annulable dans la caisse de l'app Finance.
     const envoiEnCours = useRef(false);
@@ -59,6 +65,8 @@ export default function TransactionModal({
     useEffect(() => {
         if (!isOpen) return;
         (async () => {
+            setCleFormulaire(crypto.randomUUID());
+            setBloque(false);
             try {
                 setLoadingCashRegisters(true);
                 const res = await apiClient("/api/paiements/cash-registers");
@@ -100,7 +108,15 @@ export default function TransactionModal({
         // Chaque paiement crée une dépense non annulable dans la caisse de l'app Finance : confirmation
         const caisse = cashRegisters.find((c) => String(c.id) === cashRegisterId)?.name;
         const montantSaisi = parseFloat(montant) || 0;
-        const ok = await confirmer({
+        const ok = await confirmer(bloque ? {
+            titre: "Reprendre ce paiement",
+            message: [
+                `Montant ${formatMoney(montantSaisi)}, caisse ${caisse ?? ""}.`,
+                "S'il est déjà enregistré dans Proforma, il ne sera pas payé une deuxième fois. Sinon, il sera enregistré maintenant.",
+            ].join("\n"),
+            libelleConfirmer: "Reprendre ce paiement",
+            libelleAnnuler: "Retour",
+        } : {
             titre: "Confirmer le paiement",
             message: [
                 beneficiaire ? `Bénéficiaire : ${beneficiaire}` : null,
@@ -131,20 +147,42 @@ export default function TransactionModal({
                     note,
                     cashRegisterId: parseInt(cashRegisterId, 10),
                     ligneBudgetId: ligneObligatoire ? ligneBudgetId : undefined,
+                    cleFormulaire,
                 }),
             });
+            const body = await res.json().catch(() => null);
 
             if (!res.ok) {
-                const err = await res.json();
-                throw new Error(err.error || err.message || "Erreur lors de l'ajout de la transaction");
+                if (body?.code === "PAIEMENT_A_VERIFIER") {
+                    // Un AUTRE paiement de ce prestataire est déjà à vérifier : rien à reprendre ici,
+                    // c'est cette autre tentative (visible sur la liste) qu'il faut d'abord résoudre.
+                    toast.error(body.error || "Un autre paiement est à vérifier : résolvez-le d'abord.");
+                    return;
+                }
+                // Réponse illisible (body === null) : résultat non sûr, même traitement qu'EN_ATTENTE.
+                const etat = body?.etatTentative ?? (body === null ? "EN_ATTENTE" : null);
+                if (etat === "EN_ATTENTE") {
+                    setBloque(true);
+                    toast.error(body?.error || "Pas de réponse sûre de Proforma. Ne refaites pas ce paiement : utilisez Reprendre ce paiement.");
+                    return;
+                }
+                if (etat === "REFUSEE" || etat === "ANNULEE") {
+                    setBloque(false);
+                    setCleFormulaire(crypto.randomUUID());
+                    toast.error(body?.error || "Paiement refusé ou annulé");
+                    return;
+                }
+                throw new Error(body?.error || "Erreur lors de l'ajout de la transaction");
             }
 
-            toast.success("Transaction ajoutée avec succès");
+            toast.success(body?.message || "Transaction ajoutée avec succès");
             onSuccess();
             onClose();
         } catch (err) {
+            // fetch() a échoué (coupure réseau) : résultat non sûr, même traitement qu'une réponse EN_ATTENTE.
             console.error(err);
-            toast.error(err instanceof Error ? err.message : "Erreur inconnue");
+            setBloque(true);
+            toast.error("Pas de réponse sûre de Proforma. Ne refaites pas ce paiement : utilisez Reprendre ce paiement.");
         } finally {
             envoiEnCours.current = false;
             setLoading(false);
@@ -175,6 +213,7 @@ export default function TransactionModal({
                             max={resteAPayer}
                             min={1}
                             required
+                            disabled={bloque}
                             className="w-full"
                         />
                         <p className="text-xs text-gray-500 mt-1">Reste à payer : {resteAPayer} FCFA</p>
@@ -186,7 +225,7 @@ export default function TransactionModal({
                             value={cashRegisterId}
                             onChange={(e) => setCashRegisterId(e.target.value)}
                             required
-                            disabled={loadingCashRegisters}
+                            disabled={loadingCashRegisters || bloque}
                             className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 focus:ring-[#d61353]"
                         >
                             <option value="">{loadingCashRegisters ? "Chargement..." : "Sélectionner une caisse..."}</option>
@@ -210,6 +249,7 @@ export default function TransactionModal({
                                 value={ligneBudgetId}
                                 onChange={(e) => setLigneBudgetId(e.target.value)}
                                 required
+                                disabled={bloque}
                                 className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 focus:ring-[#d61353]"
                             >
                                 <option value="">Sélectionner une ligne...</option>
@@ -228,6 +268,7 @@ export default function TransactionModal({
                         <select
                             value={moyenPaiement}
                             onChange={(e) => setMoyenPaiement(e.target.value)}
+                            disabled={bloque}
                             className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 focus:ring-[#d61353]"
                         >
                             <option value="">Sélectionner...</option>
@@ -245,6 +286,7 @@ export default function TransactionModal({
                             value={reference}
                             onChange={(e) => setReference(e.target.value)}
                             placeholder="Ex: ID Transaction Mobile Money"
+                            disabled={bloque}
                         />
                     </div>
 
@@ -253,10 +295,17 @@ export default function TransactionModal({
                         <textarea
                             value={note}
                             onChange={(e) => setNote(e.target.value)}
+                            disabled={bloque}
                             className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 focus:ring-[#d61353]"
                             rows={2}
                         />
                     </div>
+
+                    {bloque && (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-900/20 p-3 text-sm text-amber-800 dark:text-amber-300">
+                            Paiement à vérifier : la réponse de Proforma n&apos;est pas sûre. Ne refaites pas ce paiement ailleurs — utilisez le bouton « Reprendre ce paiement » ci-dessous.
+                        </div>
+                    )}
 
                     <div className="flex justify-end gap-3 pt-4">
                         <button
@@ -268,10 +317,14 @@ export default function TransactionModal({
                         </button>
                         <button
                             type="submit"
-                            disabled={loading || !!blocage || (ligneObligatoire && !ligneBudgetId)}
+                            disabled={loading || (!bloque && (!!blocage || (ligneObligatoire && !ligneBudgetId)))}
                             className="flex items-center gap-2 px-4 py-2 text-sm rounded-lg bg-[#d61353] hover:bg-[#b01044] text-white disabled:opacity-50 transition"
                         >
-                            {loading ? "Enregistrement..." : (
+                            {loading ? "Enregistrement..." : bloque ? (
+                                <>
+                                    <Save className="w-4 h-4" /> Reprendre ce paiement
+                                </>
+                            ) : (
                                 <>
                                     <Save className="w-4 h-4" /> Enregistrer
                                 </>

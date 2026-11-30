@@ -66,6 +66,12 @@ export async function chargerCandidats(idCampagne: string, idsPaiement?: string[
         select: { lot: { select: { id_lot: true, reference: true } } },
         take: 1,
       },
+      // Anti-double-paiement : un paiement individuel à vérifier ne peut pas non plus partir en lot.
+      tentatives: {
+        where: { statut: "EN_ATTENTE" },
+        select: { id_tentative: true },
+        take: 1,
+      },
     },
     orderBy: [{ affectation: { prestataire: { nom: "asc" } } }, { created_at: "asc" }],
   });
@@ -91,6 +97,7 @@ export async function chargerCandidats(idCampagne: string, idsPaiement?: string[
         deja_paye,
         numero_momo: prestataire.numero_momo,
         lot_ouvert: lot_ouvert?.reference ?? null,
+        tentative_en_attente: p.tentatives.length > 0,
       }),
     };
   });
@@ -164,21 +171,43 @@ export async function creerLot(params: {
   }));
   const montantTotal = Math.round(lignes.reduce((acc, l) => acc + l.montant, 0) * 100) / 100;
 
+  // Toujours le même ordre croissant (deux lots créés en même temps sur des paiements qui se
+  // recoupent ne doivent jamais se verrouiller en sens inverse l'un de l'autre).
+  const idsOrdonnes = [...idsPaiement].sort();
+
   // Collision de référence très improbable (32^4 par jour) : on réessaie quelques fois.
   for (let essai = 0; essai < 5; essai++) {
     try {
-      return await prisma.lotPaiement.create({
-        data: {
-          reference: genererReferenceLot(),
-          id_campagne: idCampagne,
-          format,
-          montant_total: montantTotal,
-          nb_lignes: lignes.length,
-          note: note?.trim() || null,
-          created_by: userId,
-          lignes: { create: lignes },
+      return await prisma.$transaction(
+        async (tx) => {
+          for (const idPaiement of idsOrdonnes) {
+            await tx.$queryRaw`SELECT id_paiement FROM paiements_prestataire WHERE id_paiement = ${idPaiement} FOR UPDATE`;
+          }
+          // Re-contrôle sous le verrou : une tentative anti-double-paiement a pu démarrer entre
+          // l'aperçu et cette création (chargerCandidats n'était pas sous verrou).
+          const enAttente = await tx.tentativePaiement.findFirst({
+            where: { id_paiement: { in: idsOrdonnes }, statut: "EN_ATTENTE" },
+          });
+          if (enAttente) {
+            const montant = (enAttente.donnees_proforma as { montant?: number } | null)?.montant;
+            throw new AppError(`Un paiement de ${montant ?? "?"} est à vérifier : reprenez-le d'abord.`, 409);
+          }
+
+          return tx.lotPaiement.create({
+            data: {
+              reference: genererReferenceLot(),
+              id_campagne: idCampagne,
+              format,
+              montant_total: montantTotal,
+              nb_lignes: lignes.length,
+              note: note?.trim() || null,
+              created_by: userId,
+              lignes: { create: lignes },
+            },
+          });
         },
-      });
+        { timeout: 15_000, maxWait: 10_000 }
+      );
     } catch (error) {
       const code = (error as { code?: string }).code;
       const cible = JSON.stringify((error as { meta?: unknown }).meta ?? "");
