@@ -108,8 +108,16 @@ export default function DetailPrestataire({ id }: { id: string }) {
       if (idService) {
         // Liste complète (y compris désactivés) pour résoudre le label des champs personnalisés
         // déjà saisis même si le champ a depuis été désactivé — cf. HISTORIQUE.md.
-        const champsRes = await apiClient(`/api/services/${idService}/champs-prestataire`)
-        if (champsRes.ok) setChampsPrestataire((await champsRes.json()).champs ?? [])
+        // Service principal d'abord, puis services secondaires : leurs champs sont aussi dans la fiche.
+        const idsServices: string[] = [
+          idService,
+          ...(data.prestataire.services_secondaires ?? []).map((s: { service: { id_service: string } }) => s.service.id_service),
+        ]
+        const listes = await Promise.all(idsServices.map(async (idDuService) => {
+          const champsRes = await apiClient(`/api/services/${idDuService}/champs-prestataire`)
+          return champsRes.ok ? ((await champsRes.json()).champs ?? []) as ServiceChampPrestataire[] : []
+        }))
+        setChampsPrestataire(listes.flat())
       }
     } catch (err) { toast.error(err instanceof Error ? err.message : "Erreur chargement") }
     finally { setLoading(false) }
@@ -155,7 +163,7 @@ export default function DetailPrestataire({ id }: { id: string }) {
   )
 
   const necessiteVehicule = prestataire.service?.necessite_vehicule ?? true
-  const donneesEntries = Object.entries(prestataire.donnees ?? {})
+  const donneesEntries = Object.entries(prestataire.donnees ?? {}).filter(([, valeur]) => valeur !== null && valeur !== "")
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6 space-y-5">

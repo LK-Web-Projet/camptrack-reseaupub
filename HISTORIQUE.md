@@ -5,6 +5,35 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-11-30 — Affectation bloquée par des champs prestataire manquants
+
+**Pourquoi :** affecter un prestataire d'un autre service compatible (services sans véhicule) était refusé
+quand des champs additionnels manquaient, et modifier sa fiche ne débloquait pas la situation :
+la fiche n'affiche que les champs des services déjà attribués, alors que l'affectation exige ceux du
+service de la campagne. De plus, les valeurs sont rangées par clé technique : un même libellé créé avec
+deux clés selon le service compte comme deux informations distinctes. Enfin, « Modifier » affichait vides
+les champs déjà remplis. Une première version faite le même jour avait été annulée avant tout commit.
+
+- **Saisie pendant l'affectation** (`CompleterChampsPrestataireModal.tsx`, `DetailCampagne.tsx`) : les champs
+  manquants sont demandés sur place, puis l'affectation reprend. Une valeur déjà saisie sous une autre clé
+  (même type, même libellé, singulier/pluriel ignoré) est proposée, jamais enregistrée sans validation
+  (`champsACompleter`, `champsDynamiquesSchemas.ts`).
+- **`POST /api/prestataires/[id]/services-secondaires`** : renvoie les champs à compléter
+  (`details.code = "CHAMPS_A_COMPLETER"`) et accepte `donnees`, limité à ces champs : une valeur déjà valide
+  ne peut pas être modifiée par cette route. Fiche et service enregistrés dans une même transaction. Les
+  champs obligatoires le restent.
+- **Formulaire « Modifier »** (`PrestataireTable.tsx`) : il recevait le résumé de la liste, sans champs
+  additionnels, photos ni documents. La fiche complète est maintenant chargée à l'ouverture.
+- **`buildDonneesPayload`** : vider un champ facultatif dans « Modifier » l'efface vraiment, et une valeur
+  `null` n'est plus convertie en `0` pour un champ nombre.
+- **Fiche prestataire** (`DetailPrestataire.tsx`) : les champs des services secondaires s'affichent avec leur
+  libellé (et non leur clé technique) ; les valeurs effacées ne s'affichent plus.
+- **Fenêtre d'affectation** : si le service est ajouté mais que l'affectation échoue ensuite (campagne
+  complète, mission active), les listes sont rechargées au lieu de rester vides ou sur « Chargement… ».
+- Pas de migration ni de changement en base. Les champs additionnels sont des réglages par service
+  (`champs_prestataire`) : ils diffèrent entre la production et Supabase.
+
+---
 ## 2026-11-29 — Proforma obligatoire à la création d'une campagne
 
 **Pourquoi :** des campagnes sans proforma liée existent déjà en base (créées avant cette règle) et doivent

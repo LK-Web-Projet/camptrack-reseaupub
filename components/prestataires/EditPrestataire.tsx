@@ -336,7 +336,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
     validationSchema,
     onSubmit: async (values) => {
       for (const champ of champsActifs) {
-        if (champ.obligatoire && (donneesValues[champ.cle] === undefined || donneesValues[champ.cle] === "")) {
+        if (champ.obligatoire && (donneesValues[champ.cle] == null || donneesValues[champ.cle] === "")) {
           toast.error(`Le champ "${champ.label}" est requis`)
           return
         }
@@ -406,7 +406,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
           contrat_valide: values.contrat_valide,
           numero_momo: values.numero_momo || null,
           nom_compte_momo: values.nom_compte_momo || null,
-          donnees: buildDonneesPayload(champsActifs, donneesValues),
+          donnees: buildDonneesPayload(champsActifs, donneesValues, { effacerVides: true }),
           confirmer_doublon: confirmerDoublonRef.current,
           addedPhotos: addedPhotoUrls, // URLs of newly uploaded photos
           deletedPhotoIds: deletedPhotoIds, // IDs of photos to delete

@@ -183,6 +183,7 @@ export default function PrestataireTable() {
   const [isFileModalOpen, setIsFileModalOpen] = useState(false)
   const [prestaireToDelete, setPrestaireToDelete] = useState<Prestataire | null>(null)
   const [prestaireToEdit, setPrestaireToEdit] = useState<Prestataire | null>(null)
+  const [editLoadingId, setEditLoadingId] = useState<string | null>(null)
   const [prestaireForPhoto, setPrestaireForPhoto] = useState<Prestataire | null>(null)
   const [prestaireForFile, setPrestaireForFile] = useState<Prestataire | null>(null)
 
@@ -190,6 +191,24 @@ export default function PrestataireTable() {
   const handleAddPrestataire = (newPrestataire: Prestataire) => {
     setPrestataires((prev) => [...prev, newPrestataire])
     setIsModalOpen(false)
+  }
+
+  // La liste ne contient qu'un résumé (ni champs additionnels, ni photos, ni documents) : le formulaire
+  // a besoin de la fiche complète, sinon les informations déjà saisies y apparaissent vides.
+  const ouvrirModification = async (id: string) => {
+    if (editLoadingId) return
+    setEditLoadingId(id)
+    try {
+      const res = await apiClient(`/api/prestataires/${id}`)
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.prestataire) throw new Error(data?.error || "Impossible de charger la fiche du prestataire")
+      setPrestaireToEdit(data.prestataire)
+      setIsEditModalOpen(true)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Impossible de charger la fiche du prestataire")
+    } finally {
+      setEditLoadingId(null)
+    }
   }
 
   const handleEditPrestataire = (updatedPrestataire: Prestataire) => {
@@ -603,8 +622,8 @@ export default function PrestataireTable() {
                           </button>
                         </Link>
                         {canEdit && (
-                          <button title="Modifier" aria-label="Modifier" onClick={() => { setPrestaireToEdit(p); setIsEditModalOpen(true); }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">
-                            <Pencil className="w-4 h-4" />
+                          <button title="Modifier" aria-label="Modifier" onClick={() => ouvrirModification(p.id_prestataire)} disabled={editLoadingId !== null} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 disabled:opacity-50 transition">
+                            <Pencil className={`w-4 h-4 ${editLoadingId === p.id_prestataire ? "animate-pulse" : ""}`} />
                           </button>
                         )}
                         {canWrite && (
