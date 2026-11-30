@@ -5,6 +5,37 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-01 — Rapport d'état des paiements (toutes campagnes, par période)
+
+**Pourquoi :** le suivi des paiements MoMo (prestataires + superviseurs) de toutes les campagnes était
+tenu à la main dans un Excel externe (une ligne par jour/vague, sous-totaux par campagne). L'app ne
+proposait aucun équivalent : besoin d'un rapport généré depuis les vraies données, par période.
+
+Décisions prises avec l'utilisateur avant de coder (pas de table de présence journalière dans la
+base — seule l'affectation `PrestataireCampagne` atteste qu'un prestataire a travaillé) :
+- une **campagne fille** (renouvellement "Jour N" / "Vague N", `id_campagne_parent`) = un jour/vague
+  de travail réel ; le rapport est construit à ce niveau, pas en dessous ;
+- « a travaillé » = **assigné** à cette campagne (affectation non ANNULE) ; « payé » = tous ses
+  paiements non annulés sont au statut PAYE ;
+- regroupement par **campagne mère** (toutes ses filles rattachées), avec sous-total par groupe et
+  total général sur la période choisie.
+
+- **`lib/business/rapportPaiements.ts`** (nouveau) : `chargerDonneesRapportPaiements` (requête
+  Prisma : campagnes actives sur la période + affectations/paiements/transactions de la période +
+  paiements superviseur) et `construireRapportPaiements` (fonction pure, regroupement par racine,
+  sous-totaux, filtre la mère si elle n'a elle-même aucune activité propre — seuls ses
+  renouvellements s'affichent alors). 11 tests (`rapportPaiements.test.ts`), dont la non-régression
+  vérifiée avec des montants repris du suivi Excel existant (ex. groupe "Journée verte – Moving
+  board" : 37 prestataires, 103 000 F — chiffres identiques).
+- **`GET /api/paiements/rapport`** et **`GET /api/paiements/rapport/export`** (nouveau, permissions
+  `paiements.lecture` / `paiements.export`) : même rapport en JSON pour l'écran, et en Excel (.xlsx,
+  une feuille, groupes + sous-totaux + total général).
+- **`components/paiements/RapportPaiementsTable.tsx`** + page **`/paiements/rapport`** (nouveau) :
+  tableau groupé par campagne mère avec sous-totaux, sélecteur de période (par défaut les 30 derniers
+  jours), bouton d'export Excel. Nouvel onglet "Rapport" ajouté à `OngletsPaiements`
+  (`components/paiements/lots/outils.tsx`).
+
+---
 ## 2026-11-30 — Paiements groupés autorisés sans proforma liée
 
 **Pourquoi :** la validation d'un lot de paiement refusait tout net si la campagne n'était liée à

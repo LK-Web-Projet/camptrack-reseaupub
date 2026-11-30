@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CreditCard, FileText, Layers, UserCheck } from "lucide-react";
+import { CreditCard, FileText, Layers, UserCheck, ClipboardList } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 
 export const formatMoney = (amount: number) =>
@@ -75,6 +75,7 @@ export function OngletsPaiements() {
     { href: "/paiements", libelle: "Paiements", Icone: CreditCard, actif: pathname === "/paiements" },
     { href: "/paiements/lots", libelle: "Paiements groupés", Icone: Layers, actif: pathname?.startsWith("/paiements/lots") },
     { href: "/paiements/superviseurs", libelle: "Superviseurs", Icone: UserCheck, actif: pathname?.startsWith("/paiements/superviseurs") },
+    { href: "/paiements/rapport", libelle: "Rapport", Icone: ClipboardList, actif: pathname?.startsWith("/paiements/rapport") },
     ...(hasPermission("factures.lecture")
       ? [{ href: "/paiements/factures", libelle: "Factures", Icone: FileText, actif: pathname?.startsWith("/paiements/factures") }]
       : []),
