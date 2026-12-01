@@ -5,6 +5,52 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-01 — Paiement superviseur enregistré dans Proforma (caisse + budget)
+
+**Pourquoi :** des trois flux de paiement (prestataire individuel, lot, superviseur), seul le paiement
+superviseur ne touchait jamais Proforma : « Marquer payé » se contentait de changer le statut en
+base, sans choix de caisse, sans écriture dans la caisse Finance. Demande explicite : le même
+processus que les campagnes (caisse choisie, proforma de la campagne mère, ligne de budget si gérée).
+
+Décisions prises avec l'utilisateur avant de coder :
+- la proforma utilisée est toujours celle de la **campagne mère** (racine des renouvellements,
+  `id_campagne_parent`), jamais celle de la fille, qui n'est qu'une copie faite au renouvellement et
+  pourrait diverger ;
+- si la proforma a un budget géré, le paiement superviseur choisit une ligne de budget, exactement
+  comme un paiement prestataire (même écran, même règle de plafond côté Proforma) ;
+- pas de verrou/blocage supplémentaire ailleurs dans l'app pendant l'envoi : rien d'autre ne dépend
+  d'un paiement superviseur aujourd'hui.
+
+Protection anti-double-paiement choisie : pas de table de tentatives séparée (contrairement au
+paiement prestataire individuel, dont le formulaire est réouvrable sur plusieurs sessions) — le
+règlement d'un paiement superviseur est une action unique en un clic, donc le même principe que la
+validation d'un lot suffit : référence stable `CT-SUP-{id_paiement_superviseur}` (dérivée d'un id qui
+existe déjà avant tout appel, jamais régénérée), appel à Proforma AVANT l'écriture locale. Limite
+assumée et documentée dans le code : le montant (jours acquis × tarif) est calculé une seule fois
+avant l'appel Proforma et jamais recalculé pour l'écriture locale ; si cette écriture échoue après un
+appel Proforma réussi et qu'un nouvel essai arrive bien plus tard (jours acquis supplémentaires entre
+temps), Proforma refusera la reprise (données différentes) — échec sûr, sans double paiement, mais
+nécessitant une régularisation manuelle dans ce cas rare.
+
+- **Migration `20261201110936_ajout_proforma_paiement_superviseur`** (additive) : `PaiementSuperviseur`
+  gagne `moyen_paiement`, `reference` (code opérateur MoMo), `cash_register_id`, `cash_journal_entry_id`.
+- **`lib/business/paiementSuperviseur.ts`** : `payerPaiementSuperviseur` éclaté en
+  `chargerEtCalculerJoursAPayer` (calcule sans écrire) + `commiterPaiementSuperviseur` (écrit, montant
+  déjà figé, infos caisse optionnelles) — comportement local inchangé, 35 tests existants toujours
+  verts. Nouveau `resoudreProformaRacine` (remonte `id_campagne_parent` jusqu'à la racine).
+- **`lib/business/paiementSuperviseurProforma.ts`** (nouveau) : `payerPaiementSuperviseurViaProforma`
+  orchestre résolution de la proforma racine, construction du libellé (seul moyen de distinguer un
+  paiement superviseur d'un paiement prestataire : le contrat Proforma n'a pas de champ « type »),
+  appel Proforma, puis interprétation du résultat (enregistre / refuse / annule / données différentes
+  / inconnu) — 8 tests (`paiementSuperviseurProforma.test.ts`).
+- **`GET /api/paiements-superviseur/[id]/budget`** (nouveau, même logique que
+  `/api/paiements/lots/[id]/budget`) ; **`PATCH /api/paiements-superviseur/[id]`** : `cashRegisterId`
+  désormais obligatoire pour passer à PAYE, `ligneBudgetId`/`moyenPaiement`/`reference` optionnels.
+- **`components/paiements/PayerSuperviseurModal.tsx`** (nouveau) : remplace le simple clic "Payer" +
+  confirmation texte par une modale (choix de caisse, ligne de budget si applicable, moyen de
+  paiement, référence opérateur) — même esprit que `TransactionModal.tsx` / `ValiderLotModal.tsx`.
+
+---
 ## 2026-12-01 — Rapport d'état des paiements (toutes campagnes, par période)
 
 **Pourquoi :** le suivi des paiements MoMo (prestataires + superviseurs) de toutes les campagnes était

@@ -5,7 +5,8 @@ import { ROLES } from "@/lib/permissions";
 import { getUserPermissionContext } from "@/lib/rbac/service";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { StatutPaiement, UserType } from "@prisma/client";
-import { actualiserCumulSuperviseur, payerPaiementSuperviseur, joursPrevus } from "@/lib/business/paiementSuperviseur";
+import { actualiserCumulSuperviseur, joursPrevus } from "@/lib/business/paiementSuperviseur";
+import { payerPaiementSuperviseurViaProforma } from "@/lib/business/paiementSuperviseurProforma";
 
 // Changements de statut permis. Un paiement payé ou annulé est définitif : pas de retour en arrière
 // (sinon un superviseur payé pourrait réapparaître « en attente » et être payé deux fois).
@@ -158,12 +159,24 @@ export async function PATCH(
     let montantPaye = existing.montant_total;
     let idSuite: string | null = null;
     if (dataToUpdate.statut === StatutPaiement.PAYE) {
-      // Paiement des jours acquis ; en cours de campagne, la suite part sur un nouveau paiement
-      const { paye, suite } = await payerPaiementSuperviseur(
-        prisma,
-        id,
-        body.date_paiement ? new Date(body.date_paiement) : existing.date_paiement ?? new Date()
-      );
+      const cashRegisterId = Number(body.cashRegisterId);
+      if (!Number.isInteger(cashRegisterId) || cashRegisterId <= 0) {
+        throw new AppError("Choisissez une caisse", 400);
+      }
+      if (body.ligneBudgetId !== undefined && typeof body.ligneBudgetId !== "string") {
+        throw new AppError("Ligne de budget invalide", 400);
+      }
+      // Paiement des jours acquis, enregistré dans Proforma (caisse + éventuelle ligne de budget de
+      // la campagne mère) ; en cours de campagne, la suite part sur un nouveau paiement.
+      const { paye, suite } = await payerPaiementSuperviseurViaProforma(prisma, {
+        idPaiement: id,
+        datePaiement: body.date_paiement ? new Date(body.date_paiement) : existing.date_paiement ?? new Date(),
+        cashRegisterId,
+        comptableEmail: authCheck.user!.email as string | undefined,
+        ligneBudgetId: body.ligneBudgetId || undefined,
+        moyenPaiement: typeof body.moyenPaiement === "string" ? body.moyenPaiement : undefined,
+        reference: typeof body.reference === "string" ? body.reference.trim() || undefined : undefined,
+      });
       montantPaye = paye.montant_total;
       idSuite = suite?.id_paiement_superviseur ?? null;
       if (dataToUpdate.description !== undefined) {

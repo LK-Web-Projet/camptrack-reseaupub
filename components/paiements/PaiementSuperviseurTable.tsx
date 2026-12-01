@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/app/context/AuthContext";
-import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { toast } from "react-toastify";
 import {
   CreditCard,
@@ -22,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import Link from "next/link";
 import { formatMoney } from "./lots/outils";
 import AssocierFactureModal from "./AssocierFactureModal";
+import PayerSuperviseurModal from "./PayerSuperviseurModal";
 import { ouvrirJustificatif } from "./factures/ouvrirJustificatif";
 
 interface PaiementSuperviseurItem {
@@ -63,7 +63,6 @@ interface PaiementSuperviseurItem {
 
 export default function PaiementSuperviseurTable() {
   const { apiClient, hasPermission } = useAuth();
-  const confirmer = useConfirm();
   const peutGerer = hasPermission("paiements.ecriture");
   const peutAssocierFacture = hasPermission("factures.ecriture");
 
@@ -75,7 +74,7 @@ export default function PaiementSuperviseurTable() {
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isFactureModalOpen, setIsFactureModalOpen] = useState(false);
-  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [paiementAPayer, setPaiementAPayer] = useState<PaiementSuperviseurItem | null>(null);
 
   const fetchPaiements = useCallback(async () => {
     setLoading(true);
@@ -131,45 +130,10 @@ export default function PaiementSuperviseurTable() {
 
   const selectedTotal = selectedList.reduce((acc, p) => acc + p.montant, 0);
 
-  const handleMarquerPaye = async (id: string) => {
+  const ouvrirPaiement = (id: string) => {
     if (!peutGerer) return;
     const p = paiements.find((x) => x.id_paiement_superviseur === id);
-    const ok = await confirmer({
-      titre: "Confirmer le paiement superviseur",
-      message: p
-        ? [
-            `Superviseur : ${p.superviseur.prenom} ${p.superviseur.nom}`,
-            `Campagne : ${p.campagne.nom_campagne}`,
-            `${p.nb_jours} jour${p.nb_jours > 1 ? "s" : ""} acquis × ${formatMoney(p.tarif_journalier)} = ${formatMoney(p.montant_total)}`,
-            "",
-            "Le paiement sera marqué comme payé.",
-            ...((p.nb_jours_prevus ?? p.nb_jours) > p.nb_jours
-              ? [`Les ${(p.nb_jours_prevus ?? 0) - p.nb_jours} jour(s) restant(s) de la période passeront sur un nouveau paiement, qui se remplira jour après jour.`]
-              : []),
-          ].join("\n")
-        : "Marquer ce paiement superviseur comme payé ?",
-      libelleConfirmer: "Confirmer le paiement",
-      libelleAnnuler: "Retour",
-    });
-    if (!ok) return;
-    setUpdatingId(id);
-    try {
-      const res = await apiClient(`/api/paiements-superviseur/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ statut: "PAYE" }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || "Erreur lors de la validation");
-      }
-      toast.success("Paiement superviseur marqué comme payé !");
-      fetchPaiements();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Erreur");
-    } finally {
-      setUpdatingId(null);
-    }
+    if (p) setPaiementAPayer(p);
   };
 
   const getStatutBadge = (statut: string) => {
@@ -374,12 +338,12 @@ export default function PaiementSuperviseurTable() {
                     <td className="px-4 py-3.5 text-center">
                       {peutGerer && p.statut === "EN_ATTENTE" && (
                         <button
-                          onClick={() => handleMarquerPaye(p.id_paiement_superviseur)}
-                          disabled={updatingId === p.id_paiement_superviseur || p.nb_jours === 0}
+                          onClick={() => ouvrirPaiement(p.id_paiement_superviseur)}
+                          disabled={p.nb_jours === 0}
                           title={p.nb_jours === 0 ? "Aucun jour acquis pour l'instant (le premier jour est dû à la fin de la journée)" : "Marquer comme payé (jours acquis)"}
                           className="px-2.5 py-1 text-xs font-medium rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400 hover:bg-emerald-100 transition disabled:opacity-50"
                         >
-                          {updatingId === p.id_paiement_superviseur ? "..." : "Payer"}
+                          Payer
                         </button>
                       )}
                     </td>
@@ -434,6 +398,14 @@ export default function PaiementSuperviseurTable() {
             setSelectedIds(new Set());
             fetchPaiements();
           }}
+        />
+      )}
+
+      {paiementAPayer && (
+        <PayerSuperviseurModal
+          paiement={paiementAPayer}
+          onClose={() => setPaiementAPayer(null)}
+          onSuccess={fetchPaiements}
         />
       )}
     </div>

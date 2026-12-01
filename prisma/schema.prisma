@@ -519,6 +519,12 @@ model PaiementSuperviseur {
   updated_at              DateTime       @updatedAt
   description             String?
   id_facture              String?
+  // Renseignés au règlement, quand il passe par Proforma (caisse choisie, code opérateur MoMo…) —
+  // absents pour un règlement purement local (historique, avant cette intégration).
+  moyen_paiement          String?
+  reference               String?
+  cash_register_id        Int?
+  cash_journal_entry_id   String?
   campagne                Campagne       @relation(fields: [id_campagne], references: [id_campagne], onDelete: Cascade)
   superviseur             User           @relation("UserPaiementsSuperviseur", fields: [id_superviseur], references: [id_user])
   facture                 Facture?       @relation(fields: [id_facture], references: [id_facture], onDelete: SetNull)
