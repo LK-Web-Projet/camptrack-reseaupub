@@ -59,6 +59,8 @@ export interface TransactionCreate {
   cashRegisterId: number
   /** Ligne du budget de la campagne — présente seulement si la campagne a un budget géré dans Proforma */
   ligneBudgetId?: string
+  /** UUID créé par le navigateur à l'ouverture du formulaire — identifie la tentative, reprenable */
+  cleFormulaire: string
 }
 
 // Schéma pour créer une transaction
@@ -75,7 +77,11 @@ export const transactionCreateSchema = Joi.object({
     'number.base': 'Choisissez une caisse',
     'any.required': 'Choisissez une caisse'
   }),
-  ligneBudgetId: Joi.string().trim().min(1).optional()
+  ligneBudgetId: Joi.string().trim().min(1).optional(),
+  cleFormulaire: Joi.string().guid().required().messages({
+    'any.required': 'Clé de formulaire requise',
+    'string.guid': 'Clé de formulaire invalide'
+  })
 })
 
 export { validateData }

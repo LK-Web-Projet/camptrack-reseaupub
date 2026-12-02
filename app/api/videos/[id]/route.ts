@@ -4,6 +4,7 @@ import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { getVideoLectureUrl } from "@/lib/business/videoLecture";
+import { archiverVideo, supprimerVideo } from "@/lib/business/videoAnalyse";
 import { estRestreintASesCampagnes, peutVoirCampagne } from "@/lib/rbac/perimetreCampagnes";
 
 // GET /api/videos/[id] — détail d'une vidéo pour la page résultats : statut, métadonnées, et
@@ -39,6 +40,50 @@ export async function GET(
     const url_lecture = await getVideoLectureUrl(video);
 
     return NextResponse.json({ video: { ...video, url_lecture } });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+// PATCH /api/videos/[id] — archivage manuel, réversible (bouton "Archiver"/"Désarchiver" de la
+// galerie), orthogonal au statut d'analyse.
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const authCheck = await requireRoles(request, ROLES.rapports_journaliers.modification);
+    if (!authCheck.ok) return authCheck.response;
+
+    const { id } = await params;
+    const body = await request.json().catch(() => ({}));
+    if (typeof body.archivee !== "boolean") {
+      throw new AppError("Le champ archivee (booléen) est requis", 400);
+    }
+
+    const video = await archiverVideo(prisma, id, body.archivee);
+    return NextResponse.json({
+      message: body.archivee ? "Vidéo archivée" : "Vidéo désarchivée",
+      video,
+    });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+// DELETE /api/videos/[id] — suppression définitive (bouton "Supprimer" de la galerie), irréversible :
+// contrairement à l'archivage, pas de retour possible.
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const authCheck = await requireRoles(request, ROLES.rapports_journaliers.modification);
+    if (!authCheck.ok) return authCheck.response;
+
+    const { id } = await params;
+    await supprimerVideo(prisma, id);
+    return NextResponse.json({ message: "Vidéo supprimée" });
   } catch (error) {
     return handleApiError(error);
   }

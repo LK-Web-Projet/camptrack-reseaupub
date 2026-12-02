@@ -5,6 +5,120 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-02 — Vidéos : mise à jour automatique sans reload, décompte fictif, archivage/annulation
+
+**Pourquoi :** la page Vidéos avait trois défauts UX signalés par l'utilisateur : (1) l'animation de
+progression pendant l'analyse était un simple compteur linéaire de 0 à 96% calé sur le temps de la
+requête de mise en file (quelques centaines de ms), donc souvent invisible ou figée longtemps à la
+même valeur ; (2) une fois la vraie analyse terminée côté worker IA externe (asynchrone, délai non
+garanti), rien ne rafraîchissait la page : il fallait recharger manuellement pour voir le résultat ;
+(3) aucun moyen d'archiver ou de supprimer une vidéo, ni d'annuler une analyse lancée par erreur.
+
+Diagnostic : `AnalyseVideo.progression` existe en base pour un futur worker avec heartbeat, mais rien
+ne l'écrit aujourd'hui (le worker ne pousse qu'un résultat final via
+`POST /api/integration/videos/[id]/analyse`) — donc pas de vraie progression disponible côté serveur,
+le décompte ne peut être que fictif, comme demandé.
+
+- **`hooks/useAnalyseProgress.ts`** (nouveau) : décompte fictif asymptotique (`1 - e^-t/τ`), plafonné à
+  96% tant que le statut est EN_ATTENTE/EN_COURS — monte vite puis ralentit au lieu d'un rythme linéaire
+  qui atteint son plafond en quelques secondes puis reste figé. Expose aussi `revelation` (impulsion de
+  ~650ms quand l'analyse se termine) pour la transition d'affichage vers la vidéo, sans recharger la page.
+- **`hooks/usePollWhileActive.ts`** (nouveau) : interroge le serveur à intervalles croissants (4s → 30s)
+  tant qu'au moins une vidéo est EN_ATTENTE/EN_COURS, aucune requête sinon — c'est ce qui fait apparaître
+  le résultat automatiquement, sans reload, que l'analyse prenne quelques secondes ou plusieurs minutes.
+- **Statuts manuels, réversibles** : `Video.archivee` (+ `archivee_le`) pour l'archivage, orthogonal au
+  statut d'analyse (migration `20261201232801_ajout_archivage_annulation_video`, additive) ; nouvel enum
+  `ANNULEE` sur `StatutAnalyseVideo` pour l'annulation d'une analyse encore EN_ATTENTE/EN_COURS.
+  `lib/business/videoAnalyse.ts` (nouveau) : `annulerAnalyse`, `archiverVideo`, `supprimerVideo` (nettoyage
+  best-effort des objets R2 avant suppression en base, cascade déjà en place pour l'historique d'analyses).
+- Fenêtre de risque assumée et documentée dans le code : annuler n'interrompt pas un worker déjà en train
+  de traiter la vidéo (pas de mécanisme d'interruption) — mais `POST /api/integration/videos/[id]/analyse`
+  ignore désormais tout résultat reçu pour une vidéo déjà ANNULEE, pour que ce statut ne soit jamais
+  ressuscité silencieusement par une réponse tardive.
+- `PATCH`/`DELETE /api/videos/[id]` (archiver/désarchiver, supprimer) et `DELETE /api/videos/[id]/analyser`
+  (annuler) ; `GET /api/videos` filtre désormais par `archivee` (galerie par défaut = non archivées,
+  nouvel onglet "Archivées"). `VideosPage`/`VideoResultats` branchés sur les deux hooks + boutons
+  Annuler/Archiver/Supprimer ; mise à jour optimiste du statut au clic sur "Analyser" (plus d'attente
+  avant que l'animation démarre).
+
+---
+## 2026-12-01 — Paiement superviseur enregistré dans Proforma (caisse + budget)
+
+**Pourquoi :** des trois flux de paiement (prestataire individuel, lot, superviseur), seul le paiement
+superviseur ne touchait jamais Proforma : « Marquer payé » se contentait de changer le statut en
+base, sans choix de caisse, sans écriture dans la caisse Finance. Demande explicite : le même
+processus que les campagnes (caisse choisie, proforma de la campagne mère, ligne de budget si gérée).
+
+Décisions prises avec l'utilisateur avant de coder :
+- la proforma utilisée est toujours celle de la **campagne mère** (racine des renouvellements,
+  `id_campagne_parent`), jamais celle de la fille, qui n'est qu'une copie faite au renouvellement et
+  pourrait diverger ;
+- si la proforma a un budget géré, le paiement superviseur choisit une ligne de budget, exactement
+  comme un paiement prestataire (même écran, même règle de plafond côté Proforma) ;
+- pas de verrou/blocage supplémentaire ailleurs dans l'app pendant l'envoi : rien d'autre ne dépend
+  d'un paiement superviseur aujourd'hui.
+
+Protection anti-double-paiement choisie : pas de table de tentatives séparée (contrairement au
+paiement prestataire individuel, dont le formulaire est réouvrable sur plusieurs sessions) — le
+règlement d'un paiement superviseur est une action unique en un clic, donc le même principe que la
+validation d'un lot suffit : référence stable `CT-SUP-{id_paiement_superviseur}` (dérivée d'un id qui
+existe déjà avant tout appel, jamais régénérée), appel à Proforma AVANT l'écriture locale. Limite
+assumée et documentée dans le code : le montant (jours acquis × tarif) est calculé une seule fois
+avant l'appel Proforma et jamais recalculé pour l'écriture locale ; si cette écriture échoue après un
+appel Proforma réussi et qu'un nouvel essai arrive bien plus tard (jours acquis supplémentaires entre
+temps), Proforma refusera la reprise (données différentes) — échec sûr, sans double paiement, mais
+nécessitant une régularisation manuelle dans ce cas rare.
+
+- **Migration `20261201110936_ajout_proforma_paiement_superviseur`** (additive) : `PaiementSuperviseur`
+  gagne `moyen_paiement`, `reference` (code opérateur MoMo), `cash_register_id`, `cash_journal_entry_id`.
+- **`lib/business/paiementSuperviseur.ts`** : `payerPaiementSuperviseur` éclaté en
+  `chargerEtCalculerJoursAPayer` (calcule sans écrire) + `commiterPaiementSuperviseur` (écrit, montant
+  déjà figé, infos caisse optionnelles) — comportement local inchangé, 35 tests existants toujours
+  verts. Nouveau `resoudreProformaRacine` (remonte `id_campagne_parent` jusqu'à la racine).
+- **`lib/business/paiementSuperviseurProforma.ts`** (nouveau) : `payerPaiementSuperviseurViaProforma`
+  orchestre résolution de la proforma racine, construction du libellé (seul moyen de distinguer un
+  paiement superviseur d'un paiement prestataire : le contrat Proforma n'a pas de champ « type »),
+  appel Proforma, puis interprétation du résultat (enregistre / refuse / annule / données différentes
+  / inconnu) — 8 tests (`paiementSuperviseurProforma.test.ts`).
+- **`GET /api/paiements-superviseur/[id]/budget`** (nouveau, même logique que
+  `/api/paiements/lots/[id]/budget`) ; **`PATCH /api/paiements-superviseur/[id]`** : `cashRegisterId`
+  désormais obligatoire pour passer à PAYE, `ligneBudgetId`/`moyenPaiement`/`reference` optionnels.
+- **`components/paiements/PayerSuperviseurModal.tsx`** (nouveau) : remplace le simple clic "Payer" +
+  confirmation texte par une modale (choix de caisse, ligne de budget si applicable, moyen de
+  paiement, référence opérateur) — même esprit que `TransactionModal.tsx` / `ValiderLotModal.tsx`.
+
+---
+## 2026-12-01 — Rapport d'état des paiements (toutes campagnes, par période)
+
+**Pourquoi :** le suivi des paiements MoMo (prestataires + superviseurs) de toutes les campagnes était
+tenu à la main dans un Excel externe (une ligne par jour/vague, sous-totaux par campagne). L'app ne
+proposait aucun équivalent : besoin d'un rapport généré depuis les vraies données, par période.
+
+Décisions prises avec l'utilisateur avant de coder (pas de table de présence journalière dans la
+base — seule l'affectation `PrestataireCampagne` atteste qu'un prestataire a travaillé) :
+- une **campagne fille** (renouvellement "Jour N" / "Vague N", `id_campagne_parent`) = un jour/vague
+  de travail réel ; le rapport est construit à ce niveau, pas en dessous ;
+- « a travaillé » = **assigné** à cette campagne (affectation non ANNULE) ; « payé » = tous ses
+  paiements non annulés sont au statut PAYE ;
+- regroupement par **campagne mère** (toutes ses filles rattachées), avec sous-total par groupe et
+  total général sur la période choisie.
+
+- **`lib/business/rapportPaiements.ts`** (nouveau) : `chargerDonneesRapportPaiements` (requête
+  Prisma : campagnes actives sur la période + affectations/paiements/transactions de la période +
+  paiements superviseur) et `construireRapportPaiements` (fonction pure, regroupement par racine,
+  sous-totaux, filtre la mère si elle n'a elle-même aucune activité propre — seuls ses
+  renouvellements s'affichent alors). 11 tests (`rapportPaiements.test.ts`), dont la non-régression
+  vérifiée avec des montants repris du suivi Excel existant (ex. groupe "Journée verte – Moving
+  board" : 37 prestataires, 103 000 F — chiffres identiques).
+- **`GET /api/paiements/rapport`** et **`GET /api/paiements/rapport/export`** (nouveau, permissions
+  `paiements.lecture` / `paiements.export`) : même rapport en JSON pour l'écran, et en Excel (.xlsx,
+  une feuille, groupes + sous-totaux + total général).
+- **`components/paiements/RapportPaiementsTable.tsx`** + page **`/paiements/rapport`** (nouveau) :
+  tableau groupé par campagne mère avec sous-totaux, sélecteur de période (par défaut les 30 derniers
+  jours), bouton d'export Excel. Nouvel onglet "Rapport" ajouté à `OngletsPaiements`
+  (`components/paiements/lots/outils.tsx`).
+
+---
 ## 2026-11-30 (suite) — Une information commune à plusieurs services n'est saisie qu'une fois
 
 **Pourquoi :** les champs additionnels n'étaient réunis que si leur clé technique était identique. Un
@@ -27,6 +141,63 @@ prestataire affecté à deux services demandant la même information sous deux c
 - `useServiceChampsPrestataire` : une réponse réseau en retard n'affiche plus les champs du choix précédent.
 - Limite : deux types différents (Texte / Liste) ou deux libellés différents (« Âge » / « Année de
   naissance ») restent deux champs. Pas de migration.
+
+---
+## 2026-11-30 — Paiements groupés autorisés sans proforma liée
+
+**Pourquoi :** la validation d'un lot de paiement refusait tout net si la campagne n'était liée à
+aucune proforma (« Cette campagne n'est liée à aucune proforma : liez-la depuis la fiche de la
+campagne avant de valider le lot. »), alors que les paiements individuels acceptaient déjà ce cas
+(`proformaId` optionnel côté Proforma — le paiement défalque directement la caisse). En attendant que
+toutes les campagnes aient une proforma liée, ce blocage empêchait de payer des lots pourtant valides.
+
+- **`lib/business/lotPaiementService.ts`** (`validerLot`) : suppression du refus `400` quand
+  `campagne.id_proforma` est absent. Le lot est toujours envoyé à Proforma (`enregistrerLotPaiement`),
+  mais sans `proformaId` ni `ligneBudgetId` : Proforma défalque la caisse sans l'attacher à une
+  proforma ni à un budget (contrat déjà géré côté Proforma : `proformaId` optionnel dans le schéma Zod
+  de `/api/integration/cash-journal/lots-paiement`).
+- **`lib/business/lotPaiement.ts`** (`construireLotProforma`) et
+  **`lib/integrations/proformaClient.ts`** (`LotPaiementProformaPayload`) : `proformaId` devient
+  optionnel, omis du payload comme `ligneBudgetId` quand absent.
+- **`components/paiements/lots/ValiderLotModal.tsx`** : suppression du blocage spécifique « sans
+  proforma » — on réutilise `etatLigneBudget` seul (même logique que `TransactionModal.tsx` pour les
+  paiements individuels : une campagne sans proforma, ou sans budget géré, n'a pas de champ ligne de
+  budget et n'est jamais bloquée). Messages de confirmation/résumé adaptés selon la présence ou non
+  d'une proforma.
+
+---
+## 2026-11-30 — Protection anti-double-paiement des paiements individuels
+
+**Pourquoi :** un paiement individuel pouvait être payé deux fois lors d'une coupure réseau, d'un
+double-clic, d'une page rechargée en plein envoi, ou d'une erreur locale après l'enregistrement
+réussi côté Proforma (aucune trace locale, mais la dépense existait déjà en caisse). Les paiements
+groupés avaient déjà ce risque limité par le lot ; les paiements individuels n'avaient aucune protection.
+
+- **`TentativePaiement`** (migration `20261130141458_ajout_tentative_paiement`, additive) : une
+  tentative est enregistrée EN_ATTENTE avant tout appel à Proforma, avec le JSON exact envoyé
+  (`donnees_proforma`, `referencePaiement = "CT-" + id_tentative`). Une seule tentative EN_ATTENTE par
+  paiement (index unique partiel ajouté à la main dans la migration).
+- **`lib/business/tentativePaiement.ts`** : `creerTentative` (verrouille le paiement en base — `FOR
+  UPDATE` —, revalide, crée la tentative, commit avant tout appel réseau) → `executerTentative` (envoie
+  `donnees_proforma` tel quel, jamais recalculé, délai 45 s, interprète la réponse : enregistré → finalise,
+  refusé/annulé → statut définitif, données différentes → reste EN_ATTENTE + alerte, tout le reste →
+  résultat non sûr, reste EN_ATTENTE) → `finaliser` (crée la Transaction locale une seule fois, même
+  après une reprise).
+- **`lib/integrations/proformaClient.ts`** : `createCashJournalDepense` ajoute `referencePaiement`,
+  délai 45 s, renvoie un résultat typé (`enregistre`/`refuse`/`annule`/`donnees_differentes`/`inconnu`)
+  au lieu de lancer la même erreur pour tous les cas.
+- **Routes** : `POST /api/paiements/detail/[id]/transactions` accepte `cleFormulaire` (UUID créé par le
+  navigateur), retrouve/reprend une tentative existante par cette clé, renvoie `etatTentative` sur toute
+  erreur ; nouvelle route `POST .../tentatives/[id]/reprendre`. Les routes de liste et de détail
+  renvoient la tentative EN_ATTENTE.
+- **Blocage tant qu'une tentative est EN_ATTENTE** (même règle que pour un lot) : création d'un lot
+  (`creerLot`, verrous `FOR UPDATE` triés par id croissant), suppression du paiement (`DELETE
+  .../detail/[id]`), et modification/suppression par la vérification matérielle
+  (`exigerPaiementModifiable`).
+- **`TransactionModal.tsx`** : `cleFormulaire` créée à l'ouverture, conservée pour tous les essais
+  (changée seulement après succès, refus ou annulation) ; après une réponse non sûre, champs verrouillés
+  et bouton « Reprendre ce paiement ». Badge « Paiement à vérifier » + bouton de reprise dans
+  `PaiementTable` et `PaiementDetailModal`.
 
 ---
 ## 2026-11-30 — Affectation bloquée par des champs prestataire manquants

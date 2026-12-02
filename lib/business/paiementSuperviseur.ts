@@ -449,17 +449,24 @@ export async function actualiserCumulSuperviseur(
   return modifies;
 }
 
+type PaiementAvecFinCampagne = PaiementSuperviseur & { campagne: { date_fin: Date } };
+
+export interface JoursAPayer {
+  jFinPrevue: number;
+  jFinAcquis: number;
+  nb: number;
+  montant: number;
+}
+
 /**
- * Marque un paiement superviseur comme payé pour les jours acquis. Si la période prévue n'est pas finie
- * (paiement en cours de campagne), le paiement réglé est arrêté au dernier jour acquis et un nouveau
- * paiement EN_ATTENTE est créé pour la suite, qui se remplira jour après jour.
+ * Charge le paiement et calcule les jours acquis à payer maintenant, sans rien écrire. Lève si le
+ * paiement n'est pas trouvé, n'est plus en attente, ou si aucun jour n'est encore acquis.
  */
-export async function payerPaiementSuperviseur(
+export async function chargerEtCalculerJoursAPayer(
   prisma: PrismaClient,
   idPaiement: string,
-  datePaiement: Date,
   maintenant: Date = new Date()
-): Promise<{ paye: PaiementSuperviseur; suite: PaiementSuperviseur | null }> {
+): Promise<{ paiement: PaiementAvecFinCampagne; jours: JoursAPayer }> {
   await actualiserCumulSuperviseur(prisma, { idPaiement }, maintenant);
   const p = await prisma.paiementSuperviseur.findUnique({
     where: { id_paiement_superviseur: idPaiement },
@@ -483,10 +490,32 @@ export async function payerPaiementSuperviseur(
   const montant = Math.round(nb * p.tarif_journalier * 100) / 100;
   if (montant <= 0) throw new AppError('Montant nul : rien à payer pour ce paiement', 400);
 
+  return { paiement: p, jours: { jFinPrevue, jFinAcquis, nb, montant } };
+}
+
+/**
+ * Écrit le règlement : paiement passé à PAYE pour { nb, montant } (déjà calculés — jamais recalculés
+ * ici, pour rester fidèle à ce qui a pu être envoyé à Proforma entre-temps), et une suite EN_ATTENTE
+ * créée si la période prévue dépasse les jours acquis. `infosCaisse` est absent pour un règlement
+ * purement local (historique, sans Proforma).
+ */
+export async function commiterPaiementSuperviseur(
+  prisma: PrismaClient,
+  paiement: PaiementAvecFinCampagne,
+  jours: JoursAPayer,
+  datePaiement: Date,
+  infosCaisse?: {
+    moyen_paiement?: string;
+    reference?: string;
+    cash_register_id?: number;
+    cash_journal_entry_id?: string;
+  }
+): Promise<{ paye: PaiementSuperviseur; suite: PaiementSuperviseur | null }> {
+  const { jFinPrevue, jFinAcquis, nb, montant } = jours;
   return prisma.$transaction(async (tx) => {
     // Conditionnel : deux comptables qui paient en même temps ne créent pas deux paiements
     const { count } = await tx.paiementSuperviseur.updateMany({
-      where: { id_paiement_superviseur: idPaiement, statut: p.statut },
+      where: { id_paiement_superviseur: paiement.id_paiement_superviseur, statut: paiement.statut },
       data: {
         statut: StatutPaiement.PAYE,
         statut_paiement: true,
@@ -494,6 +523,7 @@ export async function payerPaiementSuperviseur(
         nb_jours: nb,
         montant_total: montant,
         date_fin: dateDuJour(jFinAcquis),
+        ...infosCaisse,
       },
     });
     if (count === 0) throw new AppError("Ce paiement vient d'être modifié par quelqu'un d'autre. Rechargez la page.", 409);
@@ -502,19 +532,55 @@ export async function payerPaiementSuperviseur(
     if (jFinAcquis < jFinPrevue) {
       suite = await tx.paiementSuperviseur.create({
         data: {
-          id_campagne: p.id_campagne,
-          id_superviseur: p.id_superviseur,
-          tarif_journalier: p.tarif_journalier,
+          id_campagne: paiement.id_campagne,
+          id_superviseur: paiement.id_superviseur,
+          tarif_journalier: paiement.tarif_journalier,
           nb_jours: 0,
           montant_total: 0,
           date_debut: dateDuJour(jFinAcquis + 1),
-          date_fin: p.date_fin,
+          date_fin: paiement.date_fin,
           statut: StatutPaiement.EN_ATTENTE,
           description: `Suite de la campagne après le paiement du ${fmt(jFinAcquis)}`,
         },
       });
     }
-    const paye = await tx.paiementSuperviseur.findUniqueOrThrow({ where: { id_paiement_superviseur: idPaiement } });
+    const paye = await tx.paiementSuperviseur.findUniqueOrThrow({ where: { id_paiement_superviseur: paiement.id_paiement_superviseur } });
     return { paye, suite };
   });
+}
+
+/**
+ * Marque un paiement superviseur comme payé pour les jours acquis, sans Proforma (règlement purement
+ * local). Si la période prévue n'est pas finie, le paiement réglé est arrêté au dernier jour acquis
+ * et un nouveau paiement EN_ATTENTE est créé pour la suite, qui se remplira jour après jour.
+ */
+export async function payerPaiementSuperviseur(
+  prisma: PrismaClient,
+  idPaiement: string,
+  datePaiement: Date,
+  maintenant: Date = new Date()
+): Promise<{ paye: PaiementSuperviseur; suite: PaiementSuperviseur | null }> {
+  const { paiement, jours } = await chargerEtCalculerJoursAPayer(prisma, idPaiement, maintenant);
+  return commiterPaiementSuperviseur(prisma, paiement, jours, datePaiement);
+}
+
+/**
+ * Proforma de la campagne mère (racine des renouvellements) — jamais celle de la campagne fille, qui
+ * n'est qu'une copie faite au moment du renouvellement et pourrait diverger. Un seul niveau de
+ * renouvellement par convention (voir lib/business/renewal.ts), mais la remontée boucle par sûreté.
+ */
+export async function resoudreProformaRacine(prisma: PrismaClient, idCampagne: string): Promise<string | null> {
+  let courante = await prisma.campagne.findUnique({
+    where: { id_campagne: idCampagne },
+    select: { id_campagne_parent: true, id_proforma: true },
+  });
+  const vus = new Set<string>([idCampagne]);
+  while (courante?.id_campagne_parent && !vus.has(courante.id_campagne_parent)) {
+    vus.add(courante.id_campagne_parent);
+    courante = await prisma.campagne.findUnique({
+      where: { id_campagne: courante.id_campagne_parent },
+      select: { id_campagne_parent: true, id_proforma: true },
+    });
+  }
+  return courante?.id_proforma ?? null;
 }

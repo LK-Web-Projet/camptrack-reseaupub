@@ -4,7 +4,7 @@ vi.mock('@/lib/prisma', () => ({ prisma: {} }));
 
 import { calculerPaiementFinal, penaliteSelonEtat, raisonPaiementVerrouille } from './verificationMateriel';
 
-const libre = { statut: 'EN_ATTENTE', statut_paiement: false, id_facture: null, nb_transactions: 0, lots: [] };
+const libre = { statut: 'EN_ATTENTE', statut_paiement: false, id_facture: null, nb_transactions: 0, lots: [], tentative_en_attente: false };
 
 describe('raisonPaiementVerrouille', () => {
   it('laisse modifier un paiement en attente sans versement ni lot', () => {
@@ -25,6 +25,10 @@ describe('raisonPaiementVerrouille', () => {
 
   it('bloque un paiement rattaché à une facture', () => {
     expect(raisonPaiementVerrouille({ ...libre, id_facture: 'f1' })).toMatch(/facture/);
+  });
+
+  it('bloque un paiement avec une tentative anti-double-paiement à vérifier', () => {
+    expect(raisonPaiementVerrouille({ ...libre, tentative_en_attente: true })).toMatch(/vérifier/);
   });
 });
 

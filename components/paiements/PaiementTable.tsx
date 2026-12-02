@@ -22,6 +22,8 @@ import {
     Layers,
     FileText,
     FileCheck,
+    RotateCcw,
+    AlertTriangle,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import Link from "next/link";
@@ -59,6 +61,8 @@ interface Paiement {
     } | null;
     // Paiement groupé en attente qui verrouille ce paiement
     lignes_lot?: { lot: { id_lot: string; reference: string } }[];
+    // Anti-double-paiement : tentative EN_ATTENTE sur ce paiement, à vérifier avant d'en créer une autre
+    tentatives?: { id_tentative: string; donnees_proforma: { montant?: number; cashRegisterId?: number }; motif: string | null; created_at: string }[];
     affectation: {
         campagne: {
             nom_campagne: string;
@@ -330,6 +334,34 @@ export default function PaiementTable() {
         }
     };
 
+    const [reprenantId, setReprenantId] = useState<string | null>(null);
+
+    const handleReprendre = async (idPaiement: string, tentative: NonNullable<Paiement["tentatives"]>[number]) => {
+        const montant = tentative.donnees_proforma?.montant;
+        const caisse = tentative.donnees_proforma?.cashRegisterId;
+        if (!(await confirmer({
+            titre: "Reprendre ce paiement",
+            message: [
+                `Montant ${montant ?? "?"}, caisse ${caisse ?? "?"}.`,
+                "S'il est déjà enregistré dans Proforma, il ne sera pas payé une deuxième fois. Sinon, il sera enregistré maintenant.",
+            ].join("\n"),
+            libelleConfirmer: "Reprendre ce paiement",
+            libelleAnnuler: "Retour",
+        }))) return;
+        try {
+            setReprenantId(tentative.id_tentative);
+            const res = await apiClient(`/api/paiements/detail/${idPaiement}/tentatives/${tentative.id_tentative}/reprendre`, { method: "POST" });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(body?.error || `Erreur ${res.status}`);
+            toast.success(body?.message || "Transaction enregistrée");
+            await fetchPaiements();
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Erreur lors de la reprise du paiement");
+        } finally {
+            setReprenantId(null);
+        }
+    };
+
     const getStatusStyle = (statut: string) => {
         switch (statut) {
             case "PAYE": return "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 ring-1 ring-emerald-200 dark:ring-emerald-800";
@@ -556,6 +588,7 @@ export default function PaiementTable() {
                                 {paiements.map((paiement) => {
                                     const reste = getResteAPayer(paiement);
                                     const lotOuvert = paiement.lignes_lot?.[0]?.lot;
+                                    const tentativeEnAttente = paiement.tentatives?.[0];
                                     return (
                                         <tr key={paiement.id_paiement} className={`hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors ${selectedPaiementIds.has(paiement.id_paiement) ? "bg-[#d61353]/5 dark:bg-[#d61353]/10" : ""}`}>
                                             {peutAssocierFacture && (
@@ -635,6 +668,15 @@ export default function PaiementTable() {
                                                         {lotOuvert.reference}
                                                     </Link>
                                                 )}
+                                                {tentativeEnAttente && (
+                                                    <span
+                                                        title="Un paiement est à vérifier : la réponse de Proforma n'est pas sûre"
+                                                        className="mt-1 flex items-center justify-center gap-1 text-[11px] font-medium text-orange-600 dark:text-orange-400 animate-pulse"
+                                                    >
+                                                        <AlertTriangle className="w-3 h-3" />
+                                                        Paiement à vérifier
+                                                    </span>
+                                                )}
                                             </td>
                                             <td className="px-4 py-3.5">
                                                 <div className="flex items-center justify-center gap-1.5">
@@ -644,14 +686,28 @@ export default function PaiementTable() {
                                                     <button title="Voir vérifications matérielles" aria-label="Voir vérifications matérielles" onClick={() => openMaterielsForPrestataire(paiement.affectation.prestataire.id_prestataire)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
                                                         <CircleCheckBig   className="w-4 h-4" />
                                                     </button>
-                                                    {peutVerser && reste > 0 && paiement.statut !== "ANNULE" && !lotOuvert && (
+                                                    {peutVerser && reste > 0 && paiement.statut !== "ANNULE" && !lotOuvert && !tentativeEnAttente && (
                                                         <button title="Ajouter un paiement" aria-label="Ajouter un paiement" onClick={() => handleOpenTransaction(paiement.id_paiement)} className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
                                                             <DollarSign className="w-4 h-4" />
                                                         </button>
                                                     )}
 
+                                                    {/* Tentative à vérifier : pas de bouton pour l'abandonner ou la supprimer (on ne sait pas si
+                                                        l'argent est sorti), seulement la reprendre avec exactement les mêmes données. */}
+                                                    {peutVerser && tentativeEnAttente && (
+                                                        <button
+                                                            title="Reprendre ce paiement"
+                                                            aria-label="Reprendre ce paiement"
+                                                            onClick={() => handleReprendre(paiement.id_paiement, tentativeEnAttente)}
+                                                            disabled={reprenantId === tentativeEnAttente.id_tentative}
+                                                            className="p-1.5 rounded-lg bg-orange-50 dark:bg-orange-900/20 text-orange-600 dark:text-orange-400 hover:bg-orange-100 dark:hover:bg-orange-900/40 transition disabled:opacity-50"
+                                                        >
+                                                            <RotateCcw className="w-4 h-4" />
+                                                        </button>
+                                                    )}
+
                                                     {/* Button to cancel pending payments only */}
-                                                    {paiement.statut === "EN_ATTENTE" && !lotOuvert && hasPermission("paiements.suppression") && (
+                                                    {paiement.statut === "EN_ATTENTE" && !lotOuvert && !tentativeEnAttente && hasPermission("paiements.suppression") && (
                                                         <button
                                                             title="Annuler paiement"
                                                             onClick={() => handleCancelPayment(paiement.id_paiement)}

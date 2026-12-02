@@ -7740,16 +7740,46 @@ const openApi = {
     "/paiements/detail/{id}/transactions": {
       post: {
         tags: ["Paiements", "Transactions"],
-        summary: "Enregistrer une transaction pour un paiement global",
+        summary: "Enregistrer une transaction (protégée contre le double paiement)",
+        description: "Crée une tentative avant d'appeler Proforma, reprise automatiquement si cleFormulaire correspond à un essai précédent. Toute réponse d'erreur inclut etatTentative (EN_ATTENTE/REFUSEE/ANNULEE/null).",
         security: [{ bearerAuth: [] }],
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", description: "ID du paiement parent" } }],
         requestBody: {
           required: true,
-          content: { "application/json": { schema: { type: "object", required: ["montant", "mode_paiement"], properties: { montant: { type: "number" }, mode_paiement: { type: "string" }, notes: { type: "string" } } } } }
+          content: { "application/json": { schema: { type: "object", required: ["montant", "cashRegisterId", "cleFormulaire"], properties: {
+            montant: { type: "number" },
+            cashRegisterId: { type: "integer" },
+            moyen_paiement: { type: "string" },
+            reference: { type: "string" },
+            note: { type: "string" },
+            ligneBudgetId: { type: "string", description: "Requis si la campagne a un budget géré dans Proforma" },
+            cleFormulaire: { type: "string", format: "uuid", description: "Créée par le navigateur à l'ouverture du formulaire, réutilisée pour toute reprise" },
+          } } } }
         },
         responses: {
           "201": { description: "Transaction enregistrée" },
-          "400": { $ref: "#/components/responses/BadRequest" }
+          "200": { description: "Déjà enregistrée (reprise d'une tentative ENREGISTREE/deja:true)" },
+          "400": { $ref: "#/components/responses/BadRequest" },
+          "409": { description: "Paiement à vérifier (code PAIEMENT_A_VERIFIER) ou conflit de référence" }
+        }
+      }
+    },
+    "/paiements/detail/{id}/tentatives/{idTentative}/reprendre": {
+      post: {
+        tags: ["Paiements", "Transactions"],
+        summary: "Reprendre une tentative de paiement EN_ATTENTE",
+        description: "Rejoue exactement les données du premier essai (jamais recalculées). ENREGISTREE renvoie la transaction existante ; REFUSEE/ANNULEE renvoie le motif sans rappeler Proforma.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string" } },
+          { name: "idTentative", in: "path", required: true, schema: { type: "string" } }
+        ],
+        responses: {
+          "201": { description: "Transaction enregistrée" },
+          "200": { description: "Déjà enregistrée" },
+          "400": { description: "Tentative refusée" },
+          "404": { $ref: "#/components/responses/NotFound" },
+          "409": { description: "Tentative annulée ou toujours non sûre" }
         }
       }
     },

@@ -64,16 +64,11 @@ export default function ValiderLotModal({ lot, onClose, onSuccess }: Props) {
     })();
   }, [apiClient, lot.id_lot]);
 
-  // Raison pour laquelle le lot ne peut pas partir, affichée à la place du choix de ligne. Un lot
-  // (contrairement au paiement individuel) exige toujours une proforma liée à la campagne.
+  // Raison pour laquelle le lot ne peut pas partir, affichée à la place du choix de ligne. Une
+  // campagne sans proforma (ou sans budget géré) n'est jamais bloquée : le lot défalque directement
+  // la caisse, en attendant que la campagne soit liée à une proforma.
   const { ligneObligatoire, blocage: blocageBudget } = etatLigneBudget(budget);
-  const blocage = erreurBudget
-    ? erreurBudget
-    : !budget
-      ? null
-      : !budget.proforma
-        ? "Cette campagne n'est liée à aucune proforma : liez-la depuis la fiche de la campagne avant de valider le lot."
-        : blocageBudget;
+  const blocage = erreurBudget ? erreurBudget : !budget ? null : blocageBudget;
   const pret = !!budget && !blocage && (!ligneObligatoire || !!ligneBudgetId);
 
   const valider = async (e: React.FormEvent) => {
@@ -85,7 +80,9 @@ export default function ValiderLotModal({ lot, onClose, onSuccess }: Props) {
         `Lot ${lot.reference} — ${lot.campagne.nom_campagne}`,
         `${lot.nb_lignes} bénéficiaire${lot.nb_lignes > 1 ? "s" : ""} — total ${formatMoney(lot.montant_total)}`,
         "",
-        "Tous les paiements du lot passeront à Payé et le lot sera enregistré dans Proforma.",
+        budget?.proforma
+          ? "Tous les paiements du lot passeront à Payé et le lot sera enregistré dans Proforma."
+          : "Tous les paiements du lot passeront à Payé et le lot sera défalqué de la caisse (campagne sans proforma liée).",
       ].join("\n"),
       libelleConfirmer: "Confirmer le paiement",
       libelleAnnuler: "Retour",
@@ -143,7 +140,8 @@ export default function ValiderLotModal({ lot, onClose, onSuccess }: Props) {
             <Resume libelle="Date" valeur={new Date().toLocaleDateString("fr-FR")} />
             <p className="pt-1 text-xs text-gray-500 dark:text-gray-400">
               Les {lot.nb_lignes} paiement{lot.nb_lignes > 1 ? "s" : ""} du lot <span className="font-mono">{lot.reference}</span> passeront à
-              Payé, et le lot sera enregistré dans Proforma avec le détail de chaque prestataire.
+              Payé, et le lot sera défalqué de la caisse
+              {budget?.proforma ? " et enregistré dans Proforma avec le détail de chaque prestataire." : " (campagne sans proforma liée)."}
             </p>
           </div>
 

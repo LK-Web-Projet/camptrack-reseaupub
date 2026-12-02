@@ -15,6 +15,18 @@ function baseUrl() {
   return url.replace(/\/+$/, ""); // tolère une URL de prod copiée avec un "/" final
 }
 
+/** Message d'erreur renvoyé par Proforma (français, à afficher tel quel). */
+async function messageProforma(res: Response, defaut: string): Promise<string> {
+  const data = (await res.json().catch(() => ({}))) as { error?: unknown; message?: unknown };
+  if (typeof data.error === "string" && data.error) return data.error;
+  if (typeof data.message === "string" && data.message) return data.message;
+  return defaut;
+}
+
+// Un 401 de Proforma ne doit pas remonter tel quel au navigateur : le client CampTrack y verrait une
+// session expirée. C'est une erreur de configuration côté serveur.
+const ERREUR_CLE = "Clé d'intégration Proforma absente ou invalide (PROFORMA_API_KEY) : contactez un administrateur";
+
 // L'API proforma ne filtre que sur un seul statut à la fois (défaut "Valider" si absent/invalide) —
 // on interroge donc chaque statut utilisable pour une campagne et on fusionne les résultats.
 const STATUTS_DISPONIBLES = ["Valider", "Payer", "Solde"] as const;
@@ -60,40 +72,99 @@ export async function listCashRegisters() {
   return res.json() as Promise<{ id: number; name: string }[]>;
 }
 
+export interface DepenseEnregistree {
+  statut: "enregistre";
+  /** true : cette référence était déjà enregistrée (réponse 200), aucun paiement supplémentaire */
+  deja: boolean;
+  cashJournalEntry: { id: number | string; montant: number; solde: number };
+  paiement?: { id: string; invoiceId: string };
+  budgetDepenseId?: string | null;
+  aRattacher?: boolean;
+}
+
+export type ResultatDepenseProforma =
+  | DepenseEnregistree
+  /** Refusée pour toujours avec cette référence (400/404, enregistre:false) — rejouer avec une référence différente */
+  | { statut: "refuse"; motif: string }
+  /** 409 PAIEMENT_ANNULE : le paiement a été annulé côté Proforma, aucune transaction ne doit être créée */
+  | { statut: "annule"; motif: string }
+  /** 409 DONNEES_DIFFERENTES : une reprise a renvoyé des données qui ne correspondent plus à l'original */
+  | { statut: "donnees_differentes"; motif: string }
+  /** Résultat non sûr (réseau, délai, 401, 5xx, JSON illisible, 200/201 sans cashJournalEntry.id…) :
+   * Proforma a pu enregistrer la dépense ou non — ne jamais rejouer avec une référence différente. */
+  | { statut: "inconnu"; motif: string };
+
 export async function createCashJournalDepense(payload: {
   cashRegisterId: number;
   montant: number;
   libelle: string;
+  /** Référence anti-doublon côté Proforma (même valeur à chaque reprise) — 10 à 100 caractères */
+  referencePaiement: string;
   proformaId?: string;
   /** Ligne du budget de la campagne — présente seulement si la campagne a un budget géré */
   ligneBudgetId?: string;
   /** Personne qui enregistre le paiement (séparation des tâches côté Proforma) — requis avec ligneBudgetId */
   comptableEmail?: string;
   modePaiement?: ModePaiementProforma;
-}) {
+}): Promise<ResultatDepenseProforma> {
   // ligneBudgetId/comptableEmail/modePaiement absents du payload si non fournis (JSON.stringify omet
   // déjà les clés undefined) : le comportement actuel, sans ces champs, reste inchangé.
-  const res = await fetch(`${baseUrl()}/api/integration/cash-journal/depenses`, {
-    method: "POST",
-    headers: baseHeaders(),
-    cache: "no-store",
-    body: JSON.stringify(payload),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl()}/api/integration/cash-journal/depenses`, {
+      method: "POST",
+      headers: baseHeaders(),
+      cache: "no-store",
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(45_000),
+    });
+  } catch {
+    // Coupure réseau ou délai dépassé : Proforma a pu enregistrer la dépense ou non.
+    return { statut: "inconnu", motif: "Pas de réponse de l'app Proforma dans le délai." };
+  }
+
+  if (res.status === 401) return { statut: "inconnu", motif: ERREUR_CLE };
+
+  if (res.status === 200 || res.status === 201) {
+    const data = (await res.json().catch(() => null)) as
+      | { deja?: boolean; cashJournalEntry?: { id: number | string; montant: number; solde: number }; paiement?: { id: string; invoiceId: string }; budgetDepenseId?: string | null; aRattacher?: boolean }
+      | null;
+    if (!data?.cashJournalEntry?.id) {
+      // Code HTTP de succès mais contenu inattendu : résultat non sûr malgré le statut 2xx.
+      return { statut: "inconnu", motif: "Réponse incomplète de l'app Proforma." };
+    }
+    return {
+      statut: "enregistre",
+      deja: res.status === 200 || data.deja === true,
+      cashJournalEntry: data.cashJournalEntry,
+      paiement: data.paiement,
+      budgetDepenseId: data.budgetDepenseId,
+      aRattacher: data.aRattacher,
+    };
+  }
+
   if (res.status === 400 || res.status === 404) {
-    // Message explicite renvoyé par l'app Finance (ex: solde insuffisant, caisse introuvable, plafond
-    // de la ligne de budget dépassé, budget non ouvert) — on le propage tel quel.
-    const data = await res.json().catch(() => ({}) as { error?: string });
-    throw new AppError(data.error || "Dépense refusée par l'app Finance", res.status);
+    const data = (await res.json().catch(() => null)) as { error?: string; enregistre?: boolean } | null;
+    if (data?.enregistre === false) {
+      return { statut: "refuse", motif: data.error || "Dépense refusée par l'app Finance" };
+    }
+    // 404 sans "enregistre: false" (ex: route introuvable) : pas un refus définitif, résultat non sûr.
+    return { statut: "inconnu", motif: data?.error || "Réponse inattendue de l'app Proforma." };
   }
-  if (!res.ok) {
-    throw new AppError("Impossible d'enregistrer la dépense dans le journal de caisse", 502);
+
+  if (res.status === 409) {
+    const data = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
+    if (data?.code === "PAIEMENT_ANNULE") {
+      return { statut: "annule", motif: data.error || "Paiement annulé dans Proforma" };
+    }
+    if (data?.code === "DONNEES_DIFFERENTES") {
+      return { statut: "donnees_differentes", motif: data.error || "Les données ont changé depuis le premier essai" };
+    }
+    return { statut: "inconnu", motif: data?.error || "Conflit inattendu avec l'app Proforma." };
   }
-  return res.json() as Promise<{
-    cashJournalEntry: { id: number | string; montant: number; solde: number };
-    paiement?: { id: string; invoiceId: string };
-    budgetDepenseId?: string | null;
-    aRattacher?: boolean;
-  }>;
+
+  // 5xx ou tout autre code : résultat non sûr.
+  return { statut: "inconnu", motif: "Impossible d'enregistrer la dépense dans le journal de caisse." };
 }
 
 // --- Paiement des prestataires par lots (contrat Proforma du 2026-11-16) ---------------------------
@@ -120,18 +191,6 @@ export interface LignesBudgetProforma {
   lignes: LigneBudget[];
 }
 
-/** Message d'erreur renvoyé par Proforma (français, à afficher tel quel). */
-async function messageProforma(res: Response, defaut: string): Promise<string> {
-  const data = (await res.json().catch(() => ({}))) as { error?: unknown; message?: unknown };
-  if (typeof data.error === "string" && data.error) return data.error;
-  if (typeof data.message === "string" && data.message) return data.message;
-  return defaut;
-}
-
-// Un 401 de Proforma ne doit pas remonter tel quel au navigateur : le client CampTrack y verrait une
-// session expirée. C'est une erreur de configuration côté serveur.
-const ERREUR_CLE = "Clé d'intégration Proforma absente ou invalide (PROFORMA_API_KEY) : contactez un administrateur";
-
 export async function listLignesBudget(proformaId: string): Promise<LignesBudgetProforma> {
   const res = await fetch(
     `${baseUrl()}/api/integration/budgets/lignes?proformaId=${encodeURIComponent(proformaId)}`,
@@ -155,7 +214,8 @@ export interface LotPaiementProformaPayload {
   /** Référence du lot, unique et stable : clé anti-doublon côté Proforma (même valeur à chaque essai) */
   reference: string;
   referenceOperateur?: string;
-  proformaId: string;
+  /** Absent si la campagne n'est liée à aucune proforma : Proforma défalque directement la caisse */
+  proformaId?: string;
   cashRegisterId: number;
   /** Obligatoire si la campagne a un budget, absent sinon */
   ligneBudgetId?: string;

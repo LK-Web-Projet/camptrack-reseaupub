@@ -22,6 +22,12 @@ export async function GET(
                 transactions: {
                     orderBy: { created_at: "desc" },
                 },
+                // Tentative à vérifier (anti-double-paiement) : bloque l'ajout d'une nouvelle transaction
+                tentatives: {
+                    where: { statut: "EN_ATTENTE" },
+                    select: { id_tentative: true, donnees_proforma: true, motif: true, created_at: true },
+                    take: 1,
+                },
                 affectation: {
                     select: {
                         id_campagne: true,
@@ -67,19 +73,29 @@ export async function DELETE(
 
             const { id } = await params;
 
-            const paiement = await prisma.paiementPrestataire.findUnique({ where: { id_paiement: id } });
-            if (!paiement) throw new AppError("Paiement non trouvé", 404);
+            await prisma.$transaction(async (tx) => {
+                await tx.$queryRaw`SELECT id_paiement FROM paiements_prestataire WHERE id_paiement = ${id} FOR UPDATE`;
 
-            if (paiement.statut !== "EN_ATTENTE") {
-                throw new AppError("Impossible d'annuler un paiement déjà traité", 400);
-            }
+                const paiement = await tx.paiementPrestataire.findUnique({ where: { id_paiement: id } });
+                if (!paiement) throw new AppError("Paiement non trouvé", 404);
 
-            const lotOuvert = await lotOuvertDuPaiement(id);
-            if (lotOuvert) {
-                throw new AppError(`Ce paiement fait partie du paiement groupé ${lotOuvert} en attente : annulez d'abord ce lot.`, 409);
-            }
+                if (paiement.statut !== "EN_ATTENTE") {
+                    throw new AppError("Impossible d'annuler un paiement déjà traité", 400);
+                }
 
-            await prisma.paiementPrestataire.delete({ where: { id_paiement: id } });
+                const lotOuvert = await lotOuvertDuPaiement(id);
+                if (lotOuvert) {
+                    throw new AppError(`Ce paiement fait partie du paiement groupé ${lotOuvert} en attente : annulez d'abord ce lot.`, 409);
+                }
+
+                const tentativeEnAttente = await tx.tentativePaiement.findFirst({ where: { id_paiement: id, statut: "EN_ATTENTE" } });
+                if (tentativeEnAttente) {
+                    const montant = (tentativeEnAttente.donnees_proforma as { montant?: number } | null)?.montant;
+                    throw new AppError(`Un paiement de ${montant ?? "?"} est à vérifier : reprenez-le d'abord.`, 409);
+                }
+
+                await tx.paiementPrestataire.delete({ where: { id_paiement: id } });
+            }, { timeout: 15_000, maxWait: 10_000 });
 
             return NextResponse.json({ message: "Paiement annulé et supprimé" });
         } catch (error) {

@@ -38,7 +38,7 @@ describe('normaliserNumeroMomo', () => {
 });
 
 describe('anomaliesCandidat', () => {
-  const base = { statut: 'EN_ATTENTE', paiement_final: 10000, deja_paye: 0, numero_momo: '0197123456', lot_ouvert: null };
+  const base = { statut: 'EN_ATTENTE', paiement_final: 10000, deja_paye: 0, numero_momo: '0197123456', lot_ouvert: null, tentative_en_attente: false };
 
   it("n'en trouve aucune pour un paiement en attente avec un numéro valide", () => {
     expect(anomaliesCandidat(base)).toEqual([]);
@@ -47,6 +47,10 @@ describe('anomaliesCandidat', () => {
 
   it('bloque un paiement déjà dans un lot en attente (double paiement)', () => {
     expect(anomaliesCandidat({ ...base, lot_ouvert: 'LOT-20261103-ABCD' })).toContain('DEJA_DANS_UN_LOT');
+  });
+
+  it('bloque un paiement avec une tentative individuelle à vérifier (anti-double-paiement)', () => {
+    expect(anomaliesCandidat({ ...base, tentative_en_attente: true })).toEqual(['TENTATIVE_A_VERIFIER']);
   });
 
   it('signale numéro manquant ou invalide, solde nul et statut payé ou annulé', () => {

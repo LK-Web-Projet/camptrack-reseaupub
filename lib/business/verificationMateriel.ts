@@ -24,10 +24,15 @@ export interface PaiementVerrouInfo {
   id_facture: string | null;
   nb_transactions: number;
   lots: { reference: string; statut: string }[];
+  /** Anti-double-paiement : une tentative individuelle EN_ATTENTE sur ce paiement */
+  tentative_en_attente: boolean;
 }
 
 /** Raison pour laquelle le paiement ne peut plus être modifié par une vérification, ou null s'il est libre. */
 export function raisonPaiementVerrouille(p: PaiementVerrouInfo): string | null {
+  if (p.tentative_en_attente) {
+    return "un paiement du prestataire est à vérifier (reprenez-le d'abord)";
+  }
   if (p.statut === "PAYE" || p.statut === "PARTIEL" || p.statut_paiement || p.nb_transactions > 0) {
     return "le paiement du prestataire a déjà reçu un versement";
   }
@@ -75,6 +80,7 @@ export async function trouverPaiementVerification(db: Db, id_campagne: string, i
       id_facture: true,
       _count: { select: { transactions: true } },
       lignes_lot: { select: { lot: { select: { reference: true, statut: true } } } },
+      tentatives: { where: { statut: "EN_ATTENTE" }, select: { id_tentative: true }, take: 1 },
     },
   });
   if (!p) return null;
@@ -87,6 +93,7 @@ export async function trouverPaiementVerification(db: Db, id_campagne: string, i
       id_facture: p.id_facture,
       nb_transactions: p._count.transactions,
       lots: p.lignes_lot.map((l) => l.lot),
+      tentative_en_attente: p.tentatives.length > 0,
     }),
   };
 }

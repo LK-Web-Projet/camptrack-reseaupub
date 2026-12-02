@@ -37,7 +37,8 @@ export type AnomalieLot =
   | "NUMERO_INVALIDE"
   | "MONTANT_NUL"
   | "DEJA_DANS_UN_LOT"
-  | "STATUT_INCOMPATIBLE";
+  | "STATUT_INCOMPATIBLE"
+  | "TENTATIVE_A_VERIFIER";
 
 export const LIBELLES_ANOMALIES: Record<AnomalieLot, string> = {
   NUMERO_MANQUANT: "Numéro MoMo manquant",
@@ -45,6 +46,7 @@ export const LIBELLES_ANOMALIES: Record<AnomalieLot, string> = {
   MONTANT_NUL: "Rien à payer",
   DEJA_DANS_UN_LOT: "Déjà dans un lot en attente",
   STATUT_INCOMPATIBLE: "Paiement payé ou annulé",
+  TENTATIVE_A_VERIFIER: "Paiement individuel à vérifier",
 };
 
 export interface CandidatLot {
@@ -53,6 +55,7 @@ export interface CandidatLot {
   deja_paye: number;
   numero_momo: string | null;
   lot_ouvert: string | null; // référence du lot EN_ATTENTE qui contient déjà ce paiement
+  tentative_en_attente: boolean; // paiement individuel avec une tentative anti-double-paiement EN_ATTENTE
 }
 
 /**
@@ -66,6 +69,7 @@ export function anomaliesCandidat(c: CandidatLot): AnomalieLot[] {
   if (!c.numero_momo || !c.numero_momo.trim()) anomalies.push("NUMERO_MANQUANT");
   else if (!normaliserNumeroMomo(c.numero_momo)) anomalies.push("NUMERO_INVALIDE");
   if (c.lot_ouvert) anomalies.push("DEJA_DANS_UN_LOT");
+  if (c.tentative_en_attente) anomalies.push("TENTATIVE_A_VERIFIER");
   return anomalies;
 }
 
@@ -180,7 +184,8 @@ export function lignesMtn(lot: LotExport): (string | number)[][] {
  */
 export function construireLotProforma(params: {
   lot: { reference: string; nom_campagne: string };
-  proformaId: string;
+  /** Absent si la campagne n'est liée à aucune proforma : le lot défalque directement la caisse */
+  proformaId?: string | null;
   cashRegisterId: number;
   ligneBudgetId?: string | null;
   comptableEmail: string;
@@ -193,7 +198,7 @@ export function construireLotProforma(params: {
   return {
     reference: lot.reference,
     ...(referenceOperateur?.trim() ? { referenceOperateur: referenceOperateur.trim() } : {}),
-    proformaId,
+    ...(proformaId ? { proformaId } : {}),
     cashRegisterId,
     ...(ligneBudgetId ? { ligneBudgetId } : {}),
     comptableEmail,

@@ -46,6 +46,13 @@ export async function POST(
       return NextResponse.json({ error: "Vidéo non trouvée" }, { status: 404 });
     }
 
+    // L'analyse a été annulée côté CampTrack (voir DELETE /api/videos/[id]/analyser) après que le
+    // worker a déjà pris le job en charge : son résultat arrive quand même, mais ne doit pas ressusciter
+    // un statut que l'utilisateur a explicitement annulé.
+    if (video.statut_analyse === "ANNULEE") {
+      return NextResponse.json({ message: "Analyse annulée côté CampTrack, résultat ignoré", ignore: true }, { status: 200 });
+    }
+
     const body = await request.json();
     const v = validateStrict(analyseVideoResultSchema, body);
     if (!v.success) {
