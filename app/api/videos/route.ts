@@ -21,6 +21,9 @@ export async function GET(request: NextRequest) {
     const { page, limit, skip } = parsePagination(searchParams.get("page"), searchParams.get("limit"));
     const id_campagne = searchParams.get("id_campagne") || undefined;
     const id_lieu = searchParams.get("id_lieu") || undefined;
+    // Par défaut, la galerie ne montre que les vidéos non archivées — ?archivee=true bascule sur
+    // l'onglet "Archivées" de la page.
+    const archivee = searchParams.get("archivee") === "true";
     const statutParam = searchParams.get("statut_analyse");
     if (statutParam && !STATUTS_ANALYSE_VALIDES.includes(statutParam as StatutAnalyseVideo)) {
       return NextResponse.json(
@@ -31,6 +34,7 @@ export async function GET(request: NextRequest) {
 
     const where: Prisma.VideoWhereInput = {
       statut_upload: "TERMINE", // une vidéo en cours d'envoi n'a pas sa place dans la galerie
+      archivee,
       ...(id_campagne ? { id_campagne } : {}),
       ...(id_lieu ? { id_lieu } : {}),
       ...(statutParam ? { statut_analyse: statutParam as StatutAnalyseVideo } : {}),
@@ -47,6 +51,7 @@ export async function GET(request: NextRequest) {
           nom_fichier: true,
           contexte: true,
           statut_analyse: true,
+          archivee: true,
           duree_secondes: true,
           taille_octets: true,
           date_capture: true,

@@ -5,6 +5,43 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-02 — Vidéos : mise à jour automatique sans reload, décompte fictif, archivage/annulation
+
+**Pourquoi :** la page Vidéos avait trois défauts UX signalés par l'utilisateur : (1) l'animation de
+progression pendant l'analyse était un simple compteur linéaire de 0 à 96% calé sur le temps de la
+requête de mise en file (quelques centaines de ms), donc souvent invisible ou figée longtemps à la
+même valeur ; (2) une fois la vraie analyse terminée côté worker IA externe (asynchrone, délai non
+garanti), rien ne rafraîchissait la page : il fallait recharger manuellement pour voir le résultat ;
+(3) aucun moyen d'archiver ou de supprimer une vidéo, ni d'annuler une analyse lancée par erreur.
+
+Diagnostic : `AnalyseVideo.progression` existe en base pour un futur worker avec heartbeat, mais rien
+ne l'écrit aujourd'hui (le worker ne pousse qu'un résultat final via
+`POST /api/integration/videos/[id]/analyse`) — donc pas de vraie progression disponible côté serveur,
+le décompte ne peut être que fictif, comme demandé.
+
+- **`hooks/useAnalyseProgress.ts`** (nouveau) : décompte fictif asymptotique (`1 - e^-t/τ`), plafonné à
+  96% tant que le statut est EN_ATTENTE/EN_COURS — monte vite puis ralentit au lieu d'un rythme linéaire
+  qui atteint son plafond en quelques secondes puis reste figé. Expose aussi `revelation` (impulsion de
+  ~650ms quand l'analyse se termine) pour la transition d'affichage vers la vidéo, sans recharger la page.
+- **`hooks/usePollWhileActive.ts`** (nouveau) : interroge le serveur à intervalles croissants (4s → 30s)
+  tant qu'au moins une vidéo est EN_ATTENTE/EN_COURS, aucune requête sinon — c'est ce qui fait apparaître
+  le résultat automatiquement, sans reload, que l'analyse prenne quelques secondes ou plusieurs minutes.
+- **Statuts manuels, réversibles** : `Video.archivee` (+ `archivee_le`) pour l'archivage, orthogonal au
+  statut d'analyse (migration `20261201232801_ajout_archivage_annulation_video`, additive) ; nouvel enum
+  `ANNULEE` sur `StatutAnalyseVideo` pour l'annulation d'une analyse encore EN_ATTENTE/EN_COURS.
+  `lib/business/videoAnalyse.ts` (nouveau) : `annulerAnalyse`, `archiverVideo`, `supprimerVideo` (nettoyage
+  best-effort des objets R2 avant suppression en base, cascade déjà en place pour l'historique d'analyses).
+- Fenêtre de risque assumée et documentée dans le code : annuler n'interrompt pas un worker déjà en train
+  de traiter la vidéo (pas de mécanisme d'interruption) — mais `POST /api/integration/videos/[id]/analyse`
+  ignore désormais tout résultat reçu pour une vidéo déjà ANNULEE, pour que ce statut ne soit jamais
+  ressuscité silencieusement par une réponse tardive.
+- `PATCH`/`DELETE /api/videos/[id]` (archiver/désarchiver, supprimer) et `DELETE /api/videos/[id]/analyser`
+  (annuler) ; `GET /api/videos` filtre désormais par `archivee` (galerie par défaut = non archivées,
+  nouvel onglet "Archivées"). `VideosPage`/`VideoResultats` branchés sur les deux hooks + boutons
+  Annuler/Archiver/Supprimer ; mise à jour optimiste du statut au clic sur "Analyser" (plus d'attente
+  avant que l'animation démarre).
+
+---
 ## 2026-12-01 — Paiement superviseur enregistré dans Proforma (caisse + budget)
 
 **Pourquoi :** des trois flux de paiement (prestataire individuel, lot, superviseur), seul le paiement
