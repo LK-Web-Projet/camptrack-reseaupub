@@ -519,6 +519,12 @@ model PaiementSuperviseur {
   updated_at              DateTime       @updatedAt
   description             String?
   id_facture              String?
+  // Renseignés au règlement, quand il passe par Proforma (caisse choisie, code opérateur MoMo…) —
+  // absents pour un règlement purement local (historique, avant cette intégration).
+  moyen_paiement          String?
+  reference               String?
+  cash_register_id        Int?
+  cash_journal_entry_id   String?
   campagne                Campagne       @relation(fields: [id_campagne], references: [id_campagne], onDelete: Cascade)
   superviseur             User           @relation("UserPaiementsSuperviseur", fields: [id_superviseur], references: [id_user])
   facture                 Facture?       @relation(fields: [id_facture], references: [id_facture], onDelete: SetNull)
@@ -872,6 +878,7 @@ enum StatutAnalyseVideo {
   EN_COURS
   TERMINEE
   ECHEC
+  ANNULEE // annulation manuelle d'une analyse encore EN_ATTENTE/EN_COURS, avant résultat du worker IA
 }
 
 // Statut du transfert du fichier source vers le stockage objet (R2/S3), distinct de statut_analyse qui
@@ -919,6 +926,10 @@ model Video {
   taille_octets           Int?
   date_capture            DateTime?
   statut_analyse          StatutAnalyseVideo @default(EN_ATTENTE)
+  // Archivage manuel, réversible, orthogonal à statut_analyse (une vidéo TERMINEE ou jamais analysée
+  // peut être archivée) — masque la vidéo de la galerie par défaut sans la supprimer.
+  archivee                Boolean            @default(false)
+  archivee_le             DateTime?
   // Référence simple à User.id_user, pas de relation Prisma — même convention que
   // Transaction.created_by / AuditLog.user_id (évite de toucher au modèle User).
   id_uploader             String?
@@ -939,6 +950,7 @@ model Video {
   @@index([id_campagne])
   @@index([id_lieu])
   @@index([statut_analyse])
+  @@index([archivee])
   @@map("videos")
 }
 

@@ -12,6 +12,7 @@ import {
   joursPrevus,
   actualiserCumulSuperviseur,
   payerPaiementSuperviseur,
+  resoudreProformaRacine,
 } from './paiementSuperviseur';
 import { StatutPaiement } from '@prisma/client';
 
@@ -387,5 +388,35 @@ describe('payerPaiementSuperviseur', () => {
     const prisma = prismaPaiement(enAttente);
     await expect(payerPaiementSuperviseur(prisma, 'ps-1', new Date(), instant('2026-12-01T15:00:00'))).rejects.toThrow(/Aucun jour acquis/);
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('resoudreProformaRacine', () => {
+  function prismaCampagnes(campagnes: Record<string, { id_campagne_parent: string | null; id_proforma: string | null }>) {
+    return {
+      campagne: {
+        findUnique: vi.fn().mockImplementation(({ where }: { where: { id_campagne: string } }) =>
+          Promise.resolve(campagnes[where.id_campagne] ?? null)
+        ),
+      },
+    } as any;
+  }
+
+  it("prend la proforma de la campagne elle-même si elle n'a pas de parent", async () => {
+    const prisma = prismaCampagnes({ c1: { id_campagne_parent: null, id_proforma: 'proforma-1' } });
+    await expect(resoudreProformaRacine(prisma, 'c1')).resolves.toBe('proforma-1');
+  });
+
+  it("remonte jusqu'à la campagne racine pour une campagne fille (renouvellement)", async () => {
+    const prisma = prismaCampagnes({
+      fille: { id_campagne_parent: 'mere', id_proforma: 'proforma-perimee' },
+      mere: { id_campagne_parent: null, id_proforma: 'proforma-mere' },
+    });
+    await expect(resoudreProformaRacine(prisma, 'fille')).resolves.toBe('proforma-mere');
+  });
+
+  it('renvoie null si aucune proforma liée, à aucun niveau', async () => {
+    const prisma = prismaCampagnes({ c1: { id_campagne_parent: null, id_proforma: null } });
+    await expect(resoudreProformaRacine(prisma, 'c1')).resolves.toBeNull();
   });
 });

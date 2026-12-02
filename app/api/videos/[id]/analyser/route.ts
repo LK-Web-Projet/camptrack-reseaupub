@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { annulerAnalyse } from "@/lib/business/videoAnalyse";
 
 // POST /api/videos/[id]/analyser — déclenchement manuel de l'analyse IA (bouton dédié de la page
 // vidéos). Crée une nouvelle AnalyseVideo EN_ATTENTE, qui entre dans la file de travaux du worker IA
@@ -30,6 +31,24 @@ export async function POST(
     ]);
 
     return NextResponse.json({ message: "Analyse mise en file d'attente", analyse }, { status: 201 });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+// DELETE /api/videos/[id]/analyser — annule une analyse encore EN_ATTENTE/EN_COURS (bouton "Annuler").
+// Fenêtre sûre documentée dans annulerAnalyse : sans effet si le worker IA a déjà poussé un résultat.
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const authCheck = await requireRoles(request, ROLES.rapports_journaliers.ecriture);
+    if (!authCheck.ok) return authCheck.response;
+
+    const { id } = await params;
+    const video = await annulerAnalyse(prisma, id);
+    return NextResponse.json({ message: "Analyse annulée", video });
   } catch (error) {
     return handleApiError(error);
   }
