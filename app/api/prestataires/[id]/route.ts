@@ -7,7 +7,7 @@ import { validateDonnees } from "@/lib/validation/champsDynamiquesSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { Prisma, TypePanneau } from "@prisma/client";
 import { conditionPrestataireActif, enrichirStatutActivite } from "@/lib/business/statutActivite";
-import { preparerServicesPrestataire, verifierAffectationsCouvertes, filtrerDonnees } from "@/lib/business/servicesPrestataire";
+import { preparerServicesPrestataire, verifierAffectationsCouvertes, filtrerDonnees, champsOrigine, regrouperDonnees, repartirDonnees } from "@/lib/business/servicesPrestataire";
 import { verifierAbsenceDoublon } from "@/lib/business/doublonsPrestataires";
 import { normaliserTelephone, normaliserNomComplet } from "@/lib/business/reglesDoublons";
 
@@ -240,8 +240,10 @@ export async function PUT(
     // Fusion superficielle des champs personnalisés (une modification partielle ne doit pas effacer les
     // autres valeurs déjà saisies). Les valeurs de champs qui n'existent plus sur aucun des services du
     // prestataire (service retiré ou changé) sont écartées.
-    const donneesBase = filtrerDonnees(existingPrestataire.donnees as Record<string, unknown> | null, champs);
-    const donneesFusionnees = { ...donneesBase, ...(data.donnees ?? {}) };
+    // Une information commune à plusieurs services compte comme un seul champ (voir repartirDonnees).
+    const donneesBase = filtrerDonnees(existingPrestataire.donnees as Record<string, unknown> | null, champsOrigine(champs));
+    const donneesSaisies = regrouperDonnees(champs, data.donnees);
+    const donneesFusionnees = { ...regrouperDonnees(champs, donneesBase), ...donneesSaisies };
     const donneesValidation = validateDonnees(champs, donneesFusionnees);
     if (!donneesValidation.success) {
       throw new AppError(donneesValidation.error, 400);
@@ -284,7 +286,7 @@ export async function PUT(
         ...(data.nom_compte_momo !== undefined && { nom_compte_momo: data.nom_compte_momo || null }),
         // Champs personnalisés du service (toujours réécrit : gère aussi bien la fusion partielle
         // que la réinitialisation au changement de service)
-        donnees: donneesValidation.data as Prisma.InputJsonValue,
+        donnees: repartirDonnees(champs, donneesBase, donneesValidation.data, Object.keys(donneesSaisies)) as Prisma.InputJsonValue,
         // Services secondaires : liste complète réécrite si envoyée ou si le principal a changé
         ...((secondairesModifies || serviceChanging) && {
           services_secondaires: {

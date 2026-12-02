@@ -19,6 +19,7 @@ import DownloadHistoryButton from "./DownloadHistoryButton"
 import PrestatairesBreadcrumb from "./PrestatairesBreadcrumb"
 import GraviteBadge, { type GraviteIncident } from "./GraviteBadge"
 import BadgeExpiration, { statutExpiration } from "./BadgeExpiration"
+import { estReponseRepetee, fusionnerChamps, type ChampFusionne } from "@/lib/business/reglesServicesPrestataire"
 import type { ServiceChampPrestataire } from "@/components/services/ServiceChampPrestataireFormModal"
 
 interface Service { id_service: string; nom: string; code?: string; famille?: string; description?: string; necessite_vehicule?: boolean }
@@ -86,6 +87,8 @@ export default function DetailPrestataire({ id }: { id: string }) {
   const [prestataire, setPrestataire] = useState<Prestataire | null>(null)
   const [incidents, setIncidents] = useState<Incident[]>([])
   const [champsPrestataire, setChampsPrestataire] = useState<ServiceChampPrestataire[]>([])
+  // Champs communs à plusieurs services réunis, pour n'afficher leur réponse qu'une fois
+  const [champsReunis, setChampsReunis] = useState<ChampFusionne<ServiceChampPrestataire>[]>([])
   const [loading, setLoading] = useState(true)
   const [isMaterielCaseModalOpen, setIsMaterielCaseModalOpen] = useState(false)
   const [isIncidentModalOpen, setIsIncidentModalOpen] = useState(false)
@@ -118,6 +121,7 @@ export default function DetailPrestataire({ id }: { id: string }) {
           return champsRes.ok ? ((await champsRes.json()).champs ?? []) as ServiceChampPrestataire[] : []
         }))
         setChampsPrestataire(listes.flat())
+        setChampsReunis(fusionnerChamps(listes))
       }
     } catch (err) { toast.error(err instanceof Error ? err.message : "Erreur chargement") }
     finally { setLoading(false) }
@@ -163,7 +167,8 @@ export default function DetailPrestataire({ id }: { id: string }) {
   )
 
   const necessiteVehicule = prestataire.service?.necessite_vehicule ?? true
-  const donneesEntries = Object.entries(prestataire.donnees ?? {}).filter(([, valeur]) => valeur !== null && valeur !== "")
+  const donneesEntries = Object.entries(prestataire.donnees ?? {})
+    .filter(([cle, valeur]) => valeur !== null && valeur !== "" && !estReponseRepetee(champsReunis, prestataire.donnees ?? {}, cle))
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6 space-y-5">

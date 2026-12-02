@@ -77,6 +77,20 @@ interface Paiement {
     };
 }
 
+interface PaiementSelectionne {
+    id: string;
+    montant: number;
+    label: string;
+    type: "prestataire";
+}
+
+const versSelection = (p: Paiement): PaiementSelectionne => ({
+    id: p.id_paiement,
+    montant: p.paiement_final,
+    label: `${p.affectation.prestataire.nom} ${p.affectation.prestataire.prenom} - ${p.affectation.campagne.nom_campagne}`,
+    type: "prestataire",
+});
+
 export default function PaiementTable() {
     const { apiClient, hasPermission } = useAuth();
     const confirmer = useConfirm();
@@ -97,7 +111,10 @@ export default function PaiementTable() {
     const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
     const [isAddTiersModalOpen, setIsAddTiersModalOpen] = useState(false);
     const [isLotModalOpen, setIsLotModalOpen] = useState(false);
-    const [selectedPaiementIds, setSelectedPaiementIds] = useState<Set<string>>(new Set());
+    // Sélection pour « Associer une facture » : on garde le paiement complet (montant, libellé) et pas
+    // seulement son id, pour que la sélection survive au changement de page ou de filtre — la liste
+    // `paiements` ne contient que la page affichée.
+    const [selection, setSelection] = useState<Map<string, PaiementSelectionne>>(new Map());
     const [isFactureModalOpen, setIsFactureModalOpen] = useState(false);
     const [factureOuverte, setFactureOuverte] = useState<string | null>(null);
 
@@ -263,34 +280,30 @@ export default function PaiementTable() {
         }
     }, [apiClient, statutFromUrl, searchFromUrl, campagneFromUrl, dateDebutFromUrl, dateFinFromUrl, avecFactureFromUrl]);
 
-    const toggleSelectPaiement = (id: string) => {
-        setSelectedPaiementIds((prev) => {
-            const next = new Set(prev);
-            if (next.has(id)) next.delete(id);
-            else next.add(id);
+    const toggleSelectPaiement = (paiement: Paiement) => {
+        setSelection((prev) => {
+            const next = new Map(prev);
+            if (next.has(paiement.id_paiement)) next.delete(paiement.id_paiement);
+            else next.set(paiement.id_paiement, versSelection(paiement));
             return next;
         });
     };
 
-    const isAllSelected = paiements.length > 0 && paiements.every((p) => selectedPaiementIds.has(p.id_paiement));
+    const isAllSelected = paiements.length > 0 && paiements.every((p) => selection.has(p.id_paiement));
 
+    // Case d'en-tête : ne touche qu'à la page affichée, la sélection faite sur les autres pages est conservée
     const toggleSelectAll = () => {
-        if (isAllSelected) {
-            setSelectedPaiementIds(new Set());
-        } else {
-            setSelectedPaiementIds(new Set(paiements.map((p) => p.id_paiement)));
-        }
+        setSelection((prev) => {
+            const next = new Map(prev);
+            for (const p of paiements) {
+                if (isAllSelected) next.delete(p.id_paiement);
+                else next.set(p.id_paiement, versSelection(p));
+            }
+            return next;
+        });
     };
 
-    const selectedPaiementsList = paiements
-        .filter((p) => selectedPaiementIds.has(p.id_paiement))
-        .map((p) => ({
-            id: p.id_paiement,
-            montant: p.paiement_final,
-            label: `${p.affectation.prestataire.nom} ${p.affectation.prestataire.prenom} - ${p.affectation.campagne.nom_campagne}`,
-            type: "prestataire" as const,
-        }));
-
+    const selectedPaiementsList = Array.from(selection.values());
     const selectedTotal = selectedPaiementsList.reduce((acc, p) => acc + p.montant, 0);
 
     const formatMoney = (amount: number) =>
@@ -399,7 +412,8 @@ export default function PaiementTable() {
     };
 
     return (
-        <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6 space-y-5">
+        // Marge basse quand la barre flottante de sélection est affichée : sans elle, la barre recouvre la pagination
+        <div className={`min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6 space-y-5 ${peutAssocierFacture && selection.size > 0 ? "pb-28 sm:pb-28" : ""}`}>
 
             {/* En-tête */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -590,13 +604,13 @@ export default function PaiementTable() {
                                     const lotOuvert = paiement.lignes_lot?.[0]?.lot;
                                     const tentativeEnAttente = paiement.tentatives?.[0];
                                     return (
-                                        <tr key={paiement.id_paiement} className={`hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors ${selectedPaiementIds.has(paiement.id_paiement) ? "bg-[#d61353]/5 dark:bg-[#d61353]/10" : ""}`}>
+                                        <tr key={paiement.id_paiement} className={`hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors ${selection.has(paiement.id_paiement) ? "bg-[#d61353]/5 dark:bg-[#d61353]/10" : ""}`}>
                                             {peutAssocierFacture && (
                                             <td className="px-4 py-3.5 text-center">
                                                 <input
                                                     type="checkbox"
-                                                    checked={selectedPaiementIds.has(paiement.id_paiement)}
-                                                    onChange={() => toggleSelectPaiement(paiement.id_paiement)}
+                                                    checked={selection.has(paiement.id_paiement)}
+                                                    onChange={() => toggleSelectPaiement(paiement)}
                                                     className="rounded border-gray-300 dark:border-gray-600 text-[#d61353] focus:ring-[#d61353] cursor-pointer"
                                                 />
                                             </td>
@@ -771,11 +785,11 @@ export default function PaiementTable() {
             )}
 
             {/* Barre d'action flottante pour la sélection */}
-            {peutAssocierFacture && selectedPaiementIds.size > 0 && (
+            {peutAssocierFacture && selection.size > 0 && (
                 <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-gray-900 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-4 border border-gray-700">
                     <div className="flex items-center gap-2">
                         <span className="w-6 h-6 rounded-full bg-[#d61353] text-white text-xs font-bold flex items-center justify-center">
-                            {selectedPaiementIds.size}
+                            {selection.size}
                         </span>
                         <span className="text-sm font-medium">
                             sélectionné(s) • Total : <b>{formatMoney(selectedTotal)}</b>
@@ -794,7 +808,7 @@ export default function PaiementTable() {
                         </button>
 
                         <button
-                            onClick={() => setSelectedPaiementIds(new Set())}
+                            onClick={() => setSelection(new Map())}
                             className="px-2.5 py-1.5 text-xs text-gray-400 hover:text-white transition"
                         >
                             Désélectionner
@@ -812,7 +826,7 @@ export default function PaiementTable() {
                     onClose={() => setIsFactureModalOpen(false)}
                     selectedPaiements={selectedPaiementsList}
                     onSuccess={() => {
-                        setSelectedPaiementIds(new Set());
+                        setSelection(new Map());
                         fetchPaiements();
                     }}
                 />

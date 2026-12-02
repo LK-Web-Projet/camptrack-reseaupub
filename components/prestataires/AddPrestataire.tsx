@@ -9,6 +9,7 @@ import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
 import { Button } from "@/components/ui/button"
 import { useServiceChampsPrestataire } from "@/hooks/useServiceChampsPrestataire"
+import { useDonneesPrestataire } from "@/hooks/useDonneesPrestataire"
 import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
 import ServicesSecondairesField from "@/components/prestataires/ServicesSecondairesField"
 
@@ -84,7 +85,7 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
   const [selectedServiceId, setSelectedServiceId] = useState("")
   const [servicesSecondaires, setServicesSecondaires] = useState<string[]>([])
   const { necessiteVehicule, champsActifs } = useServiceChampsPrestataire(selectedServiceId, servicesSecondaires)
-  const [donneesValues, setDonneesValues] = useState<Record<string, string | boolean>>({})
+  const { donneesValues, setDonneesValues, setDonnee } = useDonneesPrestataire(champsActifs)
 
   // Charger les services au montage ou quand le modal s'ouvre
   useEffect(() => {
@@ -113,11 +114,8 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
       setServicesSecondaires([])
       setDonneesValues({})
     }
-  }, [isOpen, apiClient, services.length])
+  }, [isOpen, apiClient, services.length, setDonneesValues])
 
-  function setDonnee(cle: string, valeur: string | boolean) {
-    setDonneesValues((prev) => ({ ...prev, [cle]: valeur }))
-  }
 
   // Cleanup des URLs blob au démontage du composant
   useEffect(() => {
@@ -319,7 +317,7 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
               <select
                 name="id_service"
                 value={formik.values.id_service}
-                onChange={(e) => { formik.handleChange(e); setSelectedServiceId(e.target.value); setServicesSecondaires([]); setDonneesValues({}) }}
+                onChange={(e) => { formik.handleChange(e); setSelectedServiceId(e.target.value); setServicesSecondaires([]) }}
                 onBlur={formik.handleBlur}
                 className={`w-full px-3 py-2 border rounded-lg dark:bg-gray-800 dark:border-gray-700 ${formik.touched.id_service && formik.errors.id_service
                   ? "border-red-500"

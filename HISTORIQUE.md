@@ -5,6 +5,23 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-02 (suite) — Associer une facture : sélection de paiements sur plusieurs pages
+
+**Pourquoi :** impossible de sélectionner des paiements répartis sur plusieurs pages pour leur associer
+une même facture. Trois causes cumulées :
+- `Paginate` utilisait de simples liens `<a href>` : changer de page rechargeait toute l'application et
+  effaçait la sélection.
+- `PaiementTable` reconstruisait la liste envoyée à `AssocierFactureModal` à partir des paiements de la
+  page affichée seulement : les paiements cochés ailleurs n'étaient ni comptés dans le total ni associés.
+- La barre flottante « Associer une facture » recouvrait la pagination en bas de l'écran.
+
+- **`components/Paginate.tsx`** : navigation côté client (`router.push`), le `href` reste en place
+  (Ctrl/clic molette ouvrent toujours un onglet). Profite à toutes les listes paginées.
+- **`PaiementTable`** : la sélection garde chaque paiement complet (montant, libellé) dans une `Map`,
+  conservée au changement de page ou de filtre. La case d'en-tête ne coche / décoche que la page
+  affichée (avant, la décocher vidait toute la sélection). Marge basse ajoutée quand la barre est visible.
+
+---
 ## 2026-12-02 — Vidéos : mise à jour automatique sans reload, décompte fictif, archivage/annulation
 
 **Pourquoi :** la page Vidéos avait trois défauts UX signalés par l'utilisateur : (1) l'animation de
@@ -117,6 +134,30 @@ base — seule l'affectation `PrestataireCampagne` atteste qu'un prestataire a t
   tableau groupé par campagne mère avec sous-totaux, sélecteur de période (par défaut les 30 derniers
   jours), bouton d'export Excel. Nouvel onglet "Rapport" ajouté à `OngletsPaiements`
   (`components/paiements/lots/outils.tsx`).
+
+---
+## 2026-11-30 (suite) — Une information commune à plusieurs services n'est saisie qu'une fois
+
+**Pourquoi :** les champs additionnels n'étaient réunis que si leur clé technique était identique. Un
+prestataire affecté à deux services demandant la même information sous deux clés (« Niveaux d'étude » /
+« Niveau d'études ») devait la saisir deux fois.
+
+- **Règle** (`fusionnerChamps`, `reglesServicesPrestataire.ts`) : même clé, ou même libellé (accents, casse,
+  ponctuation et pluriel ignorés) **et** même type, entre deux services différents = un seul champ. Pour un
+  nombre, deux unités différentes empêchent le regroupement. Obligatoire si l'un l'est ; listes : options
+  des différentes clés réunies. Deux champs d'un même service ne sont jamais réunis.
+- **Enregistrement** (`regrouperDonnees` / `repartirDonnees`, routes POST et PUT prestataires et
+  services-secondaires) : l'API accepte n'importe laquelle des clés et écrit la réponse sous chacune (une
+  liste n'accepte que ses propres options). Ainsi, retirer un service ou changer le principal ne la perd
+  pas. Un champ non envoyé ne remplace jamais une réponse existante.
+- **Affectation** : une réponse déjà donnée pour un autre service n'est plus redemandée.
+- **Formulaires** (`useDonneesPrestataire`, Add/Edit/QuickAdd) : la réponse suit quand les services changent
+  (avant, changer de service principal vidait la saisie). « Modifier » signale une réponse différente déjà
+  enregistrée sous une autre clé, car enregistrer la remplace par celle affichée.
+- **Fiche** : une réponse identique n'est affichée qu'une fois.
+- `useServiceChampsPrestataire` : une réponse réseau en retard n'affiche plus les champs du choix précédent.
+- Limite : deux types différents (Texte / Liste) ou deux libellés différents (« Âge » / « Année de
+  naissance ») restent deux champs. Pas de migration.
 
 ---
 ## 2026-11-30 — Paiements groupés autorisés sans proforma liée

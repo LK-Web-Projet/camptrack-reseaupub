@@ -8,7 +8,7 @@ import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { verifierAbsenceDoublon } from "@/lib/business/doublonsPrestataires";
 import { Prisma, TypePanneau } from "@prisma/client";
 import { conditionPrestataireActif, conditionPrestatairePassif, enrichirStatutActivite } from "@/lib/business/statutActivite";
-import { preparerServicesPrestataire, conditionPrestataireDuService } from "@/lib/business/servicesPrestataire";
+import { preparerServicesPrestataire, regrouperDonnees, repartirDonnees, conditionPrestataireDuService } from "@/lib/business/servicesPrestataire";
 
 async function generateNextIdOp(id_service: string, tx: Prisma.TransactionClient): Promise<string> {
   const prestataires = await tx.prestataire.findMany({
@@ -327,7 +327,8 @@ export async function POST(request: NextRequest) {
       const necessiteVehicule = service.necessite_vehicule;
 
       // Champs personnalisés : validés/coercés dynamiquement à partir des champs actifs.
-      const donneesValidation = validateDonnees(champs, data.donnees ?? {});
+      const donneesSaisies = regrouperDonnees(champs, data.donnees);
+      const donneesValidation = validateDonnees(champs, donneesSaisies);
       if (!donneesValidation.success) {
         throw new AppError(donneesValidation.error, 400);
       }
@@ -371,7 +372,7 @@ export async function POST(request: NextRequest) {
           numero_momo: data.numero_momo || null,
           nom_compte_momo: data.nom_compte_momo || null,
           // Champs personnalisés du service
-          donnees: donneesValidation.data as Prisma.InputJsonValue,
+          donnees: repartirDonnees(champs, null, donneesValidation.data, Object.keys(donneesSaisies)) as Prisma.InputJsonValue,
           ...(idsSecondaires.length > 0 ? {
             services_secondaires: {
               create: [...new Set(idsSecondaires)].map((id) => ({ id_service: id }))

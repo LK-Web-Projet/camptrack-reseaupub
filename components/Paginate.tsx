@@ -9,8 +9,8 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@/components/ui/pagination";
-import { usePathname, useSearchParams } from "next/navigation";
-import { useMemo } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useMemo, type MouseEvent } from "react";
 
 interface PaginateProps {
   pages: number;
@@ -21,11 +21,20 @@ interface PaginateProps {
 export function Paginate({ pages, currentPage }: PaginateProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const router = useRouter();
 
   const createPageURL = (pageNumber: number | string) => {
     const params = new URLSearchParams(searchParams?.toString());
     params.set("page", pageNumber.toString());
     return `${pathname}?${params.toString()}`;
+  };
+
+  // Navigation côté client : un simple <a href> rechargeait toute la page et effaçait l'état de
+  // l'écran (ex. paiements sélectionnés pour une facture). Ctrl/Cmd/clic molette ouvrent toujours un onglet.
+  const allerA = (pageNumber: number) => (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    router.push(createPageURL(pageNumber));
   };
 
   const paginationRange = useMemo(() => {
@@ -94,7 +103,7 @@ export function Paginate({ pages, currentPage }: PaginateProps) {
           {currentPage <= 1 ? (
              <PaginationPrevious href="#" onClick={(e) => e.preventDefault()} className="opacity-50 cursor-not-allowed" />
           ) : (
-            <PaginationPrevious href={createPageURL(currentPage - 1)} />
+            <PaginationPrevious href={createPageURL(currentPage - 1)} onClick={allerA(currentPage - 1)} />
           )}
         </PaginationItem>
 
@@ -113,6 +122,7 @@ export function Paginate({ pages, currentPage }: PaginateProps) {
             <PaginationItem key={pNum}>
               <PaginationLink
                 href={createPageURL(pNum)}
+                onClick={allerA(pNum)}
                 isActive={currentPage === pNum}
               >
                 {pNum}
@@ -125,7 +135,7 @@ export function Paginate({ pages, currentPage }: PaginateProps) {
           {currentPage >= pages ? (
              <PaginationNext href="#" onClick={(e) => e.preventDefault()} className="opacity-50 cursor-not-allowed" />
           ) : (
-            <PaginationNext href={createPageURL(currentPage + 1)} />
+            <PaginationNext href={createPageURL(currentPage + 1)} onClick={allerA(currentPage + 1)} />
           )}
         </PaginationItem>
       </PaginationContent>

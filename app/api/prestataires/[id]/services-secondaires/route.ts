@@ -5,7 +5,7 @@ import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { champsACompleter, validateDonnees } from "@/lib/validation/champsDynamiquesSchemas";
-import { preparerServicesPrestataire, filtrerDonnees } from "@/lib/business/servicesPrestataire";
+import { preparerServicesPrestataire, filtrerDonnees, champsOrigine, regrouperDonnees, repartirDonnees } from "@/lib/business/servicesPrestataire";
 
 // POST /api/prestataires/[id]/services-secondaires — ajoute UN service secondaire à un prestataire
 // existant (utilisé depuis l'affectation à une campagne : « ajouter ce service et affecter »).
@@ -42,7 +42,9 @@ export async function POST(
     const idsSecondaires = [...prestataire.services_secondaires.map((s) => s.id_service), idService];
     const { secondaires, champs } = await preparerServicesPrestataire(prisma, prestataire.id_service, idsSecondaires);
 
-    const donnees = filtrerDonnees(prestataire.donnees as Record<string, unknown> | null, champs);
+    // Une information déjà donnée pour un autre service n'est pas redemandée (champs regroupés).
+    const existantes = (prestataire.donnees as Record<string, unknown> | null) ?? {};
+    const donnees = regrouperDonnees(champs, filtrerDonnees(existantes, champsOrigine(champs)));
     const manquants = champsACompleter(champs, donnees);
     const saisie = body?.donnees && typeof body.donnees === "object" && !Array.isArray(body.donnees) ? body.donnees : {};
     const complements = filtrerDonnees(saisie, manquants.map((m) => m.champ));
@@ -70,16 +72,14 @@ export async function POST(
     }
 
     // Fiche complétée et service ajouté ensemble, ou rien. Les autres valeurs de `donnees` sont conservées.
+    const aEnregistrer = repartirDonnees(champs, existantes, validation.data, Object.keys(complements));
+    const donneesModifiees = Object.keys(aEnregistrer).length !== Object.keys(existantes).length
+      || Object.entries(aEnregistrer).some(([cle, valeur]) => existantes[cle] !== valeur);
     await prisma.$transaction(async (tx) => {
-      if (Object.keys(complements).length > 0) {
+      if (donneesModifiees) {
         await tx.prestataire.update({
           where: { id_prestataire: id },
-          data: {
-            donnees: {
-              ...((prestataire.donnees as Record<string, unknown> | null) ?? {}),
-              ...filtrerDonnees(validation.data, manquants.map((m) => m.champ)),
-            } as Prisma.InputJsonValue,
-          },
+          data: { donnees: aEnregistrer as Prisma.InputJsonValue },
         });
       }
       await tx.prestataireServiceSecondaire.create({
