@@ -1,11 +1,11 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import type { ServiceChampPrestataire } from "@/components/services/ServiceChampPrestataireFormModal";
-import { fusionnerChamps } from "@/lib/business/reglesServicesPrestataire";
+import { fusionnerChamps, type ChampFusionne } from "@/lib/business/reglesServicesPrestataire";
 
 interface UseServiceChampsPrestataireReturn {
   necessiteVehicule: boolean;
-  champsActifs: ServiceChampPrestataire[];
+  champsActifs: ChampFusionne<ServiceChampPrestataire>[];
   loading: boolean;
 }
 
@@ -21,11 +21,15 @@ export function useServiceChampsPrestataire(
 ): UseServiceChampsPrestataireReturn {
   const { apiClient } = useAuth();
   const [necessiteVehicule, setNecessiteVehicule] = useState(true);
-  const [champsActifs, setChampsActifs] = useState<ServiceChampPrestataire[]>([]);
+  const [champsActifs, setChampsActifs] = useState<ChampFusionne<ServiceChampPrestataire>[]>([]);
   const [loading, setLoading] = useState(false);
   const cleSecondaires = [...idsServicesSecondaires].sort().join(",");
 
+  // Seule la dernière demande compte : une réponse en retard afficherait les champs du choix précédent.
+  const derniereDemande = useRef(0);
+
   const fetchData = useCallback(async () => {
+    const demande = ++derniereDemande.current;
     if (!idService) {
       setNecessiteVehicule(true);
       setChampsActifs([]);
@@ -45,15 +49,16 @@ export function useServiceChampsPrestataire(
         chargerChamps(idService),
         ...idsSecondaires.map(chargerChamps),
       ]);
-      if (serviceRes.ok) {
-        const data = await serviceRes.json();
+      const data = serviceRes.ok ? await serviceRes.json() : null;
+      if (demande !== derniereDemande.current) return;
+      if (data) {
         setNecessiteVehicule(data.service?.necessite_vehicule ?? true);
       }
       // Ordre : champs du principal d'abord, puis ceux des secondaires (chacun trié par `ordre`).
       const triees = listesChamps.map((l) => [...l].sort((a, b) => a.ordre - b.ordre));
       setChampsActifs(fusionnerChamps(triees));
     } finally {
-      setLoading(false);
+      if (demande === derniereDemande.current) setLoading(false);
     }
   }, [apiClient, idService, cleSecondaires]);
 

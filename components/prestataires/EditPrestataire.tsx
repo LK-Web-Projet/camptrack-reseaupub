@@ -9,6 +9,8 @@ import { ouvrirFichierSigne } from "@/components/shared/ouvrirFichierSigne"
 import { toast } from "react-toastify"
 import { Button } from "@/components/ui/button"
 import { useServiceChampsPrestataire } from "@/hooks/useServiceChampsPrestataire"
+import { useDonneesPrestataire } from "@/hooks/useDonneesPrestataire"
+import { reponsesDifferentes } from "@/lib/business/reglesServicesPrestataire"
 import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
 import ServicesSecondairesField, { servicesCompatibles } from "@/components/prestataires/ServicesSecondairesField"
 import BadgeExpiration, { jourExpiration } from "@/components/prestataires/BadgeExpiration"
@@ -125,10 +127,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
   const [selectedServiceId, setSelectedServiceId] = useState("")
   const [servicesSecondaires, setServicesSecondaires] = useState<string[]>([])
   const { necessiteVehicule, champsActifs } = useServiceChampsPrestataire(selectedServiceId, servicesSecondaires)
-  const [donneesValues, setDonneesValues] = useState<Record<string, string | boolean>>({})
-  function setDonnee(cle: string, valeur: string | boolean) {
-    setDonneesValues((prev) => ({ ...prev, [cle]: valeur }))
-  }
+  const { donneesValues, setDonneesValues, setDonnee } = useDonneesPrestataire(champsActifs)
 
   // --- Camera Logic ---
   const startCamera = async () => {
@@ -242,20 +241,15 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
     setSelectedServiceId(initialServiceId)
     setServicesSecondaires((prestataire?.services_secondaires ?? []).map((s) => s.service.id_service))
     setDonneesValues((prestataire?.donnees as Record<string, string | boolean> | null) ?? {})
-  }, [initialServiceId, prestataire])
+  }, [initialServiceId, prestataire, setDonneesValues])
 
-  // Si l'utilisateur change le service, les champs personnalisés de l'ancien service ne
-  // correspondent plus forcément — on repart de zéro (sauf s'il revient au service d'origine).
+  // Les réponses communes à l'ancien et au nouveau service sont gardées (useDonneesPrestataire) ; celles
+  // des champs qui ne sont plus affichés ne sont pas envoyées.
   function handleServiceChange(newServiceId: string) {
     setSelectedServiceId(newServiceId)
     // Ne garder que les services secondaires encore compatibles avec le nouveau service principal.
     const compatibles = new Set(servicesCompatibles(services, newServiceId).map((s) => s.id_service))
     setServicesSecondaires((prev) => prev.filter((id) => compatibles.has(id)))
-    setDonneesValues(
-      newServiceId === initialServiceId
-        ? ((prestataire?.donnees as Record<string, string | boolean> | null) ?? {})
-        : {}
-    )
   }
 
   // --- Photo Handling ---
@@ -708,6 +702,12 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
                         <option value="">Sélectionner…</option>
                         {(champ.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
                       </select>
+                    )}
+                    {reponsesDifferentes(champ, prestataire.donnees).length > 0 && (
+                      <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
+                        Autre réponse déjà enregistrée : {reponsesDifferentes(champ, prestataire.donnees).map((v) => champ.type_champ === "BOOLEEN" ? (v ? "Oui" : "Non") : String(v)).join(", ")}.
+                        Enregistrer gardera seulement la réponse affichée.
+                      </p>
                     )}
                   </div>
                 ))}

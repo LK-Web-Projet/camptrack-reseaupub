@@ -60,6 +60,45 @@ describe("champs additionnels du prestataire", () => {
     expect(envoi("PUT").donnees).toEqual({ lieu_de_residence: "Cotonou", niveaux_d_etude: "BAC", age: 25 })
   })
 
+  it("une information commune à deux services n'est affichée et saisie qu'une fois, même si on retire un service", async () => {
+    const niveau = { ...base, type_champ: "LISTE_CHOIX" as const, options: ["BEPC", "BAC"], obligatoire: true, ordre: 0 }
+    const champsParService: Record<string, ServiceChampPrestataire[]> = {
+      velos: [{ ...niveau, id_champ_prestataire: "a", cle: "niveaux_d_etude", label: "Niveaux d'étude" }],
+      hotesses: [{ ...niveau, id_champ_prestataire: "b", cle: "niveau_etudes", label: "Niveau d'études" }],
+    }
+    apiClient.mockImplementation(async (url: string, options?: { method?: string }) => {
+      if (options?.method) return reponse({ message: "OK", prestataire: {} })
+      const id = url.match(/services\/([^/]+)\/champs-prestataire/)?.[1]
+      return id ? reponse({ champs: champsParService[id] }) : reponse({ service: { necessite_vehicule: false } })
+    })
+    const services = [
+      { id_service: "velos", nom: "Vélos", famille: "POLYVALENT" },
+      { id_service: "hotesses", nom: "Hôtesses", famille: "POLYVALENT" },
+    ]
+    const prestataire = {
+      id_prestataire: "p1", nom: "TEST", prenom: "Fiche", contact: "0100000000", disponible: true,
+      service: services[0], services_secondaires: [{ service: services[1] }],
+      donnees: { niveau_etudes: "BEPC" }, // répondu seulement pour Hôtesses
+    }
+    const { container } = render(
+      <EditPrestaireModal isOpen prestataire={prestataire} services={services} onClose={vi.fn()} onEditPrestataire={vi.fn()} />
+    )
+
+    await screen.findByText("Champs additionnels")
+    expect(screen.queryByText(/Niveau d'études/)).toBeNull()
+    expect(champModifier<HTMLSelectElement>("Niveaux d'étude *").value).toBe("BEPC")
+    fireEvent.change(champModifier("Niveaux d'étude *"), { target: { value: "BAC" } })
+
+    // Changer de service principal : la réponse suit sous la clé de l'autre service.
+    fireEvent.change(container.querySelector("select[name=id_service]")!, { target: { value: "hotesses" } })
+    await screen.findByText(/Niveau d'études/)
+    expect(champModifier<HTMLSelectElement>("Niveau d'études *").value).toBe("BAC")
+
+    fireEvent.submit(container.querySelector("form")!)
+    await waitFor(() => expect(envoi("PUT")).not.toBeNull())
+    expect(envoi("PUT").donnees).toEqual({ niveau_etudes: "BAC" })
+  })
+
   it("la fenêtre d'affectation exige les champs manquants, les enregistre puis reprend", async () => {
     const onComplete = vi.fn()
     const champs: ChampACompleter[] = CHAMPS.map((c) => ({

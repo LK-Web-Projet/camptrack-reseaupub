@@ -71,6 +71,22 @@ describe("POST services-secondaires", () => {
     expect(tx.prestataireServiceSecondaire.create).toHaveBeenCalledOnce();
   });
 
+  it("ne redemande pas une information déjà donnée pour un autre service sous une autre clé", async () => {
+    db.service.findMany.mockResolvedValue([
+      { id_service: "velo", nom: "Vélos", famille: "POLYVALENT", champs_prestataire: [champ("niveaux_d_etude", "Niveaux d'étude")] },
+      { id_service: "flyers", nom: "Flyers", famille: "POLYVALENT", champs_prestataire: [champ("niveau_etudes", "Niveau d'études")] },
+    ]);
+    db.prestataire.findUnique.mockResolvedValue({
+      id_prestataire: "p1", nom: "TEST", prenom: "Fiche", id_service: "velo", services_secondaires: [],
+      donnees: { niveaux_d_etude: "BAC" },
+    });
+    expect((await appeler({ id_service: "flyers" })).status).toBe(201);
+    expect(tx.prestataire.update).toHaveBeenCalledWith({
+      where: { id_prestataire: "p1" },
+      data: { donnees: { niveaux_d_etude: "BAC", niveau_etudes: "BAC" } },
+    });
+  });
+
   it("répond sans erreur si le service est déjà couvert (reprise de l'affectation)", async () => {
     expect((await appeler({ id_service: "velo" })).status).toBe(200);
     expect(db.$transaction).not.toHaveBeenCalled();

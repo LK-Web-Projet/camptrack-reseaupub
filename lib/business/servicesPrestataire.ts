@@ -20,14 +20,17 @@ export async function preparerServicesPrestataire(
   const ids = [...new Set([idServicePrincipal, ...idsSecondaires])];
   const services = await client.service.findMany({
     where: { id_service: { in: ids } },
-    include: { champs_prestataire: { where: { actif: true } } },
+    include: { champs_prestataire: { where: { actif: true }, orderBy: { ordre: "asc" } } },
   });
 
   const principal = services.find((s) => s.id_service === idServicePrincipal);
   if (!principal) throw new AppError("Service non trouvé", 404);
 
   const idsSecondairesUniques = [...new Set(idsSecondaires)];
-  const secondaires = services.filter((s) => idsSecondairesUniques.includes(s.id_service));
+  // Même ordre que les formulaires (useServiceChampsPrestataire), pour regrouper les champs à l'identique.
+  const secondaires = services
+    .filter((s) => idsSecondairesUniques.includes(s.id_service))
+    .sort((a, b) => (a.id_service < b.id_service ? -1 : 1));
   if (secondaires.length !== idsSecondairesUniques.length) {
     throw new AppError("Un ou plusieurs services secondaires sont introuvables", 404);
   }

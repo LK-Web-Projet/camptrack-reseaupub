@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { useServiceChampsPrestataire } from "@/hooks/useServiceChampsPrestataire"
+import { useDonneesPrestataire } from "@/hooks/useDonneesPrestataire"
 import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
 import AlerteDoublonPrestataire, { lireAlerteDoublon, type AlerteDoublon } from "@/components/prestataires/AlerteDoublonPrestataire"
 
@@ -49,17 +50,14 @@ export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, d
     const [loadingServices, setLoadingServices] = useState(false)
     const [selectedServiceId, setSelectedServiceId] = useState(defaultServiceId || "")
     const { necessiteVehicule, champsActifs } = useServiceChampsPrestataire(selectedServiceId)
-    const [donneesValues, setDonneesValues] = useState<Record<string, string | boolean>>({})
-    function setDonnee(cle: string, valeur: string | boolean) {
-        setDonneesValues((prev) => ({ ...prev, [cle]: valeur }))
-    }
+    const { donneesValues, setDonneesValues, setDonnee } = useDonneesPrestataire(champsActifs)
 
     useEffect(() => {
         if (isOpen) {
             setSelectedServiceId(defaultServiceId || "")
             setDonneesValues({})
         }
-    }, [isOpen, defaultServiceId])
+    }, [isOpen, defaultServiceId, setDonneesValues])
 
     // Fetch services when modal opens
     useEffect(() => {
@@ -207,7 +205,7 @@ export default function QuickAddPrestataireModal({ isOpen, onClose, onSuccess, d
                             ) : (
                                 <Select
                                     value={formik.values.id_service}
-                                    onValueChange={(val) => { formik.setFieldValue("id_service", val); setSelectedServiceId(val); setDonneesValues({}) }}
+                                    onValueChange={(val) => { formik.setFieldValue("id_service", val); setSelectedServiceId(val) }}
                                 >
                                     <SelectTrigger className={formik.touched.id_service && formik.errors.id_service ? "border-red-500" : ""}>
                                         <SelectValue placeholder={loadingServices ? "Chargement..." : "Sélectionner un service"} />
