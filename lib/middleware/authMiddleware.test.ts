@@ -5,6 +5,7 @@ import { ROLES } from '@/lib/permissions';
 import { verifyAccessToken } from '@/lib/auth/jwt';
 import { prisma } from '@/lib/prisma';
 import { NextResponse } from 'next/server';
+import { reinitialiserCompteursAgents, MAX_REQUETES_PAR_MINUTE } from '@/lib/auth/agentIaGarde';
 
 vi.mock('@/lib/auth/jwt', () => ({
   verifyAccessToken: vi.fn(),
@@ -20,6 +21,9 @@ vi.mock('@/lib/prisma', () => ({
     },
     campagne: {
       findUnique: vi.fn(),
+    },
+    auditLog: {
+      create: vi.fn(() => Promise.resolve({})),
     },
   },
 }));
@@ -252,5 +256,110 @@ describe('requireRoles', () => {
     const result = await requireAuth(req);
 
     expect(result.user.type_user).toBe('EQUIPE');
+  });
+});
+
+describe('requireAuth — compte agent IA', () => {
+  function connecterAgent(extra: Record<string, unknown> = {}) {
+    (verifyAccessToken as any).mockReturnValue({ userId: 'agent-1' });
+    (prisma.revokedToken.findFirst as any).mockResolvedValue(null);
+    (prisma.user.findFirst as any).mockResolvedValue({
+      id_user: 'agent-1',
+      type_user: 'EQUIPE',
+      is_active: true,
+      est_agent_ia: true,
+      role: { id_role: 'r1', code: 'AGENT_IA', nom: 'Agent IA', is_active: true, restreindre_campagnes: false },
+      ...extra,
+    });
+  }
+  const requete = (methode: string, chemin: string) =>
+    new Request(`http://localhost${chemin}`, { method: methode, headers: { authorization: 'Bearer t' } });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    reinitialiserCompteursAgents();
+  });
+
+  it('laisse passer une lecture ordinaire', async () => {
+    connecterAgent();
+    const result = await requireAuth(requete('GET', '/api/campagnes'));
+    expect(result.ok).toBe(true);
+    expect(prisma.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('refuse une suppression et la note dans le journal', async () => {
+    connecterAgent();
+    const result = await requireAuth(requete('DELETE', '/api/campagnes/c1'));
+    expect(result.ok).toBe(false);
+    expect(result.response?.status).toBe(403);
+    expect(prisma.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ user_id: 'agent-1', action: 'AGENT_IA_REFUS', ressource: '/api/campagnes/c1' }),
+      })
+    );
+  });
+
+  it('refuse une modification de paiement même si le rôle la permettrait', async () => {
+    connecterAgent();
+    const result = await requireAuth(requete('POST', '/api/paiements'));
+    expect(result.response?.status).toBe(403);
+  });
+
+  it('refuse tout si le compte agent a le rôle admin', async () => {
+    connecterAgent({ type_user: 'ADMIN', role: { id_role: 'a', code: 'ADMIN', nom: 'Admin', is_active: true } });
+    const result = await requireAuth(requete('GET', '/api/campagnes'));
+    expect(result.response?.status).toBe(403);
+  });
+
+  it("ne compte qu'une fois une requête vérifiée plusieurs fois", async () => {
+    connecterAgent();
+    const req = requete('GET', '/api/campagnes');
+    for (let i = 0; i < MAX_REQUETES_PAR_MINUTE + 5; i++) {
+      expect((await requireAuth(req)).ok).toBe(true);
+    }
+  });
+
+  it('renvoie 429 au-delà de la limite par minute', async () => {
+    connecterAgent();
+    for (let i = 0; i < MAX_REQUETES_PAR_MINUTE; i++) {
+      expect((await requireAuth(requete('GET', '/api/campagnes'))).ok).toBe(true);
+    }
+    const result = await requireAuth(requete('GET', '/api/campagnes'));
+    expect(result.response?.status).toBe(429);
+  });
+
+  it('note une modification autorisée avec son contenu masqué, sans gêner la lecture par la route', async () => {
+    connecterAgent();
+    const req = new Request('http://localhost/api/appels', {
+      method: 'POST',
+      headers: { authorization: 'Bearer t', 'content-type': 'application/json' },
+      body: JSON.stringify({ note: 'rappel', password: 'secret' }),
+    });
+    const result = await requireAuth(req);
+    expect(result.ok).toBe(true);
+    // la route peut toujours lire le corps
+    expect(await req.json()).toEqual({ note: 'rappel', password: 'secret' });
+    await vi.waitFor(() => expect(prisma.auditLog.create).toHaveBeenCalled());
+    expect(prisma.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        user_id: 'agent-1',
+        action: 'AGENT_IA_ACTION',
+        ressource: '/api/appels',
+        details: expect.objectContaining({ methode: 'POST', corps: { note: 'rappel', password: '***' } }),
+      }),
+    });
+  });
+
+  it("ne note pas les lectures d'un agent", async () => {
+    connecterAgent();
+    await requireAuth(requete('GET', '/api/campagnes'));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(prisma.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it("n'applique rien à un utilisateur normal", async () => {
+    connecterAgent({ est_agent_ia: false });
+    const result = await requireAuth(requete('DELETE', '/api/campagnes/c1'));
+    expect(result.ok).toBe(true);
   });
 });

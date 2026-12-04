@@ -2,9 +2,11 @@
 
 import ProtectedRoute from "@/components/ProtectedRoute";
 import Link from "next/link";
-import { ShieldCheck, KeyRound, Users, Wallet, ArrowRight, Settings } from "lucide-react";
+import { ShieldCheck, KeyRound, Users, Wallet, ArrowRight, Settings, Bot } from "lucide-react";
+import { useAuth } from "@/app/context/AuthContext";
 
 export default function ParametresPage() {
+  const { isAdmin } = useAuth();
   const sections = [
     {
       title: "Rôles & Permissions Dynamiques",
@@ -34,6 +36,18 @@ export default function ParametresPage() {
       href: "/dashboard/configurations-paiement",
       color: "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40",
     },
+    // Réservé à l'admin : la page et sa route API refusent les autres rôles
+    ...(isAdmin
+      ? [
+          {
+            title: "Activité des agents IA",
+            description: "Consultez ce que les comptes agents IA ont modifié et les actions qui leur ont été refusées.",
+            icon: Bot,
+            href: "/dashboard/agents-ia",
+            color: "text-amber-700 bg-amber-50 dark:bg-amber-950/40",
+          },
+        ]
+      : []),
   ];
 
   return (

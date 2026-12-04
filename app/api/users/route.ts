@@ -14,6 +14,7 @@ type RegisterData = {
   role_id?: string;
   contact?: string;
   nom_utilisateur?: string;
+  est_agent_ia?: boolean;
 };
 
 // Préfixe de l'email, suffixé (2, 3, …) si un autre utilisateur porte déjà ce nom.
@@ -79,6 +80,7 @@ export async function GET(request: NextRequest) {
           contact: true,
           nom_utilisateur: true,
           is_active: true,
+          est_agent_ia: true,
           created_at: true,
           updated_at: true,
         },
@@ -121,7 +123,7 @@ export async function POST(request: NextRequest) {
       throw new AppError(validation.error, 400);
     }
 
-    const { email, password, nom, prenom, type_user, role_id, contact } = validation.data;
+    const { email, password, nom, prenom, type_user, role_id, contact, est_agent_ia } = validation.data;
 
     // Vérifier si l'email existe déjà (sans tenir compte des majuscules). Un utilisateur
     // "supprimé" est seulement désactivé : son email reste pris, on le dit clairement.
@@ -152,6 +154,10 @@ export async function POST(request: NextRequest) {
       throw new AppError("Rôle inconnu ou désactivé", 400);
     }
 
+    // Un admin passe toutes les vérifications de droits : un compte agent IA ne doit jamais l'être.
+    if (est_agent_ia && resolvedRole.code === "ADMIN") {
+      throw new AppError("Un compte agent IA ne peut pas avoir le rôle Administrateur", 400);
+    }
 
     // Hasher le mot de passe
     const { hashPassword } = await import('@/lib/auth/hash');
@@ -170,6 +176,7 @@ export async function POST(request: NextRequest) {
         type_user: resolvedRole.profil, // profil métier du rôle
         role_id: resolvedRole.id_role,
         contact: contact || "",
+        est_agent_ia: est_agent_ia === true,
         nom_utilisateur: await genererNomUtilisateurUnique(email),
       },
       select: {
@@ -190,6 +197,7 @@ export async function POST(request: NextRequest) {
         contact: true,
         nom_utilisateur: true,
         is_active: true,
+        est_agent_ia: true,
         created_at: true,
         updated_at: true,
       },

@@ -22,6 +22,7 @@ interface User {
   contact: string
   created_at: string
   is_active?: boolean
+  est_agent_ia?: boolean
 }
 
 const ROLE_CONFIG: Record<string, { label: string; className: string }> = {
@@ -288,6 +289,9 @@ export default function TableUser() {
                           <div>
                             <p className="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-2">
                               {u.nom} {u.prenom}
+                              {u.est_agent_ia && (
+                                <span title="Compte utilisé par un agent IA" className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">🤖 Agent IA</span>
+                              )}
                               {u.is_active === false && (
                                 <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300">Désactivé</span>
                               )}

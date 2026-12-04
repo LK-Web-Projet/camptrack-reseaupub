@@ -44,7 +44,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
   }, [isOpen, apiClient]);
 
   const formik = useFormik({
-    initialValues: { nom: "", prenom: "", type_user: "", email: "", contact: "", password: "" },
+    initialValues: { nom: "", prenom: "", type_user: "", email: "", contact: "", password: "", est_agent_ia: false },
     validationSchema: Yup.object({
       nom: Yup.string().required("Champ obligatoire"),
       prenom: Yup.string().required("Champ obligatoire"),
@@ -126,6 +126,14 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
               </select>
               {formik.touched.type_user && formik.errors.type_user && <p className="text-red-500 text-xs mt-1">{formik.errors.type_user}</p>}
             </div>
+
+            <label className="flex items-start gap-3 p-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-900/10 cursor-pointer">
+              <input type="checkbox" name="est_agent_ia" checked={formik.values.est_agent_ia} onChange={formik.handleChange} className="mt-0.5 w-4 h-4 accent-[#d61353]" />
+              <span>
+                <span className="block text-sm font-medium text-gray-900 dark:text-white">🤖 Compte agent IA</span>
+                <span className="block text-xs text-gray-500 dark:text-gray-400">Compte utilisé par une IA : le serveur limite ses actions en plus de son rôle. Ne peut pas être administrateur.</span>
+              </span>
+            </label>
           </div>
 
           <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 shrink-0">
