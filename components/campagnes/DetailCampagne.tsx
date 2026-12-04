@@ -481,19 +481,12 @@ export default function DetailCampagne({ id }: { id: string }) {
   );
 
   const statusCfg = STATUS_CONFIG[campagne.status ?? ""] ?? { label: campagne.status ?? "-", className: "bg-gray-100 text-gray-600 ring-1 ring-gray-200" };
-  // Count assigned prestataires:
-  // - If affectations are loaded, use them (prefer precise status counts).
-  // - When campaign is EN_COURS, count only affectations with status 'ACTIF'.
-  // - Otherwise (e.g., TERMINEE), count all affectations.
-  const assigned = (() => {
-    if (Array.isArray(campagne.affectations)) {
-      if (campagne.status === "EN_COURS") {
-        return campagne.affectations.filter(a => a.status === "ACTIF").length;
-      }
-      return campagne.affectations.length;
-    }
-    return campagne._count?.affectations ?? 0;
-  })();
+  // Barre de progression : toutes les affectations sauf les annulées, quel que soit le statut de la
+  // campagne — même règle que la liste (GET /api/campagnes/tree). Un prestataire passé en TERMINE ou
+  // INACTIF en fin de campagne reste compté : il a travaillé dessus.
+  const assigned = Array.isArray(campagne.affectations)
+    ? campagne.affectations.filter(a => a.status !== "ANNULE").length
+    : campagne._count?.affectations ?? 0;
   const total = campagne.nbr_prestataire ?? 0;
   const pct = total > 0 ? Math.round((assigned / total) * 100) : 0;
 

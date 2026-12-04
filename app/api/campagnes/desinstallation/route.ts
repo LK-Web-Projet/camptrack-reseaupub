@@ -35,7 +35,14 @@ export async function POST(req: NextRequest) {
         const result = await confirmUninstallation(id_campagne, id_prestataire, mode);
 
         return NextResponse.json(
-            { message: "Désinstallation confirmée et paiement généré", data: result },
+            {
+                message: result.paiement
+                    ? "Désinstallation confirmée et paiement généré"
+                    : result.paiementDejaFaitSurLaSerie
+                        ? "Désinstallation confirmée — paiement déjà créé sur une autre campagne de la même série"
+                        : "Désinstallation confirmée",
+                data: result
+            },
             { status: 200 }
         );
 

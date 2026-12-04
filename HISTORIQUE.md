@@ -5,6 +5,40 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-03 — Rapport d'état des paiements : respect de la période et corrections de calcul
+
+**Pourquoi :** vérification demandée de l'onglet Rapport de l'écran Paiements, en particulier le
+respect des dates sélectionnées. Plusieurs écarts trouvés :
+- les paiements superviseur n'étaient pas filtrés par la période (tous ceux de la campagne étaient
+  additionnés, alors que les montants prestataires l'étaient déjà par date de transaction) : « À payer
+  sup. », « Payé sup. » et « Total » étaient faux dès que la période ne couvrait pas toute la campagne ;
+- en changeant vite les dates, une réponse ancienne arrivée en retard pouvait écraser le tableau, qui
+  affichait alors les chiffres d'une autre période ;
+- la date de début pouvait être après la date de fin (erreur serveur brute) ; la période par défaut
+  était calculée en UTC (date de fin = la veille entre 0h et 1h au Bénin) ;
+- les campagnes annulées apparaissaient ; un paiement prestataire ANNULE empêchait de compter le
+  prestataire comme payé (contrairement à la règle prévue) ; une campagne sans rien à payer sortait
+  « Payé » ;
+- l'export Excel écrivait les montants en texte (« 150 000 ») : impossible de les additionner.
+
+Règle validée avec l'utilisateur pour le superviseur : **à payer** = paiements non annulés dont la
+période de travail croise la période du rapport ; **payé** = réglés (PAYE) avec une `date_paiement`
+dans la période (repli sur `updated_at` pour l'historique sans date). Le **badge** (Payé / Partiel /
+En attente) reste basé sur la situation réelle à ce jour, sinon un superviseur réglé juste avant la
+période apparaîtrait « Partiel ».
+
+- **`lib/business/rapportPaiements.ts`** : filtres de période sur les paiements superviseur (drapeaux
+  `dans_periode` / `paye_dans_periode` calculés au chargement), exclusion des campagnes `ANNULEE`,
+  paiements prestataire annulés ignorés pour le statut payé, campagne vide → « En attente », « Partiel »
+  dès qu'un prestataire est payé. 4 tests ajoutés dans `rapportPaiements.test.ts` (15 au total).
+- **`components/paiements/RapportPaiementsTable.tsx`** : réponses tardives ignorées (numéro de requête),
+  contrôle de la période côté écran (date de début bornée par la date de fin, message clair, aucun appel
+  ni export si la période est invalide), tableau vidé en cas d'erreur, période par défaut (30 derniers
+  jours) à l'heure du Bénin via `jourBenin`.
+- **`app/api/paiements/rapport/export/route.ts`** : montants en nombres avec format `#,##0`, dates du
+  titre en JJ/MM/AAAA.
+
+---
 ## 2026-12-02 (suite) — Associer une facture : sélection de paiements sur plusieurs pages
 
 **Pourquoi :** impossible de sélectionner des paiements répartis sur plusieurs pages pour leur associer

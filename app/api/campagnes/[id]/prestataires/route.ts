@@ -4,34 +4,8 @@ import { requireCampagneEcriture, requireCampagneLecture } from "@/lib/middlewar
 import { ROLES } from "@/lib/permissions";
 import { couvreService } from "@/lib/business/servicesPrestataire";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { debutAffectation, computeAssignmentEndDate } from "@/lib/business/dateAffectation";
 
-// Helper utilitaire pour calculer la date de fin d'une affectation en fonction de la période de la campagne
-export function computeAssignmentEndDate(campagneDateDebut?: Date | string | null, campagneDateFin?: Date | string | null, nowDate?: Date): string | null {
-    // Si les dates de campagne sont manquantes, retourner la date de fin fournie (ou null)
-    if (!campagneDateDebut || !campagneDateFin) {
-        return campagneDateFin ? new Date(campagneDateFin).toISOString() : null;
-    }
-
-    const now = nowDate ? new Date(nowDate) : new Date();
-    try {
-        const msPerDay = 24 * 60 * 60 * 1000;
-        const start = new Date(campagneDateDebut);
-        const end = new Date(campagneDateFin);
-        // Normaliser à minuit pour éviter problèmes d'heures
-        start.setHours(0, 0, 0, 0);
-        end.setHours(0, 0, 0, 0);
-        const diffDays = Math.round((end.getTime() - start.getTime()) / msPerDay) + 1; // inclusif
-        if (!isNaN(diffDays) && diffDays > 0) {
-            const calculatedEnd = new Date(now);
-            calculatedEnd.setDate(calculatedEnd.getDate() + diffDays);
-            return calculatedEnd.toISOString();
-        }
-    } catch (e) {
-        // En cas d'erreur, retomber sur la date de fin de campagne
-    }
-
-    return campagneDateFin ? new Date(campagneDateFin).toISOString() : null;
-}
 
 // GET /api/campagnes/[id]/prestataires - Lister les prestataires d'une campagne
 export async function GET(
@@ -273,9 +247,13 @@ export async function POST(
                 }
             }
 
-            const dateCreationIso = new Date().toISOString();
-            // Calculer la date de fin en se basant sur la durée de la campagne (inclusif)
-            const dateFinPrestataire = computeAssignmentEndDate((campagneWithDates as any).date_debut, (campagneWithDates as any).date_fin, new Date()) ?? campagneWithDates.date_fin;
+            // Début de travail : jamais avant le début de la campagne (lib/business/dateAffectation.ts)
+            const debutTravail = debutAffectation(campagneWithDates.date_debut);
+            const dateCreationIso = debutTravail.toISOString();
+            // Date de fin = début de l'affectation + durée de la campagne (inclusif). Calculée depuis le
+            // début de l'affectation, pas depuis le clic : un prestataire affecté à l'avance a la même
+            // fin que s'il avait été affecté le jour du début.
+            const dateFinPrestataire = computeAssignmentEndDate(campagneWithDates.date_debut, campagneWithDates.date_fin, debutTravail) ?? campagneWithDates.date_fin;
 
             const created = await tx.prestataireCampagne.createMany({
                 data: prestatairesToAssign.map(pid => ({

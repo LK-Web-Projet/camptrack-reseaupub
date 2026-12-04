@@ -51,24 +51,33 @@ export async function libererPrestataires(campagneId: string, client?: any): Pro
   return result.count;
 }
 
-/**
- * Récupère récursivement les id de toutes les campagnes filles (renouvellements, et
- * renouvellements de renouvellements, etc.) d'une campagne mère.
- */
-async function getDescendantCampagneIds(id_campagne: string, tx: any): Promise<string[]> {
-  const ids: string[] = [];
-  let currentLevel = [id_campagne];
 
-  while (currentLevel.length > 0) {
-    const enfants = await tx.campagne.findMany({
-      where: { id_campagne_parent: { in: currentLevel } },
-      select: { id_campagne: true }
-    });
-    const childIds = enfants.map((c: { id_campagne: string }) => c.id_campagne);
-    ids.push(...childIds);
-    currentLevel = childIds;
+/**
+ * Toutes les campagnes de la même série : la campagne mère d'origine et tous ses renouvellements
+ * (y compris renouvellements de renouvellements), quelle que soit la campagne de départ.
+ */
+async function idsCampagnesDeLaSerie(id_campagne: string, tx: Prisma.TransactionClient): Promise<string[]> {
+  // Remonter jusqu'à la campagne d'origine
+  let racine = id_campagne;
+  const vus = new Set<string>([racine]);
+  for (;;) {
+    const c = await tx.campagne.findUnique({ where: { id_campagne: racine }, select: { id_campagne_parent: true } });
+    if (!c?.id_campagne_parent || vus.has(c.id_campagne_parent)) break;
+    racine = c.id_campagne_parent;
+    vus.add(racine);
   }
 
+  // Redescendre : tous les renouvellements, niveau par niveau
+  const ids = [racine];
+  let niveau = [racine];
+  while (niveau.length > 0) {
+    const enfants = await tx.campagne.findMany({
+      where: { id_campagne_parent: { in: niveau }, id_campagne: { notIn: ids } },
+      select: { id_campagne: true },
+    });
+    niveau = enfants.map((e) => e.id_campagne);
+    ids.push(...niveau);
+  }
   return ids;
 }
 
@@ -78,9 +87,7 @@ async function getDescendantCampagneIds(id_campagne: string, tx: any): Promise<s
  * - Met à jour la date de désinstallation.
  * - Crée un paiement pour le déplacement, montant défini par ConfigurationPaiement
  *   (service + type de client) — SAUF si mode = REASSIGNATION.
- * - Propage le statut INACTIF à l'affectation du même prestataire sur toutes les
- *   campagnes filles (renouvellements) de cette campagne, puisque la désinstallation
- *   ne se fait que depuis la campagne mère.
+ * - Ne touche pas aux renouvellements : ce sont des campagnes à part entière.
  */
 export async function confirmUninstallation(
   id_campagne: string,
@@ -152,30 +159,34 @@ export async function confirmUninstallation(
     // Note: disponible = true est maintenant géré à la clôture de la campagne.
     // confirmUninstallation gère uniquement la date de désinstallation et le paiement.
 
-    // 3.2 Propager le statut INACTIF à l'affectation du même prestataire sur toutes les
-    // campagnes filles (renouvellements) de cette campagne mère.
-    // Pas de filtre sur le status actuel : une affectation fille peut déjà être passée à
-    // TERMINE automatiquement (finalizeAssignmentsDueToday, quand sa date_fin est atteinte)
-    // avant même que la désinstallation manuelle de la mère ait lieu — il faut quand même
-    // lui appliquer la date et le statut de désinstallation.
-    const descendantIds = await getDescendantCampagneIds(id_campagne, tx);
-    if (descendantIds.length > 0) {
-      await tx.prestataireCampagne.updateMany({
-        where: {
-          id_campagne: { in: descendantIds },
-          id_prestataire
-        },
-        data: {
-          date_desinstallation: now,
-          status: "INACTIF"
-        }
-      });
-    }
+    // Plus de propagation vers les renouvellements (décision du 2026-12-04) : ce sont des campagnes
+    // à part entière, la désinstallation de la mère ne change rien à leurs affectations. Avant, le
+    // prestataire passait INACTIF sur un renouvellement encore en cours. Chaque renouvellement est
+    // clôturé à sa propre date de fin (lib/utils/campaignAutoTermination.ts).
 
     let paiement = null;
 
-    // 3.3 Création paiement forfaitaire (montant configuré) UNIQUEMENT SI STANDARD
+    // Option (c) validée le 2026-12-04 : un seul paiement de désinstallation par prestataire et par
+    // série (campagne mère + renouvellements). Mère et renouvellements se désinstallent chacun, mais
+    // seule la première désinstallation enregistrée (où qu'elle soit) est payée — pour ne jamais payer
+    // deux fois le même démontage.
+    let paiementDejaFaitSurLaSerie = false;
     if (mode === "STANDARD" && configPaiement) {
+      const serie = await idsCampagnesDeLaSerie(id_campagne, tx);
+      const dejaPaye = await tx.paiementPrestataire.findFirst({
+        where: {
+          id_prestataire,
+          id_campagne: { in: serie },
+          type: "DESINSTALLATION",
+          statut: { not: "ANNULE" },
+        },
+        select: { id_paiement: true },
+      });
+      paiementDejaFaitSurLaSerie = !!dejaPaye;
+    }
+
+    // 3.3 Création paiement forfaitaire (montant configuré) UNIQUEMENT SI STANDARD
+    if (mode === "STANDARD" && configPaiement && !paiementDejaFaitSurLaSerie) {
       const montant = configPaiement.montant_desinstallation;
       paiement = await tx.paiementPrestataire.create({
         data: {
@@ -198,7 +209,7 @@ export async function confirmUninstallation(
       data: { disponible: true }
     });
 
-    return { updatedAffectation, paiement };
+    return { updatedAffectation, paiement, paiementDejaFaitSurLaSerie };
   });
 
   return result;
@@ -222,10 +233,9 @@ export async function getCampaignsForUninstallation(filtre: Prisma.CampagneWhere
         { status: "TERMINEE" },
         { date_fin: { lt: now } }
       ],
-      // La désinstallation ne se fait que sur les campagnes mères : une campagne de
-      // renouvellement (avec parent) n'est jamais désinstallée pour elle-même, son
-      // statut est propagé automatiquement lors de la désinstallation de la mère.
-      id_campagne_parent: null,
+      // Mères ET renouvellements (décision du 2026-12-04) : chaque campagne a sa propre
+      // désinstallation ; le paiement n'est créé qu'une fois par prestataire et par série
+      // (voir confirmUninstallation).
       // On ne filtre pas strictement ici sur les affectations pour pouvoir débuguer ce qui remonte
       // Mais idéalement on veut celles qui ont au moins une affectation
       affectations: {

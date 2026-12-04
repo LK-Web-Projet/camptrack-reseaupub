@@ -10,6 +10,7 @@ import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { getProforma } from "@/lib/integrations/proformaClient";
 import { genererNumeroRenouvellement } from "@/lib/business/numeroCampagne";
 import { syncEquitrackEquipementStatus } from "@/lib/business/equitrackSync";
+import { appliquerAnnulationCampagne } from "@/lib/business/annulationCampagne";
 
 // GET /api/campagnes/[id] - Récupérer une campagne spécifique
 export async function GET(
@@ -308,7 +309,18 @@ export async function PUT(
 
     // Changement de superviseur : droit `campagnes.superviseur` (admin seul par défaut). Traité à part
     // pour tenir le paiement superviseur à jour (répartition entre l'ancien et le nouveau).
-    const { id_superviseur: nouveauSuperviseur, ...donnees } = validation.data;
+    const { id_superviseur: nouveauSuperviseur, confirmation_annulation, ...donnees } = validation.data;
+
+    // Une campagne annulée ne change plus de statut (ses affectations ont été annulées et ses
+    // prestataires libérés : la "rouvrir" laisserait des données incohérentes). Même règle que PUT /status.
+    if (
+      donnees.status !== undefined &&
+      existingCampagne.status === "ANNULEE" &&
+      donnees.status !== "ANNULEE"
+    ) {
+      throw new AppError("Une campagne annulée ne peut plus changer de statut", 400);
+    }
+    const annulation = donnees.status === "ANNULEE" && existingCampagne.status !== "ANNULEE";
     const superviseurChange =
       nouveauSuperviseur !== undefined && (nouveauSuperviseur || null) !== existingCampagne.id_superviseur;
     if (superviseurChange && !peut("campagnes.superviseur")) {
@@ -322,6 +334,15 @@ export async function PUT(
 
     if (superviseurChange) {
       await changerSuperviseurCampagne(campagneId, nouveauSuperviseur || null);
+    }
+
+    // Annulation : effets (affectations, paiements en attente, prestataires) et statut dans la même
+    // transaction, après vérification des garde-fous et de la confirmation.
+    if (annulation) {
+      await prisma.$transaction(async (tx) => {
+        await appliquerAnnulationCampagne(tx, campagneId, confirmation_annulation);
+        await tx.campagne.update({ where: { id_campagne: campagneId }, data: { status: "ANNULEE" } });
+      });
     }
 
     const updatedCampagne = await prisma.campagne.update({
@@ -373,7 +394,7 @@ export async function PUT(
     const datesOuAnnulation =
       (donnees.date_debut !== undefined && new Date(donnees.date_debut).getTime() !== existingCampagne.date_debut.getTime()) ||
       (donnees.date_fin !== undefined && new Date(donnees.date_fin).getTime() !== existingCampagne.date_fin.getTime()) ||
-      (donnees.status === "ANNULEE" && existingCampagne.status !== "ANNULEE");
+      annulation;
     if (datesOuAnnulation) {
       await recalculerPaiementsSuperviseur(prisma, campagneId);
       // Montant au niveau des jours acquis (la période prévue reste sur le paiement)

@@ -73,6 +73,10 @@ export default function EndAssignmentModal({
             }
 
             toast.success(`Fin de mission enregistrée pour ${prestataireName}`);
+            // Un seul paiement de désinstallation par prestataire et par série (mère + renouvellements)
+            if (data.data?.paiementDejaFaitSurLaSerie) {
+                toast.info("Aucun nouveau paiement de désinstallation : il a déjà été créé pour ce prestataire sur une autre campagne de la même série.");
+            }
             onSuccess();
             onClose();
         } catch (err) {

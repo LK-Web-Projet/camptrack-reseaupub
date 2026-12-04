@@ -6,7 +6,15 @@ import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { bornesJourBenin } from "@/lib/utils/dateHeureBenin";
 import { chargerDonneesRapportPaiements, construireRapportPaiements, type StatutLigneRapport } from "@/lib/business/rapportPaiements";
 
-const fmtMoney = (v: number) => Math.round(v).toLocaleString("fr-FR");
+// Montants écrits en vrais nombres (sommes et filtres possibles dans Excel), affichés "150 000"
+// grâce au format de cellule appliqué plus bas.
+const fmtMoney = (v: number) => Math.round(v);
+const FORMAT_MONTANT = "#,##0";
+/** Colonnes de montants (0 = "N°") : à payer sup., payé sup., payé prestataires, total. */
+const COLONNES_MONTANT = [7, 8, 9, 10];
+
+/** "2026-11-03" → "03/11/2026". */
+const jourFr = (jour: string) => jour.split("-").reverse().join("/");
 
 const LIBELLE_STATUT: Record<StatutLigneRapport, string> = {
   PAYE: "Payé",
@@ -58,7 +66,7 @@ export async function GET(request: NextRequest) {
       "Statut",
     ];
     const lignesFeuille: (string | number)[][] = [
-      [`État des paiements des prestataires et superviseurs — du ${dateDebutParam} au ${dateFinParam}`],
+      [`État des paiements des prestataires et superviseurs — du ${jourFr(dateDebutParam)} au ${jourFr(dateFinParam)}`],
       [],
       entetes,
     ];
@@ -119,6 +127,12 @@ export async function GET(request: NextRequest) {
 
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet(lignesFeuille);
+    for (let r = 0; r < lignesFeuille.length; r++) {
+      for (const c of COLONNES_MONTANT) {
+        const cellule = ws[XLSX.utils.encode_cell({ r, c })];
+        if (cellule && cellule.t === "n") cellule.z = FORMAT_MONTANT;
+      }
+    }
     ws["!cols"] = [
       { wch: 5 }, { wch: 28 }, { wch: 32 }, { wch: 14 }, { wch: 14 }, { wch: 12 },
       { wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 16 }, { wch: 12 },

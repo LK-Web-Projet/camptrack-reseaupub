@@ -67,41 +67,29 @@ export async function GET(request: NextRequest) {
       map.set(r.id_campagne, { ...r, children: [] });
     });
 
-    // Récupérer le nombre d'affectations ACTIF par campagne (par défaut) et le nombre total
-    // (utilisé pour les campagnes terminées)
+    // Nombre d'affectations de la barre de progression : toutes sauf les annulées (ACTIF, INACTIF,
+    // TERMINE, et sans statut), quel que soit le statut de la campagne. Avant, une campagne non
+    // terminée ne comptait que les ACTIF : la barre reculait dès qu'une affectation passait en
+    // TERMINE (date de fin atteinte) ou INACTIF (désinstallation, libération) en fin de campagne.
     try {
       const ids = rows.map(r => r.id_campagne);
       if (ids.length > 0) {
-        const [countsActive, countsTotal] = await Promise.all([
-          prisma.prestataireCampagne.groupBy({
-            by: ['id_campagne'],
-            where: { id_campagne: { in: ids }, status: 'ACTIF' },
-            _count: { _all: true }
-          }),
-          prisma.prestataireCampagne.groupBy({
-            by: ['id_campagne'],
-            where: { id_campagne: { in: ids } },
-            _count: { _all: true }
-          })
-        ]);
+        const comptes = await prisma.prestataireCampagne.groupBy({
+          by: ['id_campagne'],
+          where: {
+            id_campagne: { in: ids },
+            // status est nullable : `not: 'ANNULE'` seul exclurait aussi les NULL en SQL.
+            OR: [{ status: null }, { status: { not: 'ANNULE' } }]
+          },
+          _count: { _all: true }
+        });
 
-        const activeMap: Record<string, number> = {};
-        countsActive.forEach(c => { if (c.id_campagne) activeMap[c.id_campagne] = c._count._all; });
-        const totalMap: Record<string, number> = {};
-        countsTotal.forEach(c => { if (c.id_campagne) totalMap[c.id_campagne] = c._count._all; });
+        const compteMap: Record<string, number> = {};
+        comptes.forEach(c => { if (c.id_campagne) compteMap[c.id_campagne] = c._count._all; });
 
-        // Injecter les counts dans les nœuds : si campagne terminée -> total, sinon -> actif
         for (const [id, node] of map.entries()) {
           node._count = node._count || {};
-          try {
-            if ((node.status || '').toUpperCase() === 'TERMINEE') {
-              node._count.affectations = totalMap[id] ?? 0;
-            } else {
-              node._count.affectations = activeMap[id] ?? 0;
-            }
-          } catch (err) {
-            node._count.affectations = activeMap[id] ?? 0;
-          }
+          node._count.affectations = compteMap[id] ?? 0;
         }
       }
     } catch (e) {

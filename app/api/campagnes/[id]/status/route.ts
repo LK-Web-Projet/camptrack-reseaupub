@@ -6,6 +6,7 @@ import { campagneStatusSchema, validateData } from "@/lib/validation/campagneSch
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { libererPrestataires } from "@/lib/business/uninstallation";
 import { recalculerPaiementsSuperviseur, actualiserCumulSuperviseur } from "@/lib/business/paiementSuperviseur";
+import { appliquerAnnulationCampagne } from "@/lib/business/annulationCampagne";
 
 // PUT /api/campagnes/[id]/status - Changer le statut d'une campagne
 export async function PUT(
@@ -25,7 +26,7 @@ export async function PUT(
       throw new AppError(validation.error, 400);
     }
 
-    const { status } = validation.data as { status: string };
+    const { status, confirmation_annulation } = validation.data as { status: string; confirmation_annulation?: string };
 
     const existingCampagne = await prisma.campagne.findUnique({
       where: { id_campagne: campagneId }
@@ -88,6 +89,27 @@ export async function PUT(
       });
       updatedCampagne = txResult.campagne;
       prestatairesLiberes = txResult.count;
+    } else if (status === 'ANNULEE') {
+      // Annulation : garde-fous + confirmation, puis affectations/paiements/prestataires et statut
+      // dans la même transaction (lib/business/annulationCampagne.ts)
+      const txResult = await prisma.$transaction(async (tx) => {
+        const effets = await appliquerAnnulationCampagne(tx, campagneId, confirmation_annulation);
+        const campagne = await tx.campagne.update({
+          where: { id_campagne: campagneId },
+          data: { status: 'ANNULEE' },
+          select: {
+            id_campagne: true,
+            nom_campagne: true,
+            status: true,
+            date_debut: true,
+            date_fin: true,
+            updated_at: true
+          }
+        });
+        return { campagne, effets };
+      });
+      updatedCampagne = txResult.campagne;
+      prestatairesLiberes = txResult.effets.prestatairesLiberes;
     } else {
       updatedCampagne = await prisma.campagne.update({
         where: { id_campagne: campagneId },

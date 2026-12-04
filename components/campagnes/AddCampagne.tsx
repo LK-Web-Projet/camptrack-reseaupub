@@ -5,6 +5,7 @@ import { useFormik } from "formik"
 import * as Yup from "yup"
 import JoursSuperviseur from "./JoursSuperviseur"
 import { depuisSaisieBenin } from "@/lib/utils/dateHeureBenin"
+import { statutSelonDates, LIBELLE_STATUT_CAMPAGNE } from "@/lib/business/statutCampagne"
 import { PlusCircle, X, Megaphone } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
@@ -77,14 +78,13 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
 
   const formik = useFormik({
     initialValues: {
-      nom_campagne: "", type_campagne: "", status: "PLANIFIEE", description: "", objectif: "",
+      nom_campagne: "", type_campagne: "", description: "", objectif: "",
       date_debut: "", date_fin: "", id_client: "", id_lieu: "", id_service: "", id_superviseur: "",
       id_proforma: "", quantite_service: "", nbr_prestataire: "",
     },
     validationSchema: Yup.object({
       nom_campagne: Yup.string().required("Champ obligatoire"),
       type_campagne: Yup.string().required("Champ obligatoire"),
-      status: Yup.string().required("Champ obligatoire"),
       date_debut: Yup.string().required("Champ obligatoire"),
       date_fin: Yup.string().required("Champ obligatoire")
         .test("apres-debut", "La fin doit être après le début (date et heure)", function (v) {
@@ -120,6 +120,11 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
       } finally { setSubmitting(false) }
     },
   })
+
+  // Aperçu du statut que le serveur appliquera (même règle, lib/business/statutCampagne.ts)
+  const debutIso = depuisSaisieBenin(formik.values.date_debut)
+  const finIso = depuisSaisieBenin(formik.values.date_fin)
+  const apercuStatut = debutIso && finIso ? statutSelonDates(debutIso, finIso, { creation: true }) : null
 
   if (!isOpen) return null
 
@@ -181,16 +186,12 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
                     {formik.touched.id_client && formik.errors.id_client && <p className={errCls}>{formik.errors.id_client}</p>}
                   </div>
                   <div>
-                    <label className={labelCls}>Statut *</label>
-                    <Select value={formik.values.status} onValueChange={v => formik.setFieldValue("status", v)}>
-                      <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="PLANIFIEE">Planifiée</SelectItem>
-                        <SelectItem value="EN_COURS">En cours</SelectItem>
-                        <SelectItem value="TERMINEE">Terminée</SelectItem>
-                        <SelectItem value="ANNULEE">Annulée</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    <label className={labelCls}>Statut</label>
+                    {/* Calculé par le serveur à partir des dates (lib/business/statutCampagne.ts) : simple aperçu ici. */}
+                    <div className="h-9 flex items-center px-3 text-sm rounded-lg border border-dashed border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300">
+                      {apercuStatut ? LIBELLE_STATUT_CAMPAGNE[apercuStatut] : "Selon les dates"}
+                    </div>
+                    <p className="mt-1 text-[11px] text-gray-400">Mis à jour automatiquement selon les dates de début et de fin.</p>
                   </div>
                 </div>
 

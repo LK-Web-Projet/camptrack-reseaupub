@@ -46,7 +46,11 @@ export class NotificationService {
                     gte: startOfDay(today),
                     lte: endOfDay(today)
                 },
-                status: 'ACTIF'
+                status: 'ACTIF',
+                // Jamais tant que la campagne n'est pas finie (décision du 2026-12-04) : la date de fin
+                // d'une affectation peut tomber avant celle de la campagne (affectation anticipée,
+                // campagne prolongée) — le prestataire passait alors TERMINE en pleine campagne.
+                campagne: { date_fin: { lt: today } }
             },
             data: { status: 'TERMINE' }
         });
