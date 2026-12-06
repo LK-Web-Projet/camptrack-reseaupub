@@ -100,6 +100,69 @@ describe("construireLigneRapport", () => {
     });
     expect(construireLigneRapport(c).statut).toBe("PAYE");
   });
+
+  it("un paiement prestataire annulé ne bloque pas le statut payé", () => {
+    const c = campagne({
+      id_campagne: "c1",
+      nom_campagne: "A",
+      affectations: [
+        { status: "ACTIF", paiements: [{ statut: "PAYE" }, { statut: "ANNULE" }] },
+        { status: "ACTIF", paiements: [{ statut: "ANNULE" }] },
+      ],
+    });
+    const ligne = construireLigneRapport(c);
+    // Le 2e n'a que des paiements annulés : il reste à payer.
+    expect(ligne.nb_payes).toBe(1);
+    expect(ligne.nb_restants).toBe(1);
+  });
+
+  it("paiements superviseur : seuls ceux de la période comptent dans les montants", () => {
+    const c = campagne({
+      id_campagne: "c1",
+      nom_campagne: "A",
+      paiements_superviseur: [
+        { montant_total: 3000, statut: "PAYE", dans_periode: true, paye_dans_periode: true },
+        { montant_total: 2000, statut: "PAYE", dans_periode: false, paye_dans_periode: false },
+        { montant_total: 1500, statut: "PAYE", dans_periode: true, paye_dans_periode: false },
+        { montant_total: 1000, statut: "EN_ATTENTE", dans_periode: false, paye_dans_periode: false },
+      ],
+    });
+    const ligne = construireLigneRapport(c);
+    expect(ligne.montant_a_payer_superviseur).toBe(4500);
+    expect(ligne.montant_paye_superviseur).toBe(3000);
+    expect(ligne.total).toBe(3000);
+  });
+
+  it("le badge suit la situation réelle : superviseur réglé hors période → pas Partiel", () => {
+    const c = campagne({
+      id_campagne: "c1",
+      nom_campagne: "A",
+      affectations: [{ status: "ACTIF", paiements: [{ statut: "PAYE" }] }],
+      paiements_superviseur: [{ montant_total: 3000, statut: "PAYE", dans_periode: true, paye_dans_periode: false }],
+    });
+    expect(construireLigneRapport(c).statut).toBe("PAYE");
+
+    const nonRegle = campagne({
+      id_campagne: "c2",
+      nom_campagne: "B",
+      affectations: [{ status: "ACTIF", paiements: [{ statut: "PAYE" }] }],
+      paiements_superviseur: [{ montant_total: 3000, statut: "EN_ATTENTE", dans_periode: false, paye_dans_periode: false }],
+    });
+    expect(construireLigneRapport(nonRegle).statut).toBe("PARTIEL");
+  });
+
+  it("une campagne sans rien à payer n'est pas marquée Payé", () => {
+    const vide = campagne({ id_campagne: "c1", nom_campagne: "A" });
+    expect(construireLigneRapport(vide).statut).toBe("EN_ATTENTE");
+
+    const seulementAnnules = campagne({
+      id_campagne: "c2",
+      nom_campagne: "B",
+      affectations: [{ status: "ANNULE", paiements: [{ statut: "PAYE" }] }],
+      paiements_superviseur: [{ montant_total: 1000, statut: "ANNULE" }],
+    });
+    expect(construireLigneRapport(seulementAnnules).statut).toBe("EN_ATTENTE");
+  });
 });
 
 describe("construireRapportPaiements", () => {

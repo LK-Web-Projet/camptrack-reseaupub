@@ -37,6 +37,7 @@ export async function GET(
         contact: true,
         nom_utilisateur: true,
         is_active: true,
+        est_agent_ia: true,
         created_at: true,
         updated_at: true
       }
@@ -137,6 +138,20 @@ export async function PUT(
       updateData.type_user = resolvedRole.profil; // profil métier du rôle
     }
 
+    // Un admin passe toutes les vérifications de droits : un compte agent IA ne doit jamais l'être.
+    // On contrôle la situation finale (rôle et marquage après modification).
+    const seraAgent = updateData.est_agent_ia ?? existingUser.est_agent_ia;
+    if (seraAgent) {
+      const idRoleFinal = updateData.role_id ?? existingUser.role_id;
+      const roleFinal = idRoleFinal
+        ? await prisma.role.findUnique({ where: { id_role: idRoleFinal }, select: { code: true } })
+        : null;
+      const codeFinal = roleFinal?.code ?? existingUser.type_user;
+      if (codeFinal === "ADMIN") {
+        throw new AppError("Un compte agent IA ne peut pas avoir le rôle Administrateur", 400);
+      }
+    }
+
     if (updateData.is_active === false && authCheck.user.id_user === userId) {
       throw new AppError("Vous ne pouvez pas désactiver votre propre compte", 400);
     }
@@ -163,6 +178,7 @@ export async function PUT(
         contact: true,
         nom_utilisateur: true,
         is_active: true,
+        est_agent_ia: true,
         updated_at: true
       }
     });

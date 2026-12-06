@@ -9,6 +9,7 @@ import { X, Pencil } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import ConfirmerAnnulationCampagne from "./ConfirmerAnnulationCampagne"
 
 interface Client { id_client: string; nom?: string; prenom?: string; entreprise?: string }
 interface Lieu { id_lieu: string; nom: string; ville?: string }
@@ -54,6 +55,10 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
   const [linkedProformaIntrouvable, setLinkedProformaIntrouvable] = useState(false)
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  // Passage en « Annulée » : le formulaire est d'abord retenu, puis envoyé seulement après la
+  // fenêtre de confirmation (nom de la campagne retapé).
+  const [annulationAConfirmer, setAnnulationAConfirmer] = useState(false)
+  const dejaAnnulee = campagne.status === "ANNULEE"
 
   const fetchOptions = useCallback(async () => {
     setLoading(true)
@@ -148,6 +153,15 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
       nbr_prestataire: Yup.number().typeError("Nombre requis").nullable(),
     }),
     onSubmit: async (values) => {
+      if (values.status === "ANNULEE" && !dejaAnnulee) {
+        setAnnulationAConfirmer(true)
+        return
+      }
+      await envoyer(values)
+    },
+  })
+
+  const envoyer = async (values: typeof formik.values, confirmationAnnulation?: string) => {
       // N'envoie que ce que l'utilisateur a le droit de modifier : les champs verrouillés ne partent
       // pas (sinon une date renvoyée au format jour pourrait être vue comme « modifiée » par l'API).
       const corpsRequete = (v: typeof values) => {
@@ -165,6 +179,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
         }
         if (!peutInfos) for (const c of CHAMPS_INFOS) delete corps[c]
         if (peutSuperviseur) corps.id_superviseur = id_superviseur === AUCUN ? null : id_superviseur
+        if (confirmationAnnulation !== undefined) corps.confirmation_annulation = confirmationAnnulation
         return corps
       }
       setSubmitting(true)
@@ -174,13 +189,13 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
           body: JSON.stringify(corpsRequete(values)),
         })
         if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b?.error || `Erreur ${res.status}`) }
-        toast.success("Campagne modifiée avec succès")
+        toast.success(confirmationAnnulation !== undefined ? "Campagne annulée" : "Campagne modifiée avec succès")
+        setAnnulationAConfirmer(false)
         onEditCampagne(); onClose()
       } catch (err: unknown) {
         toast.error(err instanceof Error ? err.message : "Erreur lors de la modification")
       } finally { setSubmitting(false) }
-    },
-  })
+  }
 
   // Carte "proforma liée" affichée uniquement si le champ pointe encore vers la proforma chargée à
   // l'ouverture (peu importe son statut actuel côté app Finance) — dès qu'on la détache (❌) ou qu'on
@@ -191,6 +206,14 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      {annulationAConfirmer && (
+        <ConfirmerAnnulationCampagne
+          idCampagne={campagne.id_campagne}
+          enCours={submitting}
+          onFermer={() => setAnnulationAConfirmer(false)}
+          onConfirmer={(nom) => envoyer(formik.values, nom)}
+        />
+      )}
       <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="relative z-10 w-full max-w-2xl bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
 
@@ -268,7 +291,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
                 </div>
                 <div>
                   <label className={labelCls}>Statut *</label>
-                  <Select value={formik.values.status} onValueChange={v => formik.setFieldValue("status", v)}>
+                  <Select disabled={dejaAnnulee} value={formik.values.status} onValueChange={v => formik.setFieldValue("status", v)}>
                     <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="PLANIFIEE">Planifiée</SelectItem>

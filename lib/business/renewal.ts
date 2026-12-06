@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/utils/errorHandler";
 import { Campagne } from "@prisma/client";
 import { genererNumeroRenouvellement, creerAvecNumeroUnique } from "@/lib/business/numeroCampagne";
+import { statutSelonDates } from "@/lib/business/statutCampagne";
+import { debutAffectation, computeAssignmentEndDate } from "@/lib/business/dateAffectation";
 
 /**
  * Paramètres pour le renouvellement d'une campagne
@@ -35,16 +37,6 @@ export interface RenewCampaignResult {
  * 2. Affecter les prestataires (avec vérifications)
  * 3. Les paiements seront générés plus tard via le processus normal
  */
-function getDaysInMonth(date: Date): number {
-    return new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
-}
-
-function calculateRenewalEndDate(dateDebut: Date): Date {
-    const nbJours = getDaysInMonth(dateDebut);
-    const dateFin = new Date(dateDebut);
-    dateFin.setDate(dateFin.getDate() + nbJours);
-    return dateFin;
-}
 
 export async function renewCampaign(
     params: RenewCampaignParams
@@ -211,12 +203,17 @@ export async function renewCampaign(
                 type_campagne: campagneOriginale.type_campagne,
                 date_debut: new Date(date_debut),
                 date_fin: new Date(date_fin),
+                status: statutSelonDates(date_debut, date_fin, { creation: true }),
                 id_campagne_parent: id_campagne // LIEN AVEC LA CAMPAGNE PARENT
             }
         });
 
-        // La date de fin du prestataire est calculée à partir de la date de début + nombre de jours du mois
-        const dateFinPrestataire = calculateRenewalEndDate(nouvelleCampagne.date_debut);
+        // Même règle que l'affectation normale (lib/business/dateAffectation.ts) : début = début du
+        // renouvellement s'il n'a pas encore commencé, sinon maintenant ; fin = début + durée du
+        // renouvellement. Avant : début du renouvellement + nombre de jours du mois, sans rapport avec
+        // sa durée réelle.
+        const debutTravail = debutAffectation(nouvelleCampagne.date_debut);
+        const dateFinPrestataire = computeAssignmentEndDate(nouvelleCampagne.date_debut, nouvelleCampagne.date_fin, debutTravail) ?? nouvelleCampagne.date_fin;
 
         // 4.3 Créer les affectations
         if (prestataireValides.length > 0) {
@@ -225,6 +222,8 @@ export async function renewCampaign(
                     id_campagne: nouvelleCampagne.id_campagne,
                     id_prestataire: pid,
                     status: "ACTIF",
+                    // Début de travail : jamais avant le début du renouvellement
+                    date_creation: debutTravail,
                     date_fin: dateFinPrestataire
                 }))
             });

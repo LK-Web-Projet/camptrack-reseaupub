@@ -33,7 +33,11 @@ export async function autoReleaseProviders(
                     lt: now,
                     not: null
                 },
-                status: 'ACTIF'
+                status: 'ACTIF',
+                // Jamais tant que la campagne n'est pas finie (décision du 2026-12-04) : la date de fin
+                // d'une affectation peut tomber avant celle de la campagne, le prestataire passait
+                // alors INACTIF (et était libéré) en pleine campagne.
+                campagne: { date_fin: { lt: now } }
             },
             select: {
                 id_prestataire: true,

@@ -5,6 +5,106 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-04 — Agents IA, étape C : journal des actions et page « Activité des agents IA »
+
+**Pourquoi :** pouvoir relire ce qu'un agent IA a fait sur la plateforme, pas seulement ce qui lui a
+été refusé.
+
+- **`lib/middleware/authMiddleware.ts`** : chaque modification autorisée (POST/PUT/PATCH) d'un compte
+  agent est notée dans `audit_logs` (`action = AGENT_IA_ACTION`, chemin, méthode, paramètres d'URL,
+  corps). Le corps est lu sur une **copie** de la requête (`req.clone()`), la route lit l'originale.
+  Un envoi non JSON (fichier) n'est pas lu : seuls son type et sa taille sont notés. Les lectures ne
+  sont pas notées (volume).
+- **`lib/auth/agentIaGarde.ts`** : `corpsPourJournal` masque les champs sensibles (`pass`,
+  `mot_de_passe`, `token`, `secret`…, à toute profondeur) et tronque à 4 000 caractères.
+- **`app/api/admin/agents-ia/activite`** (nouveau, `requireAdmin`) : actions et refus des comptes
+  agents, filtres agent / type / période (dates à l'heure du Bénin), pagination.
+- **`app/(dashboard)/dashboard/agents-ia`** (nouveau, admin seulement) : tableau avec détail dépliable ;
+  lien dans le menu (admin) et carte dans Paramètres (admin).
+- Limite connue : on sait **ce que l'agent a demandé**, pas l'état de la donnée avant/après ni le
+  résultat final de la route. Un vrai avant/après demanderait d'équiper chaque route utilisée.
+  `audit_logs` n'a pas d'index sur `user_id`/`action` : à ajouter si le journal grossit beaucoup.
+- Tests : 3 sur le masquage/troncature, 2 dans `authMiddleware.test.ts` (écriture notée sans gêner la
+  lecture du corps par la route, lecture non notée).
+
+---
+## 2026-12-04 — Agents IA, étape B : verrou serveur des comptes agents
+
+**Pourquoi :** un rôle peut être mal configuré (un droit sensible coché par erreur). Pour un compte
+marqué `est_agent_ia`, des règles fixes s'appliquent en plus du rôle, au seul endroit par lequel
+passent toutes les routes protégées : `requireAuth`.
+
+- **`lib/auth/agentIaGarde.ts`** (nouveau) : pour un compte agent IA,
+  - DELETE refusé partout (403) ;
+  - écriture (POST/PUT/PATCH) refusée dans `paiements`, `paiements-superviseur`, `factures`,
+    `proformas`, `configurations-paiement`, `users`, `roles`, `permissions`, `api-keys`, `admin`,
+    `auth/change-password` (lecture permise si le rôle l'autorise) ;
+  - toute URL contenant un segment `export` refusée, même en lecture (pas d'aspiration de la base) ;
+  - rôle ADMIN refusé sur toute requête (double sécurité avec la règle de l'étape A) ;
+  - 30 requêtes/minute et 200 modifications/24 h par agent (429 + `Retry-After`), compteurs en mémoire
+    comme `loginRateLimit` (remis à zéro au redémarrage du conteneur).
+- **`lib/middleware/authMiddleware.ts`** : appel du verrou dans `requireAuth`. Décision mémorisée par
+  requête (`WeakMap`) car certaines routes appellent `requireAuth` plusieurs fois pour une même requête.
+  Chaque refus est noté dans `audit_logs` (`action = AGENT_IA_REFUS`, chemin, méthode, motif) ; pour
+  les dépassements de limite, seul le premier refus de la fenêtre est noté (un agent qui boucle ne
+  remplit pas le journal).
+- Non concernées : les routes appelées par clé API (`/api/integration/*`), qui ont leurs propres
+  permissions, et login/refresh/logout.
+- Tests : `lib/auth/agentIaGarde.test.ts` (9) et 7 cas « compte agent IA » dans
+  `authMiddleware.test.ts`.
+
+---
+## 2026-12-04 — Agents IA, étape A : marquer un compte comme « agent IA »
+
+**Pourquoi :** la direction veut confier des tâches à des agents IA qui se connectent **comme des
+utilisateurs** (identifiant + mot de passe), pas par clé API. Une IA a déjà supprimé des données de
+production par le passé : il faut que le serveur reconnaisse ces comptes pour leur appliquer des
+restrictions en plus de leur rôle (étape B : verrou central dans `requireAuth`, puis journal et
+validation humaine).
+
+- **`prisma/schema.prisma`** + migration `20261204150751_ajout_compte_agent_ia` : colonne
+  `users.est_agent_ia` (booléen, `false` par défaut, `ADD COLUMN IF NOT EXISTS`, aucune suppression).
+- **`app/api/users`** (création, modification, lecture) : champ accepté et renvoyé. **Un compte agent
+  ne peut pas avoir le rôle Administrateur** : un admin passe toutes les vérifications de permissions,
+  le verrou de l'étape B serait inutile. Le contrôle porte sur la situation finale (rôle + marquage).
+- **`components/user`** : case « 🤖 Compte agent IA » dans les formulaires d'ajout et de modification,
+  badge « Agent IA » dans la liste des utilisateurs.
+
+---
+## 2026-12-03 — Rapport d'état des paiements : respect de la période et corrections de calcul
+
+**Pourquoi :** vérification demandée de l'onglet Rapport de l'écran Paiements, en particulier le
+respect des dates sélectionnées. Plusieurs écarts trouvés :
+- les paiements superviseur n'étaient pas filtrés par la période (tous ceux de la campagne étaient
+  additionnés, alors que les montants prestataires l'étaient déjà par date de transaction) : « À payer
+  sup. », « Payé sup. » et « Total » étaient faux dès que la période ne couvrait pas toute la campagne ;
+- en changeant vite les dates, une réponse ancienne arrivée en retard pouvait écraser le tableau, qui
+  affichait alors les chiffres d'une autre période ;
+- la date de début pouvait être après la date de fin (erreur serveur brute) ; la période par défaut
+  était calculée en UTC (date de fin = la veille entre 0h et 1h au Bénin) ;
+- les campagnes annulées apparaissaient ; un paiement prestataire ANNULE empêchait de compter le
+  prestataire comme payé (contrairement à la règle prévue) ; une campagne sans rien à payer sortait
+  « Payé » ;
+- l'export Excel écrivait les montants en texte (« 150 000 ») : impossible de les additionner.
+
+Règle validée avec l'utilisateur pour le superviseur : **à payer** = paiements non annulés dont la
+période de travail croise la période du rapport ; **payé** = réglés (PAYE) avec une `date_paiement`
+dans la période (repli sur `updated_at` pour l'historique sans date). Le **badge** (Payé / Partiel /
+En attente) reste basé sur la situation réelle à ce jour, sinon un superviseur réglé juste avant la
+période apparaîtrait « Partiel ».
+
+- **`lib/business/rapportPaiements.ts`** : filtres de période sur les paiements superviseur (drapeaux
+  `dans_periode` / `paye_dans_periode` calculés au chargement), exclusion des campagnes `ANNULEE`,
+  paiements prestataire annulés ignorés pour le statut payé, campagne vide → « En attente », « Partiel »
+  dès qu'un prestataire est payé. 4 tests ajoutés dans `rapportPaiements.test.ts` (15 au total).
+- **`components/paiements/RapportPaiementsTable.tsx`** : réponses tardives ignorées (numéro de requête),
+  contrôle de la période côté écran (date de début bornée par la date de fin, message clair, aucun appel
+  ni export si la période est invalide), tableau vidé en cas d'erreur, période par défaut (30 derniers
+  jours) à l'heure du Bénin via `jourBenin`.
+- **`app/api/paiements/rapport/export/route.ts`** : montants en nombres avec format `#,##0`, dates du
+  titre en JJ/MM/AAAA.
+
+---
 ## 2026-12-02 (suite) — Associer une facture : sélection de paiements sur plusieurs pages
 
 **Pourquoi :** impossible de sélectionner des paiements répartis sur plusieurs pages pour leur associer

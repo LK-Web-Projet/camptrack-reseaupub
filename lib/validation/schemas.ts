@@ -79,7 +79,8 @@ export const userCreateSchema = Joi.object({
   type_user: Joi.string().trim().required(),
   role_id: Joi.string().trim().optional(),
   contact: Joi.string().trim().allow('').optional(),
-  nom_utilisateur: Joi.string().trim().optional()
+  nom_utilisateur: Joi.string().trim().optional(),
+  est_agent_ia: Joi.boolean().optional()
 })
 
 export const userUpdateSchema = Joi.object({
@@ -96,7 +97,8 @@ export const userUpdateSchema = Joi.object({
   role_id: Joi.string().trim().optional(),
   contact: Joi.string().trim().allow('').optional(),
   nom_utilisateur: Joi.string().trim().optional(),
-  is_active: Joi.boolean().optional()
+  is_active: Joi.boolean().optional(),
+  est_agent_ia: Joi.boolean().optional()
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification'
 })

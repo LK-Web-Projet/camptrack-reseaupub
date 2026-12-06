@@ -19,6 +19,7 @@ import {
   Video as VideoIcon,
   ShieldCheck,
   KeyRound,
+  Bot,
 } from "lucide-react"
 
 import {
@@ -68,6 +69,13 @@ const NAV_ITEMS: NavItem[] = [
     icon: KeyRound,
     url: "/dashboard/api-keys",
     permission: "page.api_keys",
+    roles: ["ADMIN"],
+  },
+  {
+    // Pas de permission du catalogue : réservé à l'admin (qui voit tout le menu)
+    title: "Agents IA",
+    icon: Bot,
+    url: "/dashboard/agents-ia",
     roles: ["ADMIN"],
   },
   {

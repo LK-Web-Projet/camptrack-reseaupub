@@ -61,6 +61,8 @@ export const campagneUpdateSchema = Joi.object({
   date_debut: Joi.date().iso().optional(),
   date_fin: Joi.date().iso().optional(),
   status: Joi.string().valid('PLANIFIEE', 'EN_COURS', 'TERMINEE', 'ANNULEE').optional(),
+  // Nom de la campagne retapé par l'utilisateur, exigé pour passer en ANNULEE (lib/business/annulationCampagne.ts)
+  confirmation_annulation: Joi.string().optional().allow(''),
   id_superviseur: Joi.string().optional().allow(null),
   id_proforma: Joi.string().optional().allow(null, ''),
   id_client: Joi.string().optional(),
@@ -75,7 +77,8 @@ export const campagneStatusSchema = Joi.object({
   status: Joi.string().valid('PLANIFIEE', 'EN_COURS', 'TERMINEE', 'ANNULEE').required().messages({
     'any.required': 'Statut requis',
     'any.only': 'Statut invalide'
-  })
+  }),
+  confirmation_annulation: Joi.string().optional().allow('')
 })
 
 export { validateData }

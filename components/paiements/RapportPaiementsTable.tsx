@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { ClipboardList, Download, RefreshCw } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
+import { jourBenin } from "@/lib/utils/dateHeureBenin";
 import { formatMoney } from "./lots/outils";
 
 type StatutLigne = "PAYE" | "PARTIEL" | "EN_ATTENTE";
@@ -52,37 +53,57 @@ const BADGE_STATUT: Record<StatutLigne, { libelle: string; classe: string }> = {
   EN_ATTENTE: { libelle: "En attente", classe: "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400 ring-1 ring-gray-200 dark:ring-gray-600" },
 };
 
-/** Lundi de la semaine en cours moins 4 semaines, au format AAAA-MM-JJ — période par défaut large. */
+const MS_JOUR = 86_400_000;
+
+/** Les 30 derniers jours jusqu'à aujourd'hui, en jours "AAAA-MM-JJ" à l'heure du Bénin. */
 function periodeParDefaut() {
-  const fin = new Date();
-  const debut = new Date(fin);
-  debut.setDate(debut.getDate() - 30);
-  const fmt = (d: Date) => d.toISOString().slice(0, 10);
-  return { debut: fmt(debut), fin: fmt(fin) };
+  const maintenant = Date.now();
+  return { debut: jourBenin(new Date(maintenant - 30 * MS_JOUR)), fin: jourBenin(new Date(maintenant)) };
+}
+
+/** Message à afficher si la période saisie est inutilisable, sinon null. */
+function erreurPeriode(debut: string, fin: string): string | null {
+  if (!debut || !fin) return "Choisissez une date de début et une date de fin.";
+  // Format AAAA-MM-JJ : la comparaison de chaînes suit l'ordre chronologique.
+  if (debut > fin) return "La date de début doit être avant (ou égale à) la date de fin.";
+  return null;
 }
 
 export default function RapportPaiementsTable() {
   const { apiClient } = useAuth();
-  const defaut = periodeParDefaut();
+  const [defaut] = useState(periodeParDefaut);
   const [dateDebut, setDateDebut] = useState(defaut.debut);
   const [dateFin, setDateFin] = useState(defaut.fin);
   const [rapport, setRapport] = useState<Rapport | null>(null);
   const [loading, setLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
+  // Numéro de la dernière requête lancée : une réponse plus ancienne arrivée en retard est ignorée,
+  // pour que le tableau corresponde toujours aux dates sélectionnées.
+  const requeteCourante = useRef(0);
+
+  const messagePeriode = erreurPeriode(dateDebut, dateFin);
 
   const charger = useCallback(async () => {
-    if (!dateDebut || !dateFin) return;
+    const numero = ++requeteCourante.current;
+    if (erreurPeriode(dateDebut, dateFin)) {
+      setRapport(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const params = new URLSearchParams({ date_debut: dateDebut, date_fin: dateFin });
       const res = await apiClient(`/api/paiements/rapport?${params.toString()}`);
       const data = await res.json();
+      if (numero !== requeteCourante.current) return;
       if (!res.ok) throw new Error(data.error || "Erreur lors du chargement du rapport");
       setRapport(data);
     } catch (err) {
+      if (numero !== requeteCourante.current) return;
+      setRapport(null);
       toast.error(err instanceof Error ? err.message : "Erreur lors du chargement du rapport");
     } finally {
-      setLoading(false);
+      if (numero === requeteCourante.current) setLoading(false);
     }
   }, [apiClient, dateDebut, dateFin]);
 
@@ -91,6 +112,7 @@ export default function RapportPaiementsTable() {
   }, [charger]);
 
   const handleExport = async () => {
+    if (messagePeriode) return;
     setIsExporting(true);
     try {
       const params = new URLSearchParams({ date_debut: dateDebut, date_fin: dateFin });
@@ -132,7 +154,7 @@ export default function RapportPaiementsTable() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleExport}
-            disabled={isExporting || loading || !rapport}
+            disabled={isExporting || loading || !rapport || !!messagePeriode}
             className="flex items-center gap-2 px-4 h-9 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition text-sm text-gray-600 dark:text-gray-300 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isExporting ? (
@@ -158,6 +180,7 @@ export default function RapportPaiementsTable() {
             <input
               type="date"
               value={dateDebut}
+              max={dateFin || undefined}
               onChange={(e) => setDateDebut(e.target.value)}
               className="h-8 text-sm border border-gray-200 dark:border-gray-600 rounded-lg px-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:border-[#d61353] focus:outline-none"
             />
@@ -174,16 +197,23 @@ export default function RapportPaiementsTable() {
           </div>
           <button
             onClick={charger}
-            disabled={loading}
+            disabled={loading || !!messagePeriode}
             className="flex items-center gap-1.5 px-3 h-8 text-xs font-medium border border-gray-200 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
             Actualiser
           </button>
         </div>
+        {messagePeriode && (
+          <p className="mt-2 text-xs font-medium text-amber-600 dark:text-amber-400">{messagePeriode}</p>
+        )}
       </div>
 
-      {loading ? (
+      {messagePeriode ? (
+        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-10 text-center text-sm text-gray-400">
+          Corrigez la période pour afficher le rapport.
+        </div>
+      ) : loading ? (
         <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-10 text-center text-sm text-gray-400">
           Chargement...
         </div>

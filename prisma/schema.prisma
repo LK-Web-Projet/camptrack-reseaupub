@@ -18,6 +18,8 @@ model User {
   password                    String
   contact                     String?
   is_active                   Boolean                @default(true)
+  // Compte utilisé par un agent IA : le serveur lui applique des restrictions en plus de son rôle
+  est_agent_ia                Boolean                @default(false)
   created_at                  DateTime               @default(now())
   updated_at                  DateTime               @updatedAt
   appels                      Appel[]

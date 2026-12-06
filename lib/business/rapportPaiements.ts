@@ -10,7 +10,10 @@
  *   l'assignation EST la preuve de travail) ;
  * - combien sont payés (tous leurs paiements non annulés sont au statut PAYE) ;
  * - montant réellement versé aux prestataires DANS LA PÉRIODE demandée (date des transactions) ;
- * - le ou les paiements du superviseur de cette campagne (montant dû, montant payé, statut).
+ * - le ou les paiements du superviseur de cette campagne : dû = période de travail qui croise la
+ *   période demandée, payé = réglé avec une date de paiement dans la période ;
+ * - le badge (Payé / Partiel / En attente) reflète la situation réelle à ce jour.
+ * Les campagnes annulées sont exclues.
  *
  * Ce que l'app ne sait PAS dire (hors-scope de ce module) : un décompte jour par jour à l'intérieur
  * d'une même campagne (pas de table de présence) — c'est pour ça que le regroupement se fait au
@@ -30,6 +33,10 @@ export interface AffectationRapportData {
 export interface PaiementSuperviseurRapportData {
   montant_total: number;
   statut: StatutPaiement;
+  /** Sa période de travail croise la période du rapport → compte dans "À payer sup.". Absent = oui. */
+  dans_periode?: boolean;
+  /** Réglé (PAYE) avec une date de paiement dans la période du rapport → compte dans "Payé sup.". Absent = oui. */
+  paye_dans_periode?: boolean;
 }
 
 export interface CampagneRapportData {
@@ -110,10 +117,24 @@ export function nomRacine(nomCampagne: string): string {
   return nomCampagne.replace(/\s*\([^()]+\s\d+\)$/, "");
 }
 
-function statutLigne(nbRestants: number, montantAPayerSup: number, montantPayeSup: number, montantPayePrestataires: number): StatutLigneRapport {
-  const supRegle = montantAPayerSup === 0 || montantPayeSup >= montantAPayerSup;
+/**
+ * Le badge reflète la situation réelle à ce jour (tous paiements confondus), pas seulement la
+ * période : un superviseur réglé juste avant la période n'apparaît pas "Partiel".
+ */
+function statutLigne(params: {
+  nbPrestataires: number;
+  nbPayes: number;
+  nbRestants: number;
+  nbPaiementsSup: number;
+  supRegle: boolean;
+  montantPayeSup: number;
+  montantPayePrestataires: number;
+}): StatutLigneRapport {
+  const { nbPrestataires, nbPayes, nbRestants, nbPaiementsSup, supRegle, montantPayeSup, montantPayePrestataires } = params;
+  // Rien à payer du tout (ni prestataire actif, ni paiement superviseur) : pas "Payé" par défaut.
+  if (nbPrestataires === 0 && nbPaiementsSup === 0) return "EN_ATTENTE";
   if (nbRestants === 0 && supRegle) return "PAYE";
-  if (montantPayePrestataires > 0 || montantPayeSup > 0) return "PARTIEL";
+  if (nbPayes > 0 || montantPayePrestataires > 0 || montantPayeSup > 0) return "PARTIEL";
   return "EN_ATTENTE";
 }
 
@@ -121,14 +142,23 @@ function statutLigne(nbRestants: number, montantAPayerSup: number, montantPayeSu
 export function construireLigneRapport(c: CampagneRapportData): LigneRapportPaiement {
   const actives = c.affectations.filter((a) => a.status !== "ANNULE");
   const nbPrestataires = actives.length;
-  const nbPayes = actives.filter(
-    (a) => a.paiements.length > 0 && a.paiements.every((p) => p.statut === "PAYE")
-  ).length;
+  // Payé = au moins un paiement non annulé, et tous les paiements non annulés sont PAYE.
+  const nbPayes = actives.filter((a) => {
+    const nonAnnules = a.paiements.filter((p) => p.statut !== "ANNULE");
+    return nonAnnules.length > 0 && nonAnnules.every((p) => p.statut === "PAYE");
+  }).length;
   const nbRestants = nbPrestataires - nbPayes;
 
-  const sup = c.paiements_superviseur;
-  const montantAPayerSuperviseur = sup.reduce((s, p) => (p.statut !== "ANNULE" ? s + p.montant_total : s), 0);
-  const montantPayeSuperviseur = sup.reduce((s, p) => (p.statut === "PAYE" ? s + p.montant_total : s), 0);
+  const supNonAnnules = c.paiements_superviseur.filter((p) => p.statut !== "ANNULE");
+  const supRegle = supNonAnnules.every((p) => p.statut === "PAYE");
+  const montantAPayerSuperviseur = supNonAnnules.reduce(
+    (s, p) => (p.dans_periode !== false ? s + p.montant_total : s),
+    0
+  );
+  const montantPayeSuperviseur = supNonAnnules.reduce(
+    (s, p) => (p.statut === "PAYE" && p.paye_dans_periode !== false ? s + p.montant_total : s),
+    0
+  );
 
   const montantPayePrestataires = c.montant_paye_prestataires;
   const total = montantPayeSuperviseur + montantPayePrestataires;
@@ -145,7 +175,15 @@ export function construireLigneRapport(c: CampagneRapportData): LigneRapportPaie
     montant_paye_superviseur: montantPayeSuperviseur,
     montant_paye_prestataires: montantPayePrestataires,
     total,
-    statut: statutLigne(nbRestants, montantAPayerSuperviseur, montantPayeSuperviseur, montantPayePrestataires),
+    statut: statutLigne({
+      nbPrestataires,
+      nbPayes,
+      nbRestants,
+      nbPaiementsSup: supNonAnnules.length,
+      supRegle,
+      montantPayeSup: montantPayeSuperviseur,
+      montantPayePrestataires,
+    }),
   };
 }
 
@@ -216,7 +254,11 @@ export async function chargerDonneesRapportPaiements(
   periodeFin: Date
 ): Promise<{ campagnes: CampagneRapportData[]; nomsRacinesHorsPeriode: Map<string, string> }> {
   const enPeriode = await prisma.campagne.findMany({
-    where: { date_debut: { lte: periodeFin }, date_fin: { gte: periodeDebut } },
+    where: {
+      date_debut: { lte: periodeFin },
+      date_fin: { gte: periodeDebut },
+      status: { not: "ANNULEE" },
+    },
     select: {
       id_campagne: true,
       nom_campagne: true,
@@ -229,7 +271,9 @@ export async function chargerDonneesRapportPaiements(
           paiement: { select: { statut: true, transactions: { where: { date_transaction: { gte: periodeDebut, lte: periodeFin } }, select: { montant: true } } } },
         },
       },
-      paiements_superviseur: { select: { montant_total: true, statut: true } },
+      paiements_superviseur: {
+        select: { montant_total: true, statut: true, date_debut: true, date_fin: true, date_paiement: true, updated_at: true },
+      },
     },
     orderBy: { date_debut: "asc" },
   });
@@ -248,7 +292,16 @@ export async function chargerDonneesRapportPaiements(
       (s, a) => s + a.paiement.reduce((s2, p) => s2 + p.transactions.reduce((s3, t) => s3 + t.montant, 0), 0),
       0
     ),
-    paiements_superviseur: c.paiements_superviseur,
+    paiements_superviseur: c.paiements_superviseur.map((p) => {
+      // Un paiement réglé sans date_paiement (historique) : on se rabat sur sa dernière mise à jour.
+      const dateReglement = p.date_paiement ?? p.updated_at;
+      return {
+        montant_total: p.montant_total,
+        statut: p.statut,
+        dans_periode: p.date_debut <= periodeFin && p.date_fin >= periodeDebut,
+        paye_dans_periode: dateReglement >= periodeDebut && dateReglement <= periodeFin,
+      };
+    }),
   }));
 
   // La mère d'une fille en période peut être hors période (renouvellement bien après son début) :

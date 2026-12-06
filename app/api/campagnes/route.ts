@@ -9,6 +9,7 @@ import { getProforma } from "@/lib/integrations/proformaClient";
 import { genererNumeroMere, creerAvecNumeroUnique } from "@/lib/business/numeroCampagne";
 import { genererPaiementSuperviseurCampagne, actualiserCumulSuperviseur } from "@/lib/business/paiementSuperviseur";
 import { filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
+import { statutSelonDates } from "@/lib/business/statutCampagne";
 
 // GET /api/campagnes - Lister toutes les campagnes
 export async function GET(request: NextRequest) {
@@ -231,7 +232,9 @@ export async function POST(request: NextRequest) {
           nbr_prestataire: nbr_prestataire || null,
           type_campagne: type_campagne || null,
           date_debut: new Date(date_debut),
-          date_fin: new Date(date_fin)
+          date_fin: new Date(date_fin),
+          // Statut déduit des dates (le choix manuel du formulaire n'est plus utilisé)
+          status: statutSelonDates(date_debut, date_fin, { creation: true })
         },
         select: {
           id_campagne: true,

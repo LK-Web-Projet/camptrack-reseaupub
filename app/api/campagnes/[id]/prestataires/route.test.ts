@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeAssignmentEndDate } from './route';
+import { computeAssignmentEndDate } from '@/lib/business/dateAffectation';
 
 describe('computeAssignmentEndDate', () => {
   it('calcule la bonne date de fin: durée inclusive (15/06 -> 15/07 = 31 jours)', () => {
