@@ -21,6 +21,18 @@ validation d'une proforma, et l'envoie dans son intégration (`nomCampagne`, `se
 - À tester : avec un Proforma à jour, nouvelle campagne → choisir une proforma qui a un nom de campagne.
   Avec un Proforma pas encore à jour, rien ne change (les champs sont simplement absents).
 
+**Suite — services de la proforma = services de CampTrack.** Proforma ne tient plus sa propre liste :
+il lit la nôtre (`GET /api/integration/services`, désormais avec `description`) et garde nos
+`id_service`. Une campagne n'ayant qu'un service, une proforma à plusieurs services (cas exceptionnel)
+donne une campagne par service, toutes liées à la même proforma.
+
+- `AddCampagne.tsx` : choisir une proforma à un seul service le présélectionne (sans écraser un choix fait
+  à la main) ; ses services passent en tête de la liste, marqués « (proforma) » ; message si la proforma
+  en combine plusieurs (« une campagne par service ») ou si le service choisi n'est pas le sien
+  (avertissement seulement, rien n'est bloqué).
+- À tester : nouvelle campagne → proforma à 1 service (présélection), à 2 services (message), puis un
+  autre service (avertissement).
+
 ## 2026-12-07 — Déploiement bloqué : ESLint plantait sur un script `.cjs`
 
 **Pourquoi :** depuis le commit `d7baeb0` (2026-12-04), le déploiement s'arrêtait à l'étape ESLint de la

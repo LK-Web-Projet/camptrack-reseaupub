@@ -16,7 +16,8 @@ interface Lieu { id_lieu: string; nom: string; ville?: string }
 interface Service { id_service: string; nom: string; description?: string }
 interface User { id_user: string; nom: string; prenom: string }
 // nomCampagne / campagne : nom de campagne donné sur Proforma à la validation (campagne = « Nom (Services) »).
-interface Proforma { id: string; numero?: string; totalTTC?: number; devise?: string; client?: { nom?: string }; nomCampagne?: string | null; campagne?: string | null }
+// servicesCampagne : services choisis sur Proforma (id = id_service de CampTrack, Proforma reprend notre liste).
+interface Proforma { id: string; numero?: string; totalTTC?: number; devise?: string; client?: { nom?: string }; nomCampagne?: string | null; campagne?: string | null; servicesCampagne?: { id: string; nom: string }[] }
 
 interface AddCampagneModalProps {
   isOpen: boolean; onClose: () => void; onAddCampagne: () => void
@@ -73,6 +74,9 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
 
   // Nom de campagne repris de la proforma choisie (seulement si le champ est vide ou vient d'une autre proforma).
   const nomRepris = useRef("")
+  // Service repris de la proforma (une proforma = un service en général ; plusieurs = une campagne par service).
+  const serviceRepris = useRef("")
+  const servicesDeLaProforma = (idProforma: string) => proformas.find(p => p.id === idProforma)?.servicesCampagne ?? []
 
   const handleClientAdded = (newClient: Client) => {
     fetchOptions()
@@ -212,9 +216,29 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
                     <label className={labelCls}>Service *</label>
                     <Select value={formik.values.id_service} onValueChange={v => formik.setFieldValue("id_service", v)}>
                       <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
-                      <SelectContent>{services.map(s => <SelectItem key={s.id_service} value={s.id_service}>{s.nom}</SelectItem>)}</SelectContent>
+                      <SelectContent>
+                        {(() => {
+                          // Services de la proforma choisie en tête de liste.
+                          const ids = servicesDeLaProforma(formik.values.id_proforma).map(s => s.id)
+                          return [...services.filter(s => ids.includes(s.id_service)), ...services.filter(s => !ids.includes(s.id_service))].map(s => (
+                            <SelectItem key={s.id_service} value={s.id_service}>{s.nom}{ids.includes(s.id_service) ? " (proforma)" : ""}</SelectItem>
+                          ))
+                        })()}
+                      </SelectContent>
                     </Select>
                     {formik.touched.id_service && formik.errors.id_service && <p className={errCls}>{formik.errors.id_service}</p>}
+                    {(() => {
+                      const duProforma = servicesDeLaProforma(formik.values.id_proforma)
+                      if (duProforma.length === 0) return null
+                      const noms = duProforma.map(s => s.nom).join(", ")
+                      if (formik.values.id_service && !duProforma.some(s => s.id === formik.values.id_service)) {
+                        return <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">Ce service n&apos;est pas celui prévu sur la proforma ({noms}).</p>
+                      }
+                      if (duProforma.length > 1) {
+                        return <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">La proforma combine plusieurs services ({noms}) : créez une campagne par service.</p>
+                      }
+                      return null
+                    })()}
                   </div>
                 </div>
 
@@ -235,6 +259,13 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
                     if (nom && (!actuel || actuel === nomRepris.current)) {
                       formik.setFieldValue("nom_campagne", nom)
                       nomRepris.current = nom
+                    }
+                    // Un seul service sur la proforma : présélectionné (sans écraser un choix fait à la main).
+                    const duProforma = servicesDeLaProforma(v)
+                    const serviceActuel = formik.values.id_service
+                    if (duProforma.length === 1 && services.some(s => s.id_service === duProforma[0].id) && (!serviceActuel || serviceActuel === serviceRepris.current)) {
+                      formik.setFieldValue("id_service", duProforma[0].id)
+                      serviceRepris.current = duProforma[0].id
                     }
                   }}>
                     <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder={proformasError ? "Indisponible" : "Sélectionner"} /></SelectTrigger>
