@@ -33,6 +33,34 @@ donne une campagne par service, toutes liées à la même proforma.
 - À tester : nouvelle campagne → proforma à 1 service (présélection), à 2 services (message), puis un
   autre service (avertissement).
 
+---
+## 2026-12-07 — Désinstallation par série, fin de mission groupée, mot de passe visible
+
+**Pourquoi :** depuis le 2026-12-04, les renouvellements apparaissent dans l'écran Désinstallation à
+côté de leur campagne d'origine : la même campagne revenait plusieurs fois, sans lien visible, et il
+fallait désinstaller un prestataire campagne par campagne.
+
+- **Écran Désinstallation** (`app/(dashboard)/desinstallation/page.tsx`) : une carte par série
+  (origine + renouvellements), sous-parties dans l'ordre des dates, menu déroulant « Campagne » pour
+  n'afficher qu'une série. Pas de numéro de renouvellement calculé : le nom de la campagne porte déjà le
+  sien (« (Renouvellement 2) »), qui peut différer du rang si un renouvellement a été supprimé.
+- **`lib/business/seriesCampagnes.ts`** (nouveau) : origine + rang de chaque campagne, renvoyés par
+  `/api/campagnes/finished` (champ `serie`). Gère les renouvellements de renouvellements.
+- **Fin de mission sur toute la série** : bouton « Toute la série (N) » quand le prestataire est en
+  attente sur au moins 2 campagnes de la série ; route `POST /api/campagnes/desinstallation/serie`,
+  `confirmUninstallationSerie` (règles pures dans `desinstallationSerieRegles.ts`).
+  - Seules les campagnes affichées et confirmées sont traitées ; en cours, annulées et déjà
+    désinstallées sont écartées (et signalées).
+  - Tout ou rien (une transaction) ; 409 si une désinstallation a été enregistrée entre-temps.
+  - **Paiement : un seul par prestataire et par série** (règle du 2026-12-04), rattaché à la
+    **dernière** campagne traitée (choix de l'utilisateur) ; aucun en réassignation ou s'il existe déjà.
+  - Superviseur : chaque campagne concernée doit être une des siennes.
+- **Création d'utilisateur** (`components/user/AddUser.tsx`) : bouton œil pour afficher/masquer le mot de
+  passe ; il repart masqué à chaque fermeture de la fenêtre.
+- Tests : `seriesCampagnes.test.ts`, `desinstallationSerieRegles.test.ts`, `uninstallationSerie.test.ts`
+  (un seul paiement, sur la dernière campagne ; rien si déjà payé ou en réassignation ; 409).
+
+---
 ## 2026-12-07 — Déploiement bloqué : ESLint plantait sur un script `.cjs`
 
 **Pourquoi :** depuis le commit `d7baeb0` (2026-12-04), le déploiement s'arrêtait à l'étape ESLint de la
