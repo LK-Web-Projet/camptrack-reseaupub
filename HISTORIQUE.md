@@ -5,6 +5,34 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-07 — Nouvelle campagne : nom de campagne repris de la proforma
+
+**Pourquoi :** Proforma demande désormais un nom de campagne (et un ou plusieurs services) à la
+validation d'une proforma, et l'envoie dans son intégration (`nomCampagne`, `servicesCampagne`,
+`campagne` = libellé « Nom (Services) »). En créant une campagne ici, on retapait ce nom à la main.
+
+- `components/campagnes/AddCampagne.tsx` : la liste des proformas affiche le nom de campagne et se
+  cherche aussi par ce nom ; choisir une proforma remplit « Nom de la campagne » avec son nom, seulement
+  si le champ est vide ou contient le nom repris d'une autre proforma (une saisie à la main n'est jamais
+  écrasée).
+- Rien à changer dans `lib/integrations/proformaClient.ts` ni dans `/api/proformas` : ils transmettent la
+  réponse de Proforma telle quelle. Les « services » de Proforma (liste de ses Paramètres) ne sont pas
+  reliés aux services de CampTrack.
+- À tester : avec un Proforma à jour, nouvelle campagne → choisir une proforma qui a un nom de campagne.
+  Avec un Proforma pas encore à jour, rien ne change (les champs sont simplement absents).
+
+**Suite — services de la proforma = services de CampTrack.** Proforma ne tient plus sa propre liste :
+il lit la nôtre (`GET /api/integration/services`, désormais avec `description`) et garde nos
+`id_service`. Une campagne n'ayant qu'un service, une proforma à plusieurs services (cas exceptionnel)
+donne une campagne par service, toutes liées à la même proforma.
+
+- `AddCampagne.tsx` : choisir une proforma à un seul service le présélectionne (sans écraser un choix fait
+  à la main) ; ses services passent en tête de la liste, marqués « (proforma) » ; message si la proforma
+  en combine plusieurs (« une campagne par service ») ou si le service choisi n'est pas le sien
+  (avertissement seulement, rien n'est bloqué).
+- À tester : nouvelle campagne → proforma à 1 service (présélection), à 2 services (message), puis un
+  autre service (avertissement).
+
 ## 2026-12-07 — Déploiement bloqué : ESLint plantait sur un script `.cjs`
 
 **Pourquoi :** depuis le commit `d7baeb0` (2026-12-04), le déploiement s'arrêtait à l'étape ESLint de la
