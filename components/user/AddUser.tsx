@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import { useFormik } from "formik"
 import * as Yup from "yup"
-import { X, UserPlus } from "lucide-react"
+import { X, UserPlus, Eye, EyeOff } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
 
@@ -30,6 +30,7 @@ const DEFAULT_ROLE_OPTIONS = [
 export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModalProps) {
   const { apiClient } = useAuth()
   const [availableRoles, setAvailableRoles] = useState<{ id_role?: string; code: string; nom: string }[]>(DEFAULT_ROLE_OPTIONS)
+  const [showPwd, setShowPwd] = useState(false)
 
   useEffect(() => {
     if (!isOpen) return;
@@ -68,18 +69,21 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
         const created = await res.json()
         onAddUser(created.user || created)
         toast.success("Utilisateur ajouté avec succès")
-        resetForm(); onClose()
+        resetForm(); fermer()
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Erreur lors de l'ajout")
       } finally { setSubmitting(false) }
     },
   })
 
+  // Le mot de passe repart masqué à chaque ouverture (la fenêtre reste montée une fois fermée).
+  const fermer = () => { setShowPwd(false); onClose() }
+
   if (!isOpen) return null
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={fermer} />
       <div className="relative z-10 w-full max-w-md bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
 
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700 shrink-0">
@@ -89,7 +93,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
             </div>
             <h2 className="text-base font-bold text-gray-900 dark:text-white">Nouvel utilisateur</h2>
           </div>
-          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+          <button onClick={fermer} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -106,13 +110,30 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
               ))}
             </div>
 
-            {(["email", "contact", "password"] as const).map(f => (
+            {(["email", "contact"] as const).map(f => (
               <div key={f}>
                 <label className={labelCls}>{FIELD_LABELS[f]}</label>
-                <input type={f === "password" ? "password" : f === "email" ? "email" : "text"} name={f} value={formik.values[f]} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                <input type={f === "email" ? "email" : "text"} name={f} value={formik.values[f]} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
                 {formik.touched[f] && formik.errors[f] && <p className="text-red-500 text-xs mt-1">{formik.errors[f]}</p>}
               </div>
             ))}
+
+            <div>
+              <label className={labelCls}>{FIELD_LABELS.password}</label>
+              <div className="relative">
+                <input type={showPwd ? "text" : "password"} name="password" autoComplete="new-password" value={formik.values.password} onChange={formik.handleChange} onBlur={formik.handleBlur} className={`${inputCls} pr-9`} />
+                <button
+                  type="button"
+                  onClick={() => setShowPwd(v => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+                  aria-label={showPwd ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                  title={showPwd ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                >
+                  {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              {formik.touched.password && formik.errors.password && <p className="text-red-500 text-xs mt-1">{formik.errors.password}</p>}
+            </div>
 
             <div>
               <label className={labelCls}>Rôle</label>
@@ -137,7 +158,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
           </div>
 
           <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 shrink-0">
-            <button type="button" onClick={onClose} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition">
+            <button type="button" onClick={fermer} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition">
               Annuler
             </button>
             <button type="submit" disabled={formik.isSubmitting} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2">

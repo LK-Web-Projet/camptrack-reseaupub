@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
-import { CheckCircle, AlertCircle, Calendar, Archive, Users, DollarSign, Search, X, ChevronDown, ChevronUp, Download } from "lucide-react";
+import { CheckCircle, AlertCircle, Calendar, Archive, Users, DollarSign, Search, X, ChevronDown, ChevronUp, Download, Layers } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import ManualCampaignModal from "@/components/desinstallation/ManualCampaignModal";
 import EndAssignmentModal from "@/components/campagnes/EndAssignmentModal";
+import EndAssignmentSerieModal, { type CampagneSerieEnAttente } from "@/components/desinstallation/EndAssignmentSerieModal";
 
 interface Prestataire {
     id_prestataire: string;
@@ -39,7 +40,38 @@ interface Campagne {
         entreprise: string;
     };
     affectations: Affectation[];
+    // Série : campagne d'origine + renouvellements (calculé par l'API, lib/business/seriesCampagnes)
+    serie: {
+        id_origine: string;
+        nom_origine: string;
+        rang: number; // 0 = campagne d'origine
+    };
 }
+
+interface Serie {
+    id_origine: string;
+    nom_origine: string;
+    client: Campagne["client"];
+    campagnes: Campagne[]; // triées par rang
+}
+
+/** Regroupe les campagnes par série, dans l'ordre d'apparition (date de fin la plus récente d'abord). */
+function regrouperParSerie(campagnes: Campagne[]): Serie[] {
+    const series = new Map<string, Serie>();
+    for (const c of campagnes) {
+        const id = c.serie?.id_origine ?? c.id_campagne;
+        if (!series.has(id)) {
+            series.set(id, { id_origine: id, nom_origine: c.serie?.nom_origine ?? c.nom_campagne, client: c.client, campagnes: [] });
+        }
+        series.get(id)!.campagnes.push(c);
+    }
+    for (const s of series.values()) s.campagnes.sort((a, b) => (a.serie?.rang ?? 0) - (b.serie?.rang ?? 0));
+    return [...series.values()];
+}
+
+// Pas de numéro calculé : le nom de la campagne porte déjà le sien (ex. « (Renouvellement 2) »), qui
+// peut différer du rang si un renouvellement a été supprimé ou annulé.
+const libelleRang = (rang: number) => (rang === 0 ? "Campagne d'origine" : "Renouvellement");
 
 export default function DesinstallationPage() {
     const { apiClient, hasPermission } = useAuth();
@@ -47,6 +79,7 @@ export default function DesinstallationPage() {
     const [campagnes, setCampagnes] = useState<Campagne[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState("");
+    const [serieChoisie, setSerieChoisie] = useState(""); // "" = toutes les séries
     const [isManualModalOpen, setIsManualModalOpen] = useState(false);
     const [isEndAssignmentModalOpen, setIsEndAssignmentModalOpen] = useState(false);
     const [selectedPrestataireForEndAssignment, setSelectedPrestataireForEndAssignment] = useState<{
@@ -56,8 +89,15 @@ export default function DesinstallationPage() {
         prenom: string;
     } | null>(null);
     const [expandedCampaigns, setExpandedCampaigns] = useState<Set<string>>(new Set());
+    // Fin de mission sur toute la série (origine + renouvellements) en une fois
+    const [finSerie, setFinSerie] = useState<{
+        id_prestataire: string;
+        nom: string;
+        campagnes: CampagneSerieEnAttente[];
+    } | null>(null);
     const [exportingId, setExportingId] = useState<string | null>(null);
 
+    // id = id_origine de la série
     const toggleCampaign = (id: string) => {
         setExpandedCampaigns((prev) => {
             const next = new Set(prev);
@@ -79,7 +119,23 @@ export default function DesinstallationPage() {
                 return fullName.includes(searchQuery.toLowerCase().trim());
             }),
         }))
-        .filter((campagne) => searchQuery.trim() === "" || campagne.affectations.length > 0);
+        .filter((campagne) => searchQuery.trim() === "" || campagne.affectations.length > 0)
+        .filter((campagne) => !serieChoisie || (campagne.serie?.id_origine ?? campagne.id_campagne) === serieChoisie);
+
+    // Menu « Campagne » : toutes les séries présentes, par ordre alphabétique
+    const optionsSeries = regrouperParSerie(campagnes)
+        .map((s) => ({ id: s.id_origine, nom: s.nom_origine, nb: s.campagnes.length }))
+        .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+    const seriesAffichees = regrouperParSerie(filteredCampagnes);
+
+    // Campagnes d'une série où le prestataire est encore à désinstaller (sans tenir compte de la
+    // recherche), de la plus ancienne à la plus récente.
+    const enAttenteSurLaSerie = (id_origine: string, id_prestataire: string): CampagneSerieEnAttente[] =>
+        campagnes
+            .filter((c) => (c.serie?.id_origine ?? c.id_campagne) === id_origine && c.status !== "ANNULEE")
+            .filter((c) => c.affectations.some((a) => a.id_prestataire === id_prestataire && !a.date_desinstallation))
+            .sort((a, b) => new Date(a.date_fin).getTime() - new Date(b.date_fin).getTime())
+            .map((c) => ({ id_campagne: c.id_campagne, nom_campagne: c.nom_campagne, date_fin: c.date_fin }));
 
     const fetchCampagnes = async () => {
         try {
@@ -227,6 +283,25 @@ export default function DesinstallationPage() {
                             </button>
                         )}
                     </div>
+
+                    {/* Choix d'une série (campagne d'origine + renouvellements) */}
+                    <select
+                        value={serieChoisie}
+                        onChange={(e) => {
+                            setSerieChoisie(e.target.value);
+                            // La série choisie s'ouvre directement
+                            if (e.target.value) setExpandedCampaigns((prev) => new Set(prev).add(e.target.value));
+                        }}
+                        aria-label="Filtrer par campagne"
+                        className="w-full sm:w-72 px-3 h-9 text-sm rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 focus:border-[#d61353] transition"
+                    >
+                        <option value="">Toutes les campagnes</option>
+                        {optionsSeries.map((o) => (
+                            <option key={o.id} value={o.id}>
+                                {o.nom}{o.nb > 1 ? ` (+ ${o.nb - 1} renouvellement${o.nb > 2 ? "s" : ""})` : ""}
+                            </option>
+                        ))}
+                    </select>
                 </div>
             </div>
 
@@ -248,39 +323,51 @@ export default function DesinstallationPage() {
                     </div>
                     <div className="text-center">
                         <h3 className="text-base font-semibold text-gray-700 dark:text-gray-200">Aucun résultat</h3>
-                        <p className="text-sm text-gray-400 mt-1">Aucun prestataire pour &laquo; {searchQuery} &raquo;</p>
-                        <button onClick={() => setSearchQuery("")} className="mt-3 text-sm text-[#d61353] hover:underline">Effacer la recherche</button>
+                        <p className="text-sm text-gray-400 mt-1">
+                            {searchQuery.trim() ? <>Aucun prestataire pour &laquo; {searchQuery} &raquo;</> : "Aucune campagne pour ce choix"}
+                        </p>
+                        <button onClick={() => { setSearchQuery(""); setSerieChoisie(""); }} className="mt-3 text-sm text-[#d61353] hover:underline">Effacer les filtres</button>
                     </div>
                 </div>
             ) : (
                 <div className="space-y-3">
-                    {filteredCampagnes.map((campagne) => {
-                        const isExpanded = expandedCampaigns.has(campagne.id_campagne);
-                        const done = campagne.affectations.filter(a => !!a.date_desinstallation).length;
-                        const total = campagne.affectations.length;
+                    {seriesAffichees.map((serie) => {
+                        const isExpanded = expandedCampaigns.has(serie.id_origine);
+                        const toutes = serie.campagnes.flatMap((c) => c.affectations);
+                        const done = toutes.filter(a => !!a.date_desinstallation).length;
+                        const total = toutes.length;
                         const allDone = done === total;
+                        const plusieurs = serie.campagnes.length > 1;
+                        const derniere = serie.campagnes[serie.campagnes.length - 1];
 
                         return (
-                            <div key={campagne.id_campagne} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
-                                {/* Accordion header */}
+                            <div key={serie.id_origine} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
+                                {/* En-tête de la série */}
                                 <div
                                     role="button"
                                     tabIndex={0}
                                     className="w-full flex items-center justify-between gap-4 p-4 hover:bg-gray-50 dark:hover:bg-gray-700/30 transition text-left cursor-pointer"
-                                    onClick={() => toggleCampaign(campagne.id_campagne)}
+                                    onClick={() => toggleCampaign(serie.id_origine)}
                                     onKeyDown={(e) => {
-                                        if (e.key === "Enter" || e.key === " ") toggleCampaign(campagne.id_campagne);
+                                        if (e.key === "Enter" || e.key === " ") toggleCampaign(serie.id_origine);
                                     }}
                                 >
                                     <div className="flex items-center gap-3 min-w-0">
                                         <div className={`w-2 h-8 rounded-full shrink-0 ${allDone ? "bg-emerald-500" : "bg-amber-400"}`} />
                                         <div className="min-w-0">
-                                            <p className="text-sm font-bold text-gray-900 dark:text-white truncate">{campagne.nom_campagne}</p>
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <p className="text-sm font-bold text-gray-900 dark:text-white truncate">{serie.nom_origine}</p>
+                                                {plusieurs && (
+                                                    <span className="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#d61353]/10 text-[#d61353]">
+                                                        {serie.campagnes.length} campagnes
+                                                    </span>
+                                                )}
+                                            </div>
                                             <div className="flex items-center gap-2 mt-0.5 text-xs text-gray-400">
-                                                <span>{campagne.client.nom || campagne.client.entreprise}</span>
+                                                <span>{serie.client.nom || serie.client.entreprise}</span>
                                                 <span>·</span>
                                                 <Calendar className="w-3 h-3" />
-                                                <span>{new Date(campagne.date_fin).toLocaleDateString("fr-FR")}</span>
+                                                <span>{new Date(derniere.date_fin).toLocaleDateString("fr-FR")}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -293,64 +380,93 @@ export default function DesinstallationPage() {
                                                 <div className={`h-full rounded-full ${allDone ? "bg-emerald-500" : "bg-amber-400"}`} style={{ width: `${total > 0 ? (done / total) * 100 : 0}%` }} />
                                             </div>
                                         </div>
-                                        {!allDone && (
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    handleExport(campagne.id_campagne);
-                                                }}
-                                                disabled={exportingId === campagne.id_campagne}
-                                                title="Exporter les prestataires en attente de cette campagne"
-                                                className="p-1.5 rounded-lg text-gray-400 hover:text-[#d61353] hover:bg-[#d61353]/10 transition disabled:opacity-50"
-                                            >
-                                                <Download className="w-4 h-4" />
-                                            </button>
-                                        )}
                                         {isExpanded ? <ChevronUp className="w-4 h-4 text-gray-400" /> : <ChevronDown className="w-4 h-4 text-gray-400" />}
                                     </div>
                                 </div>
 
-                                {/* Accordion content */}
-                                {isExpanded && (
-                                    <div className="border-t border-gray-100 dark:border-gray-700 divide-y divide-gray-50 dark:divide-gray-700/50">
-                                        {campagne.affectations.map((aff) => {
-                                            const isDone = !!aff.date_desinstallation;
-                                            return (
-                                                <div key={aff.id_prestataire} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-5 py-3.5 hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition">
-                                                    <div className="flex items-center gap-3">
-                                                        <div className={`w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0 ${isDone ? "bg-emerald-500" : "bg-gray-300 dark:bg-gray-600"}`}>
-                                                            {aff.prestataire.nom[0]?.toUpperCase()}
-                                                        </div>
-                                                        <div>
-                                                            <p className="text-sm font-medium text-gray-900 dark:text-white">
-                                                                {aff.prestataire.nom} {aff.prestataire.prenom}
-                                                            </p>
-                                                            <p className="text-xs text-gray-400">{aff.prestataire.contact}</p>
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="flex items-center gap-3 ml-12 sm:ml-0">
-                                                        {isDone ? (
-                                                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/40">
-                                                                <CheckCircle className="w-3.5 h-3.5" />
-                                                                Désinstallé le {new Date(aff.date_desinstallation!).toLocaleDateString("fr-FR")}
-                                                            </span>
-                                                        ) : (
-                                                            <button
-                                                                onClick={() => openEndAssignmentModal(campagne.id_campagne, aff.id_prestataire, aff.prestataire.nom, aff.prestataire.prenom)}
-                                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#d61353] text-[#d61353] hover:bg-[#d61353] hover:text-white transition"
-                                                            >
-                                                                <CheckCircle className="w-3.5 h-3.5" />
-                                                                Fin de mission
-                                                            </button>
-                                                        )}
-                                                    </div>
+                                {/* Campagnes de la série : origine puis renouvellements */}
+                                {isExpanded && serie.campagnes.map((campagne) => {
+                                    const doneC = campagne.affectations.filter(a => !!a.date_desinstallation).length;
+                                    const totalC = campagne.affectations.length;
+                                    return (
+                                        <div key={campagne.id_campagne} className="border-t border-gray-100 dark:border-gray-700">
+                                            <div className="flex items-center justify-between gap-3 px-5 py-2 bg-gray-50/80 dark:bg-gray-700/30">
+                                                <div className="min-w-0 text-xs">
+                                                    <span className="font-semibold text-gray-700 dark:text-gray-200">{libelleRang(campagne.serie?.rang ?? 0)}</span>
+                                                    <span className="text-gray-500 dark:text-gray-400"> · {campagne.nom_campagne}</span>
+                                                    <span className="text-gray-400"> · fin le {new Date(campagne.date_fin).toLocaleDateString("fr-FR")}</span>
                                                 </div>
-                                            );
-                                        })}
-                                    </div>
-                                )}
+                                                <div className="flex items-center gap-2 shrink-0">
+                                                    <span className={`text-xs font-semibold ${doneC === totalC ? "text-emerald-600" : "text-amber-600"}`}>{doneC}/{totalC}</span>
+                                                    {doneC !== totalC && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleExport(campagne.id_campagne)}
+                                                            disabled={exportingId === campagne.id_campagne}
+                                                            title="Exporter les prestataires en attente de cette campagne"
+                                                            className="p-1.5 rounded-lg text-gray-400 hover:text-[#d61353] hover:bg-[#d61353]/10 transition disabled:opacity-50"
+                                                        >
+                                                            <Download className="w-4 h-4" />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <div className="divide-y divide-gray-50 dark:divide-gray-700/50">
+                                                {campagne.affectations.map((aff) => {
+                                                    const isDone = !!aff.date_desinstallation;
+                                                    return (
+                                                        <div key={aff.id_prestataire} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 px-5 py-3.5 hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition">
+                                                            <div className="flex items-center gap-3">
+                                                                <div className={`w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0 ${isDone ? "bg-emerald-500" : "bg-gray-300 dark:bg-gray-600"}`}>
+                                                                    {aff.prestataire.nom[0]?.toUpperCase()}
+                                                                </div>
+                                                                <div>
+                                                                    <p className="text-sm font-medium text-gray-900 dark:text-white">
+                                                                        {aff.prestataire.nom} {aff.prestataire.prenom}
+                                                                    </p>
+                                                                    <p className="text-xs text-gray-400">{aff.prestataire.contact}</p>
+                                                                </div>
+                                                            </div>
+
+                                                            <div className="flex items-center gap-3 ml-12 sm:ml-0">
+                                                                {isDone ? (
+                                                                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/40">
+                                                                        <CheckCircle className="w-3.5 h-3.5" />
+                                                                        Désinstallé le {new Date(aff.date_desinstallation!).toLocaleDateString("fr-FR")}
+                                                                    </span>
+                                                                ) : (
+                                                                    <>
+                                                                        <button
+                                                                            onClick={() => openEndAssignmentModal(campagne.id_campagne, aff.id_prestataire, aff.prestataire.nom, aff.prestataire.prenom)}
+                                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#d61353] text-[#d61353] hover:bg-[#d61353] hover:text-white transition"
+                                                                        >
+                                                                            <CheckCircle className="w-3.5 h-3.5" />
+                                                                            Fin de mission
+                                                                        </button>
+                                                                        {(() => {
+                                                                            const enAttente = plusieurs ? enAttenteSurLaSerie(serie.id_origine, aff.id_prestataire) : [];
+                                                                            if (enAttente.length < 2) return null;
+                                                                            return (
+                                                                                <button
+                                                                                    onClick={() => setFinSerie({ id_prestataire: aff.id_prestataire, nom: `${aff.prestataire.nom} ${aff.prestataire.prenom}`, campagnes: enAttente })}
+                                                                                    title="Fin de mission sur toutes les campagnes de la série où ce prestataire est en attente"
+                                                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#d61353] text-white hover:bg-[#b01044] transition"
+                                                                                >
+                                                                                    <Layers className="w-3.5 h-3.5" />
+                                                                                    Toute la série ({enAttente.length})
+                                                                                </button>
+                                                                            );
+                                                                        })()}
+                                                                    </>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
                             </div>
                         );
                     })}
@@ -365,6 +481,16 @@ export default function DesinstallationPage() {
                     campagneId={selectedPrestataireForEndAssignment.id_campagne}
                     prestataireId={selectedPrestataireForEndAssignment.id_prestataire}
                     prestataireName={`${selectedPrestataireForEndAssignment.nom} ${selectedPrestataireForEndAssignment.prenom}`}
+                />
+            )}
+            {finSerie && (
+                <EndAssignmentSerieModal
+                    isOpen
+                    onClose={() => setFinSerie(null)}
+                    onSuccess={() => { fetchCampagnes(); }}
+                    prestataireId={finSerie.id_prestataire}
+                    prestataireName={finSerie.nom}
+                    campagnes={finSerie.campagnes}
                 />
             )}
             <ManualCampaignModal isOpen={isManualModalOpen} onClose={() => setIsManualModalOpen(false)} onSuccess={fetchCampagnes} />
