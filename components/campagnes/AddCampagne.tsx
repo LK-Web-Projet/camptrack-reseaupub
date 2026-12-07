@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useFormik } from "formik"
 import * as Yup from "yup"
 import JoursSuperviseur from "./JoursSuperviseur"
@@ -15,7 +15,8 @@ import AddClientModal, { Client } from "../clients/AddClient"
 interface Lieu { id_lieu: string; nom: string; ville?: string }
 interface Service { id_service: string; nom: string; description?: string }
 interface User { id_user: string; nom: string; prenom: string }
-interface Proforma { id: string; numero?: string; totalTTC?: number; devise?: string; client?: { nom?: string } }
+// nomCampagne / campagne : nom de campagne donné sur Proforma à la validation (campagne = « Nom (Services) »).
+interface Proforma { id: string; numero?: string; totalTTC?: number; devise?: string; client?: { nom?: string }; nomCampagne?: string | null; campagne?: string | null }
 
 interface AddCampagneModalProps {
   isOpen: boolean; onClose: () => void; onAddCampagne: () => void
@@ -67,8 +68,11 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
   const filteredProformas = proformas.filter(p => {
     const q = proformaSearch.trim().toLowerCase()
     if (!q) return true
-    return (p.numero ?? "").toLowerCase().includes(q) || (p.client?.nom ?? "").toLowerCase().includes(q)
+    return (p.numero ?? "").toLowerCase().includes(q) || (p.client?.nom ?? "").toLowerCase().includes(q) || (p.campagne ?? "").toLowerCase().includes(q)
   })
+
+  // Nom de campagne repris de la proforma choisie (seulement si le champ est vide ou vient d'une autre proforma).
+  const nomRepris = useRef("")
 
   const handleClientAdded = (newClient: Client) => {
     fetchOptions()
@@ -224,13 +228,21 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
 
                 <div>
                   <label className={labelCls}>Proforma liée</label>
-                  <Select value={formik.values.id_proforma} onValueChange={v => formik.setFieldValue("id_proforma", v)}>
+                  <Select value={formik.values.id_proforma} onValueChange={v => {
+                    formik.setFieldValue("id_proforma", v)
+                    const nom = proformas.find(p => p.id === v)?.nomCampagne?.trim()
+                    const actuel = formik.values.nom_campagne.trim()
+                    if (nom && (!actuel || actuel === nomRepris.current)) {
+                      formik.setFieldValue("nom_campagne", nom)
+                      nomRepris.current = nom
+                    }
+                  }}>
                     <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder={proformasError ? "Indisponible" : "Sélectionner"} /></SelectTrigger>
                     <SelectContent>
                       <div className="sticky top-0 z-10 bg-white dark:bg-gray-800 p-1.5" onKeyDown={e => e.stopPropagation()}>
                         <input
                           type="text"
-                          placeholder="Rechercher (numéro, client)..."
+                          placeholder="Rechercher (numéro, client, campagne)..."
                           value={proformaSearch}
                           onChange={e => setProformaSearch(e.target.value)}
                           onClick={e => e.stopPropagation()}
@@ -240,7 +252,12 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
                       {filteredProformas.length === 0 && (
                         <div className="px-2 py-2 text-xs text-gray-400">Aucun résultat</div>
                       )}
-                      {filteredProformas.map(p => <SelectItem key={p.id} value={p.id}>{p.numero || p.id}{p.client?.nom ? ` — ${p.client.nom}` : ""}</SelectItem>)}
+                      {filteredProformas.map(p => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.numero || p.id}{p.client?.nom ? ` — ${p.client.nom}` : ""}
+                          {p.campagne ? <span className="text-fuchsia-700 dark:text-fuchsia-300"> · {p.campagne}</span> : null}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                   {proformasError && <p className={errCls}>Impossible de charger les proformas (app proforma indisponible).</p>}
