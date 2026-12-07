@@ -5,6 +5,24 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-07 — Déploiement bloqué : ESLint plantait sur un script `.cjs`
+
+**Pourquoi :** depuis le commit `d7baeb0` (2026-12-04), le déploiement s'arrêtait à l'étape ESLint de la
+CI (`check`) : ni build Docker ni mise en ligne. ESLint ne signalait pas une faute, il plantait au
+démarrage (« could not find plugin "react-hooks" »).
+
+- Cause : `scripts/rattrapage-desinstallation-renouvellements.cjs` est le premier fichier `.cjs` du
+  dépôt. `eslint-config-next` ne charge le plugin `react-hooks` que pour `js, jsx, mjs, ts, tsx, mts,
+  cts`, alors que le bloc `rules` du projet (qui règle `react-hooks/*`) n'avait pas de filtre `files` et
+  s'appliquait à tous les fichiers.
+- **`eslint.config.mjs`** : bloc `rules` limité aux mêmes extensions (`files`).
+- **Script `.cjs`** : le plantage masquait une vraie erreur (`no-require-imports`) ; `require` y est
+  voulu (CommonJS lancé par `node`, y compris via stdin dans le conteneur), d'où un
+  `eslint-disable-next-line`, comme dans `lister-campagnes-a-corriger.js`.
+- À retenir : lancer `pnpm lint` avant de pousser vers `main` ; un nouveau type de fichier peut faire
+  planter ESLint sans toucher au code de l'application.
+
+---
 ## 2026-12-04 — Agents IA, étape C : journal des actions et page « Activité des agents IA »
 
 **Pourquoi :** pouvoir relire ce qu'un agent IA a fait sur la plateforme, pas seulement ce qui lui a
