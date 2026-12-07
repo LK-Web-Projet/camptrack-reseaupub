@@ -16,6 +16,9 @@ const eslintConfig = defineConfig([
     "app/generated/**",
   ]),
   {
+    // Mêmes extensions que eslint-config-next, qui ne charge le plugin react-hooks que pour elles :
+    // sans ce filtre, un fichier .cjs (scripts/) fait planter ESLint (« could not find plugin »).
+    files: ["**/*.{js,jsx,mjs,ts,tsx,mts,cts}"],
     rules: {
       "@typescript-eslint/no-explicit-any": "warn",
       "@typescript-eslint/no-unused-vars": "warn",

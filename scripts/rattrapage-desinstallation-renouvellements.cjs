@@ -30,6 +30,8 @@
  * désinstallation et n'est plus sélectionnée.
  */
 
+// Script CommonJS exécuté tel quel par `node` (y compris via stdin dans le conteneur) : require est voulu.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { PrismaClient } = require(require.resolve("@prisma/client", { paths: [process.cwd()] }));
 
 const appliquer = process.argv.includes("--appliquer");
