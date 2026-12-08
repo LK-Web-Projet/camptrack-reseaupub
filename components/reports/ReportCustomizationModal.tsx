@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { X, RotateCcw, Loader2 } from "lucide-react"
-import PhotoZone, { type PhotoPreview } from "@/components/shared/PhotoZone"
+import PhotoZone, { type PhotoPreview, compresserPhotos, COMPRESSION_COUVERTURE } from "@/components/shared/PhotoZone"
 import { isValidHexColor } from "@/lib/pdf-color"
 import FicheSuiviForm from "@/components/reports/FicheSuiviForm"
 import type { FicheSaisie } from "@/lib/fiche-suivi"
@@ -48,8 +48,9 @@ export default function ReportCustomizationModal({
   const [accentColor, setAccentColor] = useState(defaultAccentColor)
   const [fiche, setFiche] = useState<FicheSaisie>(ficheSuivi?.initiale ?? {})
 
-  function handleAddPhoto(files: File[]) {
-    const file = files[0]
+  // Compressée avant d'être envoyée en base64 dans la requête du PDF (iPhone converti)
+  async function handleAddPhoto(files: File[]) {
+    const [file] = await compresserPhotos(files.slice(0, 1), COMPRESSION_COUVERTURE)
     if (!file) return
     if (preview) URL.revokeObjectURL(preview.preview)
     setPreview({ file, preview: URL.createObjectURL(file) })

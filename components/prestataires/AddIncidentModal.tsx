@@ -11,6 +11,7 @@ import {
     DialogFooter
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { compresserPhotos } from "@/components/shared/PhotoZone";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -202,15 +203,26 @@ export default function AddIncidentModal({
     };
 
     // --- Photo File Handling ---
-    const handleAddPhoto = (file: File) => {
-        setPhotos(prev => [...prev, file]);
-        setPreviewUrls(prev => [...prev, URL.createObjectURL(file)]);
+    // Photos (galerie ou caméra) compressées avant ajout : 3 à 6 Mo → quelques centaines de Ko, iPhone converti
+    const [enCompression, setEnCompression] = useState(false);
+    const ajouterPhotos = async (fichiers: File[]) => {
+        if (fichiers.length === 0) return;
+        setEnCompression(true);
+        try {
+            for (const photo of await compresserPhotos(fichiers)) {
+                setPhotos(prev => [...prev, photo]);
+                setPreviewUrls(prev => [...prev, URL.createObjectURL(photo)]);
+            }
+        } finally {
+            setEnCompression(false);
+        }
     };
+    const handleAddPhoto = (file: File) => { void ajouterPhotos([file]); };
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files) {
-            Array.from(e.target.files).forEach(file => handleAddPhoto(file));
-        }
+        const fichiers = Array.from(e.target.files ?? []);
+        e.target.value = "";
+        void ajouterPhotos(fichiers);
     };
 
     const handleRemovePhoto = (indexToRemove: number) => {
@@ -433,7 +445,7 @@ export default function AddIncidentModal({
                                             className="flex items-center gap-2 px-4 py-2 bg-white border shadow-sm rounded-lg hover:bg-gray-50 text-sm font-medium transition"
                                         >
                                             <UploadCloud size={16} />
-                                            Importer
+                                            {enCompression ? "Compression…" : "Importer"}
                                         </button>
                                         <input
                                             ref={fileInputRef}
@@ -515,7 +527,7 @@ export default function AddIncidentModal({
                         <Button
                             className="bg-[#d61353] hover:bg-[#b01044] px-5 py-2.5 h-auto font-medium shadow-sm"
                             onClick={handleSubmit}
-                            disabled={loading}
+                            disabled={loading || enCompression}
                         >
                             {loading ? "Déclaration en cours..." : "Déclarer l'Incident"}
                         </Button>

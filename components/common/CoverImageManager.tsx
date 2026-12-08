@@ -6,6 +6,7 @@ import { Upload, Trash2, Image as ImageIcon, Loader2, Sparkles, ChevronDown } fr
 import { toast } from "react-toastify";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { useAuth } from "@/app/context/AuthContext";
+import { compresserPhotos, COMPRESSION_COUVERTURE } from "@/components/shared/PhotoZone";
 
 interface CoverImageManagerProps {
   title?: string;
@@ -62,11 +63,15 @@ export default function CoverImageManager({
       return;
     }
 
-    const formData = new FormData();
-    formData.append("file", file);
-
     setUploading(true);
     try {
+      // Compressée avant envoi (le nginx du VPS refuse au-delà de 1 Mo) ; une photo iPhone est convertie en JPEG
+      const [compressee] = await compresserPhotos([file], COMPRESSION_COUVERTURE);
+      if (!compressee) return; // HEIC inconvertible : message déjà affiché
+
+      const formData = new FormData();
+      formData.append("file", compressee);
+
       const res = await apiClient(uploadEndpoint, {
         method: "POST",
         body: formData,

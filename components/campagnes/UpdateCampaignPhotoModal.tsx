@@ -11,6 +11,7 @@ import {
     DialogFooter
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { compresserPhotos } from "@/components/shared/PhotoZone";
 import { Label } from "@/components/ui/label";
 import { Camera, Upload, X, Image as ImageIcon, RotateCcw, Save } from "lucide-react";
 
@@ -115,16 +116,25 @@ export default function UpdateCampaignPhotoModal({
     };
 
     // --- File Logic ---
-    const handleFileSelection = (file: File) => {
-        setSelectedFile(file);
-        const url = URL.createObjectURL(file);
-        setPreviewUrl(url);
+    // Photo (galerie ou caméra) compressée avant envoi : 3 à 6 Mo → quelques centaines de Ko, iPhone converti
+    const [enCompression, setEnCompression] = useState(false);
+    const handleFileSelection = async (file: File) => {
+        setEnCompression(true);
+        try {
+            const [photo] = await compresserPhotos([file]);
+            if (photo) {
+                setSelectedFile(photo);
+                setPreviewUrl(URL.createObjectURL(photo));
+            }
+        } finally {
+            setEnCompression(false);
+        }
     };
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files?.[0]) {
-            handleFileSelection(e.target.files[0]);
-        }
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (file) void handleFileSelection(file);
     };
 
     const resetPhoto = () => {
@@ -207,7 +217,7 @@ export default function UpdateCampaignPhotoModal({
                                         className="flex items-center gap-2 px-4 py-2 bg-white border shadow-sm rounded-lg hover:bg-gray-50 text-sm font-medium transition"
                                     >
                                         <Upload size={16} />
-                                        Importer
+                                        {enCompression ? "Compression…" : "Importer"}
                                     </button>
                                     <input
                                         id="campagne-photo-upload"
@@ -273,7 +283,7 @@ export default function UpdateCampaignPhotoModal({
                     <Button variant="outline" onClick={onClose} disabled={loading}>
                         Annuler
                     </Button>
-                    <Button onClick={handleSubmit} disabled={loading} className="bg-blue-600 hover:bg-blue-700 text-white">
+                    <Button onClick={handleSubmit} disabled={loading || enCompression} className="bg-blue-600 hover:bg-blue-700 text-white">
                         {loading ? "Enregistrement..." : (
                             <>
                                 <Save className="w-4 h-4 mr-2" />

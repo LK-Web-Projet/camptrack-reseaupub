@@ -5,6 +5,33 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-08 — Mobile first, chantier 7a : compression des photos avant envoi
+
+**Pourquoi :** sur 10 écrans d'envoi de photos, 8 envoyaient la photo d'origine (3 à 6 Mo depuis un
+téléphone) : lent en 3G, et le nginx du VPS refuse les envois de plus de 1 Mo (erreur 413). Les photos
+iPhone (HEIC) n'y étaient pas non plus converties (aperçu vide dans Chrome).
+
+- **`components/shared/PhotoZone.tsx`** : `compresserPhotos()` + réglages `COMPRESSION_PHOTO`
+  (1600 px, qualité 0.7) et `COMPRESSION_COUVERTURE` (1920 px, 0.8). Une photo HEIC inconvertible est
+  signalée par un message et écartée, les autres passent.
+- **Plafond de 800 px sur mobile retiré** dans `compressImage` : il s'appliquait même quand l'écran
+  demandait 1600 px, et ces photos finissent dans les rapports clients (floues). Choix de l'utilisateur :
+  1600 px partout. Une image déjà à la bonne taille mais de plus de 900 Ko (capture PNG) est réencodée en
+  JPEG au lieu de partir telle quelle.
+- **Branché sur les 8 écrans** (galerie et caméra) : nouveau / modification de prestataire, ajout rapide
+  de photo, incident, dommages (y compris la photo de chaque ligne de la checklist), photo d'affiche
+  d'une affectation, page de garde du rapport, image de couverture.
+- « Compression… » affiché pendant le traitement (aussi dans `PhotoZone`, donc photos terrain et rapports
+  journaliers) ; bouton d'enregistrement désactivé jusqu'à la fin. Limites : le bouton « Générer » du
+  rapport n'attend pas la compression de la page de garde ; dans les dommages, le message n'apparaît pas
+  sur les lignes de la checklist (le bouton est bien désactivé).
+- Mesuré (vraie fonction dans Chromium, images de bruit = pire cas) : 4000×3000 8,1 Mo → 273 Ko
+  (1600 px) ; couverture → 559 Ko (1920 px) ; PNG 1500×1000 3,3 Mo → 543 Ko.
+- **Pas fait (7b) : le hors-ligne** (cache, envois en attente), gardé pour plus tard si le terrain en a
+  besoin.
+- Vérifié : `next build`, ESLint, tests `EditPrestataire`. **Pas testé sur un vrai téléphone.**
+
+---
 ## 2026-12-08 — Mobile first, chantier 6 : écrans de détail raccourcis sur mobile
 
 **Pourquoi :** sur téléphone, le détail d'une campagne commençait par 2 à 3 lignes de boutons puis une

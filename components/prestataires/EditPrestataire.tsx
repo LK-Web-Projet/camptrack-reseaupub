@@ -15,6 +15,7 @@ import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
 import ServicesSecondairesField, { servicesCompatibles } from "@/components/prestataires/ServicesSecondairesField"
 import BadgeExpiration, { jourExpiration } from "@/components/prestataires/BadgeExpiration"
 import AlerteDoublonPrestataire, { lireAlerteDoublon, type AlerteDoublon } from "@/components/prestataires/AlerteDoublonPrestataire"
+import { compresserPhotos } from "@/components/shared/PhotoZone"
 
 interface Service {
   id_service: string
@@ -176,7 +177,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
         canvas.toBlob((blob) => {
           if (blob) {
             const file = new File([blob], `capture_${Date.now()}.jpg`, { type: "image/jpeg" })
-            handleAddNewPhoto(file)
+            void ajouterPhotos([file])
           }
         }, 'image/jpeg', 0.8)
       }
@@ -258,10 +259,22 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
     setNewPhotoPreviews(prev => [...prev, URL.createObjectURL(file)])
   }
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      Array.from(e.target.files).forEach(file => handleAddNewPhoto(file))
+  // Photos (galerie ou caméra) compressées avant ajout : 3 à 6 Mo → quelques centaines de Ko, iPhone converti
+  const [enCompression, setEnCompression] = useState(false)
+  const ajouterPhotos = async (fichiers: File[]) => {
+    if (fichiers.length === 0) return
+    setEnCompression(true)
+    try {
+      (await compresserPhotos(fichiers)).forEach(file => handleAddNewPhoto(file))
+    } finally {
+      setEnCompression(false)
     }
+  }
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fichiers = Array.from(e.target.files ?? [])
+    e.target.value = ""
+    void ajouterPhotos(fichiers)
   }
 
   const handleRemoveNewPhoto = (indexToRemove: number) => {
@@ -780,6 +793,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
                     <Camera size={16} />
                     Caméra
                   </button>
+                  {enCompression && <span className="self-center text-xs text-gray-500 animate-pulse">Compression…</span>}
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -1130,6 +1144,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
             <Button
               type="submit"
               loading={submitting}
+              disabled={enCompression}
               className="px-4 py-2 rounded-lg bg-[#d61353] hover:bg-[#b01044] text-white disabled:opacity-50 transition"
             >
               Enregistrer

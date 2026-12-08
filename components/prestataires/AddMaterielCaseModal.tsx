@@ -11,6 +11,7 @@ import {
     DialogFooter
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { compresserPhotos } from "@/components/shared/PhotoZone";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -180,15 +181,32 @@ export default function AddMaterielCaseModal({
         setPendingPhotoTarget(idMaterielService);
         startCamera();
     }
+    // Photos (galerie ou caméra) compressées avant ajout : 3 à 6 Mo → quelques centaines de Ko, iPhone converti
+    const [enCompression, setEnCompression] = useState(false);
+    async function compresser(fichiers: File[]): Promise<File[]> {
+        if (fichiers.length === 0) return [];
+        setEnCompression(true);
+        try {
+            return await compresserPhotos(fichiers);
+        } finally {
+            setEnCompression(false);
+        }
+    }
+    async function poserPhotoChecklist(cible: string, brute: File) {
+        const [file] = await compresser([brute]);
+        if (!file) return;
+        setChecklistPhotos(prev => {
+            const ancienne = prev[cible];
+            if (ancienne) URL.revokeObjectURL(ancienne.preview);
+            return { ...prev, [cible]: { file, preview: URL.createObjectURL(file) } };
+        });
+    }
+
     function handleChecklistFileChange(e: React.ChangeEvent<HTMLInputElement>) {
         const file = e.target.files?.[0];
         e.target.value = "";
         if (!file || !pendingPhotoTarget) return;
-        setChecklistPhotos(prev => {
-            const ancienne = prev[pendingPhotoTarget];
-            if (ancienne) URL.revokeObjectURL(ancienne.preview);
-            return { ...prev, [pendingPhotoTarget]: { file, preview: URL.createObjectURL(file) } };
-        });
+        void poserPhotoChecklist(pendingPhotoTarget, file);
         setPendingPhotoTarget(null);
     }
     function removeChecklistPhoto(idMaterielService: string) {
@@ -266,15 +284,10 @@ export default function AddMaterielCaseModal({
                         const file = new File([blob], `capture-${Date.now()}.jpg`, { type: "image/jpeg" });
                         if (pendingPhotoTarget) {
                             // Capture ciblée sur une ligne de la checklist — une seule photo, la caméra se ferme.
-                            const cible = pendingPhotoTarget;
-                            setChecklistPhotos(prev => {
-                                const ancienne = prev[cible];
-                                if (ancienne) URL.revokeObjectURL(ancienne.preview);
-                                return { ...prev, [cible]: { file, preview: URL.createObjectURL(file) } };
-                            });
+                            void poserPhotoChecklist(pendingPhotoTarget, file);
                             stopCamera();
                         } else {
-                            addFile(file);
+                            void addFile(file);
                             // La caméra reste ouverte pour capturer d'autres photos (flux générique)
                         }
                     }
@@ -285,16 +298,19 @@ export default function AddMaterielCaseModal({
 
     // ─── File Handling ─────────────────────────────────────────────────────────
 
-    const addFile = (file: File) => {
-        setSelectedFiles(prev => [...prev, file]);
-        const url = URL.createObjectURL(file);
-        setPreviewUrls(prev => [...prev, url]);
+    const addFile = async (brute: File) => {
+        for (const file of await compresser([brute])) {
+            setSelectedFiles(prev => [...prev, file]);
+            setPreviewUrls(prev => [...prev, URL.createObjectURL(file)]);
+        }
     };
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files && e.target.files.length > 0) {
-            Array.from(e.target.files).forEach(file => addFile(file));
-            e.target.value = ""; // Reset pour permettre de re-sélectionner les mêmes fichiers
+    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const fichiers = Array.from(e.target.files ?? []);
+        e.target.value = ""; // Reset pour permettre de re-sélectionner les mêmes fichiers
+        for (const file of await compresser(fichiers)) {
+            setSelectedFiles(prev => [...prev, file]);
+            setPreviewUrls(prev => [...prev, URL.createObjectURL(file)]);
         }
     };
 
@@ -753,6 +769,8 @@ export default function AddMaterielCaseModal({
                                     )}
                                 </div>
 
+                                {enCompression && <p className="text-center text-xs text-gray-500 animate-pulse">Compression…</p>}
+
                                 {/* Inputs cachés */}
                                 <input
                                     ref={fileInputRef}
@@ -837,7 +855,7 @@ export default function AddMaterielCaseModal({
                     <Button
                         className="bg-[#d61353] hover:bg-[#b01044] px-5 py-2.5 h-auto font-medium shadow-sm flex items-center gap-2"
                         onClick={handleSubmit}
-                        disabled={loading}
+                        disabled={loading || enCompression}
                     >
                         {loading ? (
                             <span className="flex items-center gap-2">

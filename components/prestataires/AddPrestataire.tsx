@@ -12,6 +12,7 @@ import { useServiceChampsPrestataire } from "@/hooks/useServiceChampsPrestataire
 import { useDonneesPrestataire } from "@/hooks/useDonneesPrestataire"
 import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
 import ServicesSecondairesField from "@/components/prestataires/ServicesSecondairesField"
+import { compresserPhotos } from "@/components/shared/PhotoZone"
 
 interface Service {
   id_service: string
@@ -79,6 +80,7 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
   // Photo states
   const [photos, setPhotos] = useState<File[]>([])
   const [previewUrls, setPreviewUrls] = useState<string[]>([])
+  const [enCompression, setEnCompression] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Champs personnalisés dynamiques du service sélectionné (voir DetailService > Champs personnalisés du prestataire)
@@ -130,9 +132,16 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
     setPreviewUrls(prev => [...prev, URL.createObjectURL(file)])
   }
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      Array.from(e.target.files).forEach(file => handleAddPhoto(file))
+  // Photos compressées avant ajout (3 à 6 Mo → quelques centaines de Ko, iPhone converti)
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fichiers = Array.from(e.target.files ?? [])
+    e.target.value = ""
+    if (fichiers.length === 0) return
+    setEnCompression(true)
+    try {
+      (await compresserPhotos(fichiers)).forEach(file => handleAddPhoto(file))
+    } finally {
+      setEnCompression(false)
     }
   }
 
@@ -515,10 +524,11 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex items-center gap-2 px-4 py-2 bg-white border shadow-sm rounded-lg hover:bg-gray-50 text-sm font-medium transition"
+                    disabled={enCompression}
+                    className="flex items-center gap-2 px-4 py-2 bg-white border shadow-sm rounded-lg hover:bg-gray-50 text-sm font-medium transition disabled:opacity-60"
                   >
                     <UploadCloud size={16} />
-                    Ajouter des photos
+                    {enCompression ? "Compression…" : "Ajouter des photos"}
                   </button>
                   <input
                     ref={fileInputRef}
@@ -642,6 +652,7 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
             <Button
               type="submit"
               loading={submitting}
+              disabled={enCompression}
               className="px-4 py-2 rounded-lg bg-[#d61353] hover:bg-[#b01044] text-white disabled:opacity-50 transition"
             >
               Créer

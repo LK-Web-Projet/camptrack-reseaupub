@@ -6,6 +6,7 @@ import { X, UploadCloud, Image as ImageIcon, Camera, RotateCcw, Trash2, CheckCir
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
 import { Button } from "@/components/ui/button"
+import { compresserPhotos } from "@/components/shared/PhotoZone"
 
 interface QuickAddPhotoModalProps {
     isOpen: boolean
@@ -163,10 +164,18 @@ export default function QuickAddPhotoModal({ isOpen, onClose, prestataireId, onP
     }
 
     // --- File Logic ---
-    const handleFileSelection = (file: File) => {
-        setPhotos(prev => [...prev, file])
-        const url = URL.createObjectURL(file)
-        setPreviews(prev => [...prev, url])
+    // Photos (galerie ou caméra) compressées avant ajout : 3 à 6 Mo → quelques centaines de Ko, iPhone converti
+    const [enCompression, setEnCompression] = useState(false)
+    const handleFileSelection = async (file: File) => {
+        setEnCompression(true)
+        try {
+            for (const photo of await compresserPhotos([file])) {
+                setPhotos(prev => [...prev, photo])
+                setPreviews(prev => [...prev, URL.createObjectURL(photo)])
+            }
+        } finally {
+            setEnCompression(false)
+        }
     }
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -384,6 +393,8 @@ export default function QuickAddPhotoModal({ isOpen, onClose, prestataireId, onP
                             </button>
                         </div>
 
+                        {enCompression && <p className="text-center text-xs text-gray-500 animate-pulse">Compression…</p>}
+
                         {/* Inputs fichiers cachés */}
                         <input
                             ref={fileInputRef}
@@ -523,8 +534,8 @@ export default function QuickAddPhotoModal({ isOpen, onClose, prestataireId, onP
                             type="button"
                             onClick={handleSubmit}
                             loading={submitting}
-                            disabled={photos.length === 0}
-                            className="px-4 py-2 rounded-xl bg-[#d61353] hover:bg-[#b01044] text-white text-xs font-semibold shadow-sm transition"
+                            disabled={photos.length === 0 || enCompression}
+                            className="px-4 py-2 rounded-xl bg-[#d61353] hover:bg-[#b01044] text-white text-xs font-semibold shadow-sm transition max-sm:h-11 max-sm:flex-1"
                         >
                             Enregistrer les photos
                         </Button>
