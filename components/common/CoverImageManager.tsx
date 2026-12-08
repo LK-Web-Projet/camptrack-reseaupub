@@ -2,10 +2,11 @@
 
 import { useState, useRef } from "react";
 import Image from "next/image";
-import { Upload, Trash2, Image as ImageIcon, Loader2, Sparkles } from "lucide-react";
+import { Upload, Trash2, Image as ImageIcon, Loader2, Sparkles, ChevronDown } from "lucide-react";
 import { toast } from "react-toastify";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { useAuth } from "@/app/context/AuthContext";
+import { compresserPhotos, COMPRESSION_COUVERTURE } from "@/components/shared/PhotoZone";
 
 interface CoverImageManagerProps {
   title?: string;
@@ -17,6 +18,8 @@ interface CoverImageManagerProps {
   deleteEndpoint: string;
   canEdit?: boolean;
   onCoverUpdated: (newUrl: string | null) => void;
+  /** Sur mobile (< 768 px), bloc replié par défaut : seul l'en-tête s'affiche, un toucher l'ouvre. */
+  repliableSurMobile?: boolean;
 }
 
 export default function CoverImageManager({
@@ -29,12 +32,16 @@ export default function CoverImageManager({
   deleteEndpoint,
   canEdit = true,
   onCoverUpdated,
+  repliableSurMobile = false,
 }: CoverImageManagerProps) {
   const { apiClient } = useAuth();
   const confirmer = useConfirm();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [ouvertMobile, setOuvertMobile] = useState(false);
+  // Classe qui masque une partie du bloc sur mobile tant qu'il est replié (sans effet sur ordinateur)
+  const masqueSiReplie = repliableSurMobile && !ouvertMobile ? "max-md:hidden" : "";
 
   const isCustom = Boolean(currentCoverUrl && currentCoverUrl.trim() !== "");
   const displayUrl = currentCoverUrl || fallbackCoverUrl || null;
@@ -56,11 +63,15 @@ export default function CoverImageManager({
       return;
     }
 
-    const formData = new FormData();
-    formData.append("file", file);
-
     setUploading(true);
     try {
+      // Compressée avant envoi (le nginx du VPS refuse au-delà de 1 Mo) ; une photo iPhone est convertie en JPEG
+      const [compressee] = await compresserPhotos([file], COMPRESSION_COUVERTURE);
+      if (!compressee) return; // HEIC inconvertible : message déjà affiché
+
+      const formData = new FormData();
+      formData.append("file", compressee);
+
       const res = await apiClient(uploadEndpoint, {
         method: "POST",
         body: formData,
@@ -110,15 +121,26 @@ export default function CoverImageManager({
   };
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-5 space-y-4">
+    <div className={`bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm p-5 space-y-4 ${masqueSiReplie && "max-md:space-y-0 max-md:py-4"}`}>
       {/* En-tête */}
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <div className={`flex items-start justify-between gap-4 ${repliableSurMobile ? "max-md:flex-col max-md:gap-3" : ""}`}>
+        <div
+          className={`flex items-center gap-3 ${repliableSurMobile ? "max-md:w-full max-md:cursor-pointer max-md:select-none" : ""}`}
+          {...(repliableSurMobile && {
+            role: "button",
+            tabIndex: 0,
+            "aria-expanded": ouvertMobile,
+            onClick: () => setOuvertMobile((v) => !v),
+            onKeyDown: (e: React.KeyboardEvent) => {
+              if (e.key === "Enter" || e.key === " ") setOuvertMobile((v) => !v);
+            },
+          })}
+        >
           <div className="w-9 h-9 rounded-xl bg-[#d61353]/10 dark:bg-[#d61353]/20 flex items-center justify-center shrink-0">
             <ImageIcon className="w-5 h-5 text-[#d61353]" />
           </div>
-          <div>
-            <h2 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-bold text-gray-900 dark:text-white flex flex-wrap items-center gap-2">
               {title}
               {isCustom ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
@@ -130,12 +152,15 @@ export default function CoverImageManager({
                 </span>
               )}
             </h2>
-            <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{description}</p>
+            <p className={`text-xs text-gray-400 dark:text-gray-500 mt-0.5 ${masqueSiReplie}`}>{description}</p>
           </div>
+          {repliableSurMobile && (
+            <ChevronDown className={`md:hidden w-4 h-4 text-gray-400 transition-transform duration-200 shrink-0 ${ouvertMobile ? "rotate-180" : ""}`} />
+          )}
         </div>
 
         {canEdit && (
-          <div className="flex items-center gap-2 shrink-0">
+          <div className={`flex items-center gap-2 shrink-0 ${masqueSiReplie}`}>
             <input
               type="file"
               ref={fileInputRef}
@@ -184,7 +209,7 @@ export default function CoverImageManager({
       </div>
 
       {/* Aperçu visuel de la couverture */}
-      <div className="relative w-full aspect-[16/9] sm:aspect-[21/9] rounded-xl overflow-hidden bg-gray-900 border border-gray-200 dark:border-gray-700 group">
+      <div className={`relative w-full aspect-[16/9] sm:aspect-[21/9] rounded-xl overflow-hidden bg-gray-900 border border-gray-200 dark:border-gray-700 group ${masqueSiReplie}`}>
         {displayUrl ? (
           <>
             {/* Image de fond floutée pour les bordures */}

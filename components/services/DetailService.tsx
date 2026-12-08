@@ -254,7 +254,7 @@ Les paiements déjà payés, annulés ou rattachés à une facture ne changent p
         <div className="flex items-center gap-3 max-w-md">
           <div className="relative flex-1">
             <input
-              type="number"
+              type="number" inputMode="numeric"
               min="0"
               step="500"
               disabled={!peutModifier || savingTarifSuperviseur}

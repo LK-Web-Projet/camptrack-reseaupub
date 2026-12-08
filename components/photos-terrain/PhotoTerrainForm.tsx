@@ -267,7 +267,7 @@ export default function PhotoTerrainForm({ onSuccess }: { onSuccess?: () => void
             {/* Nombre de panneaux */}
             <div>
               <label className={LABEL_CLASS}>Nombre de panneaux <span className="text-[#d61353]">*</span></label>
-              <input type="number" min="1" placeholder="Ex: 2"
+              <input type="number" inputMode="numeric" min="1" placeholder="Ex: 2"
                 value={nombrePanneaux} onChange={e => setNombrePanneaux(e.target.value)}
                 className={INPUT_CLASS} />
             </div>

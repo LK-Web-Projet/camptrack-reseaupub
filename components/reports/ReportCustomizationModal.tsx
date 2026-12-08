@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { X, RotateCcw, Loader2 } from "lucide-react"
-import PhotoZone, { type PhotoPreview } from "@/components/shared/PhotoZone"
+import PhotoZone, { type PhotoPreview, compresserPhotos, COMPRESSION_COUVERTURE } from "@/components/shared/PhotoZone"
 import { isValidHexColor } from "@/lib/pdf-color"
 import FicheSuiviForm from "@/components/reports/FicheSuiviForm"
 import type { FicheSaisie } from "@/lib/fiche-suivi"
@@ -47,9 +47,18 @@ export default function ReportCustomizationModal({
   const [preview, setPreview] = useState<PhotoPreview | null>(null)
   const [accentColor, setAccentColor] = useState(defaultAccentColor)
   const [fiche, setFiche] = useState<FicheSaisie>(ficheSuivi?.initiale ?? {})
+  // Pendant la compression de la page de garde, « Générer » attend (sinon le PDF partirait sans l'image)
+  const [enCompression, setEnCompression] = useState(false)
 
-  function handleAddPhoto(files: File[]) {
-    const file = files[0]
+  // Compressée avant d'être envoyée en base64 dans la requête du PDF (iPhone converti)
+  async function handleAddPhoto(files: File[]) {
+    setEnCompression(true)
+    let file: File | undefined
+    try {
+      file = (await compresserPhotos(files.slice(0, 1), COMPRESSION_COUVERTURE))[0]
+    } finally {
+      setEnCompression(false)
+    }
     if (!file) return
     if (preview) URL.revokeObjectURL(preview.preview)
     setPreview({ file, preview: URL.createObjectURL(file) })
@@ -76,11 +85,11 @@ export default function ReportCustomizationModal({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className={`bg-white dark:bg-gray-800 rounded-xl shadow-xl ${ficheSuivi ? "max-w-2xl" : "max-w-md"} w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto`}>
+    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
+      <div className={`bg-white dark:bg-gray-800 rounded-xl shadow-xl ${ficheSuivi ? "max-w-2xl" : "max-w-md"} w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto max-sm:w-full max-sm:mx-0 max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200`}>
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-gray-900 dark:text-white">Personnaliser le rapport</h3>
-          <button type="button" onClick={onCancel} disabled={enCours} className="text-gray-400 hover:text-gray-600 transition disabled:opacity-50">
+          <button type="button" onClick={onCancel} disabled={enCours} className="text-gray-400 hover:text-gray-600 transition disabled:opacity-50 max-sm:min-w-11 max-sm:min-h-11 max-sm:inline-flex max-sm:items-center max-sm:justify-center">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -136,23 +145,23 @@ export default function ReportCustomizationModal({
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2 pt-2">
+        <div className="sticky bottom-0 z-10 -mx-6 -mb-6 px-6 py-4 flex items-center justify-end gap-2 bg-white dark:bg-gray-800 border-t border-gray-100 dark:border-gray-700">
           <button
             type="button"
             disabled={enCours}
             onClick={handleUseDefaults}
-            className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition disabled:opacity-50"
+            className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition disabled:opacity-50 max-sm:h-11 max-sm:flex-1"
           >
             Valeurs par défaut
           </button>
           <button
             type="button"
-            disabled={enCours}
+            disabled={enCours || enCompression}
             onClick={handleConfirm}
-            className="px-5 h-9 inline-flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white text-sm font-semibold rounded-lg shadow-sm transition disabled:opacity-60"
+            className="px-5 h-9 inline-flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white text-sm font-semibold rounded-lg shadow-sm transition disabled:opacity-60 max-sm:h-11 max-sm:flex-1"
           >
-            {enCours && <Loader2 className="w-4 h-4 animate-spin" />}
-            {ficheSuivi ? "Enregistrer et générer" : "Générer le rapport"}
+            {(enCours || enCompression) && <Loader2 className="w-4 h-4 animate-spin" />}
+            {enCompression ? "Compression…" : ficheSuivi ? "Enregistrer et générer" : "Générer le rapport"}
           </button>
         </div>
       </div>

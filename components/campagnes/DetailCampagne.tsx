@@ -4,11 +4,12 @@ import { formaterDateHeureBenin } from "@/lib/utils/dateHeureBenin";
 import {
   ArrowLeft, Calendar, User, Target, Info, Building, MapPin,
   ClipboardList, Users, Paperclip, PlusCircle, Search, RefreshCw,
-  Link as LinkIcon, Camera, X, ChevronDown, Upload, FileText,
+  Link as LinkIcon, Camera, X, Upload, FileText,
   CheckCircle, Eye, Trash2, ImageIcon, PackageOpen,CircleCheckBig, AlertTriangle,
-  PackagePlus,
+  PackagePlus, MoreHorizontal,
 } from "lucide-react";
 import Link from "next/link";
+import SectionRepliable from "@/components/common/SectionRepliable";
 import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast, ToastContainer } from "react-toastify";
@@ -118,49 +119,6 @@ const InfoRow = ({ icon, label, value }: { icon: React.ReactNode; label: string;
   </div>
 );
 
-function CollapsibleSection({ icon, iconBg, title, badge, action, children }: {
-  icon: React.ReactNode; iconBg: string; title: string;
-  badge?: number; action?: React.ReactNode; children: React.ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => setOpen(v => !v)}
-        onKeyDown={e => { if (e.key === "Enter" || e.key === " ") setOpen(v => !v); }}
-        className="flex items-center justify-between px-5 py-4 cursor-pointer select-none transition-colors hover:bg-gray-50/50 dark:hover:bg-gray-700/20"
-      >
-        {/* Partie gauche : icône + titre + badge */}
-        <div className="flex items-center gap-3 min-w-0">
-          <div className={`w-8 h-8 rounded-lg ${iconBg} flex items-center justify-center shrink-0`}>{icon}</div>
-          <h2 className="text-sm font-bold text-gray-800 dark:text-white truncate">{title}</h2>
-          {badge !== undefined && (
-            <span className="text-xs font-semibold text-gray-400 bg-gray-100 dark:bg-gray-700 px-2 py-0.5 rounded-full shrink-0">{badge}</span>
-          )}
-        </div>
-
-        {/* Partie droite : action (stopPropagation isolé) + chevron (propagation normale) */}
-        <div className="flex items-center gap-2 shrink-0">
-          {action && (
-            <div onClick={e => e.stopPropagation()}>
-              {action}
-            </div>
-          )}
-          <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform duration-200 shrink-0 ${open ? "rotate-180" : ""}`} />
-        </div>
-      </div>
-
-      {open && (
-        <div className="border-t border-gray-100 dark:border-gray-700">
-          {children}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function DetailCampagne({ id }: { id: string }) {
   const { apiClient, user, hasPermission, peutModifierCampagne, peutAgirSurCampagne } = useAuth();
   const confirmer = useConfirm();
@@ -187,6 +145,8 @@ export default function DetailCampagne({ id }: { id: string }) {
   // Prestataires sélectionnés ayant un incident GRAVE en cours — non-null = dialogue d'avertissement affiché.
   const [graveWarningList, setGraveWarningList] = useState<PrestataireListItem[] | null>(null);
   const [isRenewModalOpen, setIsRenewModalOpen] = useState(false);
+  // Mobile : téléchargements secondaires (Photos, Excel, Rapport global) repliés derrière « Plus »
+  const [plusOuvert, setPlusOuvert] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [prestataires, setPrestataires] = useState<PrestataireListItem[]>([]);
   const [selectedPrestataires, setSelectedPrestataires] = useState<string[]>([]);
@@ -562,7 +522,7 @@ export default function DetailCampagne({ id }: { id: string }) {
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <Link href="/dashboard/campagnes" className="flex items-center justify-center w-9 h-9 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0">
+            <Link href="/dashboard/campagnes" aria-label="Retour aux campagnes" className="flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0">
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div className="min-w-0">
@@ -584,21 +544,37 @@ export default function DetailCampagne({ id }: { id: string }) {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <DownloadPhotosButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
-            <DownloadExcelButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
+            {/* Sur ordinateur, ces enveloppes sont transparentes (contents) ; sur mobile, elles forment
+                le panneau « Plus » sous la ligne principale, boutons en pleine largeur. */}
+            <div className={`contents ${plusOuvert ? "max-sm:flex" : "max-sm:hidden"} max-sm:order-last max-sm:w-full max-sm:flex-col max-sm:gap-2 max-sm:[&_button]:w-full max-sm:[&_button]:justify-center`}>
+              <DownloadPhotosButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
+              <DownloadExcelButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
+            </div>
             <DownloadReportButton campagneId={id} campagneName={campagne.nom_campagne || "campagne"} apiClient={apiClient} />
             {/* Rapport global (campagne + tous ses renouvellements) : sur la campagne d'origine
                 uniquement, pour les services sans véhicule */}
             {!campagne.id_campagne_parent && (campagne._count?.renouvellements ?? 0) > 0 && campagne.service?.necessite_vehicule === false && (
-              <DownloadReportButton global campagneId={id} campagneName={campagne.nom_campagne || "campagne"} apiClient={apiClient} />
+              <div className={`contents ${plusOuvert ? "max-sm:flex" : "max-sm:hidden"} max-sm:order-last max-sm:w-full max-sm:flex-col max-sm:[&_button]:w-full max-sm:[&_button]:justify-center`}>
+                <DownloadReportButton global campagneId={id} campagneName={campagne.nom_campagne || "campagne"} apiClient={apiClient} />
+              </div>
             )}
             {/* Renouvellement accessible à l'ADMIN et au superviseur assigné */}
             {["TERMINEE", "EN_COURS", "PLANIFIEE"].includes(campagne.status || "") && canRenouveler && (
-              <button onClick={() => setIsRenewModalOpen(true)} className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-4 h-9 rounded-lg text-sm font-medium transition shadow-sm">
+              <button onClick={() => setIsRenewModalOpen(true)} className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-3 sm:px-4 h-9 rounded-lg text-sm font-medium transition shadow-sm">
                 <RefreshCw className="w-4 h-4" />
                 Renouveler
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setPlusOuvert((v) => !v)}
+              aria-expanded={plusOuvert}
+              aria-label="Autres téléchargements"
+              title="Autres téléchargements"
+              className={`sm:hidden flex items-center justify-center w-9 h-9 rounded-lg border text-gray-600 dark:text-gray-300 ${plusOuvert ? "border-[#d61353] bg-[#d61353]/10 text-[#d61353]" : "border-gray-200 dark:border-gray-600"}`}
+            >
+              <MoreHorizontal className="w-5 h-5" />
+            </button>
           </div>
         </div>
       </div>
@@ -635,10 +611,11 @@ export default function DetailCampagne({ id }: { id: string }) {
         deleteEndpoint={`/api/campagnes/${id}/cover`}
         canEdit={peutModifierCampagne(campagne.id_superviseur)}
         onCoverUpdated={(newUrl) => setCampagne((prev) => (prev ? { ...prev, image_couverture: newUrl } : null))}
+        repliableSurMobile
       />
 
       {/* Infos + Stats — collapsible */}
-      <CollapsibleSection
+      <SectionRepliable
         icon={<Info className="w-4 h-4 text-gray-500 dark:text-gray-400" />}
         iconBg="bg-gray-100 dark:bg-gray-700"
         title="Informations générales"
@@ -693,11 +670,11 @@ export default function DetailCampagne({ id }: { id: string }) {
             </div>
           </div>
         </div>
-      </CollapsibleSection>
+      </SectionRepliable>
 
       {/* Fichiers — collapsible, uniquement pour les campagnes originales (pas les renouvellements) */}
       {!estRenouvellement && (
-        <CollapsibleSection
+        <SectionRepliable
           icon={<FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
           iconBg="bg-violet-50 dark:bg-violet-900/20"
           title="Fichiers"
@@ -741,11 +718,11 @@ export default function DetailCampagne({ id }: { id: string }) {
               <p className="text-sm text-gray-400">Aucun fichier associé</p>
             </div>
           )}
-        </CollapsibleSection>
+        </SectionRepliable>
       )}
 
       {/* Album Photos — collapsible */}
-      <CollapsibleSection
+      <SectionRepliable
         icon={<Camera className="w-4 h-4 text-sky-600 dark:text-sky-400" />}
         iconBg="bg-sky-50 dark:bg-sky-900/20"
         title="Album photos"
@@ -774,22 +751,22 @@ export default function DetailCampagne({ id }: { id: string }) {
             <p className="text-sm text-gray-400">{"Aucune photo d'affichage"}</p>
           </div>
         )}
-      </CollapsibleSection>
+      </SectionRepliable>
 
       {/* Photos Terrain — visible selon rôle et uniquement pour les campagnes originales (pas les renouvellements) */}
       {canSeePhotosTerrain && !estRenouvellement && (
-        <CollapsibleSection
+        <SectionRepliable
           icon={<Camera className="w-4 h-4 text-[#d61353]" />}
           iconBg="bg-[#d61353]/10"
           title="Photos terrain"
         >
           <CampagnePhotosTerrain campagneId={id} />
-        </CollapsibleSection>
+        </SectionRepliable>
       )}
 
       {/* Rapports journaliers — services à déploiement multi-jours (ex: vélos publicitaires) */}
       {showRapportsJournaliers && (
-        <CollapsibleSection
+        <SectionRepliable
           icon={<ClipboardList className="w-4 h-4 text-[#d61353]" />}
           iconBg="bg-[#d61353]/10"
           title="Rapports journaliers"
@@ -802,11 +779,11 @@ export default function DetailCampagne({ id }: { id: string }) {
             nomService={campagne.service!.nom ?? ""}
             imageCouverture={campagne.image_couverture || campagne.service?.image_couverture}
           />
-        </CollapsibleSection>
+        </SectionRepliable>
       )}
 
       {/* Prestataires assignés — collapsible */}
-      <CollapsibleSection
+      <SectionRepliable
         icon={<Users className="w-4 h-4 text-[#d61353]" />}
         iconBg="bg-[#d61353]/10"
         title="Prestataires assignés"
@@ -877,7 +854,7 @@ export default function DetailCampagne({ id }: { id: string }) {
             })()}
 
           <div className="overflow-x-auto">
-            <table className="min-w-full">
+            <table className="min-w-full tableau-cartes">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                   {["Prestataire", "Photo", "Matériel EquiTrack", "Assigné le", "Fin", "Statut", "À payer", "Pénalité", "Payé", "Date paiement", "Reste", "Actions"].map(h => (
@@ -918,7 +895,7 @@ export default function DetailCampagne({ id }: { id: string }) {
 
                   return (
                     <tr key={idx} className={`transition-colors ${a.status === "INACTIF" ? "opacity-50 bg-gray-50/80 dark:bg-gray-800/60" : "hover:bg-gray-50/70 dark:hover:bg-gray-700/20"}`}>
-                      <td className="px-4 py-3">
+                      <td data-titre className="px-4 py-3">
                         <div className="flex items-center gap-2.5">
                           <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${a.status === "INACTIF" ? "bg-gray-200 dark:bg-gray-700 text-gray-400" : "bg-[#d61353]/10 text-[#d61353]"}`}>
                             {(a.prestataire?.nom?.[0] ?? "").toUpperCase()}
@@ -941,7 +918,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                         </div>
                       </td>
 
-                      <td className="px-4 py-3">
+                      <td data-label="Photo" className="px-4 py-3">
                         {a.image_affiche ? (
                           <button type="button" onClick={() => { setLightboxUrl(a.image_affiche!); setLightboxPrestataireId(a.prestataire.id_prestataire); }} className="group relative h-10 w-10 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-600 cursor-zoom-in">
                             <img src={a.image_affiche} alt="Affiche" className="h-full w-full object-cover group-hover:opacity-70 transition" />
@@ -953,8 +930,8 @@ export default function DetailCampagne({ id }: { id: string }) {
                         )}
                       </td>
 
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-1 max-w-[180px]">
+                      <td data-label="Matériel EquiTrack" className="px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-1 max-w-[180px] max-md:justify-end">
                           {(a.equipements ?? []).map(eq => (
                             <span
                               key={eq.id_equipement}
@@ -982,13 +959,13 @@ export default function DetailCampagne({ id }: { id: string }) {
                         </div>
                       </td>
 
-                      <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                      <td data-label="Assigné le" className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
                         {a.date_creation ? new Date(a.date_creation).toLocaleDateString("fr-FR") : "—"}
                       </td>
-                      <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                      <td data-label="Fin" className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
                         {a.date_fin ? new Date(a.date_fin).toLocaleDateString("fr-FR") : "—"}
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-label="Statut" className="px-4 py-3">
                         {canGererPrestataires ? (
                           <select
                             value={a.status ?? ""}
@@ -1025,17 +1002,17 @@ export default function DetailCampagne({ id }: { id: string }) {
                           </span>
                         ) : <span className="text-xs text-gray-300">—</span>}
                       </td>
-                      <td className="px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-100 whitespace-nowrap">{hasPaiement ? fmt(paiementBase) : "—"}</td>
-                      <td className="px-4 py-3 text-sm text-red-500 whitespace-nowrap">{hasPaiement ? `-${fmt(penalite)}` : "—"}</td>
-                      <td className="px-4 py-3 text-sm font-medium text-blue-600 dark:text-blue-400 whitespace-nowrap">{hasPaiement ? fmt(totalPaye) : "—"}</td>
-                      <td className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">{paiementDate ? new Date(paiementDate).toLocaleDateString("fr-FR") : "—"}</td>
-                      <td className="px-4 py-3 text-sm font-bold whitespace-nowrap">
+                      <td data-label="À payer" className="px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-100 whitespace-nowrap">{hasPaiement ? fmt(paiementBase) : "—"}</td>
+                      <td data-label="Pénalité" className="px-4 py-3 text-sm text-red-500 whitespace-nowrap">{hasPaiement ? `-${fmt(penalite)}` : "—"}</td>
+                      <td data-label="Payé" className="px-4 py-3 text-sm font-medium text-blue-600 dark:text-blue-400 whitespace-nowrap">{hasPaiement ? fmt(totalPaye) : "—"}</td>
+                      <td data-label="Date paiement" className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">{paiementDate ? new Date(paiementDate).toLocaleDateString("fr-FR") : "—"}</td>
+                      <td data-label="Reste" className="px-4 py-3 text-sm font-bold whitespace-nowrap">
                         {hasPaiement ? (
                           <span className={reste > 0 ? "text-[#d61353]" : "text-emerald-600"}>{fmt(reste)}</span>
                         ) : "—"}
                       </td>
 
-                      <td className="px-4 py-3">
+                      <td data-actions className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
                           {/* Actions masquées pour les prestataires inactifs sauf voir profil */}
                           {a.status !== "INACTIF" && canGererPrestataires && !a.image_affiche && (
@@ -1126,13 +1103,13 @@ export default function DetailCampagne({ id }: { id: string }) {
            <p className="text-sm text-gray-400">Aucun prestataire assigné</p>
          </div>
         )}
-      </CollapsibleSection>
+      </SectionRepliable>
 
       {/* Modal Upload Fichier */}
       {isUploadDialogOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={closeUploadDialog} />
-          <div className="relative z-10 w-full max-w-sm bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden">
+          <div className="relative z-10 w-full max-w-sm bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden max-sm:w-full max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-violet-50 dark:bg-violet-900/20 flex items-center justify-center">
@@ -1140,7 +1117,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                 </div>
                 <h2 className="text-base font-bold text-gray-900 dark:text-white">Ajouter un fichier</h2>
               </div>
-              <button onClick={closeUploadDialog} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+              <button onClick={closeUploadDialog} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition max-sm:min-w-11 max-sm:min-h-11 max-sm:inline-flex max-sm:items-center max-sm:justify-center">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1173,10 +1150,10 @@ export default function DetailCampagne({ id }: { id: string }) {
               </div>
             </div>
             <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50">
-              <button onClick={closeUploadDialog} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition">
+              <button onClick={closeUploadDialog} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition max-sm:h-11 max-sm:flex-1">
                 Annuler
               </button>
-              <button onClick={handleFileUpload} disabled={!fileUpload || !fileType || (fileType === "AUTRE" && !fileTypeAutre.trim()) || isUploading} className="px-5 h-9 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg shadow-sm transition">
+              <button onClick={handleFileUpload} disabled={!fileUpload || !fileType || (fileType === "AUTRE" && !fileTypeAutre.trim()) || isUploading} className="px-5 h-9 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg shadow-sm transition max-sm:h-11 max-sm:flex-1">
                 {isUploading ? "Envoi…" : "Uploader"}
               </button>
             </div>
@@ -1186,9 +1163,9 @@ export default function DetailCampagne({ id }: { id: string }) {
 
       {/* Modal Assigner Prestataire */}
       {isAssignDialogOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => { setIsAssignDialogOpen(false); setSelectedPrestataires([]); }} />
-          <div className="relative z-10 w-full max-w-2xl bg-white dark:bg-gray-800 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
+          <div className="relative z-10 w-full max-w-2xl bg-white dark:bg-gray-800 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden max-sm:w-full max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
             <QuickAddPrestataireModal isOpen={isQuickAddOpen} onClose={() => setIsQuickAddOpen(false)} onSuccess={handleQuickAddSuccess} defaultServiceId={campagne.service?.id_service} defaultServiceName={campagne.service?.nom} />
             {/* Header */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700 shrink-0">
@@ -1199,7 +1176,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                 <h2 className="text-base font-bold text-gray-900 dark:text-white">Assigner un prestataire</h2>
               </div>
               <div className="flex items-center gap-2">
-                <button onClick={() => setIsQuickAddOpen(true)} className="flex items-center gap-1.5 px-3 h-8 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-medium transition">
+                <button onClick={() => setIsQuickAddOpen(true)} className="flex items-center gap-1.5 px-3 h-8 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-medium transition max-sm:min-w-11 max-sm:min-h-11 max-sm:inline-flex max-sm:items-center max-sm:justify-center">
                   <PlusCircle className="w-3.5 h-3.5" /> Nouveau
                 </button>
                 <button onClick={() => { setIsAssignDialogOpen(false); setSelectedPrestataires([]); }} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
@@ -1264,10 +1241,10 @@ export default function DetailCampagne({ id }: { id: string }) {
             </div>
             {/* Footer */}
             <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 shrink-0">
-              <button onClick={() => { setIsAssignDialogOpen(false); setSelectedPrestataires([]); }} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition">
+              <button onClick={() => { setIsAssignDialogOpen(false); setSelectedPrestataires([]); }} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition max-sm:h-11 max-sm:flex-1">
                 Annuler
               </button>
-              <button onClick={handleAssignClick} disabled={selectedPrestataires.length === 0 || isAssigning} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2">
+              <button onClick={handleAssignClick} disabled={selectedPrestataires.length === 0 || isAssigning} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2 max-sm:h-11 max-sm:flex-1">
                 {isAssigning && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
                 {isAssigning ? "Assignation..." : `Assigner${selectedPrestataires.length > 0 ? ` (${selectedPrestataires.length})` : ""}`}
               </button>
@@ -1291,9 +1268,9 @@ export default function DetailCampagne({ id }: { id: string }) {
 
       {/* Avertissement : incident(s) grave(s) signalé(s) sur un prestataire sélectionné */}
       {graveWarningList && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setGraveWarningList(null)} />
-          <div className="relative z-10 w-full max-w-md bg-white dark:bg-gray-800 rounded-2xl shadow-2xl p-5 space-y-4">
+          <div className="relative z-10 w-full max-w-md bg-white dark:bg-gray-800 rounded-2xl shadow-2xl p-5 space-y-4 max-sm:w-full max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-red-50 dark:bg-red-900/30 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5 text-red-500" />
@@ -1323,10 +1300,10 @@ export default function DetailCampagne({ id }: { id: string }) {
               })}
             </div>
             <div className="flex items-center justify-end gap-2 pt-1">
-              <button onClick={() => setGraveWarningList(null)} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition">
+              <button onClick={() => setGraveWarningList(null)} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition max-sm:min-h-11 max-sm:flex-1">
                 Annuler
               </button>
-              <button onClick={performAssign} disabled={isAssigning} className="px-4 h-9 rounded-lg text-sm font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 transition flex items-center gap-2">
+              <button onClick={performAssign} disabled={isAssigning} className="px-4 h-9 rounded-lg text-sm font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 transition flex items-center gap-2 max-sm:min-h-11 max-sm:flex-1">
                 {isAssigning && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
                 Assigner quand même
               </button>

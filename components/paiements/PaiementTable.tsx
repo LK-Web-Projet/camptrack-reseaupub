@@ -568,7 +568,19 @@ export default function PaiementTable() {
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="min-w-full">
+                        {/* Mobile : l'en-tête du tableau (et sa case « tout sélectionner ») est masqué en mode cartes */}
+                        {peutAssocierFacture && (
+                          <label className="md:hidden flex items-center gap-3 mx-3 mt-3 px-4 min-h-11 rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 text-sm font-medium text-gray-700 dark:text-gray-300 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={isAllSelected}
+                              onChange={toggleSelectAll}
+                              className="w-5 h-5 rounded border-gray-300 dark:border-gray-600 text-[#d61353] focus:ring-[#d61353]"
+                            />
+                            Tout sélectionner sur cette page
+                          </label>
+                        )}
+                        <table className="min-w-full tableau-cartes">
                             <thead>
                                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                                     {peutAssocierFacture && (
@@ -606,7 +618,7 @@ export default function PaiementTable() {
                                     return (
                                         <tr key={paiement.id_paiement} className={`hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors ${selection.has(paiement.id_paiement) ? "bg-[#d61353]/5 dark:bg-[#d61353]/10" : ""}`}>
                                             {peutAssocierFacture && (
-                                            <td className="px-4 py-3.5 text-center">
+                                            <td data-selection className="px-4 py-3.5 text-center">
                                                 <input
                                                     type="checkbox"
                                                     checked={selection.has(paiement.id_paiement)}
@@ -615,7 +627,7 @@ export default function PaiementTable() {
                                                 />
                                             </td>
                                             )}
-                                            <td className="px-4 py-3.5">
+                                            <td data-titre className="px-4 py-3.5">
                                                 <div className="flex items-center gap-2.5">
                                                     <div className="w-8 h-8 rounded-full bg-[#d61353]/10 flex items-center justify-center shrink-0">
                                                         <span className="text-xs font-bold text-[#d61353]">{paiement.affectation.prestataire.nom[0]}{paiement.affectation.prestataire.prenom[0]}</span>
@@ -628,24 +640,24 @@ export default function PaiementTable() {
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-3.5">
+                                            <td data-label="Campagne" className="px-4 py-3.5"><div>
                                                 <p className="text-sm font-medium text-gray-800 dark:text-gray-200">{paiement.affectation.campagne.nom_campagne}</p>
                                                 <p className="text-xs text-gray-400">{paiement.affectation.campagne.client.nom}</p>
                                                 {paiement.description && (
                                                     <p className="text-xs text-gray-400 italic truncate max-w-[200px]" title={paiement.description}>{paiement.description}</p>
                                                 )}
-                                            </td>
-                                            <td className="px-4 py-3.5 text-center">
+                                            </div></td>
+                                            <td data-label="Type" className="px-4 py-3.5 text-center">
                                                 <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${getTypeStyle(paiement.type)}`}>
                                                     {getTypeLabel(paiement.type)}
                                                 </span>
                                             </td>
-                                            <td className="px-4 py-3.5 text-sm text-right text-gray-700 dark:text-gray-300 font-medium">{formatMoney(paiement.paiement_base)}</td>
-                                            <td className="px-4 py-3.5 text-sm text-right text-red-500 dark:text-red-400 font-medium">
+                                            <td data-label="Base" className="px-4 py-3.5 text-sm text-right text-gray-700 dark:text-gray-300 font-medium">{formatMoney(paiement.paiement_base)}</td>
+                                            <td data-label="Pénalités" className="px-4 py-3.5 text-sm text-right text-red-500 dark:text-red-400 font-medium">
                                                 {paiement.sanction_montant > 0 ? `-${formatMoney(paiement.sanction_montant)}` : "—"}
                                             </td>
-                                            <td className="px-4 py-3.5 text-sm text-right font-bold text-gray-900 dark:text-white">{formatMoney(paiement.paiement_final)}</td>
-                                            <td className="px-4 py-3.5 text-center">
+                                            <td data-label="Net" className="px-4 py-3.5 text-sm text-right font-bold text-gray-900 dark:text-white">{formatMoney(paiement.paiement_final)}</td>
+                                            <td data-label="Facture" className="px-4 py-3.5 text-center">
                                                 {paiement.facture ? (
                                                     peutVoirFactures ? (
                                                         <button
@@ -667,8 +679,8 @@ export default function PaiementTable() {
                                                     <span className="text-xs text-gray-400">—</span>
                                                 )}
                                             </td>
-                                            <td className={`px-4 py-3.5 text-sm text-right font-bold ${reste > 0 ? "text-[#d61353]" : "text-emerald-600"}`}>{formatMoney(reste)}</td>
-                                            <td className="px-4 py-3.5 text-center">
+                                            <td data-label="Reste" className={`px-4 py-3.5 text-sm text-right font-bold ${reste > 0 ? "text-[#d61353]" : "text-emerald-600"}`}>{formatMoney(reste)}</td>
+                                            <td data-label="Statut" className="px-4 py-3.5 text-center"><div>
                                                 <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusStyle(paiement.statut)}`}>
                                                     {getStatusLabel(paiement.statut)}
                                                 </span>
@@ -691,8 +703,8 @@ export default function PaiementTable() {
                                                         Paiement à vérifier
                                                     </span>
                                                 )}
-                                            </td>
-                                            <td className="px-4 py-3.5">
+                                            </div></td>
+                                            <td data-actions className="px-4 py-3.5">
                                                 <div className="flex items-center justify-center gap-1.5">
                                                     <button title="Voir détails" aria-label="Voir détails" onClick={() => handleViewDetails(paiement.id_paiement)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
                                                         <Eye className="w-4 h-4" />
@@ -786,7 +798,7 @@ export default function PaiementTable() {
 
             {/* Barre d'action flottante pour la sélection */}
             {peutAssocierFacture && selection.size > 0 && (
-                <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-gray-900 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-4 border border-gray-700">
+                <div className="fixed bottom-6 max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 bg-gray-900 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-4 border border-gray-700">
                     <div className="flex items-center gap-2">
                         <span className="w-6 h-6 rounded-full bg-[#d61353] text-white text-xs font-bold flex items-center justify-center">
                             {selection.size}

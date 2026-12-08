@@ -95,9 +95,9 @@ export default function AddConfigurationPaiement({ isOpen, onClose, onSaved }: A
 
   if (!isOpen) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
       <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-sm bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden">
+      <div className="relative z-10 w-full max-w-sm bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden max-sm:w-full max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-[#d61353]/10 flex items-center justify-center">
@@ -105,7 +105,7 @@ export default function AddConfigurationPaiement({ isOpen, onClose, onSaved }: A
             </div>
             <h2 className="text-base font-bold text-gray-900 dark:text-white">Nouvelle configuration</h2>
           </div>
-          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition"><X className="w-4 h-4" /></button>
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition max-sm:min-w-11 max-sm:min-h-11 max-sm:inline-flex max-sm:items-center max-sm:justify-center"><X className="w-4 h-4" /></button>
         </div>
         <form onSubmit={formik.handleSubmit}>
           <div className="px-5 py-5 space-y-4">
@@ -130,23 +130,23 @@ export default function AddConfigurationPaiement({ isOpen, onClose, onSaved }: A
             </div>
             <div>
               <label className={labelCls}>Montant de base (FCFA) *</label>
-              <input type="number" min={0} name="montant_base" value={formik.values.montant_base} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+              <input type="number" inputMode="numeric" min={0} name="montant_base" value={formik.values.montant_base} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
               {formik.touched.montant_base && formik.errors.montant_base && <p className="text-red-500 text-xs mt-1">{formik.errors.montant_base}</p>}
             </div>
             <div>
               <label className={labelCls}>Montant de pénalité (FCFA)</label>
-              <input type="number" min={0} name="montant_penalite" value={formik.values.montant_penalite} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+              <input type="number" inputMode="numeric" min={0} name="montant_penalite" value={formik.values.montant_penalite} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
               {formik.touched.montant_penalite && formik.errors.montant_penalite && <p className="text-red-500 text-xs mt-1">{formik.errors.montant_penalite}</p>}
             </div>
             <div>
               <label className={labelCls}>Montant de désinstallation (FCFA)</label>
-              <input type="number" min={0} name="montant_desinstallation" value={formik.values.montant_desinstallation} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+              <input type="number" inputMode="numeric" min={0} name="montant_desinstallation" value={formik.values.montant_desinstallation} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
               {formik.touched.montant_desinstallation && formik.errors.montant_desinstallation && <p className="text-red-500 text-xs mt-1">{formik.errors.montant_desinstallation}</p>}
             </div>
           </div>
           <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50">
-            <button type="button" onClick={onClose} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition">Annuler</button>
-            <button type="submit" disabled={formik.isSubmitting} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2">
+            <button type="button" onClick={onClose} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition max-sm:h-11 max-sm:flex-1">Annuler</button>
+            <button type="submit" disabled={formik.isSubmitting} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2 max-sm:h-11 max-sm:flex-1">
               {formik.isSubmitting && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
               {formik.isSubmitting ? "Ajout..." : "Ajouter"}
             </button>

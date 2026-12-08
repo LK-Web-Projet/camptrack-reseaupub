@@ -8,6 +8,28 @@ import ToastProvider from "@/components/providers/ToastProvider";
 import { ConfirmProvider } from "@/components/providers/ConfirmProvider";
 import { GlobalLinkLoader } from "@/components/ui/GlobalLinkLoader";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import type { Metadata, Viewport } from "next";
+
+// Application installable sur iPhone : titre sous l'icône, barre d'état claire, icône sans transparence.
+// (Le manifeste pour Android/Chrome est dans app/manifest.ts.)
+export const metadata: Metadata = {
+  applicationName: "CampTrack",
+  appleWebApp: { capable: true, title: "CampTrack", statusBarStyle: "default" },
+  icons: { apple: "/icons/apple-touch-icon.png" },
+};
+
+// Affichage mobile : largeur de l'écran, barre du navigateur aux couleurs de CampTrack.
+// viewportFit "cover" : la page occupe tout l'écran, encoche comprise ; les marges safe-area
+// sont dans app/(dashboard)/layout.tsx. Le zoom manuel reste autorisé (accessibilité).
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  // Android : le clavier réduit la page (dvh) au lieu de la recouvrir, le pied des modales reste visible.
+  // iOS l'ignore.
+  interactiveWidget: "resizes-content",
+  themeColor: "#d61353",
+};
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", preload: false });
 

@@ -25,7 +25,7 @@ async function convertirHeicEnJpeg(file: File): Promise<File> {
 }
 
 // Compression client-side des images pour réduire la taille transférée (utile sur mobile).
-// Sur mobile : qualité réduite + dimensions réduites pour éviter les timeouts.
+// Une photo de téléphone (3 à 6 Mo) tombe à quelques centaines de Ko ; le nginx du VPS refuse au-delà de 1 Mo.
 // Lève une erreur si un HEIC ne peut pas être converti — envoyer l'original échouerait plus loin.
 export async function compressImage(file: File, maxDim = 1200, quality = 0.6): Promise<File> {
   if (estHeic(file)) {
@@ -56,15 +56,15 @@ export async function compressImage(file: File, maxDim = 1200, quality = 0.6): P
     const { width, height } = img
     URL.revokeObjectURL(url)
 
-    // Determine new size - réduit davantage sur mobile
+    // Même taille sur mobile et ordinateur : ces photos finissent dans les rapports clients,
+    // un plafond plus bas (800 px auparavant sur mobile) les rendait floues.
     const max = Math.max(width, height)
-    const isMobile = window.innerWidth < 768;
-    const actualMaxDim = isMobile ? Math.min(maxDim, 800) : maxDim;
-    const actualQuality = isMobile ? Math.min(quality, 0.55) : quality;
 
-    if (max <= actualMaxDim) return file
+    // Déjà à la bonne taille et assez légère : on garde l'original. Sinon (ex. capture PNG lourde),
+    // on réencode en JPEG même sans réduire.
+    if (max <= maxDim && file.size < 900 * 1024) return file
 
-    const scale = actualMaxDim / max
+    const scale = Math.min(1, maxDim / max)
     const canvas = document.createElement('canvas')
     canvas.width = Math.round(width * scale)
     canvas.height = Math.round(height * scale)
@@ -74,7 +74,7 @@ export async function compressImage(file: File, maxDim = 1200, quality = 0.6): P
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
 
     const blob: Blob | null = await new Promise(resolve =>
-      canvas.toBlob(resolve, 'image/jpeg', actualQuality)
+      canvas.toBlob(resolve, 'image/jpeg', quality)
     )
     if (!blob) return file
 
@@ -85,6 +85,29 @@ export async function compressImage(file: File, maxDim = 1200, quality = 0.6): P
     console.warn('Compression failed, using original:', e)
     return file
   }
+}
+
+/** Réglages de compression : photos (prestataires, incidents, terrain…) et images de couverture. */
+export const COMPRESSION_PHOTO = { maxDim: 1600, quality: 0.7 } as const
+export const COMPRESSION_COUVERTURE = { maxDim: 1920, quality: 0.8 } as const
+
+/**
+ * Compresse une liste de photos. Une photo iPhone (HEIC) impossible à convertir est signalée
+ * par un message et écartée ; les autres sont gardées.
+ */
+export async function compresserPhotos(
+  files: File[],
+  { maxDim, quality }: { maxDim: number; quality: number } = COMPRESSION_PHOTO,
+): Promise<File[]> {
+  const resultat: File[] = []
+  for (const f of files) {
+    try {
+      resultat.push(await compressImage(f, maxDim, quality))
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : `Photo illisible : ${f.name}`)
+    }
+  }
+  return resultat
 }
 
 // ── Zone photo réutilisable (caméra + galerie + aperçus) ─────────────────────
@@ -106,6 +129,20 @@ export default function PhotoZone({ label, required, multiple = true, previews, 
   const fileInputRef  = useRef<HTMLInputElement>(null)
   const cameraFallRef = useRef<HTMLInputElement>(null)
   const [isCameraActive, setIsCameraActive] = useState(false)
+  // Nombre d'ajouts en cours (compression / conversion HEIC) : affiche « Compression… »
+  const [ajoutsEnCours, setAjoutsEnCours] = useState(0)
+
+  // onAdd compresse/convertit les photos et peut échouer (ex. HEIC non convertible) — sans ce
+  // catch l'erreur serait avalée et la photo ne s'afficherait simplement jamais.
+  const lancerAjout = (files: File[]) => {
+    setAjoutsEnCours(n => n + 1)
+    Promise.resolve(onAdd(files))
+      .catch((err) => {
+        console.error("[PhotoZone] Ajout de photo échoué", err)
+        toast.error(err instanceof Error ? err.message : "Impossible d'ajouter cette photo")
+      })
+      .finally(() => setAjoutsEnCours(n => n - 1))
+  }
 
   useEffect(() => {
     if (isCameraActive && streamRef.current && videoRef.current) {
@@ -143,21 +180,14 @@ export default function PhotoZone({ label, required, multiple = true, previews, 
     canvas.toBlob(blob => {
       if (!blob) return
       const file = new File([blob], `capture-${Date.now()}.jpg`, { type: "image/jpeg" })
-      onAdd([file])
+      lancerAjout([file])
       if (!multiple) stopCamera()
     }, "image/jpeg", 0.85)
   }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? [])
-    if (files.length) {
-      // onAdd compresse/convertit les photos et peut échouer (ex. HEIC non convertible) — sans ce
-      // catch l'erreur serait avalée et la photo ne s'afficherait simplement jamais.
-      Promise.resolve(onAdd(multiple ? files : [files[0]])).catch((err) => {
-        console.error("[PhotoZone] Ajout de photo échoué", err)
-        toast.error(err instanceof Error ? err.message : "Impossible d'ajouter cette photo")
-      })
-    }
+    if (files.length) lancerAjout(multiple ? files : [files[0]])
     e.target.value = ""
   }
 
@@ -172,6 +202,9 @@ export default function PhotoZone({ label, required, multiple = true, previews, 
             <span className="ml-2 text-xs bg-[#d61353]/10 text-[#d61353] px-2 py-0.5 rounded-full font-semibold normal-case tracking-normal">
               {previews.length} photo{previews.length > 1 ? "s" : ""}
             </span>
+          )}
+          {ajoutsEnCours > 0 && (
+            <span className="ml-2 text-xs text-gray-500 font-medium normal-case tracking-normal animate-pulse">Compression…</span>
           )}
         </label>
         {previews.length > 0 && !isCameraActive && (
@@ -234,7 +267,7 @@ export default function PhotoZone({ label, required, multiple = true, previews, 
                 <div key={i} className="relative aspect-square rounded-lg overflow-hidden border border-gray-100 dark:border-gray-600 bg-gray-100 dark:bg-gray-700 group">
                   <img src={p.preview} alt="" className="w-full h-full object-cover" />
                   <button type="button" onClick={() => onRemove(i)}
-                    className="absolute top-1 right-1 p-1 bg-red-500 text-white rounded-full shadow-md opacity-0 group-hover:opacity-100 sm:opacity-100 transition-opacity">
+                    className="absolute top-1 right-1 p-1 pointer-coarse:p-2 bg-red-500 text-white rounded-full shadow-md opacity-0 group-hover:opacity-100 sm:opacity-100 pointer-coarse:opacity-100 transition-opacity">
                     <X size={12} />
                   </button>
                   {multiple && (

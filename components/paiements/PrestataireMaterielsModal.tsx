@@ -82,9 +82,9 @@ export default function PrestataireMaterielsModal({ prestataireId, isOpen, onClo
   const suppressionPossible = peutSupprimer && !!campagneId;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="fixed inset-0 z-50 flex items-center justify-center max-sm:items-end max-sm:p-0">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative w-[95%] max-w-4xl bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-auto max-h-[80vh]">
+      <div className="relative w-[95%] max-w-4xl bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-auto max-h-[80vh] max-sm:w-full max-sm:mx-0 max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
         <div className="flex items-center justify-between gap-2 p-4 border-b border-gray-100 dark:border-gray-700">
           <div>
             <h3 className="text-sm font-bold text-gray-900 dark:text-white">Vérifications matériel</h3>
@@ -101,7 +101,7 @@ export default function PrestataireMaterielsModal({ prestataireId, isOpen, onClo
                 {suppressionEnCours === "tout" ? "Suppression…" : "Supprimer la vérification"}
               </button>
             )}
-            <button onClick={onClose} aria-label="Fermer" className="p-2 rounded-md text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700">
+            <button onClick={onClose} aria-label="Fermer" className="p-2 rounded-md text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 max-sm:min-w-11 max-sm:min-h-11 max-sm:inline-flex max-sm:items-center max-sm:justify-center">
               <X className="w-4 h-4" />
             </button>
           </div>

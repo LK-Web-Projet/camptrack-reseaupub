@@ -90,9 +90,9 @@ export default function FactureDetailModal({ idFacture, onClose }: Props) {
   const nbPrestataires = facture ? new Set(facture.paiements_prestataire.map((p) => p.affectation.prestataire.id_prestataire)).size : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
       <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-3xl bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="relative z-10 w-full max-w-3xl bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] max-sm:w-full max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-gray-700">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-[#d61353]/10 flex items-center justify-center shrink-0">
@@ -111,7 +111,7 @@ export default function FactureDetailModal({ idFacture, onClose }: Props) {
               )}
             </div>
           </div>
-          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition" aria-label="Fermer">
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition max-sm:min-w-11 max-sm:min-h-11 max-sm:inline-flex max-sm:items-center max-sm:justify-center" aria-label="Fermer">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -165,7 +165,7 @@ export default function FactureDetailModal({ idFacture, onClose }: Props) {
                   <p className="text-sm text-gray-400">Aucun paiement prestataire lié.</p>
                 ) : (
                   <div className="overflow-x-auto rounded-xl border border-gray-100 dark:border-gray-700">
-                    <table className="min-w-full text-sm">
+                    <table className="min-w-full text-sm tableau-cartes">
                       <thead className="bg-gray-50/70 dark:bg-gray-700/30">
                         <tr className="text-[11px] uppercase tracking-wider text-gray-500 dark:text-gray-400">
                           <th className="px-3 py-2 text-left">Prestataire</th>
@@ -180,13 +180,13 @@ export default function FactureDetailModal({ idFacture, onClose }: Props) {
                           const { prestataire, campagne } = p.affectation;
                           return (
                             <tr key={p.id_paiement}>
-                              <td className="px-3 py-2">
+                              <td data-titre className="px-3 py-2">
                                 <Link href={`/prestataires/${prestataire.id_prestataire}`} className="font-medium text-gray-900 dark:text-white hover:underline">
                                   {prestataire.nom} {prestataire.prenom}
                                 </Link>
                                 <p className="text-xs text-gray-400">{[prestataire.contact, prestataire.plaque].filter(Boolean).join(" · ")}</p>
                               </td>
-                              <td className="px-3 py-2">
+                              <td data-label="Campagne" className="px-3 py-2"><div>
                                 <div className="flex items-center gap-1.5">
                                   {campagne.service?.nom && (
                                     <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase bg-[#d61353]/10 text-[#d61353]">{campagne.service.nom}</span>
@@ -194,10 +194,10 @@ export default function FactureDetailModal({ idFacture, onClose }: Props) {
                                   <span className="text-gray-800 dark:text-gray-200">{campagne.nom_campagne}</span>
                                 </div>
                                 <p className="text-xs text-gray-400">{campagne.client?.entreprise || campagne.client?.nom}</p>
-                              </td>
-                              <td className="px-3 py-2 text-center text-xs text-gray-600 dark:text-gray-300">{LIBELLES_TYPES[p.type ?? "INSTALLATION"] ?? p.type}</td>
-                              <td className="px-3 py-2 text-right font-semibold text-gray-900 dark:text-white whitespace-nowrap">{formatMoney(p.paiement_final)}</td>
-                              <td className="px-3 py-2 text-center"><BadgeStatut statut={p.statut} /></td>
+                              </div></td>
+                              <td data-label="Type" className="px-3 py-2 text-center text-xs text-gray-600 dark:text-gray-300">{LIBELLES_TYPES[p.type ?? "INSTALLATION"] ?? p.type}</td>
+                              <td data-label="Montant" className="px-3 py-2 text-right font-semibold text-gray-900 dark:text-white whitespace-nowrap">{formatMoney(p.paiement_final)}</td>
+                              <td data-label="Statut" className="px-3 py-2 text-center"><BadgeStatut statut={p.statut} /></td>
                             </tr>
                           );
                         })}
@@ -213,14 +213,14 @@ export default function FactureDetailModal({ idFacture, onClose }: Props) {
                     <UserCheck className="w-4 h-4" /> Superviseurs ({facture.paiements_superviseur.length})
                   </h3>
                   <div className="overflow-x-auto rounded-xl border border-gray-100 dark:border-gray-700">
-                    <table className="min-w-full text-sm">
+                    <table className="min-w-full text-sm tableau-cartes">
                       <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
                         {facture.paiements_superviseur.map((p) => (
                           <tr key={p.id_paiement_superviseur}>
-                            <td className="px-3 py-2 font-medium text-gray-900 dark:text-white">{p.superviseur.prenom} {p.superviseur.nom}</td>
-                            <td className="px-3 py-2 text-gray-700 dark:text-gray-300">{p.campagne.nom_campagne}</td>
-                            <td className="px-3 py-2 text-right font-semibold whitespace-nowrap text-gray-900 dark:text-white">{formatMoney(p.montant_total)}</td>
-                            <td className="px-3 py-2 text-center"><BadgeStatut statut={p.statut} /></td>
+                            <td data-titre className="px-3 py-2 font-medium text-gray-900 dark:text-white">{p.superviseur.prenom} {p.superviseur.nom}</td>
+                            <td data-label="Campagne" className="px-3 py-2 text-gray-700 dark:text-gray-300">{p.campagne.nom_campagne}</td>
+                            <td data-label="Montant" className="px-3 py-2 text-right font-semibold whitespace-nowrap text-gray-900 dark:text-white">{formatMoney(p.montant_total)}</td>
+                            <td data-label="Statut" className="px-3 py-2 text-center"><BadgeStatut statut={p.statut} /></td>
                           </tr>
                         ))}
                       </tbody>

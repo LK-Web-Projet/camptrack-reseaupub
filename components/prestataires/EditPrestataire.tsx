@@ -15,6 +15,7 @@ import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
 import ServicesSecondairesField, { servicesCompatibles } from "@/components/prestataires/ServicesSecondairesField"
 import BadgeExpiration, { jourExpiration } from "@/components/prestataires/BadgeExpiration"
 import AlerteDoublonPrestataire, { lireAlerteDoublon, type AlerteDoublon } from "@/components/prestataires/AlerteDoublonPrestataire"
+import { compresserPhotos } from "@/components/shared/PhotoZone"
 
 interface Service {
   id_service: string
@@ -176,7 +177,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
         canvas.toBlob((blob) => {
           if (blob) {
             const file = new File([blob], `capture_${Date.now()}.jpg`, { type: "image/jpeg" })
-            handleAddNewPhoto(file)
+            void ajouterPhotos([file])
           }
         }, 'image/jpeg', 0.8)
       }
@@ -258,10 +259,22 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
     setNewPhotoPreviews(prev => [...prev, URL.createObjectURL(file)])
   }
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      Array.from(e.target.files).forEach(file => handleAddNewPhoto(file))
+  // Photos (galerie ou caméra) compressées avant ajout : 3 à 6 Mo → quelques centaines de Ko, iPhone converti
+  const [enCompression, setEnCompression] = useState(false)
+  const ajouterPhotos = async (fichiers: File[]) => {
+    if (fichiers.length === 0) return
+    setEnCompression(true)
+    try {
+      (await compresserPhotos(fichiers)).forEach(file => handleAddNewPhoto(file))
+    } finally {
+      setEnCompression(false)
     }
+  }
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fichiers = Array.from(e.target.files ?? [])
+    e.target.value = ""
+    void ajouterPhotos(fichiers)
   }
 
   const handleRemoveNewPhoto = (indexToRemove: number) => {
@@ -451,12 +464,12 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
   if (!isOpen || !prestataire) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
       <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative z-10 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6">
+      <div className="relative z-10 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 max-sm:w-full max-sm:mx-0 max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-bold text-[#d61353]">Modifier les informations du prestataire</h3>
-          <button onClick={onClose} className="text-gray-600 hover:text-[#d61353] transition">
+          <button onClick={onClose} className="text-gray-600 hover:text-[#d61353] transition max-sm:min-w-11 max-sm:min-h-11 max-sm:inline-flex max-sm:items-center max-sm:justify-center">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -531,7 +544,8 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
             <div>
               <label className="block text-sm font-medium mb-1">Contact *</label>
               <input
-                type="text"
+                type="tel"
+                inputMode="tel"
                 name="contact"
                 value={formik.values.contact}
                 onChange={formik.handleChange}
@@ -779,6 +793,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
                     <Camera size={16} />
                     Caméra
                   </button>
+                  {enCompression && <span className="self-center text-xs text-gray-500 animate-pulse">Compression…</span>}
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -1117,18 +1132,19 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
               confirmationEnCours={submitting}
             />
           )}
-          <div className="flex justify-between gap-3 pt-4 border-t border-gray-200 dark:border-gray-700">
+          <div className="sticky bottom-0 z-10 -mx-6 -mb-6 px-6 py-4 flex justify-between gap-3 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
             <button
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-200 disabled:opacity-50 transition"
+              className="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-200 disabled:opacity-50 transition max-sm:h-11 max-sm:flex-1"
             >
               Annuler
             </button>
             <Button
               type="submit"
               loading={submitting}
+              disabled={enCompression}
               className="px-4 py-2 rounded-lg bg-[#d61353] hover:bg-[#b01044] text-white disabled:opacity-50 transition"
             >
               Enregistrer

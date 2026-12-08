@@ -223,7 +223,7 @@ export default function RapportPaiementsTable() {
         </div>
       ) : (
         <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-sm tableau-cartes">
             <thead className="bg-gray-50 dark:bg-gray-900/40 border-b border-gray-100 dark:border-gray-700">
               <tr>
                 {[
@@ -250,17 +250,17 @@ export default function RapportPaiementsTable() {
               ))}
             </tbody>
             <tfoot>
-              <tr className="bg-gray-100 dark:bg-gray-900/60 font-bold text-gray-900 dark:text-white">
-                <td className="px-4 py-3" colSpan={1}>TOTAL GÉNÉRAL</td>
-                <td className="px-4 py-3 text-center">{rapport.total_general.nb_prestataires}</td>
-                <td className="px-4 py-3 text-center">{rapport.total_general.nb_payes}</td>
-                <td className="px-4 py-3 text-center">{rapport.total_general.nb_restants}</td>
-                <td className="px-4 py-3" />
-                <td className="px-4 py-3 text-right">{formatMoney(rapport.total_general.montant_a_payer_superviseur)}</td>
-                <td className="px-4 py-3 text-right">{formatMoney(rapport.total_general.montant_paye_superviseur)}</td>
-                <td className="px-4 py-3 text-right">{formatMoney(rapport.total_general.montant_paye_prestataires)}</td>
-                <td className="px-4 py-3 text-right">{formatMoney(rapport.total_general.total)}</td>
-                <td className="px-4 py-3" />
+              <tr data-total className="bg-gray-100 dark:bg-gray-900/60 font-bold text-gray-900 dark:text-white">
+                <td data-titre className="px-4 py-3" colSpan={1}>TOTAL GÉNÉRAL</td>
+                <td data-label="Prestataires" className="px-4 py-3 text-center">{rapport.total_general.nb_prestataires}</td>
+                <td data-label="Payés" className="px-4 py-3 text-center">{rapport.total_general.nb_payes}</td>
+                <td data-label="Restants" className="px-4 py-3 text-center">{rapport.total_general.nb_restants}</td>
+                <td data-label="Superviseur" className="px-4 py-3" />
+                <td data-label="À payer sup." className="px-4 py-3 text-right">{formatMoney(rapport.total_general.montant_a_payer_superviseur)}</td>
+                <td data-label="Payé sup." className="px-4 py-3 text-right">{formatMoney(rapport.total_general.montant_paye_superviseur)}</td>
+                <td data-label="Payé prestataires" className="px-4 py-3 text-right">{formatMoney(rapport.total_general.montant_paye_prestataires)}</td>
+                <td data-label="Total" className="px-4 py-3 text-right">{formatMoney(rapport.total_general.total)}</td>
+                <td data-label="Statut" className="px-4 py-3" />
               </tr>
             </tfoot>
           </table>
@@ -273,7 +273,7 @@ export default function RapportPaiementsTable() {
 function GroupeLignes({ groupe }: { groupe: GroupeRapport }) {
   return (
     <>
-      <tr className="bg-[#d61353]/5 dark:bg-[#d61353]/10">
+      <tr data-intertitre className="bg-[#d61353]/5 dark:bg-[#d61353]/10">
         <td colSpan={10} className="px-4 py-2 text-sm font-bold text-[#d61353]">
           {groupe.nom_campagne}
         </td>
@@ -282,22 +282,22 @@ function GroupeLignes({ groupe }: { groupe: GroupeRapport }) {
         const badge = BADGE_STATUT[ligne.statut];
         return (
           <tr key={ligne.id_campagne} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
-            <td className="px-4 py-2.5 pl-8 text-gray-700 dark:text-gray-300">{ligne.nom_campagne}</td>
-            <td className="px-4 py-2.5 text-center text-gray-700 dark:text-gray-300">{ligne.nb_prestataires}</td>
-            <td className="px-4 py-2.5 text-center text-gray-700 dark:text-gray-300">{ligne.nb_payes}</td>
-            <td className="px-4 py-2.5 text-center">
+            <td data-titre className="px-4 py-2.5 pl-8 text-gray-700 dark:text-gray-300">{ligne.nom_campagne}</td>
+            <td data-label="Prestataires" className="px-4 py-2.5 text-center text-gray-700 dark:text-gray-300">{ligne.nb_prestataires}</td>
+            <td data-label="Payés" className="px-4 py-2.5 text-center text-gray-700 dark:text-gray-300">{ligne.nb_payes}</td>
+            <td data-label="Restants" className="px-4 py-2.5 text-center">
               <span className={ligne.nb_restants > 0 ? "text-amber-600 dark:text-amber-400 font-medium" : "text-gray-400"}>
                 {ligne.nb_restants}
               </span>
             </td>
-            <td className="px-4 py-2.5 text-gray-700 dark:text-gray-300">
+            <td data-label="Superviseur" className="px-4 py-2.5 text-gray-700 dark:text-gray-300">
               {ligne.superviseur ? `${ligne.superviseur.nom} ${ligne.superviseur.prenom}` : "—"}
             </td>
-            <td className="px-4 py-2.5 text-right text-gray-700 dark:text-gray-300">{formatMoney(ligne.montant_a_payer_superviseur)}</td>
-            <td className="px-4 py-2.5 text-right text-gray-700 dark:text-gray-300">{formatMoney(ligne.montant_paye_superviseur)}</td>
-            <td className="px-4 py-2.5 text-right text-gray-700 dark:text-gray-300">{formatMoney(ligne.montant_paye_prestataires)}</td>
-            <td className="px-4 py-2.5 text-right font-semibold text-gray-900 dark:text-white">{formatMoney(ligne.total)}</td>
-            <td className="px-4 py-2.5 text-center">
+            <td data-label="À payer sup." className="px-4 py-2.5 text-right text-gray-700 dark:text-gray-300">{formatMoney(ligne.montant_a_payer_superviseur)}</td>
+            <td data-label="Payé sup." className="px-4 py-2.5 text-right text-gray-700 dark:text-gray-300">{formatMoney(ligne.montant_paye_superviseur)}</td>
+            <td data-label="Payé prestataires" className="px-4 py-2.5 text-right text-gray-700 dark:text-gray-300">{formatMoney(ligne.montant_paye_prestataires)}</td>
+            <td data-label="Total" className="px-4 py-2.5 text-right font-semibold text-gray-900 dark:text-white">{formatMoney(ligne.total)}</td>
+            <td data-label="Statut" className="px-4 py-2.5 text-center">
               <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${badge.classe}`}>
                 {badge.libelle}
               </span>
@@ -305,17 +305,17 @@ function GroupeLignes({ groupe }: { groupe: GroupeRapport }) {
           </tr>
         );
       })}
-      <tr className="bg-gray-50 dark:bg-gray-900/30 font-semibold text-gray-700 dark:text-gray-200 text-xs">
-        <td className="px-4 py-2 pl-8">Sous-total ({groupe.lignes.length} campagne{groupe.lignes.length > 1 ? "s" : ""})</td>
-        <td className="px-4 py-2 text-center">{groupe.sous_total.nb_prestataires}</td>
-        <td className="px-4 py-2 text-center">{groupe.sous_total.nb_payes}</td>
-        <td className="px-4 py-2 text-center">{groupe.sous_total.nb_restants}</td>
-        <td className="px-4 py-2" />
-        <td className="px-4 py-2 text-right">{formatMoney(groupe.sous_total.montant_a_payer_superviseur)}</td>
-        <td className="px-4 py-2 text-right">{formatMoney(groupe.sous_total.montant_paye_superviseur)}</td>
-        <td className="px-4 py-2 text-right">{formatMoney(groupe.sous_total.montant_paye_prestataires)}</td>
-        <td className="px-4 py-2 text-right">{formatMoney(groupe.sous_total.total)}</td>
-        <td className="px-4 py-2" />
+      <tr data-total className="bg-gray-50 dark:bg-gray-900/30 font-semibold text-gray-700 dark:text-gray-200 text-xs">
+        <td data-titre className="px-4 py-2 pl-8">Sous-total ({groupe.lignes.length} campagne{groupe.lignes.length > 1 ? "s" : ""})</td>
+        <td data-label="Prestataires" className="px-4 py-2 text-center">{groupe.sous_total.nb_prestataires}</td>
+        <td data-label="Payés" className="px-4 py-2 text-center">{groupe.sous_total.nb_payes}</td>
+        <td data-label="Restants" className="px-4 py-2 text-center">{groupe.sous_total.nb_restants}</td>
+        <td data-label="Superviseur" className="px-4 py-2" />
+        <td data-label="À payer sup." className="px-4 py-2 text-right">{formatMoney(groupe.sous_total.montant_a_payer_superviseur)}</td>
+        <td data-label="Payé sup." className="px-4 py-2 text-right">{formatMoney(groupe.sous_total.montant_paye_superviseur)}</td>
+        <td data-label="Payé prestataires" className="px-4 py-2 text-right">{formatMoney(groupe.sous_total.montant_paye_prestataires)}</td>
+        <td data-label="Total" className="px-4 py-2 text-right">{formatMoney(groupe.sous_total.total)}</td>
+        <td data-label="Statut" className="px-4 py-2" />
       </tr>
     </>
   );

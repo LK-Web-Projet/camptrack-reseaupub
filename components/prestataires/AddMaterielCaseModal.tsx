@@ -11,6 +11,7 @@ import {
     DialogFooter
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { compresserPhotos } from "@/components/shared/PhotoZone";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -180,15 +181,32 @@ export default function AddMaterielCaseModal({
         setPendingPhotoTarget(idMaterielService);
         startCamera();
     }
+    // Photos (galerie ou caméra) compressées avant ajout : 3 à 6 Mo → quelques centaines de Ko, iPhone converti
+    const [enCompression, setEnCompression] = useState(false);
+    async function compresser(fichiers: File[]): Promise<File[]> {
+        if (fichiers.length === 0) return [];
+        setEnCompression(true);
+        try {
+            return await compresserPhotos(fichiers);
+        } finally {
+            setEnCompression(false);
+        }
+    }
+    async function poserPhotoChecklist(cible: string, brute: File) {
+        const [file] = await compresser([brute]);
+        if (!file) return;
+        setChecklistPhotos(prev => {
+            const ancienne = prev[cible];
+            if (ancienne) URL.revokeObjectURL(ancienne.preview);
+            return { ...prev, [cible]: { file, preview: URL.createObjectURL(file) } };
+        });
+    }
+
     function handleChecklistFileChange(e: React.ChangeEvent<HTMLInputElement>) {
         const file = e.target.files?.[0];
         e.target.value = "";
         if (!file || !pendingPhotoTarget) return;
-        setChecklistPhotos(prev => {
-            const ancienne = prev[pendingPhotoTarget];
-            if (ancienne) URL.revokeObjectURL(ancienne.preview);
-            return { ...prev, [pendingPhotoTarget]: { file, preview: URL.createObjectURL(file) } };
-        });
+        void poserPhotoChecklist(pendingPhotoTarget, file);
         setPendingPhotoTarget(null);
     }
     function removeChecklistPhoto(idMaterielService: string) {
@@ -266,15 +284,10 @@ export default function AddMaterielCaseModal({
                         const file = new File([blob], `capture-${Date.now()}.jpg`, { type: "image/jpeg" });
                         if (pendingPhotoTarget) {
                             // Capture ciblée sur une ligne de la checklist — une seule photo, la caméra se ferme.
-                            const cible = pendingPhotoTarget;
-                            setChecklistPhotos(prev => {
-                                const ancienne = prev[cible];
-                                if (ancienne) URL.revokeObjectURL(ancienne.preview);
-                                return { ...prev, [cible]: { file, preview: URL.createObjectURL(file) } };
-                            });
+                            void poserPhotoChecklist(pendingPhotoTarget, file);
                             stopCamera();
                         } else {
-                            addFile(file);
+                            void addFile(file);
                             // La caméra reste ouverte pour capturer d'autres photos (flux générique)
                         }
                     }
@@ -285,16 +298,19 @@ export default function AddMaterielCaseModal({
 
     // ─── File Handling ─────────────────────────────────────────────────────────
 
-    const addFile = (file: File) => {
-        setSelectedFiles(prev => [...prev, file]);
-        const url = URL.createObjectURL(file);
-        setPreviewUrls(prev => [...prev, url]);
+    const addFile = async (brute: File) => {
+        for (const file of await compresser([brute])) {
+            setSelectedFiles(prev => [...prev, file]);
+            setPreviewUrls(prev => [...prev, URL.createObjectURL(file)]);
+        }
     };
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files && e.target.files.length > 0) {
-            Array.from(e.target.files).forEach(file => addFile(file));
-            e.target.value = ""; // Reset pour permettre de re-sélectionner les mêmes fichiers
+    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const fichiers = Array.from(e.target.files ?? []);
+        e.target.value = ""; // Reset pour permettre de re-sélectionner les mêmes fichiers
+        for (const file of await compresser(fichiers)) {
+            setSelectedFiles(prev => [...prev, file]);
+            setPreviewUrls(prev => [...prev, URL.createObjectURL(file)]);
         }
     };
 
@@ -483,7 +499,7 @@ export default function AddMaterielCaseModal({
                                                                     type="button"
                                                                     onClick={() => removeChecklistPhoto(materiel.id_materiel_service)}
                                                                     title="Retirer la photo"
-                                                                    className="absolute inset-0 bg-black/50 text-white opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity"
+                                                                    className="absolute inset-0 bg-black/50 text-white opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity pointer-coarse:inset-auto pointer-coarse:top-0.5 pointer-coarse:right-0.5 pointer-coarse:w-5 pointer-coarse:h-5 pointer-coarse:rounded-full pointer-coarse:bg-red-500 pointer-coarse:opacity-100"
                                                                 >
                                                                     <X size={14} />
                                                                 </button>
@@ -532,6 +548,7 @@ export default function AddMaterielCaseModal({
                                         })}
                                     </div>
                                     <p className="text-xs text-gray-400">Photo par matériel optionnelle — caméra ou import, indépendante pour chaque ligne.</p>
+                                    {enCompression && <p className="text-xs text-gray-500 animate-pulse">Compression…</p>}
                                     <input
                                         ref={checklistFileInputRef}
                                         type="file"
@@ -713,7 +730,7 @@ export default function AddMaterielCaseModal({
                                                         <button
                                                             type="button"
                                                             onClick={() => removePhoto(index)}
-                                                            className="absolute top-1 right-1 p-1 bg-red-500 text-white rounded-full shadow-md opacity-0 group-hover:opacity-100 transition-opacity"
+                                                            className="absolute top-1 right-1 p-1 pointer-coarse:p-2 bg-red-500 text-white rounded-full shadow-md opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity"
                                                         >
                                                             <X size={12} />
                                                         </button>
@@ -752,6 +769,8 @@ export default function AddMaterielCaseModal({
                                         </div>
                                     )}
                                 </div>
+
+                                {enCompression && <p className="text-center text-xs text-gray-500 animate-pulse">Compression…</p>}
 
                                 {/* Inputs cachés */}
                                 <input
@@ -837,7 +856,7 @@ export default function AddMaterielCaseModal({
                     <Button
                         className="bg-[#d61353] hover:bg-[#b01044] px-5 py-2.5 h-auto font-medium shadow-sm flex items-center gap-2"
                         onClick={handleSubmit}
-                        disabled={loading}
+                        disabled={loading || enCompression}
                     >
                         {loading ? (
                             <span className="flex items-center gap-2">

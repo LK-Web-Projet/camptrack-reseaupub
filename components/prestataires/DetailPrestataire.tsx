@@ -6,6 +6,7 @@ import {
   TrendingUp, Camera, Image as ImageIcon, CheckCircle, XCircle, X, Eye, Plus,
 } from "lucide-react"
 import Link from "next/link"
+import SectionRepliable from "@/components/common/SectionRepliable"
 import { useState, useEffect, useCallback } from "react"
 import { useAuth } from "@/app/context/AuthContext"
 import { ouvrirFichierSigne } from "@/components/shared/ouvrirFichierSigne"
@@ -290,30 +291,29 @@ export default function DetailPrestataire({ id }: { id: string }) {
       </div>
 
       {/* Photos */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <Camera className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-            <h2 className="text-sm font-bold text-gray-800 dark:text-white">Photos du prestataire / Véhicule</h2>
-            <span className="text-xs text-gray-400">({prestataire.photos?.length ?? 0})</span>
-          </div>
-          {canWrite && (
-            <button
-              type="button"
-              onClick={() => setIsPhotoModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#d61353] hover:bg-[#b01044] text-white rounded-lg text-xs font-medium transition shadow-sm"
-            >
-              <Plus className="w-3.5 h-3.5" /> Gérer les photos
-            </button>
-          )}
-        </div>
+      <SectionRepliable
+        mode="mobile"
+        className="p-5"
+        icon={<Camera className="w-4 h-4 text-sky-600 dark:text-sky-400" />}
+        title="Photos du prestataire / Véhicule"
+        badge={prestataire.photos?.length ?? 0}
+        action={canWrite && (
+          <button
+            type="button"
+            onClick={() => setIsPhotoModalOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#d61353] hover:bg-[#b01044] text-white rounded-lg text-xs font-medium transition shadow-sm max-sm:w-9 max-sm:h-9 max-sm:p-0 max-sm:justify-center"
+          >
+            <Plus className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> <span className="max-sm:sr-only">Gérer les photos</span>
+          </button>
+        )}
+      >
         {prestataire.photos && prestataire.photos.length > 0 ? (
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
             {prestataire.photos.map((photo) => (
               <div key={photo.id_photo} className="relative aspect-square group rounded-xl overflow-hidden border border-gray-100 dark:border-gray-700">
                 <img src={photo.url} alt="Prestataire" className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 cursor-zoom-in" onClick={() => setLightboxUrl(photo.url)} />
                 {canWrite && (
-                  <button type="button" onClick={() => { setPhotoToDelete(photo.id_photo); setDeleteModalOpen(true); }} disabled={loadingDelete} className="absolute top-1 right-1 w-6 h-6 flex items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 transition opacity-0 group-hover:opacity-100">
+                  <button type="button" onClick={() => { setPhotoToDelete(photo.id_photo); setDeleteModalOpen(true); }} disabled={loadingDelete} className="absolute top-1 right-1 w-6 h-6 pointer-coarse:w-8 pointer-coarse:h-8 flex items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 transition opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100">
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}
@@ -326,12 +326,17 @@ export default function DetailPrestataire({ id }: { id: string }) {
           </div>
         )}
         <DeletePhotoModal isOpen={deleteModalOpen} onClose={() => { setDeleteModalOpen(false); setPhotoToDelete(null); }} onConfirm={confirmDeletePhoto} />
-      </div>
+      </SectionRepliable>
 
       {/* Champs personnalisés du service */}
       {donneesEntries.length > 0 && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
-          <h2 className="text-sm font-bold text-gray-800 dark:text-white mb-3">Champs additionnels</h2>
+        <SectionRepliable
+          mode="mobile"
+          className="px-5 py-3"
+          icon={<Hash className="w-4 h-4 text-gray-500 dark:text-gray-400" />}
+          title="Champs additionnels"
+          badge={donneesEntries.length}
+        >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
             {donneesEntries.map(([cle, valeur]) => {
               // Résolution y compris sur les champs désactivés depuis — une donnée déjà saisie ne
@@ -344,18 +349,17 @@ export default function DetailPrestataire({ id }: { id: string }) {
               return <InfoRow key={cle} icon={<Hash className="w-3.5 h-3.5" />} label={label} value={affichage} />
             })}
           </div>
-        </div>
+        </SectionRepliable>
       )}
 
       {/* === INFOS MOMO === */}
       {(prestataire.numero_momo || prestataire.nom_compte_momo) && (
-        <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-5">
-          <div className="flex items-center gap-2 mb-4">
-            <div className="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center">
-              <Phone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            </div>
-            <h2 className="text-sm font-bold text-gray-800 dark:text-white">Informations de paiement MoMo</h2>
-          </div>
+        <SectionRepliable
+          mode="mobile"
+          className="p-5"
+          icon={<Phone className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />}
+          title="Informations de paiement MoMo"
+        >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-700/30">
               <p className="text-xs text-gray-400 uppercase tracking-wider">Numéro MoMo</p>
@@ -370,37 +374,36 @@ export default function DetailPrestataire({ id }: { id: string }) {
               </p>
             </div>
           </div>
-        </div>
+        </SectionRepliable>
       )}
 
       {/* Documents */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
-          <div className="flex items-center gap-2">
-            <FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-            <h2 className="text-sm font-bold text-gray-800 dark:text-white">Documents administratifs</h2>
-            <span className="text-xs text-gray-400">({prestataire.fichiers?.length ?? 0})</span>
-            {(() => {
-              const expires = prestataire.fichiers?.filter((f) => statutExpiration(f.date_expiration) === "expire").length ?? 0
-              const bientot = prestataire.fichiers?.filter((f) => statutExpiration(f.date_expiration) === "bientot").length ?? 0
-              return (
-                <>
-                  {expires > 0 && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300">{expires} expiré{expires > 1 ? "s" : ""}</span>}
-                  {bientot > 0 && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">{bientot} bientôt expiré{bientot > 1 ? "s" : ""}</span>}
-                </>
-              )
-            })()}
-          </div>
-          {canWrite && (
-            <button
-              type="button"
-              onClick={() => setIsFileModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-medium transition shadow-sm"
-            >
-              <Plus className="w-3.5 h-3.5" /> Gérer les documents
-            </button>
-          )}
-        </div>
+      <SectionRepliable
+        mode="mobile"
+        icon={<FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
+        title="Documents administratifs"
+        badge={prestataire.fichiers?.length ?? 0}
+        extra={(() => {
+          // Les alertes d'expiration restent visibles même section repliée
+          const expires = prestataire.fichiers?.filter((f) => statutExpiration(f.date_expiration) === "expire").length ?? 0
+          const bientot = prestataire.fichiers?.filter((f) => statutExpiration(f.date_expiration) === "bientot").length ?? 0
+          return (
+            <>
+              {expires > 0 && <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300">{expires} expiré{expires > 1 ? "s" : ""}</span>}
+              {bientot > 0 && <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">{bientot} bientôt<span className="max-sm:hidden"> expiré{bientot > 1 ? "s" : ""}</span></span>}
+            </>
+          )
+        })()}
+        action={canWrite && (
+          <button
+            type="button"
+            onClick={() => setIsFileModalOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-medium transition shadow-sm max-sm:w-9 max-sm:h-9 max-sm:p-0 max-sm:justify-center"
+          >
+            <Plus className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> <span className="max-sm:sr-only">Gérer les documents</span>
+          </button>
+        )}
+      >
         {prestataire.fichiers && prestataire.fichiers.length > 0 ? (
           <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {prestataire.fichiers.map((file) => (
@@ -421,18 +424,18 @@ export default function DetailPrestataire({ id }: { id: string }) {
             Aucun document administratif enregistré
           </div>
         )}
-      </div>
+      </SectionRepliable>
 
       {/* Affectations */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100 dark:border-gray-700">
-          <Users className="w-4 h-4 text-[#d61353]" />
-          <h2 className="text-sm font-bold text-gray-800 dark:text-white">Affectations en campagnes</h2>
-          <span className="ml-auto text-xs text-gray-400">{prestataire._count?.affectations ?? 0}</span>
-        </div>
+      <SectionRepliable
+        mode="mobile"
+        icon={<Users className="w-4 h-4 text-[#d61353]" />}
+        title="Affectations en campagnes"
+        badge={prestataire._count?.affectations ?? 0}
+      >
         {prestataire.affectations && prestataire.affectations.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="min-w-full">
+            <table className="min-w-full tableau-cartes">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                   {["Campagne", "Début", "Fin", "Statut", "Photo"].map(h => (
@@ -445,16 +448,16 @@ export default function DetailPrestataire({ id }: { id: string }) {
                   const sc = STATUS_CONFIG[aff.campagne.status] ?? { label: aff.campagne.status, className: "bg-gray-100 text-gray-600 ring-1 ring-gray-200" }
                   return (
                     <tr key={aff.campagne.id_campagne} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
-                      <td className="px-4 py-3">
+                      <td data-titre className="px-4 py-3">
                         <Link href={`/dashboard/campagnes/${aff.campagne.id_campagne}`} className="text-sm font-medium text-gray-900 dark:text-white hover:text-[#d61353] transition">{aff.campagne.nom_campagne}</Link>
                         {aff.campagne.service && <p className="text-xs text-gray-400">{aff.campagne.service.nom}</p>}
                       </td>
-                      <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{new Date(aff.campagne.date_debut).toLocaleDateString("fr-FR")}</td>
-                      <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{aff.campagne.date_fin ? new Date(aff.campagne.date_fin).toLocaleDateString("fr-FR") : "—"}</td>
-                      <td className="px-4 py-3">
+                      <td data-label="Début" className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{new Date(aff.campagne.date_debut).toLocaleDateString("fr-FR")}</td>
+                      <td data-label="Fin" className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{aff.campagne.date_fin ? new Date(aff.campagne.date_fin).toLocaleDateString("fr-FR") : "—"}</td>
+                      <td data-label="Statut" className="px-4 py-3">
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${sc.className}`}>{sc.label}</span>
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-label="Photo" className="px-4 py-3">
                         {aff.image_affiche ? (
                           <button type="button" onClick={() => setLightboxUrl(aff.image_affiche!)} className="group relative w-10 h-10 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-600 cursor-zoom-in">
                             <img src={aff.image_affiche} alt="" className="w-full h-full object-cover group-hover:opacity-70 transition" />
@@ -475,22 +478,20 @@ export default function DetailPrestataire({ id }: { id: string }) {
             <p className="text-sm text-gray-400">Aucune affectation</p>
           </div>
         )}
-      </div>
+      </SectionRepliable>
 
       {/* Incidents */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
-          <div className="flex items-center gap-3">
-            <AlertTriangle className="w-4 h-4 text-amber-500" />
-            <h2 className="text-sm font-bold text-gray-800 dark:text-white">Incidents déclarés</h2>
-            <span className="text-xs text-gray-400">{incidents.length}</span>
-          </div>
-          {canAddIncident && (
-            <button onClick={() => setIsIncidentModalOpen(true)} className="flex items-center gap-1.5 px-3 h-8 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-medium transition">
-              <AlertTriangle className="w-3.5 h-3.5" /> Déclarer
-            </button>
-          )}
-        </div>
+      <SectionRepliable
+        mode="mobile"
+        icon={<AlertTriangle className="w-4 h-4 text-amber-500" />}
+        title="Incidents déclarés"
+        badge={incidents.length}
+        action={canAddIncident && (
+          <button onClick={() => setIsIncidentModalOpen(true)} className="flex items-center gap-1.5 px-3 h-8 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-medium transition max-sm:w-9 max-sm:h-9 max-sm:p-0 max-sm:justify-center">
+            <AlertTriangle className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> <span className="max-sm:sr-only">Déclarer</span>
+          </button>
+        )}
+      >
         {incidents.length > 0 ? (
           <div className="divide-y divide-gray-50 dark:divide-gray-700/50 p-5 space-y-3">
             {incidents.map((inc) => (
@@ -523,22 +524,20 @@ export default function DetailPrestataire({ id }: { id: string }) {
             <p className="text-sm text-gray-400">Aucun incident enregistré</p>
           </div>
         )}
-      </div>
+      </SectionRepliable>
 
       {/* Dommages */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
-          <div className="flex items-center gap-3">
-            <Wrench className="w-4 h-4 text-orange-500" />
-            <h2 className="text-sm font-bold text-gray-800 dark:text-white">Dommages et cas matériels</h2>
-            <span className="text-xs text-gray-400">{prestataire._count?.dommages ?? 0}</span>
-          </div>
-          {canVerifierMateriel && (
-            <button onClick={() => setIsMaterielCaseModalOpen(true)} className="flex items-center gap-1.5 px-3 h-8 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-xs font-medium transition">
-              <Wrench className="w-3.5 h-3.5" /> Vérification
-            </button>
-          )}
-        </div>
+      <SectionRepliable
+        mode="mobile"
+        icon={<Wrench className="w-4 h-4 text-orange-500" />}
+        title="Dommages et cas matériels"
+        badge={prestataire._count?.dommages ?? 0}
+        action={canVerifierMateriel && (
+          <button onClick={() => setIsMaterielCaseModalOpen(true)} className="flex items-center gap-1.5 px-3 h-8 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-xs font-medium transition max-sm:w-9 max-sm:h-9 max-sm:p-0 max-sm:justify-center">
+            <Wrench className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> <span className="max-sm:sr-only">Vérification</span>
+          </button>
+        )}
+      >
         {prestataire.dommages && prestataire.dommages.length > 0 ? (
           <div className="p-5 space-y-3">
             {prestataire.dommages.map((dmg) => {
@@ -580,7 +579,7 @@ export default function DetailPrestataire({ id }: { id: string }) {
             <p className="text-sm text-gray-400">Aucun dommage enregistré</p>
           </div>
         )}
-      </div>
+      </SectionRepliable>
 
       {/* Lightbox */}
       {lightboxUrl && (

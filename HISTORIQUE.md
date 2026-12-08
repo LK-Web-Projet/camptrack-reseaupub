@@ -5,6 +5,181 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-08 — Mobile first, chantier 7a : compression des photos avant envoi
+
+**Pourquoi :** sur 10 écrans d'envoi de photos, 8 envoyaient la photo d'origine (3 à 6 Mo depuis un
+téléphone) : lent en 3G, et le nginx du VPS refuse les envois de plus de 1 Mo (erreur 413). Les photos
+iPhone (HEIC) n'y étaient pas non plus converties (aperçu vide dans Chrome).
+
+- **`components/shared/PhotoZone.tsx`** : `compresserPhotos()` + réglages `COMPRESSION_PHOTO`
+  (1600 px, qualité 0.7) et `COMPRESSION_COUVERTURE` (1920 px, 0.8). Une photo HEIC inconvertible est
+  signalée par un message et écartée, les autres passent.
+- **Plafond de 800 px sur mobile retiré** dans `compressImage` : il s'appliquait même quand l'écran
+  demandait 1600 px, et ces photos finissent dans les rapports clients (floues). Choix de l'utilisateur :
+  1600 px partout. Une image déjà à la bonne taille mais de plus de 900 Ko (capture PNG) est réencodée en
+  JPEG au lieu de partir telle quelle.
+- **Branché sur les 8 écrans** (galerie et caméra) : nouveau / modification de prestataire, ajout rapide
+  de photo, incident, dommages (y compris la photo de chaque ligne de la checklist), photo d'affiche
+  d'une affectation, page de garde du rapport, image de couverture.
+- « Compression… » affiché pendant le traitement (aussi dans `PhotoZone`, donc photos terrain et rapports
+  journaliers) ; bouton d'enregistrement désactivé jusqu'à la fin, y compris « Générer » du rapport
+  pendant la compression de la page de garde, et message aussi sous la checklist des dommages.
+- Mesuré (vraie fonction dans Chromium, images de bruit = pire cas) : 4000×3000 8,1 Mo → 273 Ko
+  (1600 px) ; couverture → 559 Ko (1920 px) ; PNG 1500×1000 3,3 Mo → 543 Ko.
+- **Pas fait (7b) : le hors-ligne** (cache, envois en attente), gardé pour plus tard si le terrain en a
+  besoin.
+- Vérifié : `next build`, ESLint, tests `EditPrestataire`. **Pas testé sur un vrai téléphone.**
+
+---
+## 2026-12-08 — Mobile first, chantier 6 : écrans de détail raccourcis sur mobile
+
+**Pourquoi :** sur téléphone, le détail d'une campagne commençait par 2 à 3 lignes de boutons puis une
+image de couverture d'un écran entier ; le détail d'un prestataire empilait 9 blocs sans repli.
+
+- **Volet repliable commun** `components/common/SectionRepliable.tsx` : mode « toujours » (l'ancien
+  `CollapsibleSection` local de `DetailCampagne`, même comportement, contenu monté seulement à
+  l'ouverture) et mode « mobile » (repliable sous 768 px, toujours ouvert sur ordinateur). Titre sur 2
+  lignes au lieu d'être coupé sur mobile.
+- **Détail d'une campagne (mobile)** : en-tête sur une ligne (« Rapport client », « Renouveler », « ⋯ ») ;
+  « ⋯ » déroule Photos, Excel et Rapport global en pleine largeur. Bouton retour 44 px. **Image de
+  couverture repliée** (option `repliableSurMobile` de `CoverImageManager`, activée seulement ici : la
+  fiche Service ne change pas).
+- **Détail d'un prestataire (mobile)** : l'en-tête et « Informations » restent ouverts ; Photos, Champs
+  additionnels, MoMo, Documents, Affectations, Incidents, Dommages sont fermés, avec un compteur ; l'alerte
+  « N expiré(s) » des documents reste visible section fermée. Boutons d'action réduits à leur icône
+  (libellé lu par les lecteurs d'écran) pour que les titres tiennent. Ordinateur : tout reste ouvert
+  (choix de l'utilisateur).
+- Vérifié : `next build`, ESLint, captures à 390 et 1100 px. **Pas testé sur un vrai téléphone.**
+
+---
+## 2026-12-08 — Mobile first, chantier 4 : barre de navigation en bas de l'écran
+
+**Pourquoi :** sur téléphone, changer de page demandait d'ouvrir le tiroir du menu en haut à gauche,
+loin du pouce.
+
+- **Barre fixe en bas, mobile uniquement** (< 768 px, `components/common/BarreNavigationMobile.tsx`) :
+  4 raccourcis + « Menu » (ouvre le tiroir). Raccourcis choisis parmi les pages **autorisées** dans cet
+  ordre : Accueil → Campagnes → Prestataires → Paiements → Photos terrain → Appels → Dysfonctionnements
+  → … (superviseur : Campagnes, Prestataires, Photos, Appels ; comptable et admin : Accueil, Campagnes,
+  Prestataires, Paiements). Pas de notifications : la cloche est déjà dans l'en-tête.
+- **Mêmes droits que le menu latéral** : `useNavigationAutorisee()` exporté par `app-sidebar.tsx` (liste
+  + filtrage par permission ou rôle, tableau de bord résolu selon le profil) ; libellés courts (`court`).
+- Bouton actif en rose, aussi sur les pages de détail (adresse la plus précise ; « Accueil » seulement
+  sur sa propre page). **Cachée pendant la saisie** (sinon, sur Android, elle remonte au-dessus du
+  clavier).
+- Placée **dans le flux** de la mise en page (pas en `fixed`) : la fin des pages n'est jamais cachée et
+  toutes les modales passent par-dessus. Elle porte la marge de la barre d'accueil iPhone ; marge haute
+  safe-area sur la mise en page.
+- Barres de sélection flottantes de Paiements et Superviseurs remontées au-dessus de la barre.
+- **Tiroir du menu** : se referme dès qu'on choisit une page (il restait ouvert, défaut existant).
+- Vérifié : `next build`, ESLint, captures à 390 px (2 profils). **Pas testé sur un vrai téléphone.**
+
+---
+## 2026-12-08 — Mobile first, chantier 3 : tableaux en cartes
+
+**Pourquoi :** sur téléphone, les tableaux de 6 à 12 colonnes défilaient de côté et on perdait le nom de
+la ligne. Aucun n'avait de version mobile (les `md:hidden` existants ne masquaient que des libellés de
+boutons — une première analyse disait le contraire, corrigée).
+
+- **Classe `tableau-cartes`** (`app/globals.css`, sous 768 px) : l'en-tête disparaît, chaque ligne devient
+  une carte. Attributs sur les cellules : `data-titre` (en tête de carte), `data-label="…"` (libellé à
+  gauche, valeur à droite), `data-actions` (boutons ~44 px en pied de carte), `data-selection` (case à
+  cocher en haut à droite), `data-masque-mobile` ; sur les lignes : `data-intertitre`, `data-total`,
+  `data-renouvellement` (liseré rose + badge « Renouvellement »).
+- Règles **hors `@layer`** (sinon les utilitaires Tailwind gagnent), sauf le **fond blanc des cartes**,
+  mis dans `@layer components` pour que les fonds de ligne (sélectionnée, bloquée, inactive) restent
+  visibles.
+- **24 tableaux, 23 fichiers** : clients, appels, utilisateurs, lieux, services, dysfonctionnements,
+  configurations de paiement, paiements, superviseurs, lots, factures, rapport de paiements, prestataires,
+  campagnes (arbre), détails campagne / prestataire / client / lot, préparation de lot, détail de
+  paiement et de facture, accès API, agents IA. Le cadre autour des cartes est gardé (demande de
+  l'utilisateur). Laissés exprès : `VideoResultats` (3 colonnes) et `DocumentViewer` (défile déjà).
+- **« Tout sélectionner »** sur mobile (Paiements, Superviseurs, préparation de lot) : la case de
+  l'en-tête disparaît avec l'en-tête, il fallait la remplacer.
+- Piège : une cellule qui contient plusieurs blocs frères doit les envelopper dans un `<div>`, sinon ils
+  se placent côte à côte dans la carte.
+- Vérifié : `next build`, ESLint, captures à 390 px. **Pas testé sur un vrai téléphone.**
+
+---
+## 2026-12-08 — Mobile first, chantier 2 : modales en volet sur mobile
+
+**Pourquoi :** sur un téléphone, une modale centrée est étroite, ses bords sont perdus, et ses boutons
+finissent sous le clavier ou hors de l'écran sur les longs formulaires.
+
+- **Sous 640 px, chaque modale devient un volet** collé en bas, pleine largeur, coins hauts arrondis,
+  92 % de la hauteur au maximum, qui défile et glisse depuis le bas. Sur ordinateur, rien ne change.
+  Composant `components/ui/dialog.tsx` (variantes `max-sm:`) + ~75 modales écrites à la main.
+- **Barre d'accueil iPhone** : marge par une **bordure transparente**
+  (`max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent`). Un
+  padding bas en `env(safe-area-inset-bottom)` remplaçait le padding du panneau et collait le contenu au bord.
+- **Pied collant** (boutons toujours visibles en bas du volet) sur les 9 longues modales : envoi de
+  document, paiement superviseur, validation de lot, ajout/modification de prestataire, personnalisation
+  du rapport, 3 formulaires de service.
+- **Croix de fermeture et boutons à ~44 px** sur mobile ; boutons du pied en pleine largeur.
+- Vérifié : `next build`, ESLint, captures à 390 px. **Pas testé sur un vrai téléphone.**
+
+---
+## 2026-12-08 — Mobile first, chantier 5 : application installable (PWA)
+
+**Pourquoi :** un utilisateur qui travaille depuis son téléphone doit pouvoir ouvrir CampTrack comme une
+application (icône sur l'écran d'accueil, plein écran, sans barre d'adresse), sans passer par un store.
+
+- **Manifeste** (`app/manifest.ts` → `/manifest.webmanifest`) : nom CampTrack, `start_url` /dashboard,
+  `display: standalone`, couleur #d61353. Icônes 192/512 + 512 « maskable » et icône Apple
+  (`public/icons/`), générées depuis `app/favicon.ico` : mégaphone blanc sur fond rose (choix de
+  l'utilisateur).
+- **`app/layout.tsx`** : `metadata` (`appleWebApp`, icône Apple) ; `viewportFit: "cover"` (repoussé au
+  chantier 1 faute de marges safe-area, fait ici) ; `interactiveWidget: "resizes-content"` (Android : le
+  clavier réduit la page au lieu de la recouvrir, le pied des modales reste visible).
+- **Marges safe-area** (encoche, barre d'accueil iPhone, 0 ailleurs) : gauche/droite sur le `body`
+  (`globals.css`), bas du tiroir du menu (`sidebar.tsx`). Haut et bas de la mise en page : avec la barre
+  de navigation (chantier 4).
+- **Bouton « Installer l'application »** dans le menu de l'avatar (`hooks/useInstallApp.ts`) : Chrome /
+  Android → fenêtre d'installation native (`beforeinstallprompt`) ; Safari iPhone/iPad (pas d'installation
+  automatique) → aide en 3 étapes (Partager → « Sur l'écran d'accueil ») ; caché si l'application est
+  déjà installée. Détection iOS via `useSyncExternalStore` (pas d'écart d'hydratation, pas de setState
+  dans un effet).
+- **Pas de service worker** : pas de hors-ligne (chantier 7), et Chrome n'en exige plus pour installer.
+  L'installation ne marche qu'en **HTTPS** (production ; pas en http://IP-locale).
+- Vérifié : `next build`, ESLint, manifeste servi. **Pas testé sur un vrai téléphone.**
+
+---
+## 2026-12-08 — Mobile first, chantier 1 : corrections générales
+
+**Pourquoi :** n'importe quel utilisateur (pas seulement le terrain) peut ouvrir CampTrack depuis son
+téléphone. Un audit mobile a listé 7 chantiers (corrections générales, modales en volet, tableaux en
+cartes, barre de navigation basse, application installable, détails découpés, hors ligne) ; ordre
+retenu : 1 → 5 → 2 → 3 → 4. Ce chantier 1 corrige ce qui gêne partout, sans refonte d'écran.
+
+- **Zoom iOS** (`app/globals.css`) : sous 768 px, `input`/`select`/`textarea` passent à 16 px (iOS zoome
+  sur un champ < 16 px). Règle **hors `@layer`** exprès : dans une couche, les `text-xs`/`text-sm` des
+  utilitaires Tailwind l'emporteraient. `touch-action: manipulation` sur liens et boutons (plus d'attente
+  du double-tap ; le pincement pour zoomer reste possible).
+- **Hauteur d'écran** (`app/(dashboard)/layout.tsx`) : `h-screen w-screen` → `h-dvh w-full` (la barre
+  d'adresse mobile ne coupe plus le bas ; `w-screen` débordait).
+- **Viewport** (`app/layout.tsx`) : `export const viewport` (largeur écran, `themeColor` #d61353). Zoom
+  manuel non bloqué (accessibilité). `viewportFit: "cover"` volontairement **pas** mis : sans marges
+  `safe-area`, le contenu passerait sous l'encoche en paysage → à faire avec l'application installable.
+- **Claviers** : `type="tel" inputMode="tel"` sur le contact client, prestataire et utilisateur
+  (6 formulaires ; contact client = téléphone uniquement, confirmé). Pas d'`autoComplete="tel"` : on
+  saisit le numéro de quelqu'un d'autre, le téléphone proposerait celui de l'utilisateur.
+  `inputMode="numeric"` sur 24 champs entiers (FCFA, jours, quantités, ordre). Les 4 champs Nombre
+  dynamiques (paramétrés par service) n'ont rien : ils peuvent être décimaux, et la virgule du clavier
+  français est parfois refusée par un `type="number"` sur iOS.
+- **Boutons visibles seulement au survol** (6) : un bouton `opacity-0` reste cliquable, donc sur mobile on
+  pouvait toucher « supprimer » sans le voir. Variante `pointer-coarse:` (écrans tactiles) : toujours
+  visibles et plus grands ; au survol sur ordinateur, inchangé. Photos terrain, photos prestataire,
+  galerie et checklist du matériel (rond rouge « × » sur la vignette de 40 px), `RapportJournalierForm`,
+  `PhotoZone` (ces deux derniers n'étaient visibles qu'à partir de 640 px). La loupe de
+  `DetailCampagne` est laissée (décorative).
+- **Zones à toucher ~44 px sur mobile** : bouton menu de l'en-tête, bouton thème, lignes du menu du
+  tiroir (`sidebar.tsx`, taille `default` : `h-11 md:h-8`), pagination (`max-md:min-h-11 min-w-11`).
+  Laissés aux chantiers suivants : croix de fermeture des modales (69 fichiers, chantier 2), icônes
+  d'action des tableaux (remplacées par les cartes, chantier 3).
+- Vérifié : `next build` OK, ESLint sans erreur, règles `@media (pointer:coarse)` et `max-width:767px`
+  présentes dans le CSS compilé. **Pas encore testé sur un vrai téléphone.**
+
+---
 ## 2026-12-07 — Nouvelle campagne : nom de campagne repris de la proforma
 
 **Pourquoi :** Proforma demande désormais un nom de campagne (et un ou plusieurs services) à la

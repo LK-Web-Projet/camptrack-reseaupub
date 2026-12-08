@@ -209,7 +209,7 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
                     <button
                       onClick={e => { e.stopPropagation(); setDeleteModal(saisie) }}
                       title="Supprimer cette saisie"
-                      className="absolute top-2 left-2 opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-lg bg-red-500/90 hover:bg-red-600 text-white shadow-sm"
+                      className="absolute top-2 left-2 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity p-1.5 pointer-coarse:p-2 rounded-lg bg-red-500/90 hover:bg-red-600 text-white shadow-sm"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -281,8 +281,8 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
 
       {/* Modale de confirmation de suppression */}
       {deleteModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-sm w-full p-6">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-sm w-full p-6 max-sm:w-full max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
             <div className="w-12 h-12 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center mx-auto mb-3">
               <Trash2 className="w-6 h-6 text-red-500" />
             </div>
@@ -297,14 +297,14 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
             <div className="flex gap-2">
               <button
                 onClick={() => setDeleteModal(null)}
-                className="flex-1 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition"
+                className="flex-1 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition max-sm:min-h-11 max-sm:flex-1"
               >
                 Annuler
               </button>
               <button
                 onClick={handleDelete}
                 disabled={deleting}
-                className="flex-1 py-2 rounded-lg bg-red-500 hover:bg-red-600 disabled:opacity-60 text-white text-sm font-medium transition flex items-center justify-center gap-2"
+                className="flex-1 py-2 rounded-lg bg-red-500 hover:bg-red-600 disabled:opacity-60 text-white text-sm font-medium transition flex items-center justify-center gap-2 max-sm:min-h-11 max-sm:flex-1"
               >
                 {deleting
                   ? <><div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Suppression…</>
