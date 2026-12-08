@@ -26,6 +26,7 @@ import {
   Sidebar,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "@/components/ui/sidebar"
 
 import { Logo } from "./ui/logo"
@@ -35,16 +36,30 @@ import { APP_VERSION } from "@/lib/version"
 
 type NavItem = {
   title: string;
+  /** Libellé court de la barre de navigation mobile (par défaut : title). */
+  court?: string;
   icon: React.ElementType;
   url: string;
   permission?: string;
   roles?: string[]; // repli pour rétrocompatibilité
 }
 
+/** Entrée du menu autorisée pour l'utilisateur, avec son adresse réelle. */
+export type ElementNavigation = {
+  title: string;
+  court: string;
+  icon: React.ElementType;
+  /** Adresse réelle (le tableau de bord est résolu selon le profil). */
+  url: string;
+  /** Adresse d'origine dans NAV_ITEMS ("__DASHBOARD__" pour le tableau de bord). */
+  cle: string;
+}
+
 // Matrice lisible : chaque lien est conditionné par sa permission granulaire
 const NAV_ITEMS: NavItem[] = [
   {
     title: "Tableau de bord",
+    court: "Accueil",
     icon: LayoutDashboard,
     url: "__DASHBOARD__",
     permission: "page.dashboard",
@@ -122,6 +137,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Désinstallations",
+    court: "Désinstall.",
     icon: Archive,
     url: "/desinstallation",
     permission: "page.desinstallation",
@@ -136,6 +152,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Config. paiements",
+    court: "Config.",
     icon: Wallet,
     url: "/dashboard/configurations-paiement",
     permission: "page.configurations_paiement",
@@ -150,6 +167,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Dysfonctionnements",
+    court: "Incidents",
     icon: AlertTriangle,
     url: "/dysfonctionnements",
     permission: "page.dysfonctionnements",
@@ -164,6 +182,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Photos terrain",
+    court: "Photos",
     icon: Camera,
     url: "/photos-terrain",
     permission: "page.photos_terrain",
@@ -171,11 +190,13 @@ const NAV_ITEMS: NavItem[] = [
   },
 ]
 
-export function AppSidebar({ isOpen }: { isOpen: boolean }) {
-  const pathname = usePathname();
+/**
+ * Entrées du menu autorisées pour l'utilisateur connecté (null tant qu'il n'est pas chargé).
+ * Source unique des droits pour le menu latéral et la barre de navigation mobile.
+ */
+export function useNavigationAutorisee(): ElementNavigation[] | null {
   const { user, isLoading, hasPermission, isAdmin } = useAuth();
 
-  // Ne rien afficher tant que l'utilisateur n'est pas chargé
   if (isLoading || !user) return null;
 
   const role = user.type_user;
@@ -192,9 +213,27 @@ export function AppSidebar({ isOpen }: { isOpen: boolean }) {
     return true;
   });
   // "Tableau de bord" en double quand il mène à une page déjà dans le menu (ex. Campagnes pour le superviseur)
-  const visibleItems = autorises.filter(
-    (item) => item.url !== "__DASHBOARD__" || !autorises.some((autre) => autre.url === dashboardUrl)
-  );
+  return autorises
+    .filter((item) => item.url !== "__DASHBOARD__" || !autorises.some((autre) => autre.url === dashboardUrl))
+    .map((item) => ({
+      title: item.title,
+      court: item.court ?? item.title,
+      icon: item.icon,
+      url: item.url === "__DASHBOARD__" ? dashboardUrl : item.url,
+      cle: item.url,
+    }));
+}
+
+export function AppSidebar({ isOpen }: { isOpen: boolean }) {
+  const pathname = usePathname();
+  const { user } = useAuth();
+  const visibleItems = useNavigationAutorisee();
+  const { setOpenMobile } = useSidebar();
+
+  // Ne rien afficher tant que l'utilisateur n'est pas chargé
+  if (!user || !visibleItems) return null;
+
+  const role = user.type_user;
 
   return (
     <Sidebar
@@ -230,8 +269,8 @@ export function AppSidebar({ isOpen }: { isOpen: boolean }) {
         {/* Menu */}
         <nav className="flex-1 overflow-y-auto p-2 space-y-1">
           {visibleItems.map((item) => {
-            const url = item.url === "__DASHBOARD__" ? dashboardUrl : item.url;
-            const isActive = pathname === url || (item.url === "__DASHBOARD__" && pathname === dashboardUrl);
+            const url = item.url;
+            const isActive = pathname === url;
 
             return (
               <SidebarMenuItem key={item.title}>
@@ -244,7 +283,8 @@ export function AppSidebar({ isOpen }: { isOpen: boolean }) {
                       : "w-full hover:bg-gray-100 dark:hover:bg-gray-800"
                   }
                 >
-                  <Link href={url} className="flex items-center gap-3 px-3 py-2 rounded-md">
+                  {/* Sur mobile, le tiroir se referme dès qu'on choisit une page */}
+                  <Link href={url} onClick={() => setOpenMobile(false)} className="flex items-center gap-3 px-3 py-2 rounded-md">
                     <item.icon className="w-5 h-5 shrink-0" />
                     {isOpen && <span className="text-sm font-medium">{item.title}</span>}
                   </Link>

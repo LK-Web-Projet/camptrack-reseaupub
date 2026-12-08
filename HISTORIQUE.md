@@ -5,6 +5,29 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-08 — Mobile first, chantier 4 : barre de navigation en bas de l'écran
+
+**Pourquoi :** sur téléphone, changer de page demandait d'ouvrir le tiroir du menu en haut à gauche,
+loin du pouce.
+
+- **Barre fixe en bas, mobile uniquement** (< 768 px, `components/common/BarreNavigationMobile.tsx`) :
+  4 raccourcis + « Menu » (ouvre le tiroir). Raccourcis choisis parmi les pages **autorisées** dans cet
+  ordre : Accueil → Campagnes → Prestataires → Paiements → Photos terrain → Appels → Dysfonctionnements
+  → … (superviseur : Campagnes, Prestataires, Photos, Appels ; comptable et admin : Accueil, Campagnes,
+  Prestataires, Paiements). Pas de notifications : la cloche est déjà dans l'en-tête.
+- **Mêmes droits que le menu latéral** : `useNavigationAutorisee()` exporté par `app-sidebar.tsx` (liste
+  + filtrage par permission ou rôle, tableau de bord résolu selon le profil) ; libellés courts (`court`).
+- Bouton actif en rose, aussi sur les pages de détail (adresse la plus précise ; « Accueil » seulement
+  sur sa propre page). **Cachée pendant la saisie** (sinon, sur Android, elle remonte au-dessus du
+  clavier).
+- Placée **dans le flux** de la mise en page (pas en `fixed`) : la fin des pages n'est jamais cachée et
+  toutes les modales passent par-dessus. Elle porte la marge de la barre d'accueil iPhone ; marge haute
+  safe-area sur la mise en page.
+- Barres de sélection flottantes de Paiements et Superviseurs remontées au-dessus de la barre.
+- **Tiroir du menu** : se referme dès qu'on choisit une page (il restait ouvert, défaut existant).
+- Vérifié : `next build`, ESLint, captures à 390 px (2 profils). **Pas testé sur un vrai téléphone.**
+
+---
 ## 2026-12-08 — Mobile first, chantier 3 : tableaux en cartes
 
 **Pourquoi :** sur téléphone, les tableaux de 6 à 12 colonnes défilaient de côté et on perdait le nom de
