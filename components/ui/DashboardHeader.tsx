@@ -6,7 +6,8 @@ import { ThemeToggleButton } from "@/components/common/ThemeToggleButton";
 import NotificationDropdown from "@/components/common/NotificationDropdown";
 import { useAuth } from "@/app/context/AuthContext";
 import Link from "next/link";
-import { Menu, LogOut, UserCircle, ChevronDown, X, AlertTriangle } from "lucide-react";
+import { Menu, LogOut, UserCircle, ChevronDown, X, AlertTriangle, Download, Share, SquarePlus } from "lucide-react";
+import { useInstallApp } from "@/hooks/useInstallApp";
 
 const ROLE_LABELS: Record<string, string> = {
   ADMIN: "Administrateur",
@@ -24,6 +25,8 @@ export default function DashboardHeader({
   const [isUserMenuOpen,   setIsUserMenuOpen]   = useState(false);
   const [showLogoutModal,  setShowLogoutModal]  = useState(false);
   const [loggingOut,       setLoggingOut]       = useState(false);
+  const [showAideIos,      setShowAideIos]      = useState(false);
+  const { mode: modeInstallation, installer } = useInstallApp();
   const { isMobile, openMobile, setOpenMobile } = useSidebar();
   // logout() d'AuthContext envoie le token d'accès pour qu'il soit révoqué côté serveur
   // (les cookies httpOnly sont effacés par la réponse de /api/auth/logout).
@@ -105,6 +108,18 @@ export default function DashboardHeader({
                       <UserCircle className="w-4 h-4 text-gray-400" />
                       Mon profil
                     </Link>
+                    {modeInstallation !== "aucun" && (
+                      <button
+                        onClick={() => {
+                          setIsUserMenuOpen(false);
+                          if (modeInstallation === "invite") { void installer(); } else { setShowAideIos(true); }
+                        }}
+                        className="flex items-center gap-2.5 w-full px-4 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition"
+                      >
+                        <Download className="w-4 h-4 text-gray-400" />
+                        Installer l&apos;application
+                      </button>
+                    )}
                     <button
                       onClick={() => { setIsUserMenuOpen(false); setShowLogoutModal(true); }}
                       className="flex items-center gap-2.5 w-full px-4 py-2.5 text-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition"
@@ -177,6 +192,47 @@ export default function DashboardHeader({
                   )}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Aide à l'installation sur iPhone / iPad (Safari ne propose pas d'installation automatique) ── */}
+      {showAideIos && (
+        <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:items-end max-sm:p-0">
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowAideIos(false)} />
+          <div className="relative z-10 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden max-sm:w-full max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
+              <h3 className="text-sm font-bold text-gray-900 dark:text-white">Installer CampTrack</h3>
+              <button
+                onClick={() => setShowAideIos(false)}
+                className="w-11 h-11 -mr-2 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition max-sm:min-w-11 max-sm:min-h-11 max-sm:inline-flex max-sm:items-center max-sm:justify-center"
+                aria-label="Fermer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <ol className="px-5 py-5 space-y-4 text-sm text-gray-700 dark:text-gray-300">
+              <li className="flex items-center gap-3">
+                <span className="w-7 h-7 shrink-0 rounded-full bg-[#d61353]/10 text-[#d61353] text-xs font-bold flex items-center justify-center">1</span>
+                <span>Touchez <Share className="inline w-4 h-4 mx-0.5 -mt-0.5 text-[#007aff]" /> <strong>Partager</strong>, en bas de Safari</span>
+              </li>
+              <li className="flex items-center gap-3">
+                <span className="w-7 h-7 shrink-0 rounded-full bg-[#d61353]/10 text-[#d61353] text-xs font-bold flex items-center justify-center">2</span>
+                <span>Choisissez <SquarePlus className="inline w-4 h-4 mx-0.5 -mt-0.5" /> <strong>Sur l&apos;écran d&apos;accueil</strong></span>
+              </li>
+              <li className="flex items-center gap-3">
+                <span className="w-7 h-7 shrink-0 rounded-full bg-[#d61353]/10 text-[#d61353] text-xs font-bold flex items-center justify-center">3</span>
+                <span>Touchez <strong>Ajouter</strong>, en haut à droite</span>
+              </li>
+            </ol>
+            <div className="px-5 pb-5">
+              <button
+                onClick={() => setShowAideIos(false)}
+                className="w-full h-11 bg-[#d61353] hover:bg-[#b01044] text-white text-sm font-semibold rounded-lg transition"
+              >
+                J&apos;ai compris
+              </button>
             </div>
           </div>
         </div>

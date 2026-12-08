@@ -130,6 +130,9 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* viewportFit "cover" : en paysage, le contenu ne passe pas sous l'encoche (0 ailleurs) */
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
   }
   /* Supprime l'attente du double-tap sur mobile : le clic répond tout de suite (le zoom à deux doigts reste possible) */
   a, button, [role="button"], label, summary {

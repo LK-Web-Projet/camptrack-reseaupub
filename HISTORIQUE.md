@@ -5,6 +5,31 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-08 — Mobile first, chantier 5 : application installable (PWA)
+
+**Pourquoi :** un utilisateur qui travaille depuis son téléphone doit pouvoir ouvrir CampTrack comme une
+application (icône sur l'écran d'accueil, plein écran, sans barre d'adresse), sans passer par un store.
+
+- **Manifeste** (`app/manifest.ts` → `/manifest.webmanifest`) : nom CampTrack, `start_url` /dashboard,
+  `display: standalone`, couleur #d61353. Icônes 192/512 + 512 « maskable » et icône Apple
+  (`public/icons/`), générées depuis `app/favicon.ico` : mégaphone blanc sur fond rose (choix de
+  l'utilisateur).
+- **`app/layout.tsx`** : `metadata` (`appleWebApp`, icône Apple) ; `viewportFit: "cover"` (repoussé au
+  chantier 1 faute de marges safe-area, fait ici) ; `interactiveWidget: "resizes-content"` (Android : le
+  clavier réduit la page au lieu de la recouvrir, le pied des modales reste visible).
+- **Marges safe-area** (encoche, barre d'accueil iPhone, 0 ailleurs) : gauche/droite sur le `body`
+  (`globals.css`), bas du tiroir du menu (`sidebar.tsx`). Haut et bas de la mise en page : avec la barre
+  de navigation (chantier 4).
+- **Bouton « Installer l'application »** dans le menu de l'avatar (`hooks/useInstallApp.ts`) : Chrome /
+  Android → fenêtre d'installation native (`beforeinstallprompt`) ; Safari iPhone/iPad (pas d'installation
+  automatique) → aide en 3 étapes (Partager → « Sur l'écran d'accueil ») ; caché si l'application est
+  déjà installée. Détection iOS via `useSyncExternalStore` (pas d'écart d'hydratation, pas de setState
+  dans un effet).
+- **Pas de service worker** : pas de hors-ligne (chantier 7), et Chrome n'en exige plus pour installer.
+  L'installation ne marche qu'en **HTTPS** (production ; pas en http://IP-locale).
+- Vérifié : `next build`, ESLint, manifeste servi. **Pas testé sur un vrai téléphone.**
+
+---
 ## 2026-12-08 — Mobile first, chantier 1 : corrections générales
 
 **Pourquoi :** n'importe quel utilisateur (pas seulement le terrain) peut ouvrir CampTrack depuis son
