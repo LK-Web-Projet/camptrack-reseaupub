@@ -199,7 +199,7 @@
   }
   .tableau-cartes > :is(tbody, tfoot) > tr > td {
     padding: 0.5rem 0;
-    /* les max-w-[…] / truncate pensés pour les colonnes : en carte, le texte prend la largeur et passe à la ligne */
+    /* les largeurs max fixes / truncate pensés pour les colonnes : en carte, le texte prend la largeur et passe à la ligne */
     max-width: none;
     overflow: visible;
     white-space: normal;

@@ -47,10 +47,18 @@ export default function ReportCustomizationModal({
   const [preview, setPreview] = useState<PhotoPreview | null>(null)
   const [accentColor, setAccentColor] = useState(defaultAccentColor)
   const [fiche, setFiche] = useState<FicheSaisie>(ficheSuivi?.initiale ?? {})
+  // Pendant la compression de la page de garde, « Générer » attend (sinon le PDF partirait sans l'image)
+  const [enCompression, setEnCompression] = useState(false)
 
   // Compressée avant d'être envoyée en base64 dans la requête du PDF (iPhone converti)
   async function handleAddPhoto(files: File[]) {
-    const [file] = await compresserPhotos(files.slice(0, 1), COMPRESSION_COUVERTURE)
+    setEnCompression(true)
+    let file: File | undefined
+    try {
+      file = (await compresserPhotos(files.slice(0, 1), COMPRESSION_COUVERTURE))[0]
+    } finally {
+      setEnCompression(false)
+    }
     if (!file) return
     if (preview) URL.revokeObjectURL(preview.preview)
     setPreview({ file, preview: URL.createObjectURL(file) })
@@ -148,12 +156,12 @@ export default function ReportCustomizationModal({
           </button>
           <button
             type="button"
-            disabled={enCours}
+            disabled={enCours || enCompression}
             onClick={handleConfirm}
             className="px-5 h-9 inline-flex items-center gap-2 bg-[#d61353] hover:bg-[#b01044] text-white text-sm font-semibold rounded-lg shadow-sm transition disabled:opacity-60 max-sm:h-11 max-sm:flex-1"
           >
-            {enCours && <Loader2 className="w-4 h-4 animate-spin" />}
-            {ficheSuivi ? "Enregistrer et générer" : "Générer le rapport"}
+            {(enCours || enCompression) && <Loader2 className="w-4 h-4 animate-spin" />}
+            {enCompression ? "Compression…" : ficheSuivi ? "Enregistrer et générer" : "Générer le rapport"}
           </button>
         </div>
       </div>

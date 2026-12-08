@@ -548,6 +548,7 @@ export default function AddMaterielCaseModal({
                                         })}
                                     </div>
                                     <p className="text-xs text-gray-400">Photo par matériel optionnelle — caméra ou import, indépendante pour chaque ligne.</p>
+                                    {enCompression && <p className="text-xs text-gray-500 animate-pulse">Compression…</p>}
                                     <input
                                         ref={checklistFileInputRef}
                                         type="file"

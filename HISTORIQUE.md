@@ -22,9 +22,8 @@ iPhone (HEIC) n'y étaient pas non plus converties (aperçu vide dans Chrome).
   de photo, incident, dommages (y compris la photo de chaque ligne de la checklist), photo d'affiche
   d'une affectation, page de garde du rapport, image de couverture.
 - « Compression… » affiché pendant le traitement (aussi dans `PhotoZone`, donc photos terrain et rapports
-  journaliers) ; bouton d'enregistrement désactivé jusqu'à la fin. Limites : le bouton « Générer » du
-  rapport n'attend pas la compression de la page de garde ; dans les dommages, le message n'apparaît pas
-  sur les lignes de la checklist (le bouton est bien désactivé).
+  journaliers) ; bouton d'enregistrement désactivé jusqu'à la fin, y compris « Générer » du rapport
+  pendant la compression de la page de garde, et message aussi sous la checklist des dommages.
 - Mesuré (vraie fonction dans Chromium, images de bruit = pire cas) : 4000×3000 8,1 Mo → 273 Ko
   (1600 px) ; couverture → 559 Ko (1920 px) ; PNG 1500×1000 3,3 Mo → 543 Ko.
 - **Pas fait (7b) : le hors-ligne** (cache, envois en attente), gardé pour plus tard si le terrain en a
@@ -112,7 +111,7 @@ finissent sous le clavier ou hors de l'écran sur les longs formulaires.
   Composant `components/ui/dialog.tsx` (variantes `max-sm:`) + ~75 modales écrites à la main.
 - **Barre d'accueil iPhone** : marge par une **bordure transparente**
   (`max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent`). Un
-  `pb-[env(...)]` remplaçait le padding du panneau et collait le contenu au bord.
+  padding bas en `env(safe-area-inset-bottom)` remplaçait le padding du panneau et collait le contenu au bord.
 - **Pied collant** (boutons toujours visibles en bas du volet) sur les 9 longues modales : envoi de
   document, paiement superviseur, validation de lot, ajout/modification de prestataire, personnalisation
   du rapport, 3 formulaires de service.
