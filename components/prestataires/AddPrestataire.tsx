@@ -258,12 +258,12 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
       <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative z-10 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6">
+      <div className="relative z-10 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 max-sm:w-full max-sm:mx-0 max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-bold text-[#d61353]">Ajouter un prestataire</h3>
-          <button onClick={onClose} className="text-gray-600 hover:text-[#d61353] transition">
+          <button onClick={onClose} className="text-gray-600 hover:text-[#d61353] transition max-sm:min-w-11 max-sm:min-h-11 max-sm:inline-flex max-sm:items-center max-sm:justify-center">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -630,12 +630,12 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
             />
           )}
           {/* Buttons */}
-          <div className="flex justify-between gap-3 pt-4 border-t border-gray-200 dark:border-gray-700">
+          <div className="sticky bottom-0 z-10 -mx-6 -mb-6 px-6 py-4 flex justify-between gap-3 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
             <button
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-200 disabled:opacity-50 transition"
+              className="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-200 disabled:opacity-50 transition max-sm:h-11 max-sm:flex-1"
             >
               Annuler
             </button>

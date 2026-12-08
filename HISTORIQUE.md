@@ -5,6 +5,24 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-08 — Mobile first, chantier 2 : modales en volet sur mobile
+
+**Pourquoi :** sur un téléphone, une modale centrée est étroite, ses bords sont perdus, et ses boutons
+finissent sous le clavier ou hors de l'écran sur les longs formulaires.
+
+- **Sous 640 px, chaque modale devient un volet** collé en bas, pleine largeur, coins hauts arrondis,
+  92 % de la hauteur au maximum, qui défile et glisse depuis le bas. Sur ordinateur, rien ne change.
+  Composant `components/ui/dialog.tsx` (variantes `max-sm:`) + ~75 modales écrites à la main.
+- **Barre d'accueil iPhone** : marge par une **bordure transparente**
+  (`max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent`). Un
+  `pb-[env(...)]` remplaçait le padding du panneau et collait le contenu au bord.
+- **Pied collant** (boutons toujours visibles en bas du volet) sur les 9 longues modales : envoi de
+  document, paiement superviseur, validation de lot, ajout/modification de prestataire, personnalisation
+  du rapport, 3 formulaires de service.
+- **Croix de fermeture et boutons à ~44 px** sur mobile ; boutons du pied en pleine largeur.
+- Vérifié : `next build`, ESLint, captures à 390 px. **Pas testé sur un vrai téléphone.**
+
+---
 ## 2026-12-08 — Mobile first, chantier 5 : application installable (PWA)
 
 **Pourquoi :** un utilisateur qui travaille depuis son téléphone doit pouvoir ouvrir CampTrack comme une

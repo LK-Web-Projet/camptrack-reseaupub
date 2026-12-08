@@ -137,9 +137,9 @@ export default function DashboardHeader({
 
       {/* ── Modal de confirmation de déconnexion ── */}
       {showLogoutModal && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => !loggingOut && setShowLogoutModal(false)} />
-          <div className="relative z-10 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
+          <div className="relative z-10 bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden max-sm:w-full max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
 
             {/* Header */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
@@ -152,7 +152,7 @@ export default function DashboardHeader({
               <button
                 onClick={() => setShowLogoutModal(false)}
                 disabled={loggingOut}
-                className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition"
+                className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition max-sm:min-w-11 max-sm:min-h-11 max-sm:inline-flex max-sm:items-center max-sm:justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -176,14 +176,14 @@ export default function DashboardHeader({
                 <button
                   onClick={() => setShowLogoutModal(false)}
                   disabled={loggingOut}
-                  className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition"
+                  className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition max-sm:min-h-11 max-sm:flex-1"
                 >
                   Annuler
                 </button>
                 <button
                   onClick={handleConfirmLogout}
                   disabled={loggingOut}
-                  className="px-5 h-9 bg-red-500 hover:bg-red-600 disabled:opacity-60 text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2"
+                  className="px-5 h-9 bg-red-500 hover:bg-red-600 disabled:opacity-60 text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2 max-sm:min-h-11 max-sm:flex-1"
                 >
                   {loggingOut ? (
                     <><span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />Déconnexion…</>

@@ -283,9 +283,9 @@ export default function QuickAddPhotoModal({ isOpen, onClose, prestataireId, onP
     if (!isOpen) return null
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
             <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
-            <div className="relative z-10 bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-[95%] max-w-xl max-h-[90vh] flex flex-col p-6 border border-gray-200 dark:border-gray-800 overflow-hidden">
+            <div className="relative z-10 bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-[95%] max-w-xl max-h-[90vh] flex flex-col p-6 border border-gray-200 dark:border-gray-800 overflow-hidden max-sm:w-full max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
                 {/* Header */}
                 <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-800">
                     <div className="flex items-center gap-2.5">
@@ -296,7 +296,7 @@ export default function QuickAddPhotoModal({ isOpen, onClose, prestataireId, onP
                     </div>
                     <button 
                         onClick={onClose} 
-                        className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition p-1 rounded-lg"
+                        className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition p-1 rounded-lg max-sm:min-w-11 max-sm:min-h-11 max-sm:inline-flex max-sm:items-center max-sm:justify-center"
                         type="button"
                     >
                         <X className="w-5 h-5" />
@@ -515,7 +515,7 @@ export default function QuickAddPhotoModal({ isOpen, onClose, prestataireId, onP
                             type="button"
                             onClick={onClose}
                             disabled={submitting}
-                            className="px-4 py-2 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 text-xs font-semibold transition"
+                            className="px-4 py-2 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 text-xs font-semibold transition max-sm:h-11 max-sm:flex-1"
                         >
                             Fermer
                         </button>

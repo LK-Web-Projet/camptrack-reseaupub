@@ -192,8 +192,8 @@ export default function LotPreparationModal({ isOpen, onClose, idCampagneInitial
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
-      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4 max-sm:items-end max-sm:p-0">
+      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col max-sm:w-full max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
         {/* En-tête */}
         <div className="flex justify-between items-start gap-4 p-5 border-b border-gray-100 dark:border-gray-800">
           <div>
@@ -205,7 +205,7 @@ export default function LotPreparationModal({ isOpen, onClose, idCampagneInitial
               Exportez les paiements d&apos;une campagne vers l&apos;application de paiement, puis revenez marquer le lot comme payé.
             </p>
           </div>
-          <button onClick={onClose} className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
+          <button onClick={onClose} className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 max-sm:min-w-11 max-sm:min-h-11 max-sm:inline-flex max-sm:items-center max-sm:justify-center">
             <X className="w-5 h-5" />
           </button>
         </div>

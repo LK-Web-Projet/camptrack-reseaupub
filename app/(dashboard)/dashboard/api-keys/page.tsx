@@ -398,12 +398,12 @@ export default function ApiKeysManagementPage() {
 
         {/* Modal Confirmation de Suppression */}
         {keyToDelete && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
             <div
               className="fixed inset-0 bg-black/50 backdrop-blur-sm"
               onClick={() => setKeyToDelete(null)}
             />
-            <div className="relative z-10 w-full max-w-sm bg-white dark:bg-gray-800 rounded-2xl shadow-2xl p-6 text-center space-y-4">
+            <div className="relative z-10 w-full max-w-sm bg-white dark:bg-gray-800 rounded-2xl shadow-2xl p-6 text-center space-y-4 max-sm:w-full max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
               <div className="w-12 h-12 rounded-2xl bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 mx-auto flex items-center justify-center">
                 <Trash2 className="w-6 h-6" />
               </div>
@@ -422,14 +422,14 @@ export default function ApiKeysManagementPage() {
                 <button
                   type="button"
                   onClick={() => setKeyToDelete(null)}
-                  className="px-4 py-2 text-xs font-semibold rounded-xl border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition"
+                  className="px-4 py-2 text-xs font-semibold rounded-xl border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition max-sm:min-h-11 max-sm:flex-1"
                 >
                   Annuler
                 </button>
                 <button
                   type="button"
                   onClick={confirmDelete}
-                  className="px-4 py-2 text-xs font-semibold rounded-xl bg-red-600 hover:bg-red-700 text-white shadow-sm transition"
+                  className="px-4 py-2 text-xs font-semibold rounded-xl bg-red-600 hover:bg-red-700 text-white shadow-sm transition max-sm:min-h-11 max-sm:flex-1"
                 >
                   Supprimer
                 </button>

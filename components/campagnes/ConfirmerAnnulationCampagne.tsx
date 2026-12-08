@@ -44,15 +44,15 @@ export default function ConfirmerAnnulationCampagne({ idCampagne, onConfirmer, o
   const peutConfirmer = !!apercu && apercu.bloquants.length === 0 && compris && nomValide && !enCours
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={enCours ? undefined : onFermer} />
-      <div className="relative z-10 w-full max-w-lg bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="relative z-10 w-full max-w-lg bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] max-sm:w-full max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
         <div className="flex items-center justify-between px-5 py-4 border-b border-red-100 dark:border-red-900/40 bg-red-50 dark:bg-red-900/20">
           <div className="flex items-center gap-3">
             <AlertTriangle className="w-5 h-5 text-red-600" />
             <h2 className="text-base font-bold text-red-700 dark:text-red-400">Annuler la campagne</h2>
           </div>
-          <button onClick={onFermer} disabled={enCours} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 hover:bg-white/60 transition disabled:opacity-50">
+          <button onClick={onFermer} disabled={enCours} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 hover:bg-white/60 transition disabled:opacity-50 max-sm:min-w-11 max-sm:min-h-11 max-sm:inline-flex max-sm:items-center max-sm:justify-center">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -134,14 +134,14 @@ export default function ConfirmerAnnulationCampagne({ idCampagne, onConfirmer, o
         </div>
 
         <div className="flex justify-end gap-2 px-5 py-3 border-t border-gray-100 dark:border-gray-700">
-          <button type="button" onClick={onFermer} disabled={enCours} className="px-4 h-9 text-sm rounded-lg border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50">
+          <button type="button" onClick={onFermer} disabled={enCours} className="px-4 h-9 text-sm rounded-lg border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 max-sm:h-11 max-sm:flex-1">
             Ne pas annuler
           </button>
           <button
             type="button"
             onClick={() => onConfirmer(nomSaisi)}
             disabled={!peutConfirmer}
-            className="px-4 h-9 text-sm font-semibold rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed"
+            className="px-4 h-9 text-sm font-semibold rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed max-sm:h-11 max-sm:flex-1"
           >
             {enCours ? "Annulation…" : "Annuler définitivement la campagne"}
           </button>

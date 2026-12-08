@@ -1130,9 +1130,9 @@ export default function DetailCampagne({ id }: { id: string }) {
 
       {/* Modal Upload Fichier */}
       {isUploadDialogOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={closeUploadDialog} />
-          <div className="relative z-10 w-full max-w-sm bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden">
+          <div className="relative z-10 w-full max-w-sm bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden max-sm:w-full max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700">
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-violet-50 dark:bg-violet-900/20 flex items-center justify-center">
@@ -1140,7 +1140,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                 </div>
                 <h2 className="text-base font-bold text-gray-900 dark:text-white">Ajouter un fichier</h2>
               </div>
-              <button onClick={closeUploadDialog} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+              <button onClick={closeUploadDialog} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition max-sm:min-w-11 max-sm:min-h-11 max-sm:inline-flex max-sm:items-center max-sm:justify-center">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1173,10 +1173,10 @@ export default function DetailCampagne({ id }: { id: string }) {
               </div>
             </div>
             <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50">
-              <button onClick={closeUploadDialog} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition">
+              <button onClick={closeUploadDialog} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-600 transition max-sm:h-11 max-sm:flex-1">
                 Annuler
               </button>
-              <button onClick={handleFileUpload} disabled={!fileUpload || !fileType || (fileType === "AUTRE" && !fileTypeAutre.trim()) || isUploading} className="px-5 h-9 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg shadow-sm transition">
+              <button onClick={handleFileUpload} disabled={!fileUpload || !fileType || (fileType === "AUTRE" && !fileTypeAutre.trim()) || isUploading} className="px-5 h-9 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg shadow-sm transition max-sm:h-11 max-sm:flex-1">
                 {isUploading ? "Envoi…" : "Uploader"}
               </button>
             </div>
@@ -1186,9 +1186,9 @@ export default function DetailCampagne({ id }: { id: string }) {
 
       {/* Modal Assigner Prestataire */}
       {isAssignDialogOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => { setIsAssignDialogOpen(false); setSelectedPrestataires([]); }} />
-          <div className="relative z-10 w-full max-w-2xl bg-white dark:bg-gray-800 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
+          <div className="relative z-10 w-full max-w-2xl bg-white dark:bg-gray-800 rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden max-sm:w-full max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
             <QuickAddPrestataireModal isOpen={isQuickAddOpen} onClose={() => setIsQuickAddOpen(false)} onSuccess={handleQuickAddSuccess} defaultServiceId={campagne.service?.id_service} defaultServiceName={campagne.service?.nom} />
             {/* Header */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-700 shrink-0">
@@ -1199,7 +1199,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                 <h2 className="text-base font-bold text-gray-900 dark:text-white">Assigner un prestataire</h2>
               </div>
               <div className="flex items-center gap-2">
-                <button onClick={() => setIsQuickAddOpen(true)} className="flex items-center gap-1.5 px-3 h-8 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-medium transition">
+                <button onClick={() => setIsQuickAddOpen(true)} className="flex items-center gap-1.5 px-3 h-8 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-lg text-xs font-medium transition max-sm:min-w-11 max-sm:min-h-11 max-sm:inline-flex max-sm:items-center max-sm:justify-center">
                   <PlusCircle className="w-3.5 h-3.5" /> Nouveau
                 </button>
                 <button onClick={() => { setIsAssignDialogOpen(false); setSelectedPrestataires([]); }} className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition">
@@ -1264,10 +1264,10 @@ export default function DetailCampagne({ id }: { id: string }) {
             </div>
             {/* Footer */}
             <div className="flex items-center justify-end gap-3 px-5 py-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 shrink-0">
-              <button onClick={() => { setIsAssignDialogOpen(false); setSelectedPrestataires([]); }} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition">
+              <button onClick={() => { setIsAssignDialogOpen(false); setSelectedPrestataires([]); }} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition max-sm:h-11 max-sm:flex-1">
                 Annuler
               </button>
-              <button onClick={handleAssignClick} disabled={selectedPrestataires.length === 0 || isAssigning} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2">
+              <button onClick={handleAssignClick} disabled={selectedPrestataires.length === 0 || isAssigning} className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-lg shadow-sm transition flex items-center gap-2 max-sm:h-11 max-sm:flex-1">
                 {isAssigning && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
                 {isAssigning ? "Assignation..." : `Assigner${selectedPrestataires.length > 0 ? ` (${selectedPrestataires.length})` : ""}`}
               </button>
@@ -1291,9 +1291,9 @@ export default function DetailCampagne({ id }: { id: string }) {
 
       {/* Avertissement : incident(s) grave(s) signalé(s) sur un prestataire sélectionné */}
       {graveWarningList && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setGraveWarningList(null)} />
-          <div className="relative z-10 w-full max-w-md bg-white dark:bg-gray-800 rounded-2xl shadow-2xl p-5 space-y-4">
+          <div className="relative z-10 w-full max-w-md bg-white dark:bg-gray-800 rounded-2xl shadow-2xl p-5 space-y-4 max-sm:w-full max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-red-50 dark:bg-red-900/30 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5 text-red-500" />
@@ -1323,10 +1323,10 @@ export default function DetailCampagne({ id }: { id: string }) {
               })}
             </div>
             <div className="flex items-center justify-end gap-2 pt-1">
-              <button onClick={() => setGraveWarningList(null)} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition">
+              <button onClick={() => setGraveWarningList(null)} className="px-4 h-9 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 hover:bg-gray-50 transition max-sm:min-h-11 max-sm:flex-1">
                 Annuler
               </button>
-              <button onClick={performAssign} disabled={isAssigning} className="px-4 h-9 rounded-lg text-sm font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 transition flex items-center gap-2">
+              <button onClick={performAssign} disabled={isAssigning} className="px-4 h-9 rounded-lg text-sm font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 transition flex items-center gap-2 max-sm:min-h-11 max-sm:flex-1">
                 {isAssigning && <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
                 Assigner quand même
               </button>
