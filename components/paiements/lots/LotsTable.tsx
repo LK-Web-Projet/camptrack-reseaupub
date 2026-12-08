@@ -200,7 +200,7 @@ export default function LotsTable() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full">
+            <table className="min-w-full tableau-cartes">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                   <th className="px-4 py-3 text-left">Référence</th>
@@ -219,7 +219,7 @@ export default function LotsTable() {
                     onClick={() => router.push(`/paiements/lots/${lot.id_lot}`)}
                     className="cursor-pointer hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors"
                   >
-                    <td className="px-4 py-3.5">
+                    <td data-titre className="px-4 py-3.5">
                       <Link
                         href={`/paiements/lots/${lot.id_lot}`}
                         onClick={(e) => e.stopPropagation()}
@@ -228,19 +228,19 @@ export default function LotsTable() {
                         {lot.reference}
                       </Link>
                     </td>
-                    <td className="px-4 py-3.5 text-sm text-gray-700 dark:text-gray-300">{lot.campagne.nom_campagne}</td>
-                    <td className="px-4 py-3.5 text-sm text-right tabular-nums text-gray-700 dark:text-gray-300">{lot.nb_lignes}</td>
-                    <td className="px-4 py-3.5 text-sm text-right font-bold tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
+                    <td data-label="Campagne" className="px-4 py-3.5 text-sm text-gray-700 dark:text-gray-300">{lot.campagne.nom_campagne}</td>
+                    <td data-label="Prestataires" className="px-4 py-3.5 text-sm text-right tabular-nums text-gray-700 dark:text-gray-300">{lot.nb_lignes}</td>
+                    <td data-label="Montant" className="px-4 py-3.5 text-sm text-right font-bold tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
                       {formatMoney(lot.montant_total)}
                     </td>
-                    <td className="px-4 py-3.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                    <td data-label="Exporté" className="px-4 py-3.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap"><div>
                       {formatDate(lot.created_at)}
                       {lot.cree_par_nom && <span className="block">par {lot.cree_par_nom}</span>}
-                    </td>
-                    <td className="px-4 py-3.5 text-center">
+                    </div></td>
+                    <td data-label="Statut" className="px-4 py-3.5 text-center">
                       <BadgeStatutLot statut={lot.statut} />
                     </td>
-                    <td className="px-4 py-3.5 text-gray-300">
+                    <td data-masque-mobile className="px-4 py-3.5 text-gray-300">
                       <ChevronRight className="w-4 h-4" />
                     </td>
                   </tr>

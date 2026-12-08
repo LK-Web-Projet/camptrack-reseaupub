@@ -197,7 +197,7 @@ export default function ClientDetailsPage() {
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="min-w-full">
+                        <table className="min-w-full tableau-cartes">
                             <thead>
                                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                                     {["Campagne", "Statut", "Période", "Lieu", "Type"].map(h => (
@@ -210,22 +210,22 @@ export default function ClientDetailsPage() {
                                     const sc = STATUS_CONFIG[c.status] ?? { label: c.status, className: "bg-gray-100 text-gray-600 ring-1 ring-gray-200" };
                                     return (
                                         <tr key={c.id_campagne} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
-                                            <td className="px-4 py-3.5">
+                                            <td data-titre className="px-4 py-3.5">
                                                 <Link href={`/dashboard/campagnes/${c.id_campagne}`} className="text-sm font-medium text-gray-900 dark:text-white hover:text-[#d61353] transition">
                                                     {c.nom_campagne}
                                                 </Link>
                                             </td>
-                                            <td className="px-4 py-3.5">
+                                            <td data-label="Statut" className="px-4 py-3.5">
                                                 <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${sc.className}`}>{sc.label}</span>
                                             </td>
-                                            <td className="px-4 py-3.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
-                                                <div>{fmtDate(c.date_debut)}</div>
-                                                <div className="text-gray-400">→ {fmtDate(c.date_fin)}</div>
+                                            <td data-label="Période" className="px-4 py-3.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                                                <div><div>{fmtDate(c.date_debut)}</div>
+                                                <div className="text-gray-400">→ {fmtDate(c.date_fin)}</div></div>
                                             </td>
-                                            <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">
+                                            <td data-label="Lieu" className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">
                                                 {c.lieu ? `${c.lieu.nom}, ${c.lieu.ville}` : "—"}
                                             </td>
-                                            <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{c.type_campagne}</td>
+                                            <td data-label="Type" className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{c.type_campagne}</td>
                                         </tr>
                                     );
                                 })}

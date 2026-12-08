@@ -161,7 +161,7 @@ export default function AppelTable() {
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="min-w-full">
+                        <table className="min-w-full tableau-cartes">
                             <thead>
                                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                                     {["Prestataire", "Passé par", "Date & Heure", "Direction", "Motif", "Durée", "Commentaire", "Actions"].map(h => (
@@ -172,7 +172,7 @@ export default function AppelTable() {
                             <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
                                 {paginatedAppels.map((a) => (
                                     <tr key={a.id_appel} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
-                                        <td className="px-4 py-3.5">
+                                        <td data-titre className="px-4 py-3.5">
                                             <div className="flex items-center gap-2.5">
                                                 <div className="w-8 h-8 rounded-full bg-[#d61353]/10 flex items-center justify-center shrink-0">
                                                     <span className="text-xs font-bold text-[#d61353]">{a.prestataire?.nom?.[0]?.toUpperCase() ?? "?"}</span>
@@ -183,7 +183,7 @@ export default function AppelTable() {
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap">
+                                        <td data-label="Passé par" className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap">
                                             {a.utilisateur ? (
                                                 <span className="inline-flex items-center gap-1.5">
                                                     <span className="w-1.5 h-1.5 rounded-full bg-[#d61353]" />
@@ -193,8 +193,8 @@ export default function AppelTable() {
                                                 <span className="text-gray-400 italic">-</span>
                                             )}
                                         </td>
-                                        <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap">{formatDate(a.date_appel)}</td>
-                                        <td className="px-4 py-3.5">
+                                        <td data-label="Date & Heure" className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap">{formatDate(a.date_appel)}</td>
+                                        <td data-label="Direction" className="px-4 py-3.5">
                                             {a.direction === "ENTRANT" ? (
                                                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 ring-1 ring-emerald-200 dark:ring-emerald-800">
                                                     <PhoneIncoming className="w-3 h-3" /> Entrant
@@ -205,12 +205,12 @@ export default function AppelTable() {
                                                 </span>
                                             )}
                                         </td>
-                                        <td className="px-4 py-3.5 text-sm text-gray-700 dark:text-gray-300 max-w-[180px] truncate" title={a.motif}>{a.motif}</td>
-                                        <td className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                                        <td data-label="Motif" className="px-4 py-3.5 text-sm text-gray-700 dark:text-gray-300 max-w-[180px] truncate" title={a.motif}>{a.motif}</td>
+                                        <td data-label="Durée" className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
                                             {a.duree_minutes ? `${a.duree_minutes} min` : "-"}
                                         </td>
-                                        <td className="px-4 py-3.5 text-sm text-gray-400 max-w-[160px] truncate" title={a.commentaire ?? ""}>{a.commentaire || "-"}</td>
-                                        <td className="px-4 py-3.5">
+                                        <td data-label="Commentaire" className="px-4 py-3.5 text-sm text-gray-400 max-w-[160px] truncate" title={a.commentaire ?? ""}>{a.commentaire || "-"}</td>
+                                        <td data-actions className="px-4 py-3.5">
                                             <div className="flex items-center gap-1.5">
                                                 <Link href={`/dashboard/appels/${a.id_appel}`}>
                                                     <button title="Voir" aria-label="Voir" className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">

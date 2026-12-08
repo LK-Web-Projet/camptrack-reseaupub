@@ -540,7 +540,7 @@ export default function PrestataireTable() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full">
+            <table className="min-w-full tableau-cartes">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                   {["Prestataire", "Contact", "Service", "Plaque", "Activité", "Contrat", "Dispo", "Actions"].map(h => (
@@ -551,7 +551,7 @@ export default function PrestataireTable() {
               <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
                 {prestataires.map((p) => (
                   <tr key={p.id_prestataire} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
-                    <td className="px-4 py-3.5">
+                    <td data-titre className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
                         <div className="w-9 h-9 rounded-full bg-[#d61353]/10 flex items-center justify-center shrink-0">
                           <span className="text-sm font-bold text-[#d61353]">{p.nom[0]?.toUpperCase()}</span>
@@ -562,8 +562,8 @@ export default function PrestataireTable() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{p.contact ?? "—"}</td>
-                    <td className="px-4 py-3.5">
+                    <td data-label="Contact" className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{p.contact ?? "—"}</td>
+                    <td data-label="Service" className="px-4 py-3.5"><div>
                       {p.service?.nom ? (
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-50 text-orange-700 dark:bg-orange-900/20 dark:text-orange-400 ring-1 ring-orange-200 dark:ring-orange-800">
                           {p.service.nom}
@@ -574,14 +574,14 @@ export default function PrestataireTable() {
                           + {p.services_secondaires!.map((s) => s.service.nom).join(", ")}
                         </p>
                       )}
-                    </td>
-                    <td className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400">
+                    </div></td>
+                    <td data-label="Plaque" className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400">
                       {p.plaque ? (
                         <span className="font-mono font-medium text-gray-700 dark:text-gray-300">{p.plaque}</span>
                       ) : "—"}
                     </td>
                     {/* Colonne Activité (Actif / Passif) */}
-                    <td className="px-4 py-3.5">
+                    <td data-label="Activité" className="px-4 py-3.5">
                       {p.statut_activite === "ACTIF" ? (
                         <div className="flex flex-col items-start">
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 ring-1 ring-emerald-200 dark:ring-emerald-800">
@@ -604,17 +604,17 @@ export default function PrestataireTable() {
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-label="Contrat" className="px-4 py-3.5">
                       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ring-1 ${p.contrat_valide ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 ring-emerald-200 dark:ring-emerald-800" : "bg-red-50 text-red-600 dark:bg-red-900/30 dark:text-red-400 ring-red-200 dark:ring-red-800"}`}>
                         {p.contrat_valide ? "✓ Validé" : "✗ Non"}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-label="Dispo" className="px-4 py-3.5">
                       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ring-1 ${p.disponible ? "bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 ring-blue-200 dark:ring-blue-800" : "bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400 ring-gray-200 dark:ring-gray-600"}`}>
                         {p.disponible ? "Disponible" : "Indispo"}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-actions className="px-4 py-3.5">
                       <div className="flex items-center gap-1.5">
                         <Link href={`/prestataires/${p.id_prestataire}`}>
                           <button title="Voir" aria-label="Voir" className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">

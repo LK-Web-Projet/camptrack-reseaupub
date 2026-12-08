@@ -5,6 +5,32 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-08 — Mobile first, chantier 3 : tableaux en cartes
+
+**Pourquoi :** sur téléphone, les tableaux de 6 à 12 colonnes défilaient de côté et on perdait le nom de
+la ligne. Aucun n'avait de version mobile (les `md:hidden` existants ne masquaient que des libellés de
+boutons — une première analyse disait le contraire, corrigée).
+
+- **Classe `tableau-cartes`** (`app/globals.css`, sous 768 px) : l'en-tête disparaît, chaque ligne devient
+  une carte. Attributs sur les cellules : `data-titre` (en tête de carte), `data-label="…"` (libellé à
+  gauche, valeur à droite), `data-actions` (boutons ~44 px en pied de carte), `data-selection` (case à
+  cocher en haut à droite), `data-masque-mobile` ; sur les lignes : `data-intertitre`, `data-total`,
+  `data-renouvellement` (liseré rose + badge « Renouvellement »).
+- Règles **hors `@layer`** (sinon les utilitaires Tailwind gagnent), sauf le **fond blanc des cartes**,
+  mis dans `@layer components` pour que les fonds de ligne (sélectionnée, bloquée, inactive) restent
+  visibles.
+- **24 tableaux, 23 fichiers** : clients, appels, utilisateurs, lieux, services, dysfonctionnements,
+  configurations de paiement, paiements, superviseurs, lots, factures, rapport de paiements, prestataires,
+  campagnes (arbre), détails campagne / prestataire / client / lot, préparation de lot, détail de
+  paiement et de facture, accès API, agents IA. Le cadre autour des cartes est gardé (demande de
+  l'utilisateur). Laissés exprès : `VideoResultats` (3 colonnes) et `DocumentViewer` (défile déjà).
+- **« Tout sélectionner »** sur mobile (Paiements, Superviseurs, préparation de lot) : la case de
+  l'en-tête disparaît avec l'en-tête, il fallait la remplacer.
+- Piège : une cellule qui contient plusieurs blocs frères doit les envelopper dans un `<div>`, sinon ils
+  se placent côte à côte dans la carte.
+- Vérifié : `next build`, ESLint, captures à 390 px. **Pas testé sur un vrai téléphone.**
+
+---
 ## 2026-12-08 — Mobile first, chantier 2 : modales en volet sur mobile
 
 **Pourquoi :** sur un téléphone, une modale centrée est étroite, ses bords sont perdus, et ses boutons

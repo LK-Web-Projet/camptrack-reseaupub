@@ -275,7 +275,11 @@ export default function LotPreparationModal({ isOpen, onClose, idCampagneInitial
                   {nbExclus} paiement{nbExclus > 1 ? "s ne peuvent" : " ne peut"} pas être exporté{nbExclus > 1 ? "s" : ""} (en rouge). Corrigez la fiche du prestataire puis rouvrez cette fenêtre.
                 </p>
               )}
-              <table className="min-w-full text-sm">
+              <label className="md:hidden flex items-center gap-3 mb-3 px-4 min-h-11 rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 text-sm font-medium text-gray-700 dark:text-gray-300 cursor-pointer">
+                <input type="checkbox" checked={toutCoche} onChange={basculerTout} disabled={exportablesVisibles.length === 0} className="accent-[#d61353] w-5 h-5" />
+                Tout sélectionner
+              </label>
+              <table className="min-w-full text-sm tableau-cartes">
                 <thead className="sticky top-0 bg-white dark:bg-gray-900">
                   <tr className="border-b border-gray-100 dark:border-gray-700 text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
                     <th className="py-2 pr-2 w-8">
@@ -304,7 +308,7 @@ export default function LotPreparationModal({ isOpen, onClose, idCampagneInitial
                         onClick={() => !bloque && basculer(c.id_paiement)}
                         className={bloque ? "bg-red-50/50 dark:bg-red-950/10" : "cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50"}
                       >
-                        <td className="py-2.5 pr-2">
+                        <td data-selection className="py-2.5 pr-2">
                           <input
                             type="checkbox"
                             checked={!bloque && selection.has(c.id_paiement)}
@@ -315,7 +319,7 @@ export default function LotPreparationModal({ isOpen, onClose, idCampagneInitial
                             className="accent-[#d61353] w-4 h-4"
                           />
                         </td>
-                        <td className="py-2.5 px-2">
+                        <td data-titre className="py-2.5 px-2">
                           <p className="font-medium text-gray-900 dark:text-white">
                             {c.prestataire.nom} {c.prestataire.prenom}
                           </p>
@@ -328,17 +332,17 @@ export default function LotPreparationModal({ isOpen, onClose, idCampagneInitial
                             <p className="text-xs text-gray-400">{c.prestataire.contact}</p>
                           )}
                         </td>
-                        <td className="py-2.5 px-2 text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap">
+                        <td data-label="Type" className="py-2.5 px-2 text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap"><div>
                           {LIBELLES_TYPES[c.type] ?? c.type}
                           {c.statut === "PARTIEL" && <span className="block text-blue-600 dark:text-blue-400">Reste d&apos;un partiel</span>}
-                        </td>
-                        <td className="py-2.5 px-2 font-mono text-xs text-gray-700 dark:text-gray-300">
+                        </div></td>
+                        <td data-label="Numéro MoMo" className="py-2.5 px-2 font-mono text-xs text-gray-700 dark:text-gray-300">
                           {c.numero_momo_normalise ?? c.prestataire.numero_momo ?? "—"}
                         </td>
-                        <td className="py-2.5 px-2 text-xs text-gray-600 dark:text-gray-300">
+                        <td data-label="Nom du compte" className="py-2.5 px-2 text-xs text-gray-600 dark:text-gray-300">
                           {c.prestataire.nom_compte_momo || <span className="text-gray-400">—</span>}
                         </td>
-                        <td className="py-2.5 pl-2 text-right font-semibold text-gray-900 dark:text-white whitespace-nowrap">
+                        <td data-label="À payer" className="py-2.5 pl-2 text-right font-semibold text-gray-900 dark:text-white whitespace-nowrap">
                           {formatMoney(c.reste)}
                         </td>
                       </tr>

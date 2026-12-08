@@ -432,7 +432,7 @@ export default function DetailPrestataire({ id }: { id: string }) {
         </div>
         {prestataire.affectations && prestataire.affectations.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="min-w-full">
+            <table className="min-w-full tableau-cartes">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                   {["Campagne", "Début", "Fin", "Statut", "Photo"].map(h => (
@@ -445,16 +445,16 @@ export default function DetailPrestataire({ id }: { id: string }) {
                   const sc = STATUS_CONFIG[aff.campagne.status] ?? { label: aff.campagne.status, className: "bg-gray-100 text-gray-600 ring-1 ring-gray-200" }
                   return (
                     <tr key={aff.campagne.id_campagne} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
-                      <td className="px-4 py-3">
+                      <td data-titre className="px-4 py-3">
                         <Link href={`/dashboard/campagnes/${aff.campagne.id_campagne}`} className="text-sm font-medium text-gray-900 dark:text-white hover:text-[#d61353] transition">{aff.campagne.nom_campagne}</Link>
                         {aff.campagne.service && <p className="text-xs text-gray-400">{aff.campagne.service.nom}</p>}
                       </td>
-                      <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{new Date(aff.campagne.date_debut).toLocaleDateString("fr-FR")}</td>
-                      <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{aff.campagne.date_fin ? new Date(aff.campagne.date_fin).toLocaleDateString("fr-FR") : "—"}</td>
-                      <td className="px-4 py-3">
+                      <td data-label="Début" className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{new Date(aff.campagne.date_debut).toLocaleDateString("fr-FR")}</td>
+                      <td data-label="Fin" className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{aff.campagne.date_fin ? new Date(aff.campagne.date_fin).toLocaleDateString("fr-FR") : "—"}</td>
+                      <td data-label="Statut" className="px-4 py-3">
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${sc.className}`}>{sc.label}</span>
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-label="Photo" className="px-4 py-3">
                         {aff.image_affiche ? (
                           <button type="button" onClick={() => setLightboxUrl(aff.image_affiche!)} className="group relative w-10 h-10 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-600 cursor-zoom-in">
                             <img src={aff.image_affiche} alt="" className="w-full h-full object-cover group-hover:opacity-70 transition" />

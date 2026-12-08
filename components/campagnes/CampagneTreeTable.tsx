@@ -228,10 +228,10 @@ export default function CampagneTreeTable() {
     const rootRow = (
       <React.Fragment key={node.id_campagne}>
         <tr className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
-          <td className="px-4 py-3.5">
+          <td data-titre className="px-4 py-3.5">
             <div className="flex items-center gap-2">
               {hasAnyDesc ? (
-                <button onClick={() => toggle(node.id_campagne)} className="p-1 rounded-md">
+                <button onClick={() => toggle(node.id_campagne)} className="p-1 rounded-md max-md:min-w-11 max-md:min-h-11 max-md:-ml-3 inline-flex items-center justify-center" aria-label="Afficher les renouvellements">
                   {expanded[node.id_campagne] ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                 </button>
               ) : (<span style={{ width: 18 }} />)}
@@ -246,16 +246,16 @@ export default function CampagneTreeTable() {
               </div>
             </div>
           </td>
-          <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{node.type_campagne ?? "-"}</td>
-          <td className="px-4 py-3.5">
+          <td data-label="Type" className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{node.type_campagne ?? "-"}</td>
+          <td data-label="Statut" className="px-4 py-3.5">
             <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${statusCfg.className}`}>{statusCfg.label}</span>
           </td>
-          <td className="px-4 py-3.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
-            <div>{formaterDateHeureBenin(node.date_debut)}</div>
-            <div className="text-gray-400 dark:text-gray-500">{formaterDateHeureBenin(node.date_fin)}</div>
+          <td data-label="Période" className="px-4 py-3.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+            <div><div>{formaterDateHeureBenin(node.date_debut)}</div>
+            <div className="text-gray-400 dark:text-gray-500">{formaterDateHeureBenin(node.date_fin)}</div></div>
           </td>
-          <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{node.service?.nom ?? "-"}</td>
-          <td className="px-4 py-3.5">
+          <td data-label="Service" className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{node.service?.nom ?? "-"}</td>
+          <td data-label="Assignations" className="px-4 py-3.5">
             {node.nbr_prestataire ? (
               <div className="w-32 space-y-1">
                 <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400">
@@ -268,7 +268,7 @@ export default function CampagneTreeTable() {
               </div>
             ) : (<span className="text-xs text-gray-400">-</span>)}
           </td>
-          <td className="px-4 py-3.5">
+          <td data-actions className="px-4 py-3.5">
             <div className="flex items-center gap-1.5">
               <Link href={`/dashboard/campagnes/${node.id_campagne}`}>
                 <button title="Voir" aria-label="Voir" className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition">
@@ -301,13 +301,14 @@ export default function CampagneTreeTable() {
       const pctDesc = desc.nbr_prestataire && desc._count?.affectations ? Math.round((desc._count.affectations / desc.nbr_prestataire) * 100) : 0;
       const descStatusCfg = STATUS_CONFIG[desc.status ?? ""] ?? { label: desc.status ?? "-", className: "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400 ring-1 ring-gray-200" };
       return (
-        <tr key={desc.id_campagne} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
-          <td className="px-4 py-3.5">
+        <tr key={desc.id_campagne} data-renouvellement className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
+          <td data-titre className="px-4 py-3.5">
             <div style={{ marginLeft: indent }} className="flex items-center gap-2">
-              <span style={{ width: 18 }} />
+              <span style={{ width: 18 }} className="max-md:hidden" />
               <div>
-                <div className="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-2">
+                <div className="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-2 flex-wrap">
                   <Link href={`/dashboard/campagnes/${desc.id_campagne}`} className="hover:underline">{desc.nom_campagne}</Link>
+                  <span className="md:hidden inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#d61353]/10 text-[#d61353]">Renouvellement</span>
                   {!desc.id_proforma && <AlerteSansProforma compact />}
                 </div>
                 {desc.numero_campagne && <p className="text-xs font-mono text-gray-400">{desc.numero_campagne}</p>}
@@ -315,16 +316,16 @@ export default function CampagneTreeTable() {
               </div>
             </div>
           </td>
-          <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{desc.type_campagne ?? "-"}</td>
-          <td className="px-4 py-3.5">
+          <td data-label="Type" className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{desc.type_campagne ?? "-"}</td>
+          <td data-label="Statut" className="px-4 py-3.5">
             <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${descStatusCfg.className}`}>{descStatusCfg.label}</span>
           </td>
-          <td className="px-4 py-3.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
-            <div>{formaterDateHeureBenin(desc.date_debut)}</div>
-            <div className="text-gray-400 dark:text-gray-500">{formaterDateHeureBenin(desc.date_fin)}</div>
+          <td data-label="Période" className="px-4 py-3.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+            <div><div>{formaterDateHeureBenin(desc.date_debut)}</div>
+            <div className="text-gray-400 dark:text-gray-500">{formaterDateHeureBenin(desc.date_fin)}</div></div>
           </td>
-          <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{desc.service?.nom ?? "-"}</td>
-          <td className="px-4 py-3.5">
+          <td data-label="Service" className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{desc.service?.nom ?? "-"}</td>
+          <td data-label="Assignations" className="px-4 py-3.5">
             {desc.nbr_prestataire ? (
               <div className="w-32 space-y-1">
                 <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400">
@@ -337,7 +338,7 @@ export default function CampagneTreeTable() {
               </div>
             ) : (<span className="text-xs text-gray-400">-</span>)}
           </td>
-          <td className="px-4 py-3.5">
+          <td data-actions className="px-4 py-3.5">
             <div className="flex items-center gap-1.5">
               <Link href={`/dashboard/campagnes/${desc.id_campagne}`}>
                 <button title="Voir" aria-label="Voir" className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
@@ -505,7 +506,7 @@ export default function CampagneTreeTable() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full">
+            <table className="min-w-full tableau-cartes">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                   {['Campagne','Type','Statut','Période','Service','Assignations','Actions'].map(h=> (

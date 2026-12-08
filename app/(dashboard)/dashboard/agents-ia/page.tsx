@@ -154,7 +154,7 @@ export default function ActiviteAgentsIaPage() {
             <p className="py-16 text-center text-sm text-gray-500">Aucune activité pour ces filtres.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-full text-sm">
+              <table className="min-w-full text-sm tableau-cartes">
                 <thead>
                   <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                     {["", "Date", "Agent", "Résultat", "Méthode", "Adresse", "Motif"].map((h) => (
@@ -174,14 +174,14 @@ export default function ActiviteAgentsIaPage() {
                           className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 cursor-pointer"
                           onClick={() => setOuvert(estOuvert ? null : l.id)}
                         >
-                          <td className="pl-4 py-3 text-gray-400">
+                          <td data-masque-mobile className="pl-4 py-3 text-gray-400">
                             {estOuvert ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                           </td>
-                          <td className="px-4 py-3 whitespace-nowrap text-gray-600 dark:text-gray-300">
+                          <td data-label="Date" className="px-4 py-3 whitespace-nowrap text-gray-600 dark:text-gray-300">
                             {new Date(l.date).toLocaleString("fr-FR", { timeZone: "Africa/Porto-Novo" })}
                           </td>
-                          <td className="px-4 py-3 text-gray-900 dark:text-white">{l.agent}</td>
-                          <td className="px-4 py-3">
+                          <td data-titre className="px-4 py-3 text-gray-900 dark:text-white">{l.agent}</td>
+                          <td data-label="Résultat" className="px-4 py-3">
                             {l.type === "refus" ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300">
                                 <ShieldAlert className="w-3 h-3" /> Refusé
@@ -192,9 +192,9 @@ export default function ActiviteAgentsIaPage() {
                               </span>
                             )}
                           </td>
-                          <td className="px-4 py-3 font-mono text-xs">{String(d.methode ?? "")}</td>
-                          <td className="px-4 py-3 font-mono text-xs text-gray-600 dark:text-gray-300">{l.chemin}</td>
-                          <td className="px-4 py-3 text-xs text-gray-500">
+                          <td data-label="Méthode" className="px-4 py-3 font-mono text-xs">{String(d.methode ?? "")}</td>
+                          <td data-label="Adresse" className="px-4 py-3 font-mono text-xs text-gray-600 dark:text-gray-300">{l.chemin}</td>
+                          <td data-label="Motif" className="px-4 py-3 text-xs text-gray-500">
                             {l.type === "refus" ? MOTIFS[String(d.motif)] ?? String(d.motif ?? "") : ""}
                           </td>
                         </tr>

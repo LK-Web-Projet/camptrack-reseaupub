@@ -135,7 +135,7 @@ export default function FacturesTable() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full">
+            <table className="min-w-full tableau-cartes">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                   {[
@@ -159,10 +159,10 @@ export default function FacturesTable() {
                   const reste = f.beneficiaires.length - 2;
                   return (
                     <tr key={f.id_facture} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors cursor-pointer" onClick={() => setOuverte(f.id_facture)}>
-                      <td className="px-4 py-3.5 text-sm font-semibold text-gray-900 dark:text-white whitespace-nowrap">{f.numero_facture}</td>
-                      <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap">{new Date(f.date_facture).toLocaleDateString("fr-FR")}</td>
-                      <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{f.fournisseur_nom || "—"}</td>
-                      <td className="px-4 py-3.5 text-sm text-gray-700 dark:text-gray-200 max-w-[260px]">
+                      <td data-titre className="px-4 py-3.5 text-sm font-semibold text-gray-900 dark:text-white whitespace-nowrap">{f.numero_facture}</td>
+                      <td data-label="Date" className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap">{new Date(f.date_facture).toLocaleDateString("fr-FR")}</td>
+                      <td data-label="Fournisseur" className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{f.fournisseur_nom || "—"}</td>
+                      <td data-label="Bénéficiaires" className="px-4 py-3.5 text-sm text-gray-700 dark:text-gray-200 max-w-[260px]"><div>
                         {f.beneficiaires.length === 0 ? (
                           <span className="text-gray-400">Aucun paiement lié</span>
                         ) : (
@@ -172,12 +172,12 @@ export default function FacturesTable() {
                           </span>
                         )}
                         <p className="text-xs text-gray-400">{nbPaiements} paiement{nbPaiements > 1 ? "s" : ""}</p>
-                      </td>
-                      <td className="px-4 py-3.5 text-sm text-right font-bold text-gray-900 dark:text-white whitespace-nowrap">{formatMoney(f.montant_total)}</td>
-                      <td className={`px-4 py-3.5 text-sm text-right font-medium whitespace-nowrap ${ecart !== 0 ? "text-amber-600 dark:text-amber-400" : "text-emerald-600"}`} title={ecart !== 0 ? `Écart : ${formatMoney(Math.abs(ecart))}` : "Montants concordants"}>
+                      </div></td>
+                      <td data-label="Montant facture" className="px-4 py-3.5 text-sm text-right font-bold text-gray-900 dark:text-white whitespace-nowrap">{formatMoney(f.montant_total)}</td>
+                      <td data-label="Paiements liés" className={`px-4 py-3.5 text-sm text-right font-medium whitespace-nowrap ${ecart !== 0 ? "text-amber-600 dark:text-amber-400" : "text-emerald-600"}`} title={ecart !== 0 ? `Écart : ${formatMoney(Math.abs(ecart))}` : "Montants concordants"}>
                         {formatMoney(f.montant_lie)}
                       </td>
-                      <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
+                      <td data-actions className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-center gap-1.5">
                           <button title="Voir les paiements et prestataires" aria-label="Voir les paiements et prestataires" onClick={() => setOuverte(f.id_facture)} className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 text-gray-500 dark:text-gray-400 hover:bg-[#d61353]/10 hover:text-[#d61353] transition">
                             <Eye className="w-4 h-4" />

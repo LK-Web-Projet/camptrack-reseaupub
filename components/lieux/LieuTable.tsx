@@ -139,7 +139,7 @@ export default function LieuTable() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full">
+            <table className="min-w-full tableau-cartes">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                   {["Lieu", "Ville", "Type", "Campagnes", "Créé le", "Actions"].map(h => (
@@ -150,7 +150,7 @@ export default function LieuTable() {
               <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
                 {lieux.map((lieu) => (
                   <tr key={lieu.id_lieu} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
-                    <td className="px-4 py-3.5">
+                    <td data-titre className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center shrink-0">
                           <MapPin className="w-4 h-4 text-emerald-500" />
@@ -158,23 +158,23 @@ export default function LieuTable() {
                         <span className="text-sm font-medium text-gray-900 dark:text-white">{lieu.nom}</span>
                       </div>
                     </td>
-                    <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{lieu.ville}</td>
-                    <td className="px-4 py-3.5">
+                    <td data-label="Ville" className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{lieu.ville}</td>
+                    <td data-label="Type" className="px-4 py-3.5">
                       {lieu.type ? (
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
                           {lieuTypeLabel(lieu.type)}
                         </span>
                       ) : <span className="text-xs text-gray-300">—</span>}
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-label="Campagnes" className="px-4 py-3.5">
                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400">
                         {lieu._count?.campagnes ?? 0}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                    <td data-label="Créé le" className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
                       {new Date(lieu.created_at).toLocaleDateString("fr-FR")}
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-actions className="px-4 py-3.5">
                       <div className="flex items-center gap-1.5">
                           {peutModifier && (
                           <button title="Modifier" aria-label="Modifier" onClick={() => { setLieuToEdit(lieu); setIsEditModalOpen(true); }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">

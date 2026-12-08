@@ -268,7 +268,7 @@ export default function TableUser() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full">
+            <table className="min-w-full tableau-cartes">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                   {["Utilisateur", "Rôle", "Email", "Créé le", "Actions"].map(h => (
@@ -281,7 +281,7 @@ export default function TableUser() {
                   const roleCfg = ROLE_CONFIG[u.type_user] ?? { label: u.role_nom || u.type_user, className: "bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400 ring-1 ring-indigo-200 dark:ring-indigo-800" }
                   return (
                     <tr key={u.id_user} className={`hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors ${u.is_active === false ? "opacity-60" : ""}`}>
-                      <td className="px-4 py-3.5">
+                      <td data-titre className="px-4 py-3.5">
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 rounded-full bg-[#d61353]/10 flex items-center justify-center shrink-0">
                             <span className="text-xs font-bold text-[#d61353]">{u.nom?.[0]?.toUpperCase() ?? "?"}</span>
@@ -300,16 +300,16 @@ export default function TableUser() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3.5">
+                      <td data-label="Rôle" className="px-4 py-3.5">
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${roleCfg.className}`}>
                           {roleCfg.label}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{u.email}</td>
-                      <td className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                      <td data-label="Email" className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{u.email}</td>
+                      <td data-label="Créé le" className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
                         {new Date(u.created_at).toLocaleDateString("fr-FR")}
                       </td>
-                      <td className="px-4 py-3.5">
+                      <td data-actions className="px-4 py-3.5">
                         <ActionMenu
                           user={u}
                           onEdit={() => { setSelected(u); setIsEditOpen(true) }}

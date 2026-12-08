@@ -138,7 +138,7 @@ export default function ServiceTable() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full">
+            <table className="min-w-full tableau-cartes">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                   {["Service", "Famille", "Description", "Tarif Sup./j", "Campagnes", "Prestataires", "Créé le", "Actions"].map(h => (
@@ -149,7 +149,7 @@ export default function ServiceTable() {
               <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
                 {services.map((s) => (
                   <tr key={s.id_service} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
-                    <td className="px-4 py-3.5">
+                    <td data-titre className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-lg bg-orange-50 dark:bg-orange-900/20 flex items-center justify-center shrink-0">
                           <Briefcase className="w-4 h-4 text-orange-500" />
@@ -160,29 +160,29 @@ export default function ServiceTable() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-label="Famille" className="px-4 py-3.5">
                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-violet-50 text-violet-700 dark:bg-violet-900/20 dark:text-violet-400">
                         {s.famille || "-"}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 max-w-xs truncate">{s.description || "-"}</td>
-                    <td className="px-4 py-3.5 text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                    <td data-label="Description" className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 max-w-xs truncate">{s.description || "-"}</td>
+                    <td data-label="Tarif Sup./j" className="px-4 py-3.5 text-sm font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">
                       {s.tarif_journalier_superviseur ? `${s.tarif_journalier_superviseur.toLocaleString("fr-FR")} F` : "-"}
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-label="Campagnes" className="px-4 py-3.5">
                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400">
                         {s._count?.campagnes ?? 0}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-label="Prestataires" className="px-4 py-3.5">
                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
                         {s._count?.prestataires ?? 0}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                    <td data-label="Créé le" className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
                       {new Date(s.created_at).toLocaleDateString("fr-FR")}
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-actions className="px-4 py-3.5">
                       <div className="flex items-center gap-1.5">
                           {peutCreer && (
                           <Link href={`/dashboard/services/${s.id_service}`} title="Configurer les rapports" className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-600 transition">

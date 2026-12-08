@@ -152,6 +152,152 @@
   }
 }
 
+/* Fond blanc des cartes dans une couche : les fonds de ligne (sélection, ligne bloquée, inactive…) restent prioritaires */
+@layer components {
+  @media (max-width: 767px) {
+    .tableau-cartes > :is(tbody, tfoot) > tr {
+      @apply bg-white dark:bg-gray-800;
+    }
+  }
+}
+
+/*
+ * Tableaux en cartes sur mobile (< 768 px) : <table className="tableau-cartes">.
+ * Sur chaque <td> :
+ *   data-titre          → en-tête de la carte (pleine largeur)
+ *   data-label="Colonne" → ligne « Colonne ...... valeur »
+ *   data-actions        → boutons en bas de la carte (zones de 44 px)
+ * Hors @layer exprès : doit passer devant les px-4 / py-3 des cellules. Au-dessus de 768 px, rien ne change.
+ */
+@media (max-width: 767px) {
+  .tableau-cartes,
+  .tableau-cartes > tbody,
+  .tableau-cartes > tfoot,
+  .tableau-cartes > :is(tbody, tfoot) > tr,
+  .tableau-cartes > :is(tbody, tfoot) > tr > td {
+    display: block;
+    width: 100%;
+  }
+  .tableau-cartes > thead {
+    display: none;
+  }
+  .tableau-cartes > :is(tbody, tfoot) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.75rem;
+  }
+  .tableau-cartes > tbody + tfoot {
+    padding-top: 0;
+  }
+  .tableau-cartes > :is(tbody, tfoot) > tr > td[data-masque-mobile] {
+    display: none;
+  }
+  .tableau-cartes > :is(tbody, tfoot) > tr {
+    @apply rounded-2xl border border-gray-100 shadow-sm dark:border-gray-700;
+    padding: 0.25rem 1rem;
+  }
+  .tableau-cartes > :is(tbody, tfoot) > tr > td {
+    padding: 0.5rem 0;
+    /* les max-w-[…] / truncate pensés pour les colonnes : en carte, le texte prend la largeur et passe à la ligne */
+    max-width: none;
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .tableau-cartes > :is(tbody, tfoot) > tr > td[data-label] {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    text-align: right;
+  }
+  .tableau-cartes > :is(tbody, tfoot) > tr > td[data-label]::before {
+    content: attr(data-label);
+    @apply text-xs font-medium text-gray-500 dark:text-gray-400;
+    flex-shrink: 0;
+    text-align: left;
+    padding-top: 0.125rem;
+  }
+  .tableau-cartes > :is(tbody, tfoot) > tr > td[data-label] > * {
+    min-width: 0;
+  }
+  /* blocs empilés (badge + précision dessous) : alignés à droite comme les autres valeurs */
+  .tableau-cartes > :is(tbody, tfoot) > tr > td[data-label] > .flex-col {
+    align-items: flex-end;
+  }
+  .tableau-cartes > :is(tbody, tfoot) > tr > td[data-titre] {
+    @apply border-b border-gray-100 dark:border-gray-700;
+    padding: 0.75rem 0;
+  }
+  /* Case à cocher de sélection : en haut à droite de la carte, zone de 44 px.
+     Carte en colonne flex : la cellule titre passe en tête même si ce n'est pas la 1re colonne (ex. « N° » avant). */
+  .tableau-cartes > :is(tbody, tfoot) > tr {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  .tableau-cartes > :is(tbody, tfoot) > tr > td[data-titre] {
+    order: -1;
+  }
+  .tableau-cartes > :is(tbody, tfoot) > tr > td[data-selection] {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.25rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .tableau-cartes > :is(tbody, tfoot) > tr > td[data-selection] input[type="checkbox"] {
+    width: 1.375rem;
+    height: 1.375rem;
+  }
+  .tableau-cartes > :is(tbody, tfoot) > tr:has(> td[data-selection]) > td[data-titre] {
+    padding-right: 2.75rem;
+  }
+  /* Cellules vides (colonnes de remplissage) : rien à afficher dans une carte */
+  .tableau-cartes > :is(tbody, tfoot) > tr > td:empty {
+    display: none;
+  }
+  /* Ligne d'intertitre (ex. un client dans un rapport groupé) : pas une carte */
+  .tableau-cartes > :is(tbody, tfoot) > tr[data-intertitre] {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    padding: 0.75rem 0.25rem 0;
+  }
+  /* Renouvellement affiché sous sa campagne : pas de décalage (marge en style inline), liseré rose à la place */
+  .tableau-cartes > :is(tbody, tfoot) > tr[data-renouvellement] {
+    border-left: 3px solid #d61353;
+  }
+  .tableau-cartes > :is(tbody, tfoot) > tr[data-renouvellement] > td[data-titre] > div {
+    margin-left: 0 !important;
+  }
+  /* Ligne de sous-total / total : carte grisée */
+  .tableau-cartes > :is(tbody, tfoot) > tr[data-total] {
+    @apply bg-gray-100 dark:bg-gray-900/60;
+  }
+  .tableau-cartes > :is(tbody, tfoot) > tr > td[data-actions] {
+    @apply border-t border-gray-100 dark:border-gray-700;
+    padding: 0.5rem 0;
+    text-align: right;
+  }
+  .tableau-cartes > :is(tbody, tfoot) > tr > td[data-actions] > div {
+    justify-content: flex-end;
+  }
+  /* boutons-icônes 44 px ; pas les lignes pleine largeur d'un menu déroulant (w-full) */
+  .tableau-cartes > :is(tbody, tfoot) > tr > td[data-actions] :is(button, a):not(.w-full) {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
 /* Global Link Loading Styles */
 a[data-loading="true"] {
   position: relative;

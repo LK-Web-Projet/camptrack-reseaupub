@@ -232,7 +232,7 @@ export default function DetailLot({ id }: { id: string }) {
       {/* Lignes */}
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full">
+          <table className="min-w-full tableau-cartes">
             <thead>
               <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                 <th className="px-4 py-3 text-right w-12">N°</th>
@@ -247,8 +247,8 @@ export default function DetailLot({ id }: { id: string }) {
             <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50 text-sm">
               {lot.lignes.map((l) => (
                 <tr key={l.id_ligne}>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-400">{l.numero}</td>
-                  <td className="px-4 py-3">
+                  <td data-label="N°" className="px-4 py-3 text-right tabular-nums text-gray-400">{l.numero}</td>
+                  <td data-titre className="px-4 py-3">
                     {l.paiement ? (
                       <Link
                         href={`/prestataires/${l.paiement.affectation.prestataire.id_prestataire}`}
@@ -260,13 +260,13 @@ export default function DetailLot({ id }: { id: string }) {
                       <span className="font-medium text-gray-900 dark:text-white">{l.beneficiaire}</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs text-gray-700 dark:text-gray-300">{l.numero_momo}</td>
-                  <td className="px-4 py-3 text-xs text-gray-600 dark:text-gray-300">{l.nom_compte_momo || "—"}</td>
-                  <td className="px-4 py-3 text-xs text-gray-600 dark:text-gray-300">{LIBELLES_TYPES[l.type_paiement] ?? l.type_paiement}</td>
-                  <td className="px-4 py-3 text-right font-semibold tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
+                  <td data-label="Numéro MoMo" className="px-4 py-3 font-mono text-xs text-gray-700 dark:text-gray-300">{l.numero_momo}</td>
+                  <td data-label="Nom du compte" className="px-4 py-3 text-xs text-gray-600 dark:text-gray-300">{l.nom_compte_momo || "—"}</td>
+                  <td data-label="Type" className="px-4 py-3 text-xs text-gray-600 dark:text-gray-300">{LIBELLES_TYPES[l.type_paiement] ?? l.type_paiement}</td>
+                  <td data-label="Montant" className="px-4 py-3 text-right font-semibold tabular-nums text-gray-900 dark:text-white whitespace-nowrap">
                     {formatMoney(l.montant)}
                   </td>
-                  <td className="px-4 py-3 text-center text-xs text-gray-500 dark:text-gray-400">
+                  <td data-label="Paiement" className="px-4 py-3 text-center text-xs text-gray-500 dark:text-gray-400">
                     {l.paiement ? STATUTS_PAIEMENT[l.paiement.statut] ?? l.paiement.statut : "Supprimé"}
                   </td>
                 </tr>

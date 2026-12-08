@@ -239,7 +239,7 @@ export default function ApiKeysManagementPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-100 dark:divide-gray-700/80 text-left text-xs">
+              <table className="min-w-full tableau-cartes divide-y divide-gray-100 dark:divide-gray-700/80 text-left text-xs">
                 <thead className="bg-gray-50/70 dark:bg-gray-750/50 uppercase font-semibold text-gray-400 tracking-wider">
                   <tr>
                     <th className="px-5 py-3.5">Service / Application</th>
@@ -262,7 +262,7 @@ export default function ApiKeysManagementPage() {
                         className="hover:bg-gray-50/60 dark:hover:bg-gray-750/30 transition-colors"
                       >
                         {/* Nom & Description */}
-                        <td className="px-5 py-4">
+                        <td data-titre className="px-5 py-4">
                           <div className="font-bold text-gray-900 dark:text-white">{k.nom}</div>
                           {k.description && (
                             <div className="text-[11px] text-gray-400 max-w-xs truncate">
@@ -272,15 +272,15 @@ export default function ApiKeysManagementPage() {
                         </td>
 
                         {/* Préfixe */}
-                        <td className="px-5 py-4">
+                        <td data-label="Préfixe" className="px-5 py-4">
                           <span className="font-mono text-xs px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">
                             {k.cle_prefixe}
                           </span>
                         </td>
 
                         {/* Permissions */}
-                        <td className="px-5 py-4">
-                          <div className="flex flex-wrap gap-1 max-w-xs">
+                        <td data-label="Permissions" className="px-5 py-4">
+                          <div className="flex flex-wrap gap-1 max-w-xs max-md:justify-end">
                             {(k.permissions || []).slice(0, 3).map((p) => (
                               <span
                                 key={p}
@@ -298,7 +298,7 @@ export default function ApiKeysManagementPage() {
                         </td>
 
                         {/* Statut avec switch */}
-                        <td className="px-5 py-4">
+                        <td data-label="Statut" className="px-5 py-4">
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
@@ -332,7 +332,7 @@ export default function ApiKeysManagementPage() {
                         </td>
 
                         {/* Dernier appel */}
-                        <td className="px-5 py-4 text-gray-500 dark:text-gray-400">
+                        <td data-label="Dernier appel" className="px-5 py-4 text-gray-500 dark:text-gray-400">
                           {k.dernier_appel ? (
                             <span title={new Date(k.dernier_appel).toLocaleString("fr-FR")}>
                               {new Date(k.dernier_appel).toLocaleDateString("fr-FR", {
@@ -348,12 +348,12 @@ export default function ApiKeysManagementPage() {
                         </td>
 
                         {/* Nb appels */}
-                        <td className="px-5 py-4 font-semibold text-gray-800 dark:text-gray-200">
+                        <td data-label="Appels" className="px-5 py-4 font-semibold text-gray-800 dark:text-gray-200">
                           {k.nb_appels || 0}
                         </td>
 
                         {/* Expiration */}
-                        <td className="px-5 py-4 text-gray-500 dark:text-gray-400">
+                        <td data-label="Expiration" className="px-5 py-4 text-gray-500 dark:text-gray-400">
                           {k.expires_at ? (
                             <span
                               className={isExpired ? "text-amber-500 font-semibold" : undefined}
@@ -366,7 +366,7 @@ export default function ApiKeysManagementPage() {
                         </td>
 
                         {/* Actions */}
-                        <td className="px-5 py-4 text-right">
+                        <td data-actions className="px-5 py-4 text-right">
                           <button
                             type="button"
                             onClick={() => setKeyToDelete(k)}

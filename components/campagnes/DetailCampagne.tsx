@@ -877,7 +877,7 @@ export default function DetailCampagne({ id }: { id: string }) {
             })()}
 
           <div className="overflow-x-auto">
-            <table className="min-w-full">
+            <table className="min-w-full tableau-cartes">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                   {["Prestataire", "Photo", "Matériel EquiTrack", "Assigné le", "Fin", "Statut", "À payer", "Pénalité", "Payé", "Date paiement", "Reste", "Actions"].map(h => (
@@ -918,7 +918,7 @@ export default function DetailCampagne({ id }: { id: string }) {
 
                   return (
                     <tr key={idx} className={`transition-colors ${a.status === "INACTIF" ? "opacity-50 bg-gray-50/80 dark:bg-gray-800/60" : "hover:bg-gray-50/70 dark:hover:bg-gray-700/20"}`}>
-                      <td className="px-4 py-3">
+                      <td data-titre className="px-4 py-3">
                         <div className="flex items-center gap-2.5">
                           <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${a.status === "INACTIF" ? "bg-gray-200 dark:bg-gray-700 text-gray-400" : "bg-[#d61353]/10 text-[#d61353]"}`}>
                             {(a.prestataire?.nom?.[0] ?? "").toUpperCase()}
@@ -941,7 +941,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                         </div>
                       </td>
 
-                      <td className="px-4 py-3">
+                      <td data-label="Photo" className="px-4 py-3">
                         {a.image_affiche ? (
                           <button type="button" onClick={() => { setLightboxUrl(a.image_affiche!); setLightboxPrestataireId(a.prestataire.id_prestataire); }} className="group relative h-10 w-10 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-600 cursor-zoom-in">
                             <img src={a.image_affiche} alt="Affiche" className="h-full w-full object-cover group-hover:opacity-70 transition" />
@@ -953,8 +953,8 @@ export default function DetailCampagne({ id }: { id: string }) {
                         )}
                       </td>
 
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-1 max-w-[180px]">
+                      <td data-label="Matériel EquiTrack" className="px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-1 max-w-[180px] max-md:justify-end">
                           {(a.equipements ?? []).map(eq => (
                             <span
                               key={eq.id_equipement}
@@ -982,13 +982,13 @@ export default function DetailCampagne({ id }: { id: string }) {
                         </div>
                       </td>
 
-                      <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                      <td data-label="Assigné le" className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
                         {a.date_creation ? new Date(a.date_creation).toLocaleDateString("fr-FR") : "—"}
                       </td>
-                      <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                      <td data-label="Fin" className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
                         {a.date_fin ? new Date(a.date_fin).toLocaleDateString("fr-FR") : "—"}
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-label="Statut" className="px-4 py-3">
                         {canGererPrestataires ? (
                           <select
                             value={a.status ?? ""}
@@ -1025,17 +1025,17 @@ export default function DetailCampagne({ id }: { id: string }) {
                           </span>
                         ) : <span className="text-xs text-gray-300">—</span>}
                       </td>
-                      <td className="px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-100 whitespace-nowrap">{hasPaiement ? fmt(paiementBase) : "—"}</td>
-                      <td className="px-4 py-3 text-sm text-red-500 whitespace-nowrap">{hasPaiement ? `-${fmt(penalite)}` : "—"}</td>
-                      <td className="px-4 py-3 text-sm font-medium text-blue-600 dark:text-blue-400 whitespace-nowrap">{hasPaiement ? fmt(totalPaye) : "—"}</td>
-                      <td className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">{paiementDate ? new Date(paiementDate).toLocaleDateString("fr-FR") : "—"}</td>
-                      <td className="px-4 py-3 text-sm font-bold whitespace-nowrap">
+                      <td data-label="À payer" className="px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-100 whitespace-nowrap">{hasPaiement ? fmt(paiementBase) : "—"}</td>
+                      <td data-label="Pénalité" className="px-4 py-3 text-sm text-red-500 whitespace-nowrap">{hasPaiement ? `-${fmt(penalite)}` : "—"}</td>
+                      <td data-label="Payé" className="px-4 py-3 text-sm font-medium text-blue-600 dark:text-blue-400 whitespace-nowrap">{hasPaiement ? fmt(totalPaye) : "—"}</td>
+                      <td data-label="Date paiement" className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">{paiementDate ? new Date(paiementDate).toLocaleDateString("fr-FR") : "—"}</td>
+                      <td data-label="Reste" className="px-4 py-3 text-sm font-bold whitespace-nowrap">
                         {hasPaiement ? (
                           <span className={reste > 0 ? "text-[#d61353]" : "text-emerald-600"}>{fmt(reste)}</span>
                         ) : "—"}
                       </td>
 
-                      <td className="px-4 py-3">
+                      <td data-actions className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
                           {/* Actions masquées pour les prestataires inactifs sauf voir profil */}
                           {a.status !== "INACTIF" && canGererPrestataires && !a.image_affiche && (

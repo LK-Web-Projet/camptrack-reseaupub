@@ -89,7 +89,7 @@ export default function ConfigurationPaiementTable() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full">
+            <table className="min-w-full tableau-cartes">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                   {["Service", "Type de client", "Montant de base", "Montant de pénalité", "Montant de désinstallation", "Actions"].map(h => (
@@ -100,7 +100,7 @@ export default function ConfigurationPaiementTable() {
               <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
                 {filtered.map((c) => (
                   <tr key={c.id_configuration} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
-                    <td className="px-4 py-3.5">
+                    <td data-titre className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
                         <div className="w-8 h-8 rounded-lg bg-orange-50 dark:bg-orange-900/20 flex items-center justify-center shrink-0">
                           <Wallet className="w-4 h-4 text-orange-500" />
@@ -108,21 +108,21 @@ export default function ConfigurationPaiementTable() {
                         <span className="text-sm font-medium text-gray-900 dark:text-white">{c.service.nom}</span>
                       </div>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-label="Type de client" className="px-4 py-3.5">
                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400">
                         {c.type_client}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                    <td data-label="Montant de base" className="px-4 py-3.5 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">
                       {c.montant_base.toLocaleString("fr-FR")} FCFA
                     </td>
-                    <td className="px-4 py-3.5 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                    <td data-label="Montant de pénalité" className="px-4 py-3.5 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">
                       {c.montant_penalite.toLocaleString("fr-FR")} FCFA
                     </td>
-                    <td className="px-4 py-3.5 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                    <td data-label="Montant de désinstallation" className="px-4 py-3.5 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">
                       {c.montant_desinstallation.toLocaleString("fr-FR")} FCFA
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-actions className="px-4 py-3.5">
                       {isAdmin && (
                         <div className="flex items-center gap-1.5">
                           <button title="Modifier" aria-label="Modifier" onClick={() => { setConfigToEdit(c); setIsEditModalOpen(true); }} className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition">

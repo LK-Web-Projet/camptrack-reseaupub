@@ -240,7 +240,7 @@ export default function DysfonctionnementTable() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full">
+            <table className="min-w-full tableau-cartes">
               <thead>
                 <tr className="border-b border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/30">
                   {["Problème", "Service", "Statut", "Priorité", "Date", "Actions"].map(h => (
@@ -251,21 +251,21 @@ export default function DysfonctionnementTable() {
               <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
                 {dysfonctionnements.map((d) => (
                   <tr key={d.id_dysfonctionnement} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
-                    <td className="px-4 py-3.5 max-w-[220px]">
+                    <td data-titre className="px-4 py-3.5 max-w-[220px]">
                       <p className="text-sm font-medium text-gray-900 dark:text-white truncate" title={d.titre}>{d.titre}</p>
                       <p className="text-xs text-gray-400 truncate mt-0.5" title={d.description}>{d.description}</p>
                     </td>
-                    <td className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{d.service?.nom ?? <span className="text-gray-400">—</span>}</td>
-                    <td className="px-4 py-3.5">
+                    <td data-label="Service" className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{d.service?.nom ?? <span className="text-gray-400">—</span>}</td>
+                    <td data-label="Statut" className="px-4 py-3.5">
                       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${STATUT_COLORS[d.statut]}`}>{STATUT_LABELS[d.statut]}</span>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-label="Priorité" className="px-4 py-3.5">
                       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${PRIORITE_COLORS[d.priorite]}`}>{PRIORITE_LABELS[d.priorite]}</span>
                     </td>
-                    <td className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                    <td data-label="Date" className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
                       {new Date(d.date_occurrence).toLocaleDateString("fr-FR")}
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td data-actions className="px-4 py-3.5">
                       <div className="flex items-center gap-1.5">
                         <Link href={`/dysfonctionnements/${d.id_dysfonctionnement}`}>
                           <button title="Voir" aria-label="Voir" className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">

@@ -204,7 +204,7 @@ export default function PaiementDetailModal({
                                 Historique des transactions
                             </h3>
                             <div className="border rounded-xl overflow-hidden shadow-sm">
-                                <table className="w-full text-left text-sm">
+                                <table className="w-full text-left text-sm tableau-cartes">
                                     <thead className="bg-gray-50 dark:bg-gray-800 border-b">
                                         <tr>
                                             <th className="px-4 py-3 font-medium text-gray-500">Date</th>
@@ -221,12 +221,12 @@ export default function PaiementDetailModal({
                                         ) : (
                                             paiement.transactions.map((t) => (
                                                 <tr key={t.id_transaction} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                                                    <td className="px-4 py-3">
+                                                    <td data-titre className="px-4 py-3">
                                                         {format(new Date(t.date_transaction), "dd MMMM yyyy HH:mm", { locale: fr })}
                                                     </td>
-                                                    <td className="px-4 py-3">{t.moyen_paiement || "-"}</td>
-                                                    <td className="px-4 py-3 font-mono text-xs">{t.reference || "-"}</td>
-                                                    <td className="px-4 py-3 text-right font-bold text-green-600">
+                                                    <td data-label="Moyen" className="px-4 py-3">{t.moyen_paiement || "-"}</td>
+                                                    <td data-label="Référence" className="px-4 py-3 font-mono text-xs">{t.reference || "-"}</td>
+                                                    <td data-label="Montant" className="px-4 py-3 text-right font-bold text-green-600">
                                                         {formatMoney(t.montant)}
                                                     </td>
                                                 </tr>
