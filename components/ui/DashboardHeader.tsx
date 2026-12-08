@@ -52,7 +52,7 @@ export default function DashboardHeader({
           onClick={() => {
             if (isMobile) { setOpenMobile(!openMobile); } else { onToggleSidebar(); }
           }}
-          className="flex items-center justify-center w-9 h-9 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition"
+          className="flex items-center justify-center w-11 h-11 md:w-9 md:h-9 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition"
           aria-label="Afficher ou masquer le menu"
         >
           <Menu className="w-5 h-5" />

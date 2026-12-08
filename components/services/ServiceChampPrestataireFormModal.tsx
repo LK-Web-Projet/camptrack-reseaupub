@@ -186,7 +186,7 @@ export default function ServiceChampPrestataireFormModal({ isOpen, onClose, idSe
             <div className="grid grid-cols-2 gap-3 items-end">
               <div>
                 <label className={labelCls}>Ordre d&apos;affichage</label>
-                <input type="number" name="ordre" min={0} value={formik.values.ordre} onChange={formik.handleChange} className={inputCls} />
+                <input type="number" inputMode="numeric" name="ordre" min={0} value={formik.values.ordre} onChange={formik.handleChange} className={inputCls} />
               </div>
               <label className="flex items-center gap-2 h-9 text-sm text-gray-700 dark:text-gray-300">
                 <input type="checkbox" name="obligatoire" checked={formik.values.obligatoire} onChange={formik.handleChange}

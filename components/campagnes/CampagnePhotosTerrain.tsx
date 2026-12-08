@@ -209,7 +209,7 @@ export default function CampagnePhotosTerrain({ campagneId }: { campagneId: stri
                     <button
                       onClick={e => { e.stopPropagation(); setDeleteModal(saisie) }}
                       title="Supprimer cette saisie"
-                      className="absolute top-2 left-2 opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-lg bg-red-500/90 hover:bg-red-600 text-white shadow-sm"
+                      className="absolute top-2 left-2 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity p-1.5 pointer-coarse:p-2 rounded-lg bg-red-500/90 hover:bg-red-600 text-white shadow-sm"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

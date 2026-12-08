@@ -483,7 +483,7 @@ export default function AddMaterielCaseModal({
                                                                     type="button"
                                                                     onClick={() => removeChecklistPhoto(materiel.id_materiel_service)}
                                                                     title="Retirer la photo"
-                                                                    className="absolute inset-0 bg-black/50 text-white opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity"
+                                                                    className="absolute inset-0 bg-black/50 text-white opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity pointer-coarse:inset-auto pointer-coarse:top-0.5 pointer-coarse:right-0.5 pointer-coarse:w-5 pointer-coarse:h-5 pointer-coarse:rounded-full pointer-coarse:bg-red-500 pointer-coarse:opacity-100"
                                                                 >
                                                                     <X size={14} />
                                                                 </button>
@@ -713,7 +713,7 @@ export default function AddMaterielCaseModal({
                                                         <button
                                                             type="button"
                                                             onClick={() => removePhoto(index)}
-                                                            className="absolute top-1 right-1 p-1 bg-red-500 text-white rounded-full shadow-md opacity-0 group-hover:opacity-100 transition-opacity"
+                                                            className="absolute top-1 right-1 p-1 pointer-coarse:p-2 bg-red-500 text-white rounded-full shadow-md opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity"
                                                         >
                                                             <X size={12} />
                                                         </button>

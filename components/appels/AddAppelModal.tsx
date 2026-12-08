@@ -162,7 +162,7 @@ export default function AddAppelModal({ isOpen, onClose, onAddAppel }: AddAppelM
                         <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">
                             <Clock className="w-3.5 h-3.5" /> Durée (minutes)
                         </label>
-                        <input type="number" name="duree_minutes" value={formik.values.duree_minutes} onChange={formik.handleChange} min={0} placeholder="Optionnel" className={fieldClass} />
+                        <input type="number" inputMode="numeric" name="duree_minutes" value={formik.values.duree_minutes} onChange={formik.handleChange} min={0} placeholder="Optionnel" className={fieldClass} />
                     </div>
 
                     {/* Commentaire */}

@@ -107,7 +107,7 @@ export default function EditClientModal({ isOpen, onClose, client, onEditClient 
                   </div>
                   <div>
                     <label className={labelCls}>Contact</label>
-                    <Field name="contact" className={inputCls} />
+                    <Field name="contact" type="tel" inputMode="tel" className={inputCls} />
                   </div>
                 </div>
 

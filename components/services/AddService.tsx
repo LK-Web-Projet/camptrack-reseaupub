@@ -60,7 +60,7 @@ export default function AddService({ isOpen, onClose, onServiceUpdated }: AddSer
             <div>
               <label className={labelCls}>Tarif journalier superviseur (FCFA)</label>
               <input
-                type="number"
+                type="number" inputMode="numeric"
                 min="0"
                 step="500"
                 name="tarif_journalier_superviseur"

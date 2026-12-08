@@ -106,7 +106,7 @@ export default function AddClientModal({ isOpen, onClose, onAddClient }: AddClie
               </div>
               <div>
                 <label className={labelCls}>Contact</label>
-                <input type="text" name="contact" value={formik.values.contact} onChange={formik.handleChange} className={inputCls} />
+                <input type="tel" inputMode="tel" name="contact" value={formik.values.contact} onChange={formik.handleChange} className={inputCls} />
               </div>
             </div>
 

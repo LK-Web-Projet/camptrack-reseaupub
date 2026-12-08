@@ -130,17 +130,17 @@ export default function AddConfigurationPaiement({ isOpen, onClose, onSaved }: A
             </div>
             <div>
               <label className={labelCls}>Montant de base (FCFA) *</label>
-              <input type="number" min={0} name="montant_base" value={formik.values.montant_base} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+              <input type="number" inputMode="numeric" min={0} name="montant_base" value={formik.values.montant_base} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
               {formik.touched.montant_base && formik.errors.montant_base && <p className="text-red-500 text-xs mt-1">{formik.errors.montant_base}</p>}
             </div>
             <div>
               <label className={labelCls}>Montant de pénalité (FCFA)</label>
-              <input type="number" min={0} name="montant_penalite" value={formik.values.montant_penalite} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+              <input type="number" inputMode="numeric" min={0} name="montant_penalite" value={formik.values.montant_penalite} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
               {formik.touched.montant_penalite && formik.errors.montant_penalite && <p className="text-red-500 text-xs mt-1">{formik.errors.montant_penalite}</p>}
             </div>
             <div>
               <label className={labelCls}>Montant de désinstallation (FCFA)</label>
-              <input type="number" min={0} name="montant_desinstallation" value={formik.values.montant_desinstallation} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+              <input type="number" inputMode="numeric" min={0} name="montant_desinstallation" value={formik.values.montant_desinstallation} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
               {formik.touched.montant_desinstallation && formik.errors.montant_desinstallation && <p className="text-red-500 text-xs mt-1">{formik.errors.montant_desinstallation}</p>}
             </div>
           </div>

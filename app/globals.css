@@ -131,6 +131,22 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Supprime l'attente du double-tap sur mobile : le clic répond tout de suite (le zoom à deux doigts reste possible) */
+  a, button, [role="button"], label, summary {
+    touch-action: manipulation;
+  }
+}
+
+/*
+ * Mobile : iOS zoome sur un champ dont le texte fait moins de 16 px.
+ * Règle hors @layer pour passer devant les classes text-xs / text-sm des utilitaires Tailwind.
+ */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }
 
 /* Global Link Loading Styles */

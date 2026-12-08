@@ -265,7 +265,7 @@ export default function AddPaiementTiersModal({
                     <div>
                         <label className="block text-sm font-medium mb-1 text-gray-700 dark:text-gray-300">Montant de base (FCFA)</label>
                         <Input
-                            type="number"
+                            type="number" inputMode="numeric"
                             value={montantBase}
                             onChange={(e) => setMontantBase(e.target.value)}
                             placeholder="Montant du paiement"

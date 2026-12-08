@@ -67,7 +67,7 @@ export default function EditService({ isOpen, onClose, service, onServiceUpdated
             <div>
               <label className={labelCls}>Tarif journalier superviseur (FCFA)</label>
               <input
-                type="number"
+                type="number" inputMode="numeric"
                 min="0"
                 step="500"
                 name="tarif_journalier_superviseur"

@@ -113,7 +113,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
             {(["email", "contact"] as const).map(f => (
               <div key={f}>
                 <label className={labelCls}>{FIELD_LABELS[f]}</label>
-                <input type={f === "email" ? "email" : "text"} name={f} value={formik.values[f]} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                <input type={f === "email" ? "email" : "tel"} inputMode={f === "email" ? "email" : "tel"} name={f} value={formik.values[f]} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
                 {formik.touched[f] && formik.errors[f] && <p className="text-red-500 text-xs mt-1">{formik.errors[f]}</p>}
               </div>
             ))}

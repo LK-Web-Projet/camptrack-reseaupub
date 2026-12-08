@@ -140,7 +140,7 @@ export default function EditUserModal({ isOpen, onClose, onUpdateUser, user }: E
 
             <div>
               <label className={labelCls}>Téléphone</label>
-              <input type="text" name="contact" value={formik.values.contact} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+              <input type="tel" inputMode="tel" name="contact" value={formik.values.contact} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
               {formik.touched.contact && formik.errors.contact && <p className="text-red-500 text-xs mt-1">{formik.errors.contact}</p>}
             </div>
 

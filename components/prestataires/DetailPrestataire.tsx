@@ -313,7 +313,7 @@ export default function DetailPrestataire({ id }: { id: string }) {
               <div key={photo.id_photo} className="relative aspect-square group rounded-xl overflow-hidden border border-gray-100 dark:border-gray-700">
                 <img src={photo.url} alt="Prestataire" className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 cursor-zoom-in" onClick={() => setLightboxUrl(photo.url)} />
                 {canWrite && (
-                  <button type="button" onClick={() => { setPhotoToDelete(photo.id_photo); setDeleteModalOpen(true); }} disabled={loadingDelete} className="absolute top-1 right-1 w-6 h-6 flex items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 transition opacity-0 group-hover:opacity-100">
+                  <button type="button" onClick={() => { setPhotoToDelete(photo.id_photo); setDeleteModalOpen(true); }} disabled={loadingDelete} className="absolute top-1 right-1 w-6 h-6 pointer-coarse:w-8 pointer-coarse:h-8 flex items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 transition opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100">
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}

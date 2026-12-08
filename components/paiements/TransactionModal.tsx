@@ -206,7 +206,7 @@ export default function TransactionModal({
                     <div>
                         <label className="block text-sm font-medium mb-1">Montant (FCFA)</label>
                         <Input
-                            type="number"
+                            type="number" inputMode="numeric"
                             value={montant}
                             onChange={(e) => setMontant(e.target.value)}
                             placeholder={`Max: ${resteAPayer}`}

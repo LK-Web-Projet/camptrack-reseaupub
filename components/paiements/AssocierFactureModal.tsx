@@ -225,7 +225,7 @@ export default function AssocierFactureModal({
                 Montant total facture (FCFA) *
               </label>
               <input
-                type="number"
+                type="number" inputMode="numeric"
                 min="0"
                 step="1"
                 required

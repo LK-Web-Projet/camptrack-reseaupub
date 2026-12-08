@@ -103,13 +103,13 @@ export default function MaterielServiceFormModal({ isOpen, onClose, idService, m
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={labelCls}>Pénalité si dégradé (XOF) *</label>
-                <input type="number" name="montant_penalite" min={0} value={formik.values.montant_penalite}
+                <input type="number" inputMode="numeric" name="montant_penalite" min={0} value={formik.values.montant_penalite}
                   onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
                 {formik.touched.montant_penalite && formik.errors.montant_penalite && <p className="text-red-500 text-xs mt-1">{formik.errors.montant_penalite}</p>}
               </div>
               <div>
                 <label className={labelCls}>Ordre d&apos;affichage</label>
-                <input type="number" name="ordre" min={0} value={formik.values.ordre} onChange={formik.handleChange} className={inputCls} />
+                <input type="number" inputMode="numeric" name="ordre" min={0} value={formik.values.ordre} onChange={formik.handleChange} className={inputCls} />
               </div>
             </div>
             <p className="text-xs text-gray-400 -mt-2">

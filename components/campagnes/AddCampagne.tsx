@@ -322,12 +322,12 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className={labelCls}>Quantité de service</label>
-                    <input type="number" name="quantite_service" value={formik.values.quantite_service} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                    <input type="number" inputMode="numeric" name="quantite_service" value={formik.values.quantite_service} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
                     {formik.touched.quantite_service && formik.errors.quantite_service && <p className={errCls}>{formik.errors.quantite_service}</p>}
                   </div>
                   <div>
                     <label className={labelCls}>Nombre de prestataires</label>
-                    <input type="number" name="nbr_prestataire" value={formik.values.nbr_prestataire} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                    <input type="number" inputMode="numeric" name="nbr_prestataire" value={formik.values.nbr_prestataire} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
                     {formik.touched.nbr_prestataire && formik.errors.nbr_prestataire && <p className={errCls}>{formik.errors.nbr_prestataire}</p>}
                   </div>
                 </div>

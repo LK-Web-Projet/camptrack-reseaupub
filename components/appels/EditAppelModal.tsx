@@ -183,7 +183,7 @@ export default function EditAppelModal({ isOpen, onClose, appel, onEditAppel }: 
                     <div>
                         <label className="block text-sm mb-1 font-medium">Durée (minutes)</label>
                         <input
-                            type="number"
+                            type="number" inputMode="numeric"
                             name="duree_minutes"
                             value={formik.values.duree_minutes}
                             onChange={formik.handleChange}

@@ -14,7 +14,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   return (
     <ProtectedRoute>
       <SidebarProvider>
-        <div className="flex h-screen w-screen overflow-hidden bg-gray-50 dark:bg-gray-900">
+        <div className="flex h-dvh w-full overflow-hidden bg-gray-50 dark:bg-gray-900">
           {/* Sidebar */}
           <div className={`transition-all duration-300 shrink-0 hidden md:block ${isSidebarOpen ? "w-64" : "w-16"}`}>
             <AppSidebar isOpen={isSidebarOpen} />

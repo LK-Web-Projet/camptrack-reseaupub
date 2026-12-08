@@ -5,6 +5,42 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-08 — Mobile first, chantier 1 : corrections générales
+
+**Pourquoi :** n'importe quel utilisateur (pas seulement le terrain) peut ouvrir CampTrack depuis son
+téléphone. Un audit mobile a listé 7 chantiers (corrections générales, modales en volet, tableaux en
+cartes, barre de navigation basse, application installable, détails découpés, hors ligne) ; ordre
+retenu : 1 → 5 → 2 → 3 → 4. Ce chantier 1 corrige ce qui gêne partout, sans refonte d'écran.
+
+- **Zoom iOS** (`app/globals.css`) : sous 768 px, `input`/`select`/`textarea` passent à 16 px (iOS zoome
+  sur un champ < 16 px). Règle **hors `@layer`** exprès : dans une couche, les `text-xs`/`text-sm` des
+  utilitaires Tailwind l'emporteraient. `touch-action: manipulation` sur liens et boutons (plus d'attente
+  du double-tap ; le pincement pour zoomer reste possible).
+- **Hauteur d'écran** (`app/(dashboard)/layout.tsx`) : `h-screen w-screen` → `h-dvh w-full` (la barre
+  d'adresse mobile ne coupe plus le bas ; `w-screen` débordait).
+- **Viewport** (`app/layout.tsx`) : `export const viewport` (largeur écran, `themeColor` #d61353). Zoom
+  manuel non bloqué (accessibilité). `viewportFit: "cover"` volontairement **pas** mis : sans marges
+  `safe-area`, le contenu passerait sous l'encoche en paysage → à faire avec l'application installable.
+- **Claviers** : `type="tel" inputMode="tel"` sur le contact client, prestataire et utilisateur
+  (6 formulaires ; contact client = téléphone uniquement, confirmé). Pas d'`autoComplete="tel"` : on
+  saisit le numéro de quelqu'un d'autre, le téléphone proposerait celui de l'utilisateur.
+  `inputMode="numeric"` sur 24 champs entiers (FCFA, jours, quantités, ordre). Les 4 champs Nombre
+  dynamiques (paramétrés par service) n'ont rien : ils peuvent être décimaux, et la virgule du clavier
+  français est parfois refusée par un `type="number"` sur iOS.
+- **Boutons visibles seulement au survol** (6) : un bouton `opacity-0` reste cliquable, donc sur mobile on
+  pouvait toucher « supprimer » sans le voir. Variante `pointer-coarse:` (écrans tactiles) : toujours
+  visibles et plus grands ; au survol sur ordinateur, inchangé. Photos terrain, photos prestataire,
+  galerie et checklist du matériel (rond rouge « × » sur la vignette de 40 px), `RapportJournalierForm`,
+  `PhotoZone` (ces deux derniers n'étaient visibles qu'à partir de 640 px). La loupe de
+  `DetailCampagne` est laissée (décorative).
+- **Zones à toucher ~44 px sur mobile** : bouton menu de l'en-tête, bouton thème, lignes du menu du
+  tiroir (`sidebar.tsx`, taille `default` : `h-11 md:h-8`), pagination (`max-md:min-h-11 min-w-11`).
+  Laissés aux chantiers suivants : croix de fermeture des modales (69 fichiers, chantier 2), icônes
+  d'action des tableaux (remplacées par les cartes, chantier 3).
+- Vérifié : `next build` OK, ESLint sans erreur, règles `@media (pointer:coarse)` et `max-width:767px`
+  présentes dans le CSS compilé. **Pas encore testé sur un vrai téléphone.**
+
+---
 ## 2026-12-07 — Nouvelle campagne : nom de campagne repris de la proforma
 
 **Pourquoi :** Proforma demande désormais un nom de campagne (et un ou plusieurs services) à la

@@ -234,7 +234,7 @@ export default function PhotoZone({ label, required, multiple = true, previews, 
                 <div key={i} className="relative aspect-square rounded-lg overflow-hidden border border-gray-100 dark:border-gray-600 bg-gray-100 dark:bg-gray-700 group">
                   <img src={p.preview} alt="" className="w-full h-full object-cover" />
                   <button type="button" onClick={() => onRemove(i)}
-                    className="absolute top-1 right-1 p-1 bg-red-500 text-white rounded-full shadow-md opacity-0 group-hover:opacity-100 sm:opacity-100 transition-opacity">
+                    className="absolute top-1 right-1 p-1 pointer-coarse:p-2 bg-red-500 text-white rounded-full shadow-md opacity-0 group-hover:opacity-100 sm:opacity-100 pointer-coarse:opacity-100 transition-opacity">
                     <X size={12} />
                   </button>
                   {multiple && (

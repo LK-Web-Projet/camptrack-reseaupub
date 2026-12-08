@@ -531,7 +531,8 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
             <div>
               <label className="block text-sm font-medium mb-1">Contact *</label>
               <input
-                type="text"
+                type="tel"
+                inputMode="tel"
                 name="contact"
                 value={formik.values.contact}
                 onChange={formik.handleChange}
