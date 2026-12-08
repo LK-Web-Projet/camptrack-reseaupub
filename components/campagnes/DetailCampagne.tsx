@@ -4,11 +4,12 @@ import { formaterDateHeureBenin } from "@/lib/utils/dateHeureBenin";
 import {
   ArrowLeft, Calendar, User, Target, Info, Building, MapPin,
   ClipboardList, Users, Paperclip, PlusCircle, Search, RefreshCw,
-  Link as LinkIcon, Camera, X, ChevronDown, Upload, FileText,
+  Link as LinkIcon, Camera, X, Upload, FileText,
   CheckCircle, Eye, Trash2, ImageIcon, PackageOpen,CircleCheckBig, AlertTriangle,
-  PackagePlus,
+  PackagePlus, MoreHorizontal,
 } from "lucide-react";
 import Link from "next/link";
+import SectionRepliable from "@/components/common/SectionRepliable";
 import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast, ToastContainer } from "react-toastify";
@@ -118,49 +119,6 @@ const InfoRow = ({ icon, label, value }: { icon: React.ReactNode; label: string;
   </div>
 );
 
-function CollapsibleSection({ icon, iconBg, title, badge, action, children }: {
-  icon: React.ReactNode; iconBg: string; title: string;
-  badge?: number; action?: React.ReactNode; children: React.ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => setOpen(v => !v)}
-        onKeyDown={e => { if (e.key === "Enter" || e.key === " ") setOpen(v => !v); }}
-        className="flex items-center justify-between px-5 py-4 cursor-pointer select-none transition-colors hover:bg-gray-50/50 dark:hover:bg-gray-700/20"
-      >
-        {/* Partie gauche : icône + titre + badge */}
-        <div className="flex items-center gap-3 min-w-0">
-          <div className={`w-8 h-8 rounded-lg ${iconBg} flex items-center justify-center shrink-0`}>{icon}</div>
-          <h2 className="text-sm font-bold text-gray-800 dark:text-white truncate">{title}</h2>
-          {badge !== undefined && (
-            <span className="text-xs font-semibold text-gray-400 bg-gray-100 dark:bg-gray-700 px-2 py-0.5 rounded-full shrink-0">{badge}</span>
-          )}
-        </div>
-
-        {/* Partie droite : action (stopPropagation isolé) + chevron (propagation normale) */}
-        <div className="flex items-center gap-2 shrink-0">
-          {action && (
-            <div onClick={e => e.stopPropagation()}>
-              {action}
-            </div>
-          )}
-          <ChevronDown className={`w-4 h-4 text-gray-400 transition-transform duration-200 shrink-0 ${open ? "rotate-180" : ""}`} />
-        </div>
-      </div>
-
-      {open && (
-        <div className="border-t border-gray-100 dark:border-gray-700">
-          {children}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function DetailCampagne({ id }: { id: string }) {
   const { apiClient, user, hasPermission, peutModifierCampagne, peutAgirSurCampagne } = useAuth();
   const confirmer = useConfirm();
@@ -187,6 +145,8 @@ export default function DetailCampagne({ id }: { id: string }) {
   // Prestataires sélectionnés ayant un incident GRAVE en cours — non-null = dialogue d'avertissement affiché.
   const [graveWarningList, setGraveWarningList] = useState<PrestataireListItem[] | null>(null);
   const [isRenewModalOpen, setIsRenewModalOpen] = useState(false);
+  // Mobile : téléchargements secondaires (Photos, Excel, Rapport global) repliés derrière « Plus »
+  const [plusOuvert, setPlusOuvert] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [prestataires, setPrestataires] = useState<PrestataireListItem[]>([]);
   const [selectedPrestataires, setSelectedPrestataires] = useState<string[]>([]);
@@ -562,7 +522,7 @@ export default function DetailCampagne({ id }: { id: string }) {
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <Link href="/dashboard/campagnes" className="flex items-center justify-center w-9 h-9 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0">
+            <Link href="/dashboard/campagnes" aria-label="Retour aux campagnes" className="flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0">
               <ArrowLeft className="w-4 h-4" />
             </Link>
             <div className="min-w-0">
@@ -584,21 +544,37 @@ export default function DetailCampagne({ id }: { id: string }) {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <DownloadPhotosButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
-            <DownloadExcelButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
+            {/* Sur ordinateur, ces enveloppes sont transparentes (contents) ; sur mobile, elles forment
+                le panneau « Plus » sous la ligne principale, boutons en pleine largeur. */}
+            <div className={`contents ${plusOuvert ? "max-sm:flex" : "max-sm:hidden"} max-sm:order-last max-sm:w-full max-sm:flex-col max-sm:gap-2 max-sm:[&_button]:w-full max-sm:[&_button]:justify-center`}>
+              <DownloadPhotosButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
+              <DownloadExcelButton campagneNom={campagne.nom_campagne || "campagne"} affectations={campagne.affectations || []} />
+            </div>
             <DownloadReportButton campagneId={id} campagneName={campagne.nom_campagne || "campagne"} apiClient={apiClient} />
             {/* Rapport global (campagne + tous ses renouvellements) : sur la campagne d'origine
                 uniquement, pour les services sans véhicule */}
             {!campagne.id_campagne_parent && (campagne._count?.renouvellements ?? 0) > 0 && campagne.service?.necessite_vehicule === false && (
-              <DownloadReportButton global campagneId={id} campagneName={campagne.nom_campagne || "campagne"} apiClient={apiClient} />
+              <div className={`contents ${plusOuvert ? "max-sm:flex" : "max-sm:hidden"} max-sm:order-last max-sm:w-full max-sm:flex-col max-sm:[&_button]:w-full max-sm:[&_button]:justify-center`}>
+                <DownloadReportButton global campagneId={id} campagneName={campagne.nom_campagne || "campagne"} apiClient={apiClient} />
+              </div>
             )}
             {/* Renouvellement accessible à l'ADMIN et au superviseur assigné */}
             {["TERMINEE", "EN_COURS", "PLANIFIEE"].includes(campagne.status || "") && canRenouveler && (
-              <button onClick={() => setIsRenewModalOpen(true)} className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-4 h-9 rounded-lg text-sm font-medium transition shadow-sm">
+              <button onClick={() => setIsRenewModalOpen(true)} className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-3 sm:px-4 h-9 rounded-lg text-sm font-medium transition shadow-sm">
                 <RefreshCw className="w-4 h-4" />
                 Renouveler
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setPlusOuvert((v) => !v)}
+              aria-expanded={plusOuvert}
+              aria-label="Autres téléchargements"
+              title="Autres téléchargements"
+              className={`sm:hidden flex items-center justify-center w-9 h-9 rounded-lg border text-gray-600 dark:text-gray-300 ${plusOuvert ? "border-[#d61353] bg-[#d61353]/10 text-[#d61353]" : "border-gray-200 dark:border-gray-600"}`}
+            >
+              <MoreHorizontal className="w-5 h-5" />
+            </button>
           </div>
         </div>
       </div>
@@ -635,10 +611,11 @@ export default function DetailCampagne({ id }: { id: string }) {
         deleteEndpoint={`/api/campagnes/${id}/cover`}
         canEdit={peutModifierCampagne(campagne.id_superviseur)}
         onCoverUpdated={(newUrl) => setCampagne((prev) => (prev ? { ...prev, image_couverture: newUrl } : null))}
+        repliableSurMobile
       />
 
       {/* Infos + Stats — collapsible */}
-      <CollapsibleSection
+      <SectionRepliable
         icon={<Info className="w-4 h-4 text-gray-500 dark:text-gray-400" />}
         iconBg="bg-gray-100 dark:bg-gray-700"
         title="Informations générales"
@@ -693,11 +670,11 @@ export default function DetailCampagne({ id }: { id: string }) {
             </div>
           </div>
         </div>
-      </CollapsibleSection>
+      </SectionRepliable>
 
       {/* Fichiers — collapsible, uniquement pour les campagnes originales (pas les renouvellements) */}
       {!estRenouvellement && (
-        <CollapsibleSection
+        <SectionRepliable
           icon={<FileText className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
           iconBg="bg-violet-50 dark:bg-violet-900/20"
           title="Fichiers"
@@ -741,11 +718,11 @@ export default function DetailCampagne({ id }: { id: string }) {
               <p className="text-sm text-gray-400">Aucun fichier associé</p>
             </div>
           )}
-        </CollapsibleSection>
+        </SectionRepliable>
       )}
 
       {/* Album Photos — collapsible */}
-      <CollapsibleSection
+      <SectionRepliable
         icon={<Camera className="w-4 h-4 text-sky-600 dark:text-sky-400" />}
         iconBg="bg-sky-50 dark:bg-sky-900/20"
         title="Album photos"
@@ -774,22 +751,22 @@ export default function DetailCampagne({ id }: { id: string }) {
             <p className="text-sm text-gray-400">{"Aucune photo d'affichage"}</p>
           </div>
         )}
-      </CollapsibleSection>
+      </SectionRepliable>
 
       {/* Photos Terrain — visible selon rôle et uniquement pour les campagnes originales (pas les renouvellements) */}
       {canSeePhotosTerrain && !estRenouvellement && (
-        <CollapsibleSection
+        <SectionRepliable
           icon={<Camera className="w-4 h-4 text-[#d61353]" />}
           iconBg="bg-[#d61353]/10"
           title="Photos terrain"
         >
           <CampagnePhotosTerrain campagneId={id} />
-        </CollapsibleSection>
+        </SectionRepliable>
       )}
 
       {/* Rapports journaliers — services à déploiement multi-jours (ex: vélos publicitaires) */}
       {showRapportsJournaliers && (
-        <CollapsibleSection
+        <SectionRepliable
           icon={<ClipboardList className="w-4 h-4 text-[#d61353]" />}
           iconBg="bg-[#d61353]/10"
           title="Rapports journaliers"
@@ -802,11 +779,11 @@ export default function DetailCampagne({ id }: { id: string }) {
             nomService={campagne.service!.nom ?? ""}
             imageCouverture={campagne.image_couverture || campagne.service?.image_couverture}
           />
-        </CollapsibleSection>
+        </SectionRepliable>
       )}
 
       {/* Prestataires assignés — collapsible */}
-      <CollapsibleSection
+      <SectionRepliable
         icon={<Users className="w-4 h-4 text-[#d61353]" />}
         iconBg="bg-[#d61353]/10"
         title="Prestataires assignés"
@@ -1126,7 +1103,7 @@ export default function DetailCampagne({ id }: { id: string }) {
            <p className="text-sm text-gray-400">Aucun prestataire assigné</p>
          </div>
         )}
-      </CollapsibleSection>
+      </SectionRepliable>
 
       {/* Modal Upload Fichier */}
       {isUploadDialogOpen && (

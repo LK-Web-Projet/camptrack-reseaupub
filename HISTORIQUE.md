@@ -5,6 +5,27 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-08 — Mobile first, chantier 6 : écrans de détail raccourcis sur mobile
+
+**Pourquoi :** sur téléphone, le détail d'une campagne commençait par 2 à 3 lignes de boutons puis une
+image de couverture d'un écran entier ; le détail d'un prestataire empilait 9 blocs sans repli.
+
+- **Volet repliable commun** `components/common/SectionRepliable.tsx` : mode « toujours » (l'ancien
+  `CollapsibleSection` local de `DetailCampagne`, même comportement, contenu monté seulement à
+  l'ouverture) et mode « mobile » (repliable sous 768 px, toujours ouvert sur ordinateur). Titre sur 2
+  lignes au lieu d'être coupé sur mobile.
+- **Détail d'une campagne (mobile)** : en-tête sur une ligne (« Rapport client », « Renouveler », « ⋯ ») ;
+  « ⋯ » déroule Photos, Excel et Rapport global en pleine largeur. Bouton retour 44 px. **Image de
+  couverture repliée** (option `repliableSurMobile` de `CoverImageManager`, activée seulement ici : la
+  fiche Service ne change pas).
+- **Détail d'un prestataire (mobile)** : l'en-tête et « Informations » restent ouverts ; Photos, Champs
+  additionnels, MoMo, Documents, Affectations, Incidents, Dommages sont fermés, avec un compteur ; l'alerte
+  « N expiré(s) » des documents reste visible section fermée. Boutons d'action réduits à leur icône
+  (libellé lu par les lecteurs d'écran) pour que les titres tiennent. Ordinateur : tout reste ouvert
+  (choix de l'utilisateur).
+- Vérifié : `next build`, ESLint, captures à 390 et 1100 px. **Pas testé sur un vrai téléphone.**
+
+---
 ## 2026-12-08 — Mobile first, chantier 4 : barre de navigation en bas de l'écran
 
 **Pourquoi :** sur téléphone, changer de page demandait d'ouvrir le tiroir du menu en haut à gauche,
