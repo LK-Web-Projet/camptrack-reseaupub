@@ -32,6 +32,8 @@ model User {
   dysfonctionnements_modifies Dysfonctionnement[]    @relation("DysfonctModificateur")
   notifications               Notification[]
   photos_terrain              PhotoTerrain[]
+  photos_capturees            PhotoCapturee[]        @relation("CaptureAuteur")
+  photos_capturees_traitees   PhotoCapturee[]        @relation("CaptureTraiteur")
   rapports_journaliers        rapports_journaliers[]
   paiements_superviseur       PaiementSuperviseur[]  @relation("UserPaiementsSuperviseur")
   role_id                     String?
@@ -260,6 +262,7 @@ model Campagne {
   fichiers             FichierCampagne[]
   dommages             MaterielsCase[]
   photos_terrain       PhotoTerrain[]
+  photos_capturees     PhotoCapturee[]
   affectations         PrestataireCampagne[]
   rapports_journaliers rapports_journaliers[]
   videos               Video[]
@@ -743,6 +746,58 @@ model PhotoTerrain {
   @@index([date_prise])
   @@index([created_at])
   @@map("photos_terrain")
+}
+
+// Boîte de réception de l'écran « Capture » : le superviseur choisit la campagne et le type, puis
+// photographie, sans rien remplir d'autre. Chaque photo attend ici d'être traitée (par un humain,
+// puis par l'agent IA) : rangée dans le bon processus (photo terrain, affiche, vérification…),
+// proposée à la validation, ou rejetée. Une ligne = une photo.
+model PhotoCapturee {
+  id_capture    String        @id @default(cuid())
+  id_campagne   String
+  id_auteur     String
+  type          TypeCapture
+  url           String
+  // Moment de la prise de vue (horloge du téléphone), distinct de l'arrivée sur le serveur (created_at)
+  date_prise    DateTime      @default(now())
+  latitude      Float?
+  longitude     Float?
+  // Précision de la position, en mètres, telle que donnée par le téléphone
+  precision_gps Float?
+  commentaire   String?
+  statut        StatutCapture @default(EN_ATTENTE)
+  // Remplis au traitement (étapes suivantes) : ce que l'agent propose, sa confiance (0 à 1), qui a
+  // traité la photo et quand
+  proposition   Json?
+  confiance     Float?
+  id_traiteur   String?
+  traitee_le    DateTime?
+  created_at    DateTime      @default(now())
+  updated_at    DateTime      @updatedAt
+  campagne      Campagne      @relation(fields: [id_campagne], references: [id_campagne])
+  auteur        User          @relation("CaptureAuteur", fields: [id_auteur], references: [id_user])
+  traiteur      User?         @relation("CaptureTraiteur", fields: [id_traiteur], references: [id_user])
+
+  @@index([statut, created_at])
+  @@index([id_campagne])
+  @@index([id_auteur])
+  @@map("photos_capturees")
+}
+
+enum TypeCapture {
+  PHOTO_TERRAIN
+  AFFICHE_PRESTATAIRE
+  VERIFICATION_MATERIEL
+  ARRET_RAPPORT
+  INCIDENT
+  AUTRE
+}
+
+enum StatutCapture {
+  EN_ATTENTE
+  A_VERIFIER
+  TRAITEE
+  REJETEE
 }
 
 model Dysfonctionnement {

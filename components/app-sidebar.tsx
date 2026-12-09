@@ -20,6 +20,7 @@ import {
   ShieldCheck,
   KeyRound,
   Bot,
+  Aperture,
 } from "lucide-react"
 
 import {
@@ -64,6 +65,14 @@ const NAV_ITEMS: NavItem[] = [
     url: "__DASHBOARD__",
     permission: "page.dashboard",
     roles: ["ADMIN", "CONTROLEUR", "OPERATIONNEL", "EQUIPE", "COMPTABLE"],
+  },
+  {
+    // Écran de prise de photos du superviseur (sa page d'accueil quand il en a le droit)
+    title: "Capture",
+    icon: Aperture,
+    url: "/capture",
+    permission: "page.capture",
+    roles: ["SUPERVISEUR_CAMPAGNE"],
   },
   {
     title: "Utilisateurs",

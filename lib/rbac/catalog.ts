@@ -29,6 +29,7 @@ export const PERMISSION_MODULES = [
   { id: "lieux", label: "Lieux" },
   { id: "videos", label: "Vidéos" },
   { id: "photos_terrain", label: "Photos terrain & Rapports journaliers" },
+  { id: "captures", label: "Capture photo" },
   { id: "paiements", label: "Paiements" },
   { id: "desinstallation", label: "Désinstallation" },
   { id: "appels", label: "Appels" },
@@ -48,6 +49,7 @@ export const PERMISSIONS_CATALOG: PermissionDefinition[] = [
   { code: "page.lieux", nom: "Accès à la page Lieux", module: "navigation", type: "PAGE" },
   { code: "page.videos", nom: "Accès à la page Vidéos", module: "navigation", type: "PAGE" },
   { code: "page.photos_terrain", nom: "Accès à la page Photos terrain", module: "navigation", type: "PAGE" },
+  { code: "page.capture", nom: "Accès à l'écran Capture (page d'accueil du superviseur)", module: "navigation", type: "PAGE" },
   { code: "page.paiements", nom: "Accès à la page Paiements", module: "navigation", type: "PAGE" },
   { code: "page.configurations_paiement", nom: "Accès à la page Config. Paiements", module: "navigation", type: "PAGE", is_sensitive: true },
   { code: "page.desinstallation", nom: "Accès à la page Désinstallation", module: "navigation", type: "PAGE" },
@@ -118,6 +120,10 @@ export const PERMISSIONS_CATALOG: PermissionDefinition[] = [
   { code: "rapports_journaliers.ecriture", nom: "Saisir un rapport journalier", module: "photos_terrain", type: "ACTION" },
   { code: "rapports_journaliers.modification", nom: "Modifier un rapport journalier", module: "photos_terrain", type: "ACTION" },
   { code: "rapports_journaliers.rapports", nom: "Générer les synthèses journalières", module: "photos_terrain", type: "ACTION" },
+
+  // --- Capture photo (boîte de réception traitée ensuite par un humain ou l'agent IA) ---
+  { code: "captures.lecture", nom: "Consulter les photos capturées", module: "captures", type: "ACTION" },
+  { code: "captures.ecriture", nom: "Prendre des photos depuis l'écran Capture", module: "captures", type: "ACTION" },
 
   // --- Paiements ---
   // Chaque action qui fait sortir de l'argent ou qui modifie une pièce comptable a son propre droit,
@@ -240,6 +246,9 @@ export const DEFAULT_ROLES: DefaultRoleDefinition[] = [
       "page.dysfonctionnements",
       "page.documentation",
       "page.photos_terrain",
+      "page.capture",
+      "captures.lecture",
+      "captures.ecriture",
       "clients.lecture",
       "campagnes.lecture",
       "campagnes.modification",

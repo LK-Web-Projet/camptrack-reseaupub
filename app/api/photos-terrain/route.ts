@@ -4,7 +4,7 @@ import { requireRoles } from '@/lib/middleware/authMiddleware'
 import { handleApiError } from '@/lib/utils/errorHandler'
 import { ROLES } from '@/lib/permissions'
 import { photoTerrainCreateSchema, photoTerrainFilterSchema } from '@/lib/validation/photoTerrainSchemas'
-import { estRestreintASesCampagnes, filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes"
+import { estRestreintASesCampagnes, filtreCampagnesVisibles, refusEcritureCampagne } from "@/lib/rbac/perimetreCampagnes"
 import { bornesJourBenin } from "@/lib/utils/dateHeureBenin"
 
 interface JoiSchema<T = unknown> {
@@ -96,6 +96,11 @@ export async function POST(req: Request) {
     }
     const { id_campagne, lieu_nom, lieu_ville, objet, date_prise, urls,
             url_photo_lieu, typologie, nombre_panneaux, public_cible } = v.data as PostData
+
+    // Superviseur (rôle restreint) : écriture seulement sur la campagne qu'il supervise actuellement,
+    // comme pour les autres saisies de terrain (vérifications, affiches).
+    const refus = await refusEcritureCampagne(authResult.user, id_campagne)
+    if (refus) return refus
 
     // Une saisie = UN enregistrement avec toutes les URLs
     const saisie = await prisma.photoTerrain.create({

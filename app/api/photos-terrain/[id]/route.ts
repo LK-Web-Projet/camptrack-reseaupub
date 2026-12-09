@@ -4,6 +4,7 @@ import { requireRoles } from '@/lib/middleware/authMiddleware'
 import { handleApiError } from '@/lib/utils/errorHandler'
 import { ROLES } from '@/lib/permissions'
 import { photoTerrainUpdateSchema } from '@/lib/validation/photoTerrainSchemas'
+import { refusEcritureCampagne } from '@/lib/rbac/perimetreCampagnes'
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -23,6 +24,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const body = await req.json()
     const { error, value } = photoTerrainUpdateSchema.validate(body, { abortEarly: false })
     if (error) return NextResponse.json({ message: error.details.map((d: any) => d.message).join(', ') }, { status: 400 })
+
+    // Déplacer la saisie vers une autre campagne : mêmes règles qu'à la création (superviseur =
+    // seulement la campagne qu'il supervise actuellement).
+    if (value.id_campagne !== undefined && value.id_campagne !== saisie.id_campagne) {
+      const refus = await refusEcritureCampagne(authResult.user, value.id_campagne)
+      if (refus) return refus
+    }
 
     const updated = await prisma.photoTerrain.update({
       where: { id_saisie: id },

@@ -16,4 +16,17 @@ describe('pages et permissions', () => {
     expect(pageAccueil('EQUIPE', (c) => c === 'page.lieux')).toBe('/dashboard/lieux');
     expect(pageAccueil('EQUIPE', () => false)).toBe('/aucun-acces');
   });
+
+  it("envoie le superviseur sur l'écran Capture s'il a le droit de l'ouvrir", () => {
+    expect(pageAccueil('SUPERVISEUR_CAMPAGNE', () => true)).toBe('/capture');
+    expect(pageAccueil('SUPERVISEUR_CAMPAGNE', (c) => c === 'captures.ecriture')).toBe('/capture');
+  });
+
+  it('garde les campagnes comme accueil du superviseur sans le droit Capture', () => {
+    expect(pageAccueil('SUPERVISEUR_CAMPAGNE', (c) => c === 'page.campagnes')).toBe('/dashboard/campagnes');
+  });
+
+  it("n'envoie pas les autres profils sur l'écran Capture", () => {
+    expect(pageAccueil('COMPTABLE', () => true)).toBe('/paiements');
+  });
 });

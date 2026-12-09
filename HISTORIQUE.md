@@ -5,6 +5,50 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-09 — Écran « Capture » (étape 1 de l'agent IA photos) + faille des photos terrain
+
+**Pourquoi :** la direction veut qu'un agent IA fasse le travail de saisie après les photos. Le
+superviseur ne doit plus que photographier : il choisit la campagne et le type, prend les photos, et
+le reste (ranger la photo dans le bon processus, affectation, vérification) sera fait plus tard par le
+bureau puis par l'agent. Cette étape pose la boîte de réception ; rien n'est encore traité
+automatiquement.
+
+- **Faille corrigée (photos terrain)** : `POST /api/photos-terrain` ne vérifiait que la permission, pas
+  la campagne. Un superviseur pouvait enregistrer des photos sur la campagne d'un autre, et
+  `PATCH /api/photos-terrain/[id]` permettait d'y déplacer une saisie. Les deux appliquent maintenant la
+  règle des autres saisies de terrain (rôle restreint = seulement la campagne qu'il supervise
+  actuellement), via le nouveau `refusEcritureCampagne()` de `lib/rbac/perimetreCampagnes.ts`, pour les
+  routes dont l'id de campagne est dans le corps de la requête.
+- **Table `photos_capturees`** (migration `20261209130042_ajout_photos_capturees`, ajout seul) : une
+  ligne par photo, avec campagne, auteur, type (`TypeCapture` : photo terrain, affiche d'un prestataire,
+  vérification du matériel, arrêt du rapport, incident, autre), URL, date de prise de vue, GPS,
+  statut (`StatutCapture` : EN_ATTENTE, A_VERIFIER, TRAITEE, REJETEE). Les champs `proposition`,
+  `confiance`, `id_traiteur` et `traitee_le` sont prévus pour les étapes suivantes (traitement par le
+  bureau puis par l'agent) et restent vides pour l'instant.
+- **API** : `POST /api/captures` (UNE photo par appel, pour qu'une coupure de réseau ne fasse perdre que
+  la photo en cours ; contenu réel vérifié, HEIC converti en JPEG, campagne annulée refusée),
+  `GET /api/captures` (superviseur = ses campagnes, `auteur=moi` = ses envois) et
+  `GET /api/captures/campagnes`. Campagnes proposées : non annulées, commencées au plus tard aujourd'hui
+  (heure du Bénin) et terminées depuis 7 jours au plus, pour les photos de fin de mission. Une date de
+  prise de vue future ou de plus de 30 jours est remplacée par l'heure du serveur
+  (`lib/business/captureRegles.ts`).
+- **Écran `/capture`** (`components/capture/CapturePage.tsx`) : campagne (liste native du téléphone),
+  type (6 gros boutons), puis « Prendre une photo » ou « Depuis la galerie ». Chaque photo est
+  compressée (1600 px) puis envoyée aussitôt, avec un état par photo (en cours, envoyée, échec +
+  « Réessayer »). La dernière campagne et le dernier type sont retenus sur le téléphone. Le GPS est
+  joint quand le téléphone le donne. Le fil « Mes derniers envois » montre le statut de traitement.
+- **Page d'accueil du superviseur** : `/capture` quand il a le droit de l'ouvrir
+  (`ACCUEIL_PRIORITAIRE` dans `lib/rbac/pagePermissions.ts`), sinon les campagnes comme avant. Lien
+  « Capture » dans le menu et en premier raccourci de la barre mobile.
+- **Droits** : `page.capture`, `captures.lecture`, `captures.ecriture` (module « Capture photo »).
+  Donnés au rôle Superviseur par défaut seulement pour une base neuve : **sur une base existante,
+  l'admin doit les cocher** (Rôles & Droits). Sans eux, rien ne change pour les superviseurs.
+- **Pas fait** : le hors-ligne. Une photo non envoyée est perdue si on quitte l'écran ; un message le
+  dit à l'utilisateur.
+- Vérifié : `tsc`, ESLint sur les fichiers touchés (aucun nouvel avertissement), 357 tests,
+  `next build`. **Pas testé sur un vrai téléphone ni contre une base** : migration pas encore appliquée.
+
+---
 ## 2026-12-08 — Mobile first, chantier 7a : compression des photos avant envoi
 
 **Pourquoi :** sur 10 écrans d'envoi de photos, 8 envoyaient la photo d'origine (3 à 6 Mo depuis un

@@ -1,0 +1,137 @@
+import { NextRequest, NextResponse } from "next/server";
+import { Prisma, StatutCapture, TypeCapture } from "@prisma/client";
+import { v4 as uuidv4 } from "uuid";
+import { prisma } from "@/lib/prisma";
+import { uploadToCloudinary } from "@/lib/cloudinary";
+import { requireRoles } from "@/lib/middleware/authMiddleware";
+import { ROLES } from "@/lib/permissions";
+import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { formatAccepte, FORMATS_IMAGE } from "@/lib/utils/uploadValidation";
+import { estRestreintASesCampagnes, filtreCampagnesVisibles, refusEcritureCampagne } from "@/lib/rbac/perimetreCampagnes";
+import { captureCreateSchema, captureFilterSchema } from "@/lib/validation/captureSchemas";
+import { datePriseRetenue } from "@/lib/business/captureRegles";
+
+const MAX_SIZE = 10 * 1024 * 1024; // 10 Mo
+
+/** Nombre facultatif d'un formulaire multipart ("" ou absent → null). */
+function nombreOuNull(valeur: unknown): number | null {
+  if (valeur === undefined || valeur === null || valeur === "") return null;
+  const n = Number(valeur);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Écran Capture : envoi d'UNE photo (le téléphone envoie les photos une par une, pour qu'une
+ * coupure de réseau ne fasse perdre que la photo en cours). La photo entre dans la boîte de
+ * réception avec le statut EN_ATTENTE ; elle sera rangée plus tard par un humain ou l'agent IA.
+ */
+export async function POST(request: NextRequest) {
+  try {
+    const authCheck = await requireRoles(request, ROLES.captures.ecriture);
+    if (!authCheck.ok) return authCheck.response;
+
+    const formData = await request.formData();
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) {
+      throw new AppError("Aucune photo n'a été fournie", 400);
+    }
+    if (file.size > MAX_SIZE) {
+      throw new AppError("La photo ne doit pas dépasser 10 Mo", 400);
+    }
+
+    const champs: Record<string, unknown> = {};
+    for (const cle of ["id_campagne", "type", "date_prise", "latitude", "longitude", "precision_gps", "commentaire"]) {
+      const valeur = formData.get(cle);
+      if (typeof valeur === "string") champs[cle] = valeur;
+    }
+    const { error, value } = captureCreateSchema.validate(champs, { abortEarly: false });
+    if (error) throw new AppError(error.details.map((d) => d.message).join(", "), 400);
+
+    // Superviseur : seulement la campagne qu'il supervise actuellement
+    const refus = await refusEcritureCampagne(authCheck.user, value.id_campagne);
+    if (refus) return refus;
+
+    const campagne = await prisma.campagne.findUnique({
+      where: { id_campagne: value.id_campagne },
+      select: { status: true },
+    });
+    if (campagne?.status === "ANNULEE") {
+      throw new AppError("Cette campagne est annulée : impossible d'y ajouter des photos", 400);
+    }
+
+    // Contenu réel vérifié (le type déclaré par le téléphone ne suffit pas)
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const format = formatAccepte(buffer, FORMATS_IMAGE);
+    if (!format) {
+      throw new AppError("Le fichier doit être une photo (JPEG, PNG, WebP, GIF ou HEIC)", 400);
+    }
+    // HEIC (iPhone) converti en JPEG : lisible partout, y compris par l'agent IA et les PDF
+    const url = await uploadToCloudinary(buffer, "captures", uuidv4(), "image", format === "heic" ? "jpg" : undefined);
+
+    const latitude = nombreOuNull(value.latitude);
+    const longitude = nombreOuNull(value.longitude);
+    const capture = await prisma.photoCapturee.create({
+      data: {
+        id_campagne: value.id_campagne,
+        id_auteur: authCheck.user.id_user,
+        type: value.type as TypeCapture,
+        url,
+        date_prise: datePriseRetenue(value.date_prise),
+        // Une position n'a de sens que complète
+        latitude: latitude !== null && longitude !== null ? latitude : null,
+        longitude: latitude !== null && longitude !== null ? longitude : null,
+        precision_gps: latitude !== null && longitude !== null ? nombreOuNull(value.precision_gps) : null,
+        commentaire: value.commentaire ? value.commentaire : null,
+      },
+      select: { id_capture: true, url: true, type: true, statut: true, date_prise: true, created_at: true },
+    });
+
+    return NextResponse.json({ message: "Photo envoyée", capture }, { status: 201 });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+/**
+ * Liste des photos de la boîte de réception. Un superviseur ne voit que celles de ses campagnes ;
+ * `auteur=moi` limite à ses propres envois (fil de l'écran Capture).
+ */
+export async function GET(request: NextRequest) {
+  try {
+    const authCheck = await requireRoles(request, ROLES.captures.lecture);
+    if (!authCheck.ok) return authCheck.response;
+
+    const { searchParams } = new URL(request.url);
+    const { error, value } = captureFilterSchema.validate(Object.fromEntries(searchParams.entries()), {
+      abortEarly: false,
+    });
+    if (error) throw new AppError(error.details.map((d) => d.message).join(", "), 400);
+
+    const where: Prisma.PhotoCaptureeWhereInput = {};
+    if (value.statut) where.statut = value.statut as StatutCapture;
+    if (value.type) where.type = value.type as TypeCapture;
+    if (value.id_campagne) where.id_campagne = value.id_campagne;
+    if (value.auteur === "moi") where.id_auteur = authCheck.user.id_user;
+    if (estRestreintASesCampagnes(authCheck.user)) where.campagne = filtreCampagnesVisibles(authCheck.user);
+
+    const page: number = value.page;
+    const limit: number = value.limit;
+    const [captures, total] = await Promise.all([
+      prisma.photoCapturee.findMany({
+        where,
+        include: {
+          campagne: { select: { id_campagne: true, nom_campagne: true, numero_campagne: true } },
+          auteur: { select: { id_user: true, nom: true, prenom: true } },
+        },
+        orderBy: { created_at: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      prisma.photoCapturee.count({ where }),
+    ]);
+
+    return NextResponse.json({ captures, total, page, totalPages: Math.ceil(total / limit) });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}

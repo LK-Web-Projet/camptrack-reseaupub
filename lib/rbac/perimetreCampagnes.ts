@@ -11,6 +11,7 @@
  * suffisent.
  */
 import { Prisma, StatutPaiement } from "@prisma/client";
+import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
 interface UtilisateurAuth {
@@ -60,4 +61,28 @@ export async function peutVoirCampagne(user: UtilisateurAuth | null | undefined,
         select: { id_campagne: true },
     });
     return !!trouvee;
+}
+
+/**
+ * Écriture sur une campagne dont l'id vient du corps de la requête (routes sans `[id]` dans l'URL,
+ * où requireCampagneEcriture ne peut pas être appelé avant la lecture du corps).
+ * Renvoie la réponse d'erreur à retourner, ou `null` si l'écriture est permise :
+ * campagne inexistante → 404 ; rôle restreint qui n'en est pas le superviseur actuel → 403.
+ */
+export async function refusEcritureCampagne(
+    user: UtilisateurAuth | null | undefined,
+    idCampagne: string
+): Promise<NextResponse | null> {
+    const campagne = await prisma.campagne.findUnique({
+        where: { id_campagne: idCampagne },
+        select: { id_superviseur: true },
+    });
+    if (!campagne) return NextResponse.json({ message: "Campagne non trouvée" }, { status: 404 });
+    if (estRestreintASesCampagnes(user) && campagne.id_superviseur !== user?.id_user) {
+        return NextResponse.json(
+            { message: "Accès refusé - Vous n'êtes pas le superviseur de cette campagne" },
+            { status: 403 }
+        );
+    }
+    return null;
 }
