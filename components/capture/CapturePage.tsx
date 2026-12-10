@@ -1,16 +1,27 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
-import { AlertCircle, Camera, Check, Images, Loader2, MapPin, RotateCcw } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { AlertCircle, ArrowLeft, Camera, Check, Images, Loader2, MapPin, RotateCcw, UserRound } from "lucide-react"
 import { toast } from "react-toastify"
 import { useAuth } from "@/app/context/AuthContext"
 import { compressImage, COMPRESSION_PHOTO } from "@/components/shared/PhotoZone"
-import { TYPES_CAPTURE, type CodeTypeCapture } from "@/lib/business/captureRegles"
+import {
+  TYPES_AVEC_PRESTATAIRE,
+  TYPES_CAPTURE,
+  TYPES_UNE_FOIS_PAR_CAMPAGNE,
+  type CodeTypeCapture,
+} from "@/lib/business/captureRegles"
 
 /**
- * Écran « Capture » : page d'accueil du superviseur. Il choisit la campagne et le type de photo,
- * puis photographie ; chaque photo part aussitôt dans la boîte de réception (photos_capturees),
- * où elle sera rangée plus tard par le bureau ou l'agent IA. Aucun autre champ à remplir.
+ * Écran « Capture » : page d'accueil du superviseur, en étapes (une à la fois, « Retour » pour revenir) :
+ *  1. la campagne ;
+ *  2. le type de photo ;
+ *  3. pour l'affiche, la vérification et l'incident : les prestataires affectés. Toucher un prestataire
+ *     ouvre l'appareil photo ; une fois la photo envoyée, il passe de « Reste à faire » à « Déjà faits »
+ *     (affiche et vérification, faites une fois par campagne). Pour les autres types : l'appareil photo
+ *     directement.
+ * Chaque photo part aussitôt dans la boîte de réception (photos_capturees), où le bureau ou l'agent IA
+ * la range ensuite. Aucun autre champ à remplir.
  */
 
 interface CampagneCapture {
@@ -23,13 +34,20 @@ interface CampagneCapture {
   service: { nom: string } | null
 }
 
-interface CaptureRecente {
+interface PrestataireAffecte {
+  id_prestataire: string
+  nom: string
+  prenom: string
+  plaque: string | null
+  photo: string | null
+  fait: { url: string | null; statut: string } | null
+}
+
+interface CaptureEnvoyee {
   id_capture: string
   url: string
-  type: CodeTypeCapture
   statut: "EN_ATTENTE" | "A_VERIFIER" | "TRAITEE" | "REJETEE"
-  created_at: string
-  campagne: { nom_campagne: string } | null
+  prestataire: { id_prestataire: string; nom: string; prenom: string } | null
 }
 
 interface Envoi {
@@ -39,6 +57,7 @@ interface Envoi {
   datePrise: string
   idCampagne: string
   type: CodeTypeCapture
+  idPrestataire: string | null
   etat: "envoi" | "ok" | "echec"
   message?: string
 }
@@ -49,17 +68,18 @@ interface Position {
   precision: number
 }
 
-// Derniers choix, retrouvés à la prochaine ouverture (même campagne toute la journée, en général)
+// Dernière campagne, retrouvée à la prochaine ouverture (même campagne toute la journée, en général)
 const CLE_CAMPAGNE = "capture.derniereCampagne"
-const CLE_TYPE = "capture.dernierType"
 
 const LIBELLE_TYPE: Record<string, string> = Object.fromEntries(TYPES_CAPTURE.map((t) => [t.code, t.libelle]))
 
-const STATUTS: Record<CaptureRecente["statut"], { libelle: string; classe: string }> = {
+const STATUTS: Record<string, { libelle: string; classe: string }> = {
   EN_ATTENTE: { libelle: "En attente", classe: "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200" },
   A_VERIFIER: { libelle: "À vérifier", classe: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200" },
   TRAITEE: { libelle: "Traitée", classe: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200" },
   REJETEE: { libelle: "Rejetée", classe: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200" },
+  SAISIE: { libelle: "Déjà saisie", classe: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200" },
+  ENVOYEE: { libelle: "Envoyée", classe: "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200" },
 }
 
 const LABEL_CLASS = "block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2"
@@ -87,24 +107,77 @@ function ecrireMemoire(cle: string, valeur: string) {
   }
 }
 
+/** Date de la photo d'origine (la compression crée un nouveau fichier daté de maintenant). */
+function dateDePrise(fichier: File): string {
+  return (fichier.lastModified ? new Date(fichier.lastModified) : new Date()).toISOString()
+}
+
+/** Photo envoyée, le nom du prestataire écrit dessus et son statut de traitement en haut. */
+function VignettePhoto({ url, nom, statut, lien }: { url: string | null; nom: string; statut: string; lien?: boolean }) {
+  const etat = STATUTS[statut] ?? STATUTS.ENVOYEE
+  const image = (
+    <span className="relative block w-full aspect-square overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-700">
+      {url ? (
+        // eslint-disable-next-line @next/next/no-img-element -- photo Cloudinary ou aperçu local
+        <img src={url} alt={nom} loading="lazy" className="w-full h-full object-cover" />
+      ) : (
+        <span className="w-full h-full flex items-center justify-center">
+          <UserRound className="w-10 h-10 text-gray-400" />
+        </span>
+      )}
+      <span className={`absolute top-1 left-1 rounded px-1.5 py-0.5 text-xs font-medium ${etat.classe}`}>{etat.libelle}</span>
+      <span className="absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-xs font-semibold text-white truncate">{nom}</span>
+    </span>
+  )
+  return lien && url ? (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="block">{image}</a>
+  ) : (
+    image
+  )
+}
+
+/** Photo de profil ronde, ou silhouette quand le prestataire n'en a pas. */
+function Avatar({ url, taille }: { url: string | null; taille: "petit" | "grand" }) {
+  const dim = taille === "grand" ? "w-16 h-16" : "w-12 h-12"
+  if (url) {
+    // eslint-disable-next-line @next/next/no-img-element -- photo de profil Cloudinary
+    return <img src={url} alt="" loading="lazy" className={`${dim} rounded-full object-cover`} />
+  }
+  return (
+    <span className={`${dim} rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center`}>
+      <UserRound className="w-7 h-7 text-gray-400" />
+    </span>
+  )
+}
+
 export default function CapturePage() {
   const { apiClient } = useAuth()
 
   const [campagnes, setCampagnes] = useState<CampagneCapture[] | null>(null)
   const [erreurCampagnes, setErreurCampagnes] = useState(false)
-  const [idCampagne, setIdCampagne] = useState<string>("")
+  const [idCampagne, setIdCampagne] = useState("")
   const [type, setType] = useState<CodeTypeCapture | null>(null)
+  // Prestataires de l'étape 3, gardés avec leur clé « campagne|type » pour ne jamais afficher ceux
+  // d'une autre étape pendant un rechargement
+  const [liste, setListe] = useState<{ cle: string; prestataires: PrestataireAffecte[] } | null>(null)
+  const [rechargementListe, setRechargementListe] = useState(0)
+  // Photos envoyées pendant cette visite, affichées dans « Déjà faits » sans attendre le serveur
+  const [faitsLocaux, setFaitsLocaux] = useState<Record<string, string>>({})
+  const [utiliserGalerie, setUtiliserGalerie] = useState(false)
   const [envois, setEnvois] = useState<Envoi[]>([])
-  const [recents, setRecents] = useState<CaptureRecente[]>([])
+  // Mes photos déjà envoyées pour la campagne et le type choisis (étape 3 seulement)
+  const [envoyees, setEnvoyees] = useState<{ cle: string; captures: CaptureEnvoyee[] } | null>(null)
   const [position, setPosition] = useState<Position | null>(null)
   const [gpsRefuse, setGpsRefuse] = useState(false)
 
   const inputCameraRef = useRef<HTMLInputElement>(null)
   const inputGalerieRef = useRef<HTMLInputElement>(null)
+  // Prestataire visé par la prochaine photo (fixé au toucher de sa carte, juste avant l'appareil photo)
+  const prestataireCibleRef = useRef<string | null>(null)
   const positionRef = useRef<Position | null>(null)
   const apercusRef = useRef<string[]>([])
 
-  // Campagnes proposées + derniers choix mémorisés
+  // Campagnes proposées + dernière campagne mémorisée
   useEffect(() => {
     let actif = true
     apiClient("/api/captures/campagnes")
@@ -112,13 +185,13 @@ export default function CapturePage() {
         if (!res.ok) throw new Error()
         const data = await res.json()
         if (!actif) return
-        const liste: CampagneCapture[] = data.campagnes ?? []
-        setCampagnes(liste)
+        const listeCampagnes: CampagneCapture[] = data.campagnes ?? []
+        setCampagnes(listeCampagnes)
         const memoire = lireMemoire(CLE_CAMPAGNE)
-        const choix = liste.find((c) => c.id_campagne === memoire) ?? (liste.length === 1 ? liste[0] : undefined)
+        const choix =
+          listeCampagnes.find((c) => c.id_campagne === memoire) ??
+          (listeCampagnes.length === 1 ? listeCampagnes[0] : undefined)
         if (choix) setIdCampagne(choix.id_campagne)
-        const typeMemoire = lireMemoire(CLE_TYPE)
-        if (typeMemoire && TYPES_CAPTURE.some((t) => t.code === typeMemoire)) setType(typeMemoire as CodeTypeCapture)
       })
       .catch(() => {
         if (actif) setErreurCampagnes(true)
@@ -127,6 +200,30 @@ export default function CapturePage() {
       actif = false
     }
   }, [apiClient])
+
+  const avecPrestataires = type !== null && TYPES_AVEC_PRESTATAIRE.includes(type)
+  const uneFoisParCampagne = type !== null && TYPES_UNE_FOIS_PAR_CAMPAGNE.includes(type)
+  const cleListe = `${idCampagne}|${type ?? ""}`
+
+  // Prestataires de l'étape 3 (rechargés après chaque photo envoyée, pour suivre aussi les collègues)
+  useEffect(() => {
+    if (!idCampagne || !type || !TYPES_AVEC_PRESTATAIRE.includes(type)) return
+    let actif = true
+    const cle = `${idCampagne}|${type}`
+    const params = new URLSearchParams({ id_campagne: idCampagne, type })
+    apiClient(`/api/captures/prestataires?${params}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error()
+        const data = await res.json()
+        if (actif) setListe({ cle, prestataires: data.prestataires ?? [] })
+      })
+      .catch(() => {
+        if (actif) setListe({ cle, prestataires: [] })
+      })
+    return () => {
+      actif = false
+    }
+  }, [apiClient, idCampagne, type, rechargementListe])
 
   // Position GPS suivie tant que l'écran est ouvert : jointe à chaque photo si le téléphone la donne
   useEffect(() => {
@@ -152,35 +249,28 @@ export default function CapturePage() {
     return () => apercus.forEach((url) => URL.revokeObjectURL(url))
   }, [])
 
-  // Fil « mes derniers envois » : un confort, une erreur de chargement ne bloque pas la capture
-  const lireRecents = useCallback(async (): Promise<CaptureRecente[] | null> => {
-    try {
-      const res = await apiClient("/api/captures?auteur=moi&limit=12")
-      if (!res.ok) return null
-      const data = await res.json()
-      return data.captures ?? []
-    } catch {
-      return null
-    }
-  }, [apiClient])
-
-  const chargerRecents = useCallback(async () => {
-    const liste = await lireRecents()
-    if (liste) setRecents(liste)
-  }, [lireRecents])
-
+  // Mes photos envoyées pour cette campagne et ce type (rechargées après chaque envoi)
   useEffect(() => {
+    if (!idCampagne || !type) return
     let actif = true
-    lireRecents().then((liste) => {
-      if (actif && liste) setRecents(liste)
-    })
+    const cle = `${idCampagne}|${type}`
+    const params = new URLSearchParams({ id_campagne: idCampagne, type, auteur: "moi", limit: "60" })
+    apiClient(`/api/captures?${params}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error()
+        const data = await res.json()
+        if (actif) setEnvoyees({ cle, captures: data.captures ?? [] })
+      })
+      .catch(() => {
+        if (actif) setEnvoyees({ cle, captures: [] })
+      })
     return () => {
       actif = false
     }
-  }, [lireRecents])
+  }, [apiClient, idCampagne, type, rechargementListe])
 
   const majEnvoi = (id: string, modif: Partial<Envoi>) =>
-    setEnvois((liste) => liste.map((e) => (e.id === id ? { ...e, ...modif } : e)))
+    setEnvois((l) => l.map((e) => (e.id === id ? { ...e, ...modif } : e)))
 
   const envoyer = async (envoi: Envoi): Promise<boolean> => {
     majEnvoi(envoi.id, { etat: "envoi", message: undefined })
@@ -188,6 +278,7 @@ export default function CapturePage() {
     formData.append("file", envoi.fichier)
     formData.append("id_campagne", envoi.idCampagne)
     formData.append("type", envoi.type)
+    if (envoi.idPrestataire) formData.append("id_prestataire", envoi.idPrestataire)
     formData.append("date_prise", envoi.datePrise)
     const pos = positionRef.current
     if (pos) {
@@ -203,6 +294,9 @@ export default function CapturePage() {
         return false
       }
       majEnvoi(envoi.id, { etat: "ok" })
+      if (envoi.idPrestataire) {
+        setFaitsLocaux((f) => ({ ...f, [`${envoi.idCampagne}|${envoi.type}|${envoi.idPrestataire}`]: envoi.apercu }))
+      }
       return true
     } catch {
       majEnvoi(envoi.id, { etat: "echec", message: "Pas de connexion" })
@@ -210,16 +304,16 @@ export default function CapturePage() {
     }
   }
 
-  const ajouterPhotos = async (fichiers: File[]) => {
+  const ajouterPhotos = async (fichiers: File[], idPrestataire: string | null) => {
     if (!idCampagne || !type || fichiers.length === 0) return
-    // Campagne et type figés au moment de la prise : changer de choix pendant l'envoi ne déplace rien
+    // Campagne, type et prestataire figés au moment de la prise : revenir en arrière pendant l'envoi
+    // ne déplace rien
     const campagneChoisie = idCampagne
     const typeChoisi = type
     let reussies = 0
     // Une par une : une coupure de réseau ne fait perdre que la photo en cours
     for (const original of fichiers) {
-      // Date de la photo d'origine (la compression crée un nouveau fichier daté de maintenant)
-      const datePrise = new Date(original.lastModified || Date.now()).toISOString()
+      const datePrise = dateDePrise(original)
       let fichier: File
       try {
         fichier = await compressImage(original, COMPRESSION_PHOTO.maxDim, COMPRESSION_PHOTO.quality)
@@ -236,14 +330,15 @@ export default function CapturePage() {
         datePrise,
         idCampagne: campagneChoisie,
         type: typeChoisi,
+        idPrestataire,
         etat: "envoi",
       }
-      setEnvois((liste) => [envoi, ...liste])
+      setEnvois((l) => [envoi, ...l])
       if (await envoyer(envoi)) reussies++
     }
     if (reussies > 0) {
       toast.success(reussies === 1 ? "Photo envoyée" : `${reussies} photos envoyées`)
-      chargerRecents()
+      setRechargementListe((n) => n + 1)
     }
   }
 
@@ -251,22 +346,38 @@ export default function CapturePage() {
     const fichiers = Array.from(e.target.files ?? [])
     // Remis à zéro pour pouvoir reprendre la même photo
     e.target.value = ""
-    ajouterPhotos(fichiers)
+    ajouterPhotos(fichiers, prestataireCibleRef.current)
+  }
+
+  /** Ouvre l'appareil photo (ou la galerie) pour ce prestataire, ou sans prestataire. */
+  const photographier = (idPrestataire: string | null, galerie = utiliserGalerie) => {
+    prestataireCibleRef.current = idPrestataire
+    ;(galerie ? inputGalerieRef : inputCameraRef).current?.click()
   }
 
   const choisirCampagne = (id: string) => {
     setIdCampagne(id)
+    setType(null)
     if (id) ecrireMemoire(CLE_CAMPAGNE, id)
   }
 
-  const choisirType = (code: CodeTypeCapture) => {
-    setType(code)
-    ecrireMemoire(CLE_TYPE, code)
-  }
-
   const campagne = campagnes?.find((c) => c.id_campagne === idCampagne)
-  const pret = Boolean(campagne && type)
-  const enCours = envois.filter((e) => e.etat === "envoi").length
+  const prestataires = liste && liste.cle === cleListe ? liste.prestataires : null
+  const faitDe = (p: PrestataireAffecte): { url: string | null; statut: string } | null => {
+    const local = faitsLocaux[`${cleListe}|${p.id_prestataire}`]
+    if (p.fait) return p.fait
+    return local ? { url: local, statut: "ENVOYEE" } : null
+  }
+  const resteAFaire = prestataires?.filter((p) => !uneFoisParCampagne || !faitDe(p)) ?? []
+  const dejaFaits = uneFoisParCampagne ? prestataires?.filter((p) => faitDe(p)) ?? [] : []
+  const enCoursPour = (id: string) =>
+    envois.some((e) => e.idPrestataire === id && e.idCampagne === idCampagne && e.type === type && e.etat === "envoi")
+  // Envois en cours ou en échec de cette étape (les réussis apparaissent dans les photos envoyées)
+  const envoisEtape = envois.filter((e) => e.idCampagne === idCampagne && e.type === type && e.etat !== "ok")
+  const photosEnvoyees = envoyees && envoyees.cle === cleListe ? envoyees.captures : []
+  // Affiche / vérification : les photos rattachées à un prestataire sont déjà dans « Déjà faits »
+  const autresPhotos = uneFoisParCampagne ? photosEnvoyees.filter((c) => !c.prestataire) : photosEnvoyees
+  const etape = !campagne ? 1 : !type ? 2 : 3
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-3 sm:p-4 lg:p-6">
@@ -276,174 +387,302 @@ export default function CapturePage() {
           <div className="w-10 h-10 rounded-xl bg-[#d61353]/10 flex items-center justify-center shrink-0">
             <Camera className="w-5 h-5 text-[#d61353]" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h1 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white">Capture</h1>
             <p className="text-xs text-gray-500 dark:text-gray-400">
-              Choisissez la campagne et le type, puis photographiez. Le reste est fait au bureau.
+              {etape === 1 && "Choisissez la campagne."}
+              {etape === 2 && "Choisissez le type de photo."}
+              {etape === 3 && (avecPrestataires ? "Touchez un prestataire pour le photographier." : "Photographiez.")}
             </p>
           </div>
         </div>
 
-        {/* 1. Campagne */}
-        <div className={CARTE_CLASS}>
-          <label htmlFor="capture-campagne" className={LABEL_CLASS}>1. Campagne</label>
-          {erreurCampagnes ? (
-            <p className="text-sm text-red-600 dark:text-red-400">Impossible de charger vos campagnes. Vérifiez la connexion puis rouvrez l&apos;écran.</p>
-          ) : campagnes === null ? (
-            <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Chargement…</p>
-          ) : campagnes.length === 0 ? (
-            <p className="text-sm text-gray-600 dark:text-gray-300">Aucune campagne en cours ne vous est attribuée.</p>
-          ) : (
-            <>
-              <select
-                id="capture-campagne"
-                value={idCampagne}
-                onChange={(e) => choisirCampagne(e.target.value)}
-                className="w-full min-h-11 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 text-base text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/40"
-              >
-                <option value="">Choisir une campagne…</option>
-                {campagnes.map((c) => (
-                  <option key={c.id_campagne} value={c.id_campagne}>
-                    {c.numero_campagne ? `${c.numero_campagne} · ` : ""}{c.nom_campagne}
-                  </option>
-                ))}
-              </select>
-              {campagne && (
-                <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                  {[campagne.client?.entreprise, campagne.service?.nom].filter(Boolean).join(" · ")}
-                  {" · jusqu'au "}
-                  {new Date(campagne.date_fin).toLocaleDateString("fr-FR", { timeZone: "Africa/Porto-Novo" })}
-                </p>
-              )}
-            </>
-          )}
-        </div>
-
-        {/* 2. Type de photo */}
-        <div className={CARTE_CLASS}>
-          <span className={LABEL_CLASS}>2. Type de photo</span>
-          <div className="grid grid-cols-2 gap-2">
-            {TYPES_CAPTURE.map((t) => (
-              <button
-                key={t.code}
-                type="button"
-                onClick={() => choisirType(t.code)}
-                aria-pressed={type === t.code}
-                className={`min-h-11 rounded-lg border px-3 py-2 text-sm font-medium text-left transition-colors ${
-                  type === t.code
-                    ? "border-[#d61353] bg-[#d61353] text-white"
-                    : "border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"
-                }`}
-              >
-                {t.libelle}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* 3. Photographier */}
-        <div className={CARTE_CLASS}>
-          <span className={LABEL_CLASS}>3. Photographier</span>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={!pret}
-              onClick={() => inputCameraRef.current?.click()}
-              className="min-h-14 rounded-xl bg-[#d61353] text-white font-semibold flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              <Camera className="w-5 h-5" /> Prendre une photo
-            </button>
-            <button
-              type="button"
-              disabled={!pret}
-              onClick={() => inputGalerieRef.current?.click()}
-              className="min-h-14 rounded-xl border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 font-medium flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              <Images className="w-5 h-5" /> Depuis la galerie
-            </button>
-          </div>
-          <input ref={inputCameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={surChoixFichiers} />
-          <input ref={inputGalerieRef} type="file" accept="image/*" multiple className="sr-only" onChange={surChoixFichiers} />
-
-          {!pret && (
-            <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">Choisissez d&apos;abord la campagne et le type de photo.</p>
-          )}
-          <p className="mt-2 flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-            <MapPin className="w-3.5 h-3.5 shrink-0" />
-            {position
-              ? `Position GPS jointe aux photos (à ${Math.round(position.precision)} m près)`
-              : gpsRefuse
-                ? "Position refusée : les photos partent sans position GPS"
-                : "Recherche de la position GPS…"}
-          </p>
-        </div>
-
-        {/* Envois de cette session */}
-        {envois.length > 0 && (
+        {/* Étape 1 : campagne */}
+        {etape === 1 && (
           <div className={CARTE_CLASS}>
-            <span className={LABEL_CLASS}>
-              Envois {enCours > 0 ? `· ${enCours} en cours` : ""}
-            </span>
-            <ul className="space-y-2">
-              {envois.map((e) => (
-                <li key={e.id} className="flex items-center gap-3">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- aperçu local (blob:) */}
-                  <img src={e.apercu} alt="" className="w-14 h-14 rounded-lg object-cover shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm text-gray-900 dark:text-white truncate">{LIBELLE_TYPE[e.type]}</p>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
-                      {campagnes?.find((c) => c.id_campagne === e.idCampagne)?.nom_campagne}
-                    </p>
-                    {e.etat === "echec" && <p className="text-xs text-red-600 dark:text-red-400">{e.message}</p>}
-                  </div>
-                  {e.etat === "envoi" && <Loader2 className="w-5 h-5 animate-spin text-gray-400 shrink-0" aria-label="Envoi en cours" />}
-                  {e.etat === "ok" && <Check className="w-5 h-5 text-green-600 shrink-0" aria-label="Envoyée" />}
-                  {e.etat === "echec" && (
+            <span className={LABEL_CLASS}>Campagne</span>
+            {erreurCampagnes ? (
+              <p className="text-sm text-red-600 dark:text-red-400">
+                Impossible de charger vos campagnes. Vérifiez la connexion puis rouvrez l&apos;écran.
+              </p>
+            ) : campagnes === null ? (
+              <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Chargement…</p>
+            ) : campagnes.length === 0 ? (
+              <p className="text-sm text-gray-600 dark:text-gray-300">Aucune campagne en cours ne vous est attribuée.</p>
+            ) : (
+              <ul className="space-y-2">
+                {campagnes.map((c) => (
+                  <li key={c.id_campagne}>
                     <button
                       type="button"
-                      onClick={async () => {
-                        if (await envoyer(e)) {
-                          toast.success("Photo envoyée")
-                          chargerRecents()
-                        }
-                      }}
-                      className="min-h-11 px-3 rounded-lg border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-sm flex items-center gap-1 shrink-0"
+                      onClick={() => choisirCampagne(c.id_campagne)}
+                      className="w-full min-h-14 rounded-xl border border-gray-200 dark:border-gray-600 px-3 py-2 text-left hover:bg-gray-50 dark:hover:bg-gray-700"
                     >
-                      <RotateCcw className="w-4 h-4" /> Réessayer
+                      <span className="block text-sm font-semibold text-gray-900 dark:text-white">
+                        {c.numero_campagne ? `${c.numero_campagne} · ` : ""}{c.nom_campagne}
+                      </span>
+                      <span className="block text-xs text-gray-500 dark:text-gray-400">
+                        {[c.client?.entreprise, c.service?.nom].filter(Boolean).join(" · ")}
+                        {" · jusqu'au "}
+                        {new Date(c.date_fin).toLocaleDateString("fr-FR", { timeZone: "Africa/Porto-Novo" })}
+                      </span>
                     </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {envois.some((e) => e.etat === "echec") && (
-              <p className="mt-3 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                Les photos non envoyées sont perdues si vous quittez cet écran : réessayez une fois le réseau revenu.
-              </p>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         )}
 
-        {/* Derniers envois enregistrés */}
-        {recents.length > 0 && (
+        {/* Fil d'Ariane avec retour (étapes 2 et 3) */}
+        {etape >= 2 && campagne && (
+          <button
+            type="button"
+            onClick={() => (etape === 3 ? setType(null) : choisirCampagne(""))}
+            className="w-full min-h-11 flex items-center gap-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-sm px-3 text-left"
+          >
+            <ArrowLeft className="w-5 h-5 text-[#d61353] shrink-0" />
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-gray-900 dark:text-white truncate">
+                {etape === 3 && type ? `${LIBELLE_TYPE[type]} · ` : ""}{campagne.nom_campagne}
+              </span>
+              <span className="block text-xs text-gray-500 dark:text-gray-400">
+                {etape === 3 ? "Retour au choix du type" : "Changer de campagne"}
+              </span>
+            </span>
+          </button>
+        )}
+
+        {/* Étape 2 : type de photo */}
+        {etape === 2 && (
           <div className={CARTE_CLASS}>
-            <span className={LABEL_CLASS}>Mes derniers envois</span>
-            <ul className="grid grid-cols-3 gap-2">
-              {recents.map((r) => (
-                <li key={r.id_capture} className="space-y-1">
-                  <a href={r.url} target="_blank" rel="noopener noreferrer" className="block">
-                    {/* eslint-disable-next-line @next/next/no-img-element -- image Cloudinary, taille variable */}
-                    <img src={r.url} alt={LIBELLE_TYPE[r.type]} loading="lazy" className="w-full aspect-square rounded-lg object-cover" />
-                  </a>
-                  <span className={`inline-block rounded px-1.5 py-0.5 text-xs font-medium ${STATUTS[r.statut].classe}`}>
-                    {STATUTS[r.statut].libelle}
-                  </span>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{LIBELLE_TYPE[r.type]}</p>
-                </li>
+            <span className={LABEL_CLASS}>Type de photo</span>
+            <div className="grid grid-cols-2 gap-2">
+              {TYPES_CAPTURE.map((t) => (
+                <button
+                  key={t.code}
+                  type="button"
+                  onClick={() => setType(t.code)}
+                  className="min-h-14 rounded-xl border border-gray-200 dark:border-gray-600 px-3 py-2 text-sm font-medium text-left text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-700"
+                >
+                  {t.libelle}
+                </button>
               ))}
-            </ul>
+            </div>
           </div>
         )}
+
+        {/* Étape 3 : photographier */}
+        {etape === 3 && type && (
+          <>
+            {avecPrestataires ? (
+              <>
+                {/* Reste à faire */}
+                <div className={CARTE_CLASS}>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className={`${LABEL_CLASS} mb-0`}>{uneFoisParCampagne ? "Reste à faire" : "Prestataires"}</span>
+                    {prestataires && uneFoisParCampagne && (
+                      <span className="text-sm font-semibold text-gray-900 dark:text-white">
+                        {resteAFaire.length} / {prestataires.length}
+                      </span>
+                    )}
+                  </div>
+                  {prestataires === null ? (
+                    <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Chargement…</p>
+                  ) : prestataires.length === 0 ? (
+                    <p className="text-sm text-gray-500 dark:text-gray-400">Aucun prestataire affecté à cette campagne.</p>
+                  ) : resteAFaire.length === 0 ? (
+                    <p className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400">
+                      <Check className="w-5 h-5" /> Tous les prestataires sont faits.
+                    </p>
+                  ) : (
+                    <ul className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                      {resteAFaire.map((p) => {
+                        const enCours = enCoursPour(p.id_prestataire)
+                        return (
+                          <li key={p.id_prestataire}>
+                            <button
+                              type="button"
+                              disabled={enCours}
+                              onClick={() => photographier(p.id_prestataire)}
+                              className="w-full rounded-xl border border-gray-200 dark:border-gray-600 p-2 flex flex-col items-center gap-1 text-center hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-60"
+                            >
+                              <span className="relative">
+                                <Avatar url={p.photo} taille="grand" />
+                                {enCours && (
+                                  <span className="absolute inset-0 rounded-full bg-white/70 dark:bg-gray-900/70 flex items-center justify-center">
+                                    <Loader2 className="w-6 h-6 animate-spin text-[#d61353]" />
+                                  </span>
+                                )}
+                              </span>
+                              <span className="w-full text-xs font-medium text-gray-900 dark:text-white line-clamp-2">
+                                {p.prenom} {p.nom}
+                              </span>
+                              {p.plaque && <span className="w-full text-xs text-gray-500 dark:text-gray-400 truncate">{p.plaque}</span>}
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 min-h-11">
+                      <input
+                        type="checkbox"
+                        checked={utiliserGalerie}
+                        onChange={(e) => setUtiliserGalerie(e.target.checked)}
+                        className="size-4 accent-[#d61353]"
+                      />
+                      Prendre dans la galerie
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => photographier(null)}
+                      className="min-h-11 px-3 rounded-lg border border-gray-200 dark:border-gray-600 text-xs text-gray-700 dark:text-gray-200"
+                    >
+                      Photo sans prestataire
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className={CARTE_CLASS}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => photographier(null, false)}
+                    className="min-h-14 rounded-xl bg-[#d61353] text-white font-semibold flex items-center justify-center gap-2"
+                  >
+                    <Camera className="w-5 h-5" /> Prendre une photo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => photographier(null, true)}
+                    className="min-h-14 rounded-xl border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 font-medium flex items-center justify-center gap-2"
+                  >
+                    <Images className="w-5 h-5" /> Depuis la galerie
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <p className="flex items-center gap-1.5 px-1 text-xs text-gray-500 dark:text-gray-400">
+              <MapPin className="w-3.5 h-3.5 shrink-0" />
+              {position
+                ? `Position GPS jointe aux photos (à ${Math.round(position.precision)} m près)`
+                : gpsRefuse
+                  ? "Position refusée : les photos partent sans position GPS"
+                  : "Recherche de la position GPS…"}
+            </p>
+
+            {/* Envois en cours ou en échec */}
+            {envoisEtape.length > 0 && (
+              <div className={CARTE_CLASS}>
+                <span className={LABEL_CLASS}>Envois en cours</span>
+                <ul className="space-y-2">
+                  {envoisEtape.map((e) => {
+                    const p = e.idPrestataire ? prestataires?.find((x) => x.id_prestataire === e.idPrestataire) : undefined
+                    return (
+                      <li key={e.id} className="flex items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- aperçu local (blob:) */}
+                        <img src={e.apercu} alt="" className="w-14 h-14 rounded-lg object-cover shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm text-gray-900 dark:text-white truncate">
+                            {p ? `${p.prenom} ${p.nom}` : e.idPrestataire ? "Prestataire" : "Sans prestataire"}
+                          </p>
+                          {e.etat === "echec" && <p className="text-xs text-red-600 dark:text-red-400">{e.message}</p>}
+                        </div>
+                        {e.etat === "envoi" && <Loader2 className="w-5 h-5 animate-spin text-gray-400 shrink-0" aria-label="Envoi en cours" />}
+                        {e.etat === "ok" && <Check className="w-5 h-5 text-green-600 shrink-0" aria-label="Envoyée" />}
+                        {e.etat === "echec" && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (await envoyer(e)) {
+                                toast.success("Photo envoyée")
+                                setRechargementListe((n) => n + 1)
+                              }
+                            }}
+                            className="min-h-11 px-3 rounded-lg border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-sm flex items-center gap-1 shrink-0"
+                          >
+                            <RotateCcw className="w-4 h-4" /> Réessayer
+                          </button>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+                {envoisEtape.some((e) => e.etat === "echec") && (
+                  <p className="mt-3 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    Les photos non envoyées sont perdues si vous quittez cet écran : réessayez une fois le réseau revenu.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Déjà faits : section à part, en bas, photo et nom du prestataire */}
+            {avecPrestataires && uneFoisParCampagne && dejaFaits.length > 0 && (
+              <div className={`${CARTE_CLASS} border-green-100 dark:border-green-900/50`}>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className={`${LABEL_CLASS} mb-0`}>Déjà faits</span>
+                  <span className="text-sm font-semibold text-green-700 dark:text-green-400">{dejaFaits.length}</span>
+                </div>
+                <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {dejaFaits.map((p) => {
+                    const fait = faitDe(p)!
+                    return (
+                      <li key={p.id_prestataire} className="space-y-1">
+                        <VignettePhoto
+                          url={fait.url ?? p.photo}
+                          nom={`${p.prenom} ${p.nom}`}
+                          statut={fait.statut}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => photographier(p.id_prestataire)}
+                          disabled={enCoursPour(p.id_prestataire)}
+                          className="w-full min-h-11 rounded-lg border border-gray-200 dark:border-gray-600 text-xs text-gray-700 dark:text-gray-200 flex items-center justify-center gap-1 disabled:opacity-50"
+                        >
+                          <RotateCcw className="w-4 h-4" /> Reprendre
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )}
+
+            {/* Mes photos envoyées pour cette campagne et ce type (sans prestataire pour l'affiche et la
+                vérification, puisque les autres sont dans « Déjà faits ») */}
+            {autresPhotos.length > 0 && (
+              <div className={CARTE_CLASS}>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className={`${LABEL_CLASS} mb-0`}>
+                    {uneFoisParCampagne ? "Photos sans prestataire" : "Photos envoyées"}
+                  </span>
+                  <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">{autresPhotos.length}</span>
+                </div>
+                <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {autresPhotos.map((c) => (
+                    <li key={c.id_capture}>
+                      <VignettePhoto
+                        url={c.url}
+                        nom={c.prestataire ? `${c.prestataire.prenom} ${c.prestataire.nom}` : "Sans prestataire"}
+                        statut={c.statut}
+                        lien
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
+
+        <input ref={inputCameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={surChoixFichiers} />
+        <input ref={inputGalerieRef} type="file" accept="image/*" multiple className="sr-only" onChange={surChoixFichiers} />
+
       </div>
     </div>
   )

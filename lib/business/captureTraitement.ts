@@ -1,0 +1,47 @@
+/**
+ * Traitement des photos de la boîte de réception (page « Photos à traiter », puis agent IA) : règles
+ * sans accès à la base, pour savoir si une sélection de photos peut recevoir une action.
+ */
+
+/** Ce que le bureau (ou l'agent) fait d'une sélection de photos capturées. */
+export const ACTIONS_TRAITEMENT = ["PHOTO_TERRAIN", "AFFICHE_PRESTATAIRE", "DEJA_SAISIE", "REJETER"] as const;
+export type ActionTraitement = (typeof ACTIONS_TRAITEMENT)[number];
+
+/** Statuts d'une photo qui attend encore une décision. */
+export const STATUTS_A_TRAITER = ["EN_ATTENTE", "A_VERIFIER"] as const;
+
+/** Une seule saisie de photo terrain regroupe au plus ce nombre de photos. */
+export const MAX_PHOTOS_PAR_TRAITEMENT = 20;
+
+interface CaptureSelection {
+  id_capture: string;
+  id_campagne: string;
+  statut: string;
+}
+
+/**
+ * Message d'erreur si la sélection ne peut pas recevoir l'action, sinon null.
+ * - toutes les photos demandées existent et attendent encore une décision ;
+ * - une saisie (photo terrain, affiche) ne mélange pas deux campagnes ;
+ * - une affiche de prestataire = une seule photo (une affiche par affectation).
+ */
+export function erreurSelection(
+  idsDemandes: readonly string[],
+  captures: readonly CaptureSelection[],
+  action: ActionTraitement
+): string | null {
+  if (idsDemandes.length === 0) return "Aucune photo sélectionnée";
+  const trouvees = new Set(captures.map((c) => c.id_capture));
+  if (idsDemandes.some((id) => !trouvees.has(id))) return "Certaines photos sélectionnées sont introuvables";
+  if (captures.some((c) => !(STATUTS_A_TRAITER as readonly string[]).includes(c.statut))) {
+    return "Certaines photos sélectionnées ont déjà été traitées";
+  }
+  const creeUneSaisie = action === "PHOTO_TERRAIN" || action === "AFFICHE_PRESTATAIRE";
+  if (creeUneSaisie && new Set(captures.map((c) => c.id_campagne)).size > 1) {
+    return "Les photos sélectionnées doivent appartenir à la même campagne";
+  }
+  if (action === "AFFICHE_PRESTATAIRE" && captures.length !== 1) {
+    return "Une affiche de prestataire se traite photo par photo : sélectionnez une seule photo";
+  }
+  return null;
+}

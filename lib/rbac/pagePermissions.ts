@@ -10,6 +10,7 @@ import { DASHBOARD_BY_ROLE } from "@/lib/permissions";
 const PAGES: { prefixe: string; permissions: string[] }[] = [
   { prefixe: "/dashboard/appels", permissions: ["page.appels", "appels.lecture"] },
   { prefixe: "/capture", permissions: ["page.capture", "captures.ecriture"] },
+  { prefixe: "/photos-a-traiter", permissions: ["page.photos_a_traiter", "captures.traitement"] },
   { prefixe: "/dashboard/campagnes", permissions: ["page.campagnes", "campagnes.lecture"] },
   { prefixe: "/dashboard/clients", permissions: ["page.clients", "clients.lecture"] },
   { prefixe: "/dashboard/lieux", permissions: ["page.lieux", "lieux.lecture"] },

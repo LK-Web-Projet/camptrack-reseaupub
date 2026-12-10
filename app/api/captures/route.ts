@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
     }
 
     const champs: Record<string, unknown> = {};
-    for (const cle of ["id_campagne", "type", "date_prise", "latitude", "longitude", "precision_gps", "commentaire"]) {
+    for (const cle of ["id_campagne", "type", "id_prestataire", "date_prise", "latitude", "longitude", "precision_gps", "commentaire"]) {
       const valeur = formData.get(cle);
       if (typeof valeur === "string") champs[cle] = valeur;
     }
@@ -59,6 +59,18 @@ export async function POST(request: NextRequest) {
       throw new AppError("Cette campagne est annulée : impossible d'y ajouter des photos", 400);
     }
 
+    // Prestataire touché sur l'écran Capture : seulement parmi ceux affectés à cette campagne
+    const idPrestataire: string | null = value.id_prestataire ? value.id_prestataire : null;
+    if (idPrestataire) {
+      const affectation = await prisma.prestataireCampagne.findUnique({
+        where: { id_campagne_id_prestataire: { id_campagne: value.id_campagne, id_prestataire: idPrestataire } },
+        select: { status: true },
+      });
+      if (!affectation || affectation.status === "ANNULE") {
+        throw new AppError("Ce prestataire n'est pas affecté à cette campagne", 400);
+      }
+    }
+
     // Contenu réel vérifié (le type déclaré par le téléphone ne suffit pas)
     const buffer = Buffer.from(await file.arrayBuffer());
     const format = formatAccepte(buffer, FORMATS_IMAGE);
@@ -75,6 +87,7 @@ export async function POST(request: NextRequest) {
         id_campagne: value.id_campagne,
         id_auteur: authCheck.user.id_user,
         type: value.type as TypeCapture,
+        id_prestataire: idPrestataire,
         url,
         date_prise: datePriseRetenue(value.date_prise),
         // Une position n'a de sens que complète
@@ -108,7 +121,8 @@ export async function GET(request: NextRequest) {
     if (error) throw new AppError(error.details.map((d) => d.message).join(", "), 400);
 
     const where: Prisma.PhotoCaptureeWhereInput = {};
-    if (value.statut) where.statut = value.statut as StatutCapture;
+    if (value.statut === "A_TRAITER") where.statut = { in: [StatutCapture.EN_ATTENTE, StatutCapture.A_VERIFIER] };
+    else if (value.statut) where.statut = value.statut as StatutCapture;
     if (value.type) where.type = value.type as TypeCapture;
     if (value.id_campagne) where.id_campagne = value.id_campagne;
     if (value.auteur === "moi") where.id_auteur = authCheck.user.id_user;
@@ -122,6 +136,8 @@ export async function GET(request: NextRequest) {
         include: {
           campagne: { select: { id_campagne: true, nom_campagne: true, numero_campagne: true } },
           auteur: { select: { id_user: true, nom: true, prenom: true } },
+          prestataire: { select: { id_prestataire: true, nom: true, prenom: true } },
+          traiteur: { select: { id_user: true, nom: true, prenom: true } },
         },
         orderBy: { created_at: "desc" },
         skip: (page - 1) * limit,

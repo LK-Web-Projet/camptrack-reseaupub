@@ -5,6 +5,50 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-10 — Capture : prestataire touché par le superviseur + page « Photos à traiter »
+
+**Pourquoi :** la campagne est déjà connue par le choix du superviseur sur l'écran Capture ; ce qui
+manque pour ranger une photo, c'est surtout le prestataire. Décisions de l'utilisateur : les
+prestataires sont affectés avant le début de la campagne, le superviseur **peut** toucher le
+prestataire photographié (option B, facultatif), sinon le bureau le choisit. Reconnaissance faciale
+écartée (biométrie, Claude n'identifie pas les visages) : les photos de profil servent seulement d'aide
+visuelle. Affiches de référence par campagne abandonnées (inutiles pour trouver la campagne).
+
+- **Écran Capture** : après le choix de la campagne, cartes des prestataires affectés (photo de profil la
+  plus récente, nom, plaque) ; un toucher rattache les photos suivantes à ce prestataire, un second le
+  retire, changer de campagne le retire. Refusé côté serveur si le prestataire n'est pas affecté à la
+  campagne (affectation annulée comprise).
+- **Écran Capture en étapes** (demande de l'utilisateur, pour la lisibilité) : 1. campagne (cartes),
+  2. type, 3. photographier ; une seule étape visible, « Retour » pour revenir. Pour l'affiche, la
+  vérification et l'incident, l'étape 3 montre les prestataires affectés : **toucher un prestataire ouvre
+  l'appareil photo**. Affiche et vérification (une fois par campagne) : le prestataire passe de « Reste à
+  faire » (avec compteur « 2 / 5 ») à **« Déjà faits », section à part en bas**, avec la miniature et
+  « Reprendre ». Compte comme fait : photo capturée non rejetée (tous superviseurs) ou saisie déjà faite
+  par l'écran habituel (affiche posée, vérification enregistrée) ; une photo rejetée remet le prestataire
+  dans « Reste à faire ». Incident : liste toujours complète. Photo terrain, arrêt, autre : appareil
+  photo directement. Option « Prendre dans la galerie » et bouton « Photo sans prestataire ».
+  **Aucune photo sur l'accueil de Capture** (demande de l'utilisateur) : les photos envoyées
+  s'affichent seulement à l'étape 3, pour la campagne et le type choisis (« Déjà faits » ou « Photos
+  envoyées »), en vignettes avec **le nom du prestataire écrit sur l'image** et le statut de traitement.
+- **Page `/photos-a-traiter`** (`components/captures/PhotosATraiterPage.tsx`) : onglets À traiter /
+  Traitées / Rejetées, filtres campagne et type, sélection multiple. Actions : **Photo terrain** (une
+  saisie regroupant les photos choisies, même campagne ; auteur = le superviseur qui les a prises),
+  **Affiche du prestataire** (une photo, cartes avec photo de profil, avertit si une affiche existe déjà
+  et sera remplacée ; renouvellement = début de l'affectation remis à aujourd'hui, comme la saisie
+  directe), **Déjà saisie ailleurs**, **Rejeter** (motif obligatoire). Les autres types (vérification,
+  arrêt, incident) se saisissent encore depuis leur écran habituel.
+- **API** : `POST /api/captures/traitement` (route que l'agent IA réutilisera), `GET /api/captures/prestataires`,
+  filtre `statut=A_TRAITER`. Le traitement exige `captures.traitement` **et** le droit du processus visé
+  (`photos_terrain.ecriture`, `prestataires.ecriture`), pour ne pas permettre plus que la saisie directe.
+  Garde contre le double traitement (deux personnes, ou une personne et l'agent) : 409.
+- **Migration** `20261210125141_capture_prestataire_traitement` (ajout seul) : `id_prestataire`,
+  `resultat` (où la photo a été rangée), `motif_rejet`. Appliquée sur Supabase.
+- **Droits à cocher** dans Rôles & Droits pour le bureau : « Accès à la page Photos à traiter » et
+  « Traiter les photos capturées », plus les droits des processus visés.
+- Vérifié : `tsc`, ESLint (aucun nouvel avertissement), 363 tests, `next build`, requêtes en lecture sur
+  Supabase. **Pas testé à la main dans le navigateur ni sur téléphone.**
+
+---
 ## 2026-12-09 — Écran « Capture » (étape 1 de l'agent IA photos) + faille des photos terrain
 
 **Pourquoi :** la direction veut qu'un agent IA fasse le travail de saisie après les photos. Le
@@ -41,8 +85,10 @@ automatiquement.
   (`ACCUEIL_PRIORITAIRE` dans `lib/rbac/pagePermissions.ts`), sinon les campagnes comme avant. Lien
   « Capture » dans le menu et en premier raccourci de la barre mobile.
 - **Droits** : `page.capture`, `captures.lecture`, `captures.ecriture` (module « Capture photo »).
-  Donnés au rôle Superviseur par défaut seulement pour une base neuve : **sur une base existante,
-  l'admin doit les cocher** (Rôles & Droits). Sans eux, rien ne change pour les superviseurs.
+  La synchro du démarrage crée ces permissions mais n'en donne à aucun rôle existant : sans réglage, le
+  superviseur arrive encore sur Campagnes. Choix de l'utilisateur : **l'admin les coche lui-même** dans
+  Rôles & Droits (sur Supabase et sur la prod), pas de migration de données. Sans `page.capture`, le
+  superviseur garde les campagnes comme page d'accueil.
 - **Pas fait** : le hors-ligne. Une photo non envoyée est perdue si on quitte l'écran ; un message le
   dit à l'utilisateur.
 - Vérifié : `tsc`, ESLint sur les fichiers touchés (aucun nouvel avertissement), 357 tests,

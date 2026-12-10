@@ -54,3 +54,13 @@ export function datePriseRetenue(annoncee: string | null | undefined, maintenant
   if (t < maintenant.getTime() - ANCIENNETE_MAX_MS) return maintenant;
   return date;
 }
+
+/** Types de photo qui concernent un prestataire : l'écran Capture affiche alors ses cartes. */
+export const TYPES_AVEC_PRESTATAIRE: readonly string[] = ["AFFICHE_PRESTATAIRE", "VERIFICATION_MATERIEL", "INCIDENT"];
+
+/**
+ * Types faits une seule fois par prestataire et par campagne (une affiche par affectation, une
+ * vérification par campagne) : un prestataire déjà photographié sort de la liste « reste à faire ».
+ * Les autres (incident) gardent la liste complète.
+ */
+export const TYPES_UNE_FOIS_PAR_CAMPAGNE: readonly string[] = ["AFFICHE_PRESTATAIRE", "VERIFICATION_MATERIEL"];

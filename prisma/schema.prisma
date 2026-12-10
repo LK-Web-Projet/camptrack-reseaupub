@@ -197,6 +197,7 @@ model Prestataire {
   dommages        MaterielsCase[]
   fichiers        PrestataireFichier[]
   photos          PrestatairePhoto[]
+  photos_capturees PhotoCapturee[]
   service         Service               @relation(fields: [id_service], references: [id_service])
   affectations    PrestataireCampagne[]
   services_secondaires PrestataireServiceSecondaire[]
@@ -765,6 +766,9 @@ model PhotoCapturee {
   // Précision de la position, en mètres, telle que donnée par le téléphone
   precision_gps Float?
   commentaire   String?
+  // Prestataire touché par le superviseur sur l'écran Capture (facultatif), parmi ceux affectés à la
+  // campagne ; sinon choisi au traitement
+  id_prestataire String?
   statut        StatutCapture @default(EN_ATTENTE)
   // Remplis au traitement (étapes suivantes) : ce que l'agent propose, sa confiance (0 à 1), qui a
   // traité la photo et quand
@@ -772,11 +776,16 @@ model PhotoCapturee {
   confiance     Float?
   id_traiteur   String?
   traitee_le    DateTime?
+  // Saisie créée au traitement (ex. { "action": "PHOTO_TERRAIN", "id_saisie": "…" }), pour retrouver où
+  // la photo a été rangée
+  resultat      Json?
+  motif_rejet   String?
   created_at    DateTime      @default(now())
   updated_at    DateTime      @updatedAt
   campagne      Campagne      @relation(fields: [id_campagne], references: [id_campagne])
   auteur        User          @relation("CaptureAuteur", fields: [id_auteur], references: [id_user])
   traiteur      User?         @relation("CaptureTraiteur", fields: [id_traiteur], references: [id_user])
+  prestataire   Prestataire?  @relation(fields: [id_prestataire], references: [id_prestataire])
 
   @@index([statut, created_at])
   @@index([id_campagne])
