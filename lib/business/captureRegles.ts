@@ -64,3 +64,25 @@ export const TYPES_AVEC_PRESTATAIRE: readonly string[] = ["AFFICHE_PRESTATAIRE",
  * Les autres (incident) gardent la liste complète.
  */
 export const TYPES_UNE_FOIS_PAR_CAMPAGNE: readonly string[] = ["AFFICHE_PRESTATAIRE", "VERIFICATION_MATERIEL"];
+
+/**
+ * Types que l'écran Capture ne propose plus, pour aucune campagne (décision de l'utilisateur du
+ * 2026-12-11). Ils restent dans TYPES_CAPTURE : les photos déjà envoyées gardent leur libellé et
+ * restent traitables sur « Photos à traiter ».
+ */
+export const TYPES_RETIRES_DE_CAPTURE: readonly string[] = ["INCIDENT"];
+
+/** Types réservés aux campagnes sans véhicule : les campagnes avec véhicule n'ont pas d'arrêts de rapport journalier. */
+export const TYPES_SANS_VEHICULE_SEULEMENT: readonly string[] = ["ARRET_RAPPORT"];
+
+/** Un type peut-il être envoyé depuis l'écran Capture pour une campagne avec / sans véhicule ? */
+export function typeCaptureAutorise(code: string, avecVehicule: boolean): boolean {
+  if (TYPES_RETIRES_DE_CAPTURE.includes(code)) return false;
+  if (avecVehicule && TYPES_SANS_VEHICULE_SEULEMENT.includes(code)) return false;
+  return CODES_TYPE_CAPTURE.includes(code);
+}
+
+/** Types proposés à l'étape 2 de l'écran Capture, dans l'ordre d'affichage. */
+export function typesCaptureProposes(avecVehicule: boolean) {
+  return TYPES_CAPTURE.filter((t) => typeCaptureAutorise(t.code, avecVehicule));
+}

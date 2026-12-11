@@ -35,7 +35,8 @@ export async function GET(request: NextRequest) {
         date_fin: true,
         status: true,
         client: { select: { entreprise: true } },
-        service: { select: { nom: true } },
+        // necessite_vehicule : types proposés (pas d'arrêt de rapport pour une campagne avec véhicule)
+        service: { select: { nom: true, necessite_vehicule: true } },
       },
       // Les campagnes qui finissent le plus tard (donc encore en cours) d'abord
       orderBy: [{ date_fin: "desc" }, { nom_campagne: "asc" }],

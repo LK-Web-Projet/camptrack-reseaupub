@@ -94,8 +94,13 @@ model Lieu {
   // Catégorie du lieu (ex. "CARREFOUR") — validée côté code contre lib/constants/lieuTypes.ts, pas un
   // enum Postgres, pour pouvoir ajouter un type plus tard sans migration.
   type            String?
+  // Position GPS apprise à la première photo terrain prise sur ce lieu depuis l'écran Capture : sert
+  // ensuite à reconnaître le lieu automatiquement (rayon ~150 m). Aucun service de carte extérieur.
+  latitude        Float?
+  longitude       Float?
   created_at      DateTime                          @default(now())
   campagnes       Campagne[]
+  photos_terrain  PhotoTerrain[]
   arrets          rapport_journalier_arrets[]
   itineraire_lieux RapportJournalierItineraireLieu[]
   videos          Video[]
@@ -739,10 +744,16 @@ model PhotoTerrain {
   public_cible    String?
   typologie       String?
   url_photo_lieu  String?
+  // Renseignés par l'écran Capture (le formulaire classique ne remplit que lieu_nom / lieu_ville)
+  id_lieu         String?
+  latitude        Float?
+  longitude       Float?
   auteur          User     @relation(fields: [id_auteur], references: [id_user])
   campagne        Campagne @relation(fields: [id_campagne], references: [id_campagne])
+  lieu            Lieu?    @relation(fields: [id_lieu], references: [id_lieu], onDelete: SetNull)
 
   @@index([id_campagne])
+  @@index([id_lieu])
   @@index([id_auteur])
   @@index([date_prise])
   @@index([created_at])

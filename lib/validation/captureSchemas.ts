@@ -66,3 +66,27 @@ export const captureTraitementSchema = Joi.object({
     otherwise: Joi.forbidden(),
   }),
 });
+
+/**
+ * Écran Capture, « Valider » d'une série de photos terrain : le lieu est soit un lieu connu
+ * (id_lieu), soit écrit à la main (lieu_nom + lieu_ville), jamais les deux.
+ */
+export const capturePhotoTerrainSchema = Joi.object({
+  id_campagne: Joi.string().trim().required().messages({ "any.required": "La campagne est requise" }),
+  ids: Joi.array()
+    .items(Joi.string().trim())
+    .min(1)
+    .max(MAX_PHOTOS_PAR_TRAITEMENT)
+    .unique()
+    .required()
+    .messages({
+      "array.min": "Aucune photo à valider",
+      "array.max": `Au plus ${MAX_PHOTOS_PAR_TRAITEMENT} photos par lieu`,
+    }),
+  id_lieu: Joi.string().trim().optional(),
+  lieu_nom: Joi.string().trim().min(1).max(200).optional(),
+  lieu_ville: Joi.string().trim().max(100).optional().allow(""),
+  objet: Joi.string().trim().max(300).optional().allow(""),
+})
+  .xor("id_lieu", "lieu_nom")
+  .messages({ "object.missing": "Le lieu est requis", "object.xor": "Choisissez un lieu ou écrivez-le, pas les deux" });

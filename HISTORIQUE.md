@@ -5,6 +5,57 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-11 — Capture « Photo terrain » : position GPS des lieux (étape 1, migration)
+
+**Pourquoi :** sur l'écran Capture, la personne prend d'abord ses photos, puis valide un petit écran
+déjà rempli (lieu trouvé par le GPS, objet facultatif, date et heure automatiques). « Valider » crée
+tout de suite la Photo terrain, sans passer par « Photos à traiter » (choix de l'utilisateur). Aucun
+service de carte extérieur (choix de l'utilisateur) : l'app apprend la position d'un lieu à la
+première photo prise dessus, puis le reconnaît seule ; un lieu inconnu se choisit ou s'écrit à la main.
+- Migration `20261211092156_lieux_gps_photo_terrain` (appliquée sur Supabase) : `lieux.latitude/longitude`,
+  `photos_terrain.id_lieu/latitude/longitude` (+ clé étrangère, SET NULL). Colonnes facultatives : le
+  formulaire Photos terrain classique ne change pas.
+- Étape 2 (API) : `lib/business/capturePhotoTerrain.ts` (distance GPS, position d'une série = moyenne
+  des photos précises à 200 m près, tri des lieux : à moins de 150 m, puis ceux de la campagne, puis
+  les autres ; comparaison des noms sans casse ni accents) + tests.
+  `GET /api/captures/lieux` (lieux classés pour l'écran de validation, calcul sur le serveur).
+  `POST /api/captures/photo-terrain` (« Valider » : lieu connu, retrouvé par son nom ou créé ; le lieu
+  apprend la position de la série s'il n'en a pas — on ne déplace jamais un lieu déjà placé ; même
+  campagne + auteur + lieu + jour → les photos rejoignent la saisie existante ; photos marquées
+  TRAITEE, garde 409 contre le double envoi). Droit `captures.ecriture` suffisant : on ne range que
+  ses propres photos. Photos envoyées mais pas validées : déjà listables via
+  `GET /api/captures?type=PHOTO_TERRAIN&statut=EN_ATTENTE&auteur=moi`.
+- Étape 3 (écran) : sur Capture, type « Photo terrain » → boutons appareil photo / galerie, chaque photo
+  part aussitôt ; carte « Photos prises » (photos en attente de lieu) avec « Terminer (n photos) » →
+  `components/capture/ValidationPhotoTerrain.tsx` : lieu le plus proche choisi d'office, « Changer »
+  (recherche, distance, « déjà sur cette campagne »), « Écrire un nouveau lieu » (ville Cotonou par
+  défaut), objet facultatif, date et heure de la première photo, « Valider ». Bandeau si des photos
+  d'une visite précédente attendent leur lieu. En bas, « Photos terrain enregistrées » avec le nom du
+  lieu sur la miniature (`resultat.lieu_nom`, ajouté par la route). 20 photos au plus par validation.
+- Page « Photos à traiter » : photos rangées par catégorie (ordre de l'écran Capture) puis par campagne,
+  chaque section repliable ; dans chaque bloc campagne, « Tout sélectionner » et « Traiter n photos »
+  (les cochées du bloc, sinon tout le bloc : une seule campagne, donc plus d'erreur « même campagne »).
+  Paquet de chargement passé de 48 à 100 photos (maximum de l'API). Demande de l'utilisateur.
+- Types de l'écran Capture (décision de l'utilisateur) : « Incident / problème » retiré pour toutes les
+  campagnes ; « Arrêt du rapport journalier » seulement pour les campagnes sans véhicule (les campagnes
+  avec véhicule n'ont pas d'arrêts). Règle unique `typeCaptureAutorise` / `typesCaptureProposes`
+  (captureRegles.ts), appliquée à l'étape 2 de Capture ET au serveur (POST /api/captures refuse un type
+  non proposé). INCIDENT reste dans TYPES_CAPTURE : les anciennes photos gardent leur libellé.
+
+---
+## 2026-12-11 — Droits Capture visibles dans Rôles & Droits
+
+**Pourquoi :** l'utilisateur ne trouvait pas les droits Capture dans la matrice des rôles, donc ne
+pouvait pas les cocher (pas de bouton Capture dans le menu du superviseur). Deux causes :
+- `page.capture` et `page.photos_a_traiter` étaient rangées par leur nom (`capture`) alors que le
+  module s'appelle `captures` : elles tombaient dans une section « Navigation & Pages » presque vide.
+  Corrigé dans `RoleMatrixEditor.tsx` (SECTION_DES_PAGES) : elles sont dans « Capture photo ».
+- `captures.traitement` et `page.photos_a_traiter` n'étaient pas en base malgré le redémarrage de
+  `pnpm dev` (la synchro du démarrage a échoué sans bruit, elle avale ses erreurs). Créées en lançant
+  `pnpm sync-rbac` à la main. **À retenir :** si un droit nouveau n'apparaît pas, lancer
+  `pnpm sync-rbac`.
+
+---
 ## 2026-12-10 — Capture : prestataire touché par le superviseur + page « Photos à traiter »
 
 **Pourquoi :** la campagne est déjà connue par le choix du superviseur sur l'écran Capture ; ce qui

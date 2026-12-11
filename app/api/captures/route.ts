@@ -9,7 +9,7 @@ import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { formatAccepte, FORMATS_IMAGE } from "@/lib/utils/uploadValidation";
 import { estRestreintASesCampagnes, filtreCampagnesVisibles, refusEcritureCampagne } from "@/lib/rbac/perimetreCampagnes";
 import { captureCreateSchema, captureFilterSchema } from "@/lib/validation/captureSchemas";
-import { datePriseRetenue } from "@/lib/business/captureRegles";
+import { datePriseRetenue, typeCaptureAutorise } from "@/lib/business/captureRegles";
 
 const MAX_SIZE = 10 * 1024 * 1024; // 10 Mo
 
@@ -53,10 +53,14 @@ export async function POST(request: NextRequest) {
 
     const campagne = await prisma.campagne.findUnique({
       where: { id_campagne: value.id_campagne },
-      select: { status: true },
+      select: { status: true, service: { select: { necessite_vehicule: true } } },
     });
     if (campagne?.status === "ANNULEE") {
       throw new AppError("Cette campagne est annulée : impossible d'y ajouter des photos", 400);
+    }
+    // Même règle que la liste des types de l'écran Capture
+    if (!typeCaptureAutorise(value.type, campagne?.service?.necessite_vehicule !== false)) {
+      throw new AppError("Ce type de photo n'est pas proposé pour cette campagne", 400);
     }
 
     // Prestataire touché sur l'écran Capture : seulement parmi ceux affectés à cette campagne

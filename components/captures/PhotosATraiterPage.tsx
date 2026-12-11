@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { CheckSquare, Inbox, Loader2, MapPin, Square, UserRound } from "lucide-react"
+import { CheckSquare, ChevronDown, ChevronRight, Inbox, Loader2, MapPin, Square, UserRound } from "lucide-react"
 import { toast } from "react-toastify"
 import { useAuth } from "@/app/context/AuthContext"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -63,7 +63,7 @@ const LIBELLE_ACTION: Record<ActionTraitement, string> = {
 
 const MOTIFS_REJET = ["Photo floue", "Hors sujet", "En double", "Mauvaise campagne"]
 
-const PAR_PAGE = 48
+const PAR_PAGE = 100
 const INPUT_CLASS =
   "w-full min-h-11 px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30"
 const LABEL_CLASS = "block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5"
@@ -97,6 +97,8 @@ export default function PhotosATraiterPage() {
   const [rechargement, setRechargement] = useState(0)
   const [selection, setSelection] = useState<string[]>([])
   const [ouvertes, setOuvertes] = useState<Capture[] | null>(null)
+  // Sections repliées : "TYPE" (catégorie entière) ou "TYPE|id_campagne" (une campagne de la catégorie)
+  const [replies, setReplies] = useState<ReadonlySet<string>>(new Set())
 
   // Liste (rechargée à chaque changement d'onglet, de filtre ou après un traitement)
   useEffect(() => {
@@ -141,10 +143,106 @@ export default function PhotosATraiterPage() {
     if (choisies.length > 0) setOuvertes(choisies)
   }
 
+  // Photos rangées par catégorie (ordre de l'écran Capture), puis par campagne
+  const groupes = useMemo(() => {
+    const parType = new Map<string, Map<string, { nom: string; photos: Capture[] }>>()
+    for (const c of captures ?? []) {
+      if (!parType.has(c.type)) parType.set(c.type, new Map())
+      const parCampagne = parType.get(c.type)!
+      if (!parCampagne.has(c.id_campagne)) {
+        parCampagne.set(c.id_campagne, { nom: c.campagne?.nom_campagne ?? "Campagne inconnue", photos: [] })
+      }
+      parCampagne.get(c.id_campagne)!.photos.push(c)
+    }
+    return TYPES_CAPTURE.filter((t) => parType.has(t.code)).map((t) => {
+      const campagnesDuType = Array.from(parType.get(t.code)!, ([id, g]) => ({ id, ...g })).sort((a, b) =>
+        a.nom.localeCompare(b.nom, "fr")
+      )
+      return {
+        type: t.code,
+        libelle: t.libelle,
+        total: campagnesDuType.reduce((n, g) => n + g.photos.length, 0),
+        campagnes: campagnesDuType,
+      }
+    })
+  }, [captures])
+
+  const basculerRepli = (cle: string) =>
+    setReplies((r) => {
+      const n = new Set(r)
+      if (n.has(cle)) n.delete(cle)
+      else n.add(cle)
+      return n
+    })
+
+  /** Coche toutes les photos du bloc, ou les décoche si elles le sont déjà toutes. */
+  const basculerBloc = (photos: Capture[]) => {
+    const ids = photos.map((p) => p.id_capture)
+    const toutes = ids.every((id) => selection.includes(id))
+    setSelection((s) => (toutes ? s.filter((id) => !ids.includes(id)) : [...new Set([...s, ...ids])]))
+  }
+
+  /** Traite les photos cochées du bloc, ou tout le bloc si aucune ne l'est. */
+  const traiterBloc = (photos: Capture[]) => {
+    const cochees = photos.filter((p) => selection.includes(p.id_capture))
+    setOuvertes(cochees.length > 0 ? cochees : photos)
+  }
+
   const apresTraitement = () => {
     setOuvertes(null)
     recommencer()
     setRechargement((n) => n + 1)
+  }
+
+  // Une photo de la grille (case à cocher dans l'onglet « À traiter »)
+  const carte = (c: Capture) => {
+    const choisie = selection.includes(c.id_capture)
+    return (
+      <li
+        key={c.id_capture}
+        className={`bg-white dark:bg-gray-800 rounded-xl border shadow-sm overflow-hidden ${
+          choisie ? "border-[#d61353] ring-2 ring-[#d61353]/30" : "border-gray-100 dark:border-gray-700"
+        }`}
+      >
+        <div className="relative">
+          <button type="button" onClick={() => setOuvertes([c])} className="block w-full" aria-label="Ouvrir la photo">
+            {/* eslint-disable-next-line @next/next/no-img-element -- image Cloudinary, taille variable */}
+            <img src={c.url} alt={LIBELLE_TYPE[c.type]} loading="lazy" className="w-full aspect-square object-cover" />
+          </button>
+          {onglet === "A_TRAITER" && (
+            <button
+              type="button"
+              onClick={() => basculer(c.id_capture)}
+              aria-pressed={choisie}
+              aria-label={choisie ? "Retirer de la sélection" : "Ajouter à la sélection"}
+              className="absolute top-1 left-1 size-11 flex items-center justify-center rounded-lg bg-white/90 dark:bg-gray-900/80"
+            >
+              {choisie ? <CheckSquare className="w-5 h-5 text-[#d61353]" /> : <Square className="w-5 h-5 text-gray-500" />}
+            </button>
+          )}
+        </div>
+        <div className="p-2 space-y-0.5">
+          {/* Catégorie et campagne : déjà dans les titres de section */}
+          {c.prestataire && (
+            <p className="text-xs text-gray-600 dark:text-gray-300 truncate">
+              {c.prestataire.prenom} {c.prestataire.nom}
+            </p>
+          )}
+          <p className="text-xs text-gray-400 truncate">
+            {dateHeure(c.date_prise)} · {c.auteur ? `${c.auteur.prenom} ${c.auteur.nom}` : ""}
+          </p>
+          {c.statut === "REJETEE" && c.motif_rejet && (
+            <p className="text-xs text-red-600 dark:text-red-400 truncate">Rejetée : {c.motif_rejet}</p>
+          )}
+          {c.statut === "TRAITEE" && (
+            <p className="text-xs text-green-700 dark:text-green-400 truncate">
+              {LIBELLE_ACTION[(c.resultat?.action as ActionTraitement) ?? "DEJA_SAISIE"] ?? "Traitée"}
+              {c.traiteur ? ` · ${c.traiteur.prenom} ${c.traiteur.nom}` : ""}
+            </p>
+          )}
+        </div>
+      </li>
+    )
   }
 
   return (
@@ -237,58 +335,83 @@ export default function PhotosATraiterPage() {
         </p>
       ) : (
         <>
-          <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
-            {captures.map((c) => {
-              const choisie = selection.includes(c.id_capture)
+          <div className="space-y-4">
+            {groupes.map((g) => {
+              const typeReplie = replies.has(g.type)
               return (
-                <li
-                  key={c.id_capture}
-                  className={`bg-white dark:bg-gray-800 rounded-xl border shadow-sm overflow-hidden ${
-                    choisie ? "border-[#d61353] ring-2 ring-[#d61353]/30" : "border-gray-100 dark:border-gray-700"
-                  }`}
-                >
-                  <div className="relative">
-                    <button type="button" onClick={() => setOuvertes([c])} className="block w-full" aria-label="Ouvrir la photo">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- image Cloudinary, taille variable */}
-                      <img src={c.url} alt={LIBELLE_TYPE[c.type]} loading="lazy" className="w-full aspect-square object-cover" />
-                    </button>
-                    {onglet === "A_TRAITER" && (
-                      <button
-                        type="button"
-                        onClick={() => basculer(c.id_capture)}
-                        aria-pressed={choisie}
-                        aria-label={choisie ? "Retirer de la sélection" : "Ajouter à la sélection"}
-                        className="absolute top-1 left-1 size-11 flex items-center justify-center rounded-lg bg-white/90 dark:bg-gray-900/80"
-                      >
-                        {choisie ? <CheckSquare className="w-5 h-5 text-[#d61353]" /> : <Square className="w-5 h-5 text-gray-500" />}
-                      </button>
+                <section key={g.type} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm">
+                  <button
+                    type="button"
+                    onClick={() => basculerRepli(g.type)}
+                    aria-expanded={!typeReplie}
+                    className="w-full min-h-12 flex items-center gap-2 px-3 sm:px-4 text-left"
+                  >
+                    {typeReplie ? (
+                      <ChevronRight className="w-5 h-5 text-gray-500 shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-5 h-5 text-gray-500 shrink-0" />
                     )}
-                  </div>
-                  <div className="p-2 space-y-0.5">
-                    <p className="text-xs font-semibold text-gray-900 dark:text-white truncate">{LIBELLE_TYPE[c.type]}</p>
-                    <p className="text-xs text-gray-600 dark:text-gray-300 truncate">{c.campagne?.nom_campagne}</p>
-                    {c.prestataire && (
-                      <p className="text-xs text-gray-600 dark:text-gray-300 truncate">
-                        {c.prestataire.prenom} {c.prestataire.nom}
-                      </p>
-                    )}
-                    <p className="text-xs text-gray-400 truncate">
-                      {dateHeure(c.date_prise)} · {c.auteur ? `${c.auteur.prenom} ${c.auteur.nom}` : ""}
-                    </p>
-                    {c.statut === "REJETEE" && c.motif_rejet && (
-                      <p className="text-xs text-red-600 dark:text-red-400 truncate">Rejetée : {c.motif_rejet}</p>
-                    )}
-                    {c.statut === "TRAITEE" && (
-                      <p className="text-xs text-green-700 dark:text-green-400 truncate">
-                        {LIBELLE_ACTION[(c.resultat?.action as ActionTraitement) ?? "DEJA_SAISIE"] ?? "Traitée"}
-                        {c.traiteur ? ` · ${c.traiteur.prenom} ${c.traiteur.nom}` : ""}
-                      </p>
-                    )}
-                  </div>
-                </li>
+                    <span className="flex-1 text-sm sm:text-base font-bold text-gray-900 dark:text-white">{g.libelle}</span>
+                    <span className="rounded-full bg-[#d61353]/10 px-2.5 py-0.5 text-xs font-semibold text-[#d61353]">{g.total}</span>
+                  </button>
+                  {!typeReplie && (
+                    <div className="space-y-3 border-t border-gray-100 dark:border-gray-700 p-3 sm:p-4">
+                      {g.campagnes.map((camp) => {
+                        const cle = `${g.type}|${camp.id}`
+                        const campReplie = replies.has(cle)
+                        const nbCochees = camp.photos.filter((p) => selection.includes(p.id_capture)).length
+                        const toutesCochees = nbCochees === camp.photos.length
+                        return (
+                          <div key={cle} className="rounded-xl border border-gray-100 dark:border-gray-700">
+                            <div className="flex flex-wrap items-center gap-2 p-2">
+                              <button
+                                type="button"
+                                onClick={() => basculerRepli(cle)}
+                                aria-expanded={!campReplie}
+                                className="min-h-11 flex-1 min-w-0 flex items-center gap-2 px-1 text-left"
+                              >
+                                {campReplie ? (
+                                  <ChevronRight className="w-4 h-4 text-gray-500 shrink-0" />
+                                ) : (
+                                  <ChevronDown className="w-4 h-4 text-gray-500 shrink-0" />
+                                )}
+                                <span className="truncate text-sm font-semibold text-gray-800 dark:text-gray-100">{camp.nom}</span>
+                                <span className="shrink-0 text-xs text-gray-500 dark:text-gray-400">({camp.photos.length})</span>
+                              </button>
+                              {onglet === "A_TRAITER" && (
+                                <div className="flex gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => basculerBloc(camp.photos)}
+                                    className="min-h-11 px-3 rounded-lg border border-gray-200 dark:border-gray-600 text-xs text-gray-700 dark:text-gray-200"
+                                  >
+                                    {toutesCochees ? "Tout décocher" : "Tout sélectionner"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => traiterBloc(camp.photos)}
+                                    className="min-h-11 px-3 rounded-lg bg-[#d61353] text-white text-xs font-semibold"
+                                  >
+                                    Traiter {nbCochees > 0 ? nbCochees : camp.photos.length} photo
+                                    {(nbCochees > 0 ? nbCochees : camp.photos.length) > 1 ? "s" : ""}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                            {!campReplie && (
+                              <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3 p-2 pt-0">
+                                {camp.photos.map(carte)}
+                              </ul>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </section>
               )
             })}
-          </ul>
+          </div>
           {captures.length < total && (
             <div className="mt-4 flex justify-center">
               <button

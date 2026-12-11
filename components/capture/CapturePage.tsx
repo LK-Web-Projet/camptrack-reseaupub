@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { AlertCircle, ArrowLeft, Camera, Check, Images, Loader2, MapPin, RotateCcw, UserRound } from "lucide-react"
 import { toast } from "react-toastify"
 import { useAuth } from "@/app/context/AuthContext"
@@ -9,8 +9,11 @@ import {
   TYPES_AVEC_PRESTATAIRE,
   TYPES_CAPTURE,
   TYPES_UNE_FOIS_PAR_CAMPAGNE,
+  typesCaptureProposes,
   type CodeTypeCapture,
 } from "@/lib/business/captureRegles"
+import { MAX_PHOTOS_PAR_TRAITEMENT } from "@/lib/business/captureTraitement"
+import ValidationPhotoTerrain from "./ValidationPhotoTerrain"
 
 /**
  * Écran « Capture » : page d'accueil du superviseur, en étapes (une à la fois, « Retour » pour revenir) :
@@ -20,6 +23,9 @@ import {
  *     ouvre l'appareil photo ; une fois la photo envoyée, il passe de « Reste à faire » à « Déjà faits »
  *     (affiche et vérification, faites une fois par campagne). Pour les autres types : l'appareil photo
  *     directement.
+ *     « Photo terrain » : photos d'abord, puis « Terminer » ouvre un écran déjà rempli (lieu trouvé par le
+ *     GPS, date et heure de la photo) ; « Valider » crée aussitôt la Photo terrain. Les photos envoyées
+ *     mais pas validées restent en attente et sont reproposées au retour sur l'écran.
  * Chaque photo part aussitôt dans la boîte de réception (photos_capturees), où le bureau ou l'agent IA
  * la range ensuite. Aucun autre champ à remplir.
  */
@@ -31,7 +37,7 @@ interface CampagneCapture {
   date_debut: string
   date_fin: string
   client: { entreprise: string } | null
-  service: { nom: string } | null
+  service: { nom: string; necessite_vehicule: boolean } | null
 }
 
 interface PrestataireAffecte {
@@ -47,6 +53,11 @@ interface CaptureEnvoyee {
   id_capture: string
   url: string
   statut: "EN_ATTENTE" | "A_VERIFIER" | "TRAITEE" | "REJETEE"
+  date_prise: string
+  latitude: number | null
+  longitude: number | null
+  precision_gps: number | null
+  resultat: { lieu_nom?: string } | null
   prestataire: { id_prestataire: string; nom: string; prenom: string } | null
 }
 
@@ -169,6 +180,10 @@ export default function CapturePage() {
   const [envoyees, setEnvoyees] = useState<{ cle: string; captures: CaptureEnvoyee[] } | null>(null)
   const [position, setPosition] = useState<Position | null>(null)
   const [gpsRefuse, setGpsRefuse] = useState(false)
+  // Photo terrain : écran de validation ouvert, et photos envoyées pendant cette visite (les autres
+  // photos en attente viennent d'une visite précédente : bandeau pour les compléter)
+  const [validationOuverte, setValidationOuverte] = useState(false)
+  const [envoyeesCetteVisite, setEnvoyeesCetteVisite] = useState<ReadonlySet<string>>(new Set())
 
   const inputCameraRef = useRef<HTMLInputElement>(null)
   const inputGalerieRef = useRef<HTMLInputElement>(null)
@@ -294,6 +309,9 @@ export default function CapturePage() {
         return false
       }
       majEnvoi(envoi.id, { etat: "ok" })
+      const data = await res.json().catch(() => ({}))
+      const idCapture: string | undefined = data.capture?.id_capture
+      if (idCapture) setEnvoyeesCetteVisite((s) => new Set(s).add(idCapture))
       if (envoi.idPrestataire) {
         setFaitsLocaux((f) => ({ ...f, [`${envoi.idCampagne}|${envoi.type}|${envoi.idPrestataire}`]: envoi.apercu }))
       }
@@ -374,9 +392,36 @@ export default function CapturePage() {
     envois.some((e) => e.idPrestataire === id && e.idCampagne === idCampagne && e.type === type && e.etat === "envoi")
   // Envois en cours ou en échec de cette étape (les réussis apparaissent dans les photos envoyées)
   const envoisEtape = envois.filter((e) => e.idCampagne === idCampagne && e.type === type && e.etat !== "ok")
-  const photosEnvoyees = envoyees && envoyees.cle === cleListe ? envoyees.captures : []
-  // Affiche / vérification : les photos rattachées à un prestataire sont déjà dans « Déjà faits »
-  const autresPhotos = uneFoisParCampagne ? photosEnvoyees.filter((c) => !c.prestataire) : photosEnvoyees
+  const photosEnvoyees = useMemo(
+    () => (envoyees && envoyees.cle === cleListe ? envoyees.captures : []),
+    [envoyees, cleListe]
+  )
+  const estPhotoTerrain = type === "PHOTO_TERRAIN"
+  // Photo terrain : série en attente de son lieu (de la plus ancienne à la plus récente)
+  const enAttente = useMemo(
+    () =>
+      estPhotoTerrain
+        ? photosEnvoyees
+            .filter((c) => c.statut === "EN_ATTENTE")
+            .sort((a, b) => a.date_prise.localeCompare(b.date_prise))
+        : [],
+    [estPhotoTerrain, photosEnvoyees]
+  )
+  const serie = useMemo(() => enAttente.slice(0, MAX_PHOTOS_PAR_TRAITEMENT), [enAttente])
+  const nbVisitePrecedente = enAttente.filter((c) => !envoyeesCetteVisite.has(c.id_capture)).length
+  // Affiche / vérification : les photos rattachées à un prestataire sont déjà dans « Déjà faits » ;
+  // photo terrain : la série en attente est affichée à part
+  const autresPhotos = estPhotoTerrain
+    ? photosEnvoyees.filter((c) => c.statut !== "EN_ATTENTE")
+    : uneFoisParCampagne
+      ? photosEnvoyees.filter((c) => !c.prestataire)
+      : photosEnvoyees
+  const nomVignette = (c: CaptureEnvoyee) =>
+    estPhotoTerrain
+      ? c.resultat?.lieu_nom ?? "Photo terrain"
+      : c.prestataire
+        ? `${c.prestataire.prenom} ${c.prestataire.nom}`
+        : "Sans prestataire"
   const etape = !campagne ? 1 : !type ? 2 : 3
 
   return (
@@ -392,7 +437,12 @@ export default function CapturePage() {
             <p className="text-xs text-gray-500 dark:text-gray-400">
               {etape === 1 && "Choisissez la campagne."}
               {etape === 2 && "Choisissez le type de photo."}
-              {etape === 3 && (avecPrestataires ? "Touchez un prestataire pour le photographier." : "Photographiez.")}
+              {etape === 3 &&
+                (avecPrestataires
+                  ? "Touchez un prestataire pour le photographier."
+                  : estPhotoTerrain
+                    ? "Prenez vos photos, puis « Terminer »."
+                    : "Photographiez.")}
             </p>
           </div>
         </div>
@@ -458,7 +508,8 @@ export default function CapturePage() {
           <div className={CARTE_CLASS}>
             <span className={LABEL_CLASS}>Type de photo</span>
             <div className="grid grid-cols-2 gap-2">
-              {TYPES_CAPTURE.map((t) => (
+              {/* Pas d'incident ; arrêt de rapport seulement pour les campagnes sans véhicule */}
+              {typesCaptureProposes(campagne?.service?.necessite_vehicule !== false).map((t) => (
                 <button
                   key={t.code}
                   type="button"
@@ -566,6 +617,46 @@ export default function CapturePage() {
               </div>
             )}
 
+            {/* Photo terrain : série prise, en attente de son lieu */}
+            {estPhotoTerrain && enAttente.length > 0 && (
+              <div className={`${CARTE_CLASS} border-[#d61353]/30`}>
+                {nbVisitePrecedente > 0 && (
+                  <p className="mb-3 flex items-start gap-1.5 rounded-lg bg-amber-50 dark:bg-amber-900/20 p-2 text-xs text-amber-800 dark:text-amber-200">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    {nbVisitePrecedente === 1
+                      ? "1 photo envoyée plus tôt attend encore son lieu : terminez pour l'enregistrer."
+                      : `${nbVisitePrecedente} photos envoyées plus tôt attendent encore leur lieu : terminez pour les enregistrer.`}
+                  </p>
+                )}
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className={`${LABEL_CLASS} mb-0`}>Photos prises</span>
+                  <span className="text-sm font-semibold text-gray-900 dark:text-white">{enAttente.length}</span>
+                </div>
+                <ul className="grid grid-cols-4 gap-2">
+                  {enAttente.map((c) => (
+                    <li key={c.id_capture}>
+                      {/* eslint-disable-next-line @next/next/no-img-element -- photo Cloudinary */}
+                      <img src={c.url} alt="" loading="lazy" className="w-full aspect-square rounded-lg object-cover" />
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => setValidationOuverte(true)}
+                  disabled={envoisEtape.some((e) => e.etat === "envoi")}
+                  className="mt-3 w-full min-h-14 rounded-xl bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 text-white font-semibold flex items-center justify-center gap-2"
+                >
+                  <Check className="w-5 h-5" />
+                  Terminer ({serie.length} photo{serie.length > 1 ? "s" : ""})
+                </button>
+                {enAttente.length > serie.length && (
+                  <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                    {MAX_PHOTOS_PAR_TRAITEMENT} photos au plus par lieu : les suivantes seront proposées ensuite.
+                  </p>
+                )}
+              </div>
+            )}
+
             <p className="flex items-center gap-1.5 px-1 text-xs text-gray-500 dark:text-gray-400">
               <MapPin className="w-3.5 h-3.5 shrink-0" />
               {position
@@ -588,7 +679,10 @@ export default function CapturePage() {
                         <img src={e.apercu} alt="" className="w-14 h-14 rounded-lg object-cover shrink-0" />
                         <div className="min-w-0 flex-1">
                           <p className="text-sm text-gray-900 dark:text-white truncate">
-                            {p ? `${p.prenom} ${p.nom}` : e.idPrestataire ? "Prestataire" : "Sans prestataire"}
+                            {/* Le prestataire n'est nommé que pour les types qui en ont un (pas la photo terrain) */}
+                            {!avecPrestataires
+                              ? e.etat === "echec" ? "Photo non envoyée" : "Envoi en cours…"
+                              : p ? `${p.prenom} ${p.nom}` : e.idPrestataire ? "Prestataire" : "Sans prestataire"}
                           </p>
                           {e.etat === "echec" && <p className="text-xs text-red-600 dark:text-red-400">{e.message}</p>}
                         </div>
@@ -659,7 +753,7 @@ export default function CapturePage() {
               <div className={CARTE_CLASS}>
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <span className={`${LABEL_CLASS} mb-0`}>
-                    {uneFoisParCampagne ? "Photos sans prestataire" : "Photos envoyées"}
+                    {estPhotoTerrain ? "Photos terrain enregistrées" : uneFoisParCampagne ? "Photos sans prestataire" : "Photos envoyées"}
                   </span>
                   <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">{autresPhotos.length}</span>
                 </div>
@@ -668,7 +762,7 @@ export default function CapturePage() {
                     <li key={c.id_capture}>
                       <VignettePhoto
                         url={c.url}
-                        nom={c.prestataire ? `${c.prestataire.prenom} ${c.prestataire.nom}` : "Sans prestataire"}
+                        nom={nomVignette(c)}
                         statut={c.statut}
                         lien
                       />
@@ -678,6 +772,18 @@ export default function CapturePage() {
               </div>
             )}
           </>
+        )}
+
+        {validationOuverte && estPhotoTerrain && serie.length > 0 && (
+          <ValidationPhotoTerrain
+            idCampagne={idCampagne}
+            photos={serie}
+            onFermer={() => setValidationOuverte(false)}
+            onValide={() => {
+              setValidationOuverte(false)
+              setRechargementListe((n) => n + 1)
+            }}
+          />
         )}
 
         <input ref={inputCameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={surChoixFichiers} />

@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { datePriseRetenue, fenetreCapture, JOURS_APRES_FIN } from "./captureRegles";
+import {
+  datePriseRetenue,
+  fenetreCapture,
+  JOURS_APRES_FIN,
+  typeCaptureAutorise,
+  typesCaptureProposes,
+} from "./captureRegles";
 
 describe("écran Capture : règles", () => {
   it("propose les campagnes commencées aujourd'hui (heure du Bénin) et finies depuis 7 jours au plus", () => {
@@ -23,5 +29,17 @@ describe("écran Capture : règles", () => {
     expect(datePriseRetenue("pas une date", maintenant)).toBe(maintenant);
     expect(datePriseRetenue("2026-12-09T11:00:00Z", maintenant)).toBe(maintenant);
     expect(datePriseRetenue("2026-10-01T10:00:00Z", maintenant)).toBe(maintenant);
+  });
+});
+
+describe("écran Capture : types proposés selon la campagne", () => {
+  it("retire l'incident partout et l'arrêt de rapport des campagnes avec véhicule", () => {
+    const avec = typesCaptureProposes(true).map((t) => t.code);
+    const sans = typesCaptureProposes(false).map((t) => t.code);
+    expect(avec).toEqual(["PHOTO_TERRAIN", "AFFICHE_PRESTATAIRE", "VERIFICATION_MATERIEL", "AUTRE"]);
+    expect(sans).toEqual(["PHOTO_TERRAIN", "AFFICHE_PRESTATAIRE", "VERIFICATION_MATERIEL", "ARRET_RAPPORT", "AUTRE"]);
+    expect(typeCaptureAutorise("INCIDENT", false)).toBe(false);
+    expect(typeCaptureAutorise("ARRET_RAPPORT", true)).toBe(false);
+    expect(typeCaptureAutorise("INCONNU", false)).toBe(false);
   });
 });
