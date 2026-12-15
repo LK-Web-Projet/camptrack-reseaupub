@@ -33,12 +33,14 @@ describe("écran Capture : règles", () => {
 });
 
 describe("écran Capture : types proposés selon la campagne", () => {
-  it("retire l'incident partout et l'arrêt de rapport des campagnes avec véhicule", () => {
+  it("retire l'incident et « Autre » partout, et l'arrêt de rapport des campagnes avec véhicule", () => {
     const avec = typesCaptureProposes(true).map((t) => t.code);
     const sans = typesCaptureProposes(false).map((t) => t.code);
-    expect(avec).toEqual(["PHOTO_TERRAIN", "AFFICHE_PRESTATAIRE", "VERIFICATION_MATERIEL", "AUTRE"]);
-    expect(sans).toEqual(["PHOTO_TERRAIN", "AFFICHE_PRESTATAIRE", "VERIFICATION_MATERIEL", "ARRET_RAPPORT", "AUTRE"]);
+    expect(avec).toEqual(["PHOTO_TERRAIN", "AFFICHE_PRESTATAIRE", "VERIFICATION_MATERIEL"]);
+    expect(sans).toEqual(["PHOTO_TERRAIN", "AFFICHE_PRESTATAIRE", "VERIFICATION_MATERIEL", "ARRET_RAPPORT"]);
     expect(typeCaptureAutorise("INCIDENT", false)).toBe(false);
+    expect(typeCaptureAutorise("AUTRE", true)).toBe(false);
+    expect(typeCaptureAutorise("AUTRE", false)).toBe(false);
     expect(typeCaptureAutorise("ARRET_RAPPORT", true)).toBe(false);
     expect(typeCaptureAutorise("INCONNU", false)).toBe(false);
   });

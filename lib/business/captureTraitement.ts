@@ -13,6 +13,31 @@ export const STATUTS_A_TRAITER = ["EN_ATTENTE", "A_VERIFIER"] as const;
 /** Une seule saisie de photo terrain regroupe au plus ce nombre de photos. */
 export const MAX_PHOTOS_PAR_TRAITEMENT = 20;
 
+/**
+ * Ce que la personne a confirmé sur son téléphone pour une série de photos terrain (campagnes avec
+ * véhicule), rangé dans `photos_capturees.proposition` : le bureau le retrouve prérempli, le corrige
+ * au besoin, puis valide. Toutes les photos d'un même « Valider » portent le même id_serie.
+ */
+export type PropositionPhotoTerrain = {
+  id_serie: string;
+  lieu_nom: string;
+  lieu_ville: string;
+  objet: string | null;
+};
+
+/** Lit le champ JSON `proposition` ; null s'il est vide ou n'a pas la forme attendue. */
+export function lirePropositionPhotoTerrain(valeur: unknown): PropositionPhotoTerrain | null {
+  if (!valeur || typeof valeur !== "object") return null;
+  const v = valeur as Record<string, unknown>;
+  if (typeof v.id_serie !== "string" || typeof v.lieu_nom !== "string") return null;
+  return {
+    id_serie: v.id_serie,
+    lieu_nom: v.lieu_nom,
+    lieu_ville: typeof v.lieu_ville === "string" ? v.lieu_ville : "",
+    objet: typeof v.objet === "string" ? v.objet : null,
+  };
+}
+
 interface CaptureSelection {
   id_capture: string;
   id_campagne: string;

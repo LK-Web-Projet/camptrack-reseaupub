@@ -588,6 +588,7 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
             <PhotoZone
               label={arret.existingUrls.length > 0 ? "Ajouter d'autres photos" : "Photos de l'arrêt"}
               multiple
+              cameraAuto={arret.existingUrls.length === 0}
               previews={arret.previews}
               onAdd={(files) => addArretPhotos(arret.key, files)}
               onRemove={(i) => removeArretPhoto(arret.key, i)}

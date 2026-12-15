@@ -66,11 +66,11 @@ export const TYPES_AVEC_PRESTATAIRE: readonly string[] = ["AFFICHE_PRESTATAIRE",
 export const TYPES_UNE_FOIS_PAR_CAMPAGNE: readonly string[] = ["AFFICHE_PRESTATAIRE", "VERIFICATION_MATERIEL"];
 
 /**
- * Types que l'écran Capture ne propose plus, pour aucune campagne (décision de l'utilisateur du
- * 2026-12-11). Ils restent dans TYPES_CAPTURE : les photos déjà envoyées gardent leur libellé et
+ * Types que l'écran Capture ne propose plus, pour aucune campagne (décisions de l'utilisateur :
+ * incident le 2026-12-11, autre le 2026-12-14). Ils restent dans TYPES_CAPTURE : les photos déjà envoyées gardent leur libellé et
  * restent traitables sur « Photos à traiter ».
  */
-export const TYPES_RETIRES_DE_CAPTURE: readonly string[] = ["INCIDENT"];
+export const TYPES_RETIRES_DE_CAPTURE: readonly string[] = ["INCIDENT", "AUTRE"];
 
 /** Types réservés aux campagnes sans véhicule : les campagnes avec véhicule n'ont pas d'arrêts de rapport journalier. */
 export const TYPES_SANS_VEHICULE_SEULEMENT: readonly string[] = ["ARRET_RAPPORT"];

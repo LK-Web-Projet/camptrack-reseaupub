@@ -145,7 +145,8 @@ export default function ValidationPhotoTerrain({
       }
       const r = data.resultat
       toast.success(
-        `Photo terrain enregistrée — ${r.lieu.nom}, ${r.nb_photos} photo${r.nb_photos > 1 ? "s" : ""}` +
+        // Campagne avec véhicule : le bureau vérifie avant que la photo terrain soit enregistrée
+        `${r.a_traiter ? "Envoyé au bureau" : "Photo terrain enregistrée"} — ${r.lieu.nom}, ${r.nb_photos} photo${r.nb_photos > 1 ? "s" : ""}` +
           (r.ajoutee_a_saisie_existante ? " (ajoutées à la saisie du jour)" : "")
       )
       onValide()
@@ -160,7 +161,7 @@ export default function ValidationPhotoTerrain({
     <Dialog open onOpenChange={(o) => !o && !envoi && onFermer()}>
       <DialogContent className="sm:max-w-lg max-h-[92dvh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Enregistrer la photo terrain</DialogTitle>
+          <DialogTitle>Valider la photo terrain</DialogTitle>
           <DialogDescription>
             {photos.length} photo{photos.length > 1 ? "s" : ""} · {formaterDateHeureBenin(photos[0]?.date_prise)}
           </DialogDescription>

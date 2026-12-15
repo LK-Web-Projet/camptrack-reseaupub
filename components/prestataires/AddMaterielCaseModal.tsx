@@ -11,7 +11,8 @@ import {
     DialogFooter
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { compresserPhotos } from "@/components/shared/PhotoZone";
+import PhotoZone, { compresserPhotos } from "@/components/shared/PhotoZone";
+import { usePhotosFormulaire } from "@/hooks/usePhotosFormulaire";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -21,16 +22,9 @@ import {
     SelectTrigger,
     SelectValue
 } from "@/components/ui/select";
-import { AlertTriangle, Info, Camera, X, Image as ImageIcon, Upload, Check } from "lucide-react";
-
-const INCIDENT_CASES = [
-    { id: "tout_bon", label: "TOUT BON (État Bon)", baseEtat: "BON", color: "bg-green-100 text-green-800 border-green-300" },
-    { id: "panneau_casse", label: "Panneau Cassé (État Mauvais)", baseEtat: "MAUVAIS", color: "bg-red-100 text-red-800 border-red-300" },
-    { id: "cadran_casse", label: "Cadran Cassé (État Moyen)", baseEtat: "MOYEN", color: "bg-yellow-100 text-yellow-800 border-yellow-300" },
-    { id: "affiche_dechiree", label: "Affiche Déchirée ou Manquante (État Moyen)", baseEtat: "MOYEN", color: "bg-yellow-100 text-yellow-800 border-yellow-300" },
-    { id: "materiel_sale", label: "Matériel Sale / Poussiéreux (État Moyen)", baseEtat: "MOYEN", color: "bg-yellow-100 text-yellow-800 border-yellow-300" },
-    { id: "fixation_defaillante", label: "Fixation Défaillante (État Moyen)", baseEtat: "MOYEN", color: "bg-yellow-100 text-yellow-800 border-yellow-300" },
-] as const;
+import { AlertTriangle, Info, Camera, X, Upload, Check } from "lucide-react";
+// Liste partagée avec l'écran Capture (vérification du matériel sur le terrain)
+import { CONSTATS_MATERIEL as INCIDENT_CASES } from "@/lib/business/constatsMateriel";
 
 /**
  * Checklist par matériel configuré sur le service (Paramètres > Services > Matériels à vérifier).
@@ -115,17 +109,20 @@ export default function AddMaterielCaseModal({
     }, [selectedCases]);
 
     // Photo state
-    const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-    const [previewUrls, setPreviewUrls] = useState<string[]>([]);
+    const {
+        previews,
+        ajouter: ajouterPhotos,
+        retirer: retirerPhoto,
+        vider: viderPhotos,
+        enCompression: compressionPhotos,
+    } = usePhotosFormulaire();
+    const selectedFiles = previews.map(p => p.file);
     const [isCameraActive, setIsCameraActive] = useState(false);
 
     // Refs
     const videoRef = useRef<HTMLVideoElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const streamRef = useRef<MediaStream | null>(null);
-    const fileInputRef = useRef<HTMLInputElement>(null);
-    const fileInputMoreRef = useRef<HTMLInputElement>(null);
-    const cameraFallbackRef = useRef<HTMLInputElement>(null);
 
     // Attacher le stream au video dès que la caméra devient active
     // (le <video> est toujours dans le DOM, donc videoRef est toujours disponible)
@@ -158,7 +155,8 @@ export default function AddMaterielCaseModal({
         setEtat("BON");
         setSelectedCases(["tout_bon"]); // Défaut
         setDescription("");
-        clearPhotos();
+        viderPhotos();
+        stopCamera();
         setChecklistPhotos(prev => {
             Object.values(prev).forEach(p => URL.revokeObjectURL(p.preview));
             return {};
@@ -240,11 +238,11 @@ export default function AddMaterielCaseModal({
         .filter((m) => checklist[m.id_materiel_service] === "MAUVAIS")
         .reduce((sum, m) => sum + m.montant_penalite, 0);
 
-    // ─── Camera Logic ─────────────────────────────────────────────────────────
+    // ─── Caméra de la checklist (le formulaire habituel utilise PhotoZone) ──────
 
     const startCamera = async () => {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            cameraFallbackRef.current?.click();
+            checklistFileInputRef.current?.click();
             return;
         }
         try {
@@ -257,7 +255,7 @@ export default function AddMaterielCaseModal({
         } catch (err) {
             console.error("Impossible d'accéder à la caméra", err);
             toast.info("Caméra non disponible, ouverture de l'appareil photo natif...");
-            cameraFallbackRef.current?.click();
+            checklistFileInputRef.current?.click();
         }
     };
 
@@ -286,45 +284,11 @@ export default function AddMaterielCaseModal({
                             // Capture ciblée sur une ligne de la checklist — une seule photo, la caméra se ferme.
                             void poserPhotoChecklist(pendingPhotoTarget, file);
                             stopCamera();
-                        } else {
-                            void addFile(file);
-                            // La caméra reste ouverte pour capturer d'autres photos (flux générique)
                         }
                     }
                 }, 'image/jpeg', 0.85);
             }
         }
-    };
-
-    // ─── File Handling ─────────────────────────────────────────────────────────
-
-    const addFile = async (brute: File) => {
-        for (const file of await compresser([brute])) {
-            setSelectedFiles(prev => [...prev, file]);
-            setPreviewUrls(prev => [...prev, URL.createObjectURL(file)]);
-        }
-    };
-
-    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const fichiers = Array.from(e.target.files ?? []);
-        e.target.value = ""; // Reset pour permettre de re-sélectionner les mêmes fichiers
-        for (const file of await compresser(fichiers)) {
-            setSelectedFiles(prev => [...prev, file]);
-            setPreviewUrls(prev => [...prev, URL.createObjectURL(file)]);
-        }
-    };
-
-    const removePhoto = (index: number) => {
-        URL.revokeObjectURL(previewUrls[index]);
-        setSelectedFiles(prev => prev.filter((_, i) => i !== index));
-        setPreviewUrls(prev => prev.filter((_, i) => i !== index));
-    };
-
-    const clearPhotos = () => {
-        previewUrls.forEach(url => URL.revokeObjectURL(url));
-        setSelectedFiles([]);
-        setPreviewUrls([]);
-        stopCamera();
     };
 
     // ─── Submit ────────────────────────────────────────────────────────────────
@@ -658,152 +622,18 @@ export default function AddMaterielCaseModal({
 
                         {/* ── Colonne droite : Photos (flux générique uniquement — la checklist gère sa photo par ligne) ── */}
                         {!modeChecklist && (
-                            <div className="flex flex-col">
-                                <div className="flex items-center justify-between mb-2">
-                                    <Label className="block text-sm font-medium text-gray-700">
-                                        Preuves Photo
-                                        {selectedFiles.length > 0 && (
-                                            <span className="ml-2 text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-semibold">
-                                                {selectedFiles.length} photo{selectedFiles.length > 1 ? 's' : ''}
-                                            </span>
-                                        )}
-                                    </Label>
-                                    {selectedFiles.length > 0 && (
-                                        <button
-                                            type="button"
-                                            onClick={clearPhotos}
-                                            className="text-xs text-red-500 hover:text-red-700 font-medium transition"
-                                        >
-                                            Tout effacer
-                                        </button>
-                                    )}
-                                </div>
-
-                                {/* Zone principale de photos */}
-                                <div className="flex-1 border-2 border-dashed border-gray-300 rounded-xl bg-gray-50 overflow-hidden flex flex-col relative min-h-[350px]">
-
-                                    {/* ── État vide : Aucune photo ── */}
-                                    {!selectedFiles.length && (
-                                        <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
-                                            <ImageIcon className="w-12 h-12 text-gray-300 mb-3" />
-                                            <p className="text-gray-400 text-sm mb-5">
-                                                Ajoutez des photos pour prouver l&apos;état du matériel
-                                            </p>
-                                            <div className="flex gap-3">
-                                                {/* Importer */}
-                                                <button
-                                                    type="button"
-                                                    onClick={() => fileInputRef.current?.click()}
-                                                    className="flex items-center gap-2 px-4 py-2.5 bg-white border shadow-sm rounded-lg hover:bg-gray-50 text-sm font-medium transition"
-                                                >
-                                                    <Upload size={16} />
-                                                    Importer
-                                                </button>
-                                                {/* Caméra */}
-                                                <button
-                                                    type="button"
-                                                    onClick={startCamera}
-                                                    className="flex items-center gap-2 px-4 py-2.5 bg-black text-white shadow-sm rounded-lg hover:bg-gray-800 text-sm font-medium transition"
-                                                >
-                                                    <Camera size={16} />
-                                                    Caméra
-                                                </button>
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* ── Grille de photos ── */}
-                                    {selectedFiles.length > 0 && (
-                                        <div className="flex-1 p-3 bg-white overflow-y-auto">
-                                            <div className="grid grid-cols-3 gap-2">
-                                                {previewUrls.map((url, index) => (
-                                                    <div
-                                                        key={index}
-                                                        className="relative aspect-square rounded-lg overflow-hidden border bg-gray-100 group"
-                                                    >
-                                                        <img
-                                                            src={url}
-                                                            alt={`Photo ${index + 1}`}
-                                                            className="w-full h-full object-cover"
-                                                        />
-                                                        {/* Bouton supprimer */}
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => removePhoto(index)}
-                                                            className="absolute top-1 right-1 p-1 pointer-coarse:p-2 bg-red-500 text-white rounded-full shadow-md opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity"
-                                                        >
-                                                            <X size={12} />
-                                                        </button>
-                                                        {/* Numéro */}
-                                                        <span className="absolute bottom-1 left-1 bg-black/50 text-white text-[10px] px-1.5 py-0.5 rounded">
-                                                            #{index + 1}
-                                                        </span>
-                                                    </div>
-                                                ))}
-
-                                                {/* Bouton ajouter (import fichier) */}
-                                                {selectedFiles.length < 10 && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => fileInputMoreRef.current?.click()}
-                                                        className="flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded-lg aspect-square hover:bg-gray-50 hover:border-gray-400 transition group"
-                                                        title="Importer des photos"
-                                                    >
-                                                        <Upload size={18} className="text-gray-400 group-hover:text-gray-600 mb-1 transition" />
-                                                        <span className="text-[10px] text-gray-400 group-hover:text-gray-600">Importer</span>
-                                                    </button>
-                                                )}
-                                            </div>
-
-                                            {/* Barre d'actions */}
-                                            <div className="mt-3 flex gap-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={startCamera}
-                                                    className="flex-1 flex items-center justify-center gap-2 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 text-sm font-medium transition"
-                                                >
-                                                    <Camera size={15} />
-                                                    Prendre une photo
-                                                </button>
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-
-                                {enCompression && <p className="text-center text-xs text-gray-500 animate-pulse">Compression…</p>}
-
-                                {/* Inputs cachés */}
-                                <input
-                                    ref={fileInputRef}
-                                    type="file"
-                                    accept="image/*"
-                                    multiple
-                                    className="hidden"
-                                    onChange={handleFileChange}
-                                />
-                                <input
-                                    ref={fileInputMoreRef}
-                                    type="file"
-                                    accept="image/*"
-                                    multiple
-                                    className="hidden"
-                                    onChange={handleFileChange}
-                                />
-                                {/* Fallback caméra native (mobile) */}
-                                <input
-                                    ref={cameraFallbackRef}
-                                    type="file"
-                                    accept="image/*"
-                                    capture="environment"
-                                    multiple
-                                    className="hidden"
-                                    onChange={handleFileChange}
-                                />
-                            </div>
+                            <PhotoZone
+                                label="Preuves photo"
+                                hint="Photos montrant l'état du matériel"
+                                previews={previews}
+                                onAdd={ajouterPhotos}
+                                onRemove={retirerPhoto}
+                                onClear={viderPhotos}
+                            />
                         )}
                     </div>
 
-                    {/* ── Vue caméra partagée (flux générique ET checklist par ligne) — recouvre la zone de formulaire ── */}
+                    {/* ── Vue caméra de la checklist par ligne — recouvre la zone de formulaire ── */}
                     {isCameraActive && (
                         <div className="absolute inset-0 z-20 bg-black rounded-xl flex flex-col overflow-hidden">
                             <video
@@ -814,12 +644,6 @@ export default function AddMaterielCaseModal({
                                 className="flex-1 w-full object-cover"
                             />
                             <canvas ref={canvasRef} className="hidden" />
-
-                            {!pendingPhotoTarget && selectedFiles.length > 0 && (
-                                <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-sm text-white text-xs px-2.5 py-1 rounded-full font-medium">
-                                    {selectedFiles.length} photo{selectedFiles.length > 1 ? 's' : ''} prise{selectedFiles.length > 1 ? 's' : ''}
-                                </div>
-                            )}
 
                             <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/70 to-transparent flex justify-center items-center gap-6">
                                 <button
@@ -856,7 +680,7 @@ export default function AddMaterielCaseModal({
                     <Button
                         className="bg-[#d61353] hover:bg-[#b01044] px-5 py-2.5 h-auto font-medium shadow-sm flex items-center gap-2"
                         onClick={handleSubmit}
-                        disabled={loading || enCompression}
+                        disabled={loading || enCompression || compressionPhotos}
                     >
                         {loading ? (
                             <span className="flex items-center gap-2">

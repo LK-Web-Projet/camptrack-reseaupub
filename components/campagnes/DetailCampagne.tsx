@@ -6,7 +6,7 @@ import {
   ClipboardList, Users, Paperclip, PlusCircle, Search, RefreshCw,
   Link as LinkIcon, Camera, X, Upload, FileText,
   CheckCircle, Eye, Trash2, ImageIcon, PackageOpen,CircleCheckBig, AlertTriangle,
-  PackagePlus, MoreHorizontal,
+  PackagePlus, MoreHorizontal, ChevronDown,
 } from "lucide-react";
 import Link from "next/link";
 import SectionRepliable from "@/components/common/SectionRepliable";
@@ -18,6 +18,7 @@ import "react-toastify/dist/ReactToastify.css";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import AddMaterielCaseModal from "@/components/prestataires/AddMaterielCaseModal";
 import UpdateCampaignPhotoModal from "@/components/campagnes/UpdateCampaignPhotoModal";
+import InstallationApresAffectation, { type PrestataireAInstaller } from "@/components/campagnes/InstallationApresAffectation";
 import QuickAddPrestataireModal from "./QuickAddPrestataireModal";
 import CompleterChampsPrestataireModal, { lireChampsACompleter, type ChampACompleter } from "./CompleterChampsPrestataireModal";
 import GraviteBadge from "@/components/prestataires/GraviteBadge";
@@ -160,6 +161,9 @@ export default function DetailCampagne({ id }: { id: string }) {
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [assignmentsSearchQuery, setAssignmentsSearchQuery] = useState("");
+
+  // Juste après « Assigner » (campagne avec véhicule) : photo de l'affiche + vérification, un prestataire après l'autre
+  const [aInstaller, setAInstaller] = useState<{ liste: PrestataireAInstaller[]; rang: number } | null>(null);
 
   const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
   const [selectedPrestataireForPhoto, setSelectedPrestataireForPhoto] = useState<{ id: string; photo_url: string | null } | null>(null);
@@ -397,13 +401,25 @@ export default function DetailCampagne({ id }: { id: string }) {
         setPrestataires([]);
       }
 
+      // Prestataires assignés, relevés avant le rechargement des listes (l'API assigne tout ou rien)
+      const tousLesProposes = [...prestataires, ...(prestatairesCompatibles ?? [])];
+      const assignes: PrestataireAInstaller[] = selectedPrestataires.map(pid => {
+        const p = tousLesProposes.find(x => x.id_prestataire === pid);
+        return { id_prestataire: pid, nom: p?.nom, prenom: p?.prenom, plaque: p?.plaque };
+      });
+
       // Attendre un peu avant de refetch pour que la DB soit à jour
       await new Promise(r => setTimeout(r, 500));
       await fetchCampagne();
-      
-      setSelectedPrestataires([]); 
-      setIsAssignDialogOpen(false); 
+
+      setSelectedPrestataires([]);
+      setIsAssignDialogOpen(false);
       setSearchQuery("");
+
+      // Photo de l'affiche + vérification enchaînées, seulement sur les campagnes avec véhicule
+      if (campagne?.service?.necessite_vehicule !== false && (canGererPrestataires || canVerifierMateriel) && assignes.length > 0) {
+        setAInstaller({ liste: assignes, rang: 0 });
+      }
     } catch (err) { 
       const errorMsg = err instanceof Error ? err.message : "Erreur lors de l'affectation";
       console.error("[Assignment] Catch error:", errorMsg);
@@ -1002,14 +1018,41 @@ export default function DetailCampagne({ id }: { id: string }) {
                           </span>
                         ) : <span className="text-xs text-gray-300">—</span>}
                       </td>
-                      <td data-label="À payer" className="px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-100 whitespace-nowrap">{hasPaiement ? fmt(paiementBase) : "—"}</td>
-                      <td data-label="Pénalité" className="px-4 py-3 text-sm text-red-500 whitespace-nowrap">{hasPaiement ? `-${fmt(penalite)}` : "—"}</td>
-                      <td data-label="Payé" className="px-4 py-3 text-sm font-medium text-blue-600 dark:text-blue-400 whitespace-nowrap">{hasPaiement ? fmt(totalPaye) : "—"}</td>
-                      <td data-label="Date paiement" className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">{paiementDate ? new Date(paiementDate).toLocaleDateString("fr-FR") : "—"}</td>
-                      <td data-label="Reste" className="px-4 py-3 text-sm font-bold whitespace-nowrap">
+                      {/* Colonnes de paiement : ordinateur seulement ; sur téléphone, regroupées dans « Paiement » ci-dessous */}
+                      <td data-label="À payer" data-masque-mobile className="px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-100 whitespace-nowrap">{hasPaiement ? fmt(paiementBase) : "—"}</td>
+                      <td data-label="Pénalité" data-masque-mobile className="px-4 py-3 text-sm text-red-500 whitespace-nowrap">{hasPaiement ? `-${fmt(penalite)}` : "—"}</td>
+                      <td data-label="Payé" data-masque-mobile className="px-4 py-3 text-sm font-medium text-blue-600 dark:text-blue-400 whitespace-nowrap">{hasPaiement ? fmt(totalPaye) : "—"}</td>
+                      <td data-label="Date paiement" data-masque-mobile className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">{paiementDate ? new Date(paiementDate).toLocaleDateString("fr-FR") : "—"}</td>
+                      <td data-label="Reste" data-masque-mobile className="px-4 py-3 text-sm font-bold whitespace-nowrap">
                         {hasPaiement ? (
                           <span className={reste > 0 ? "text-[#d61353]" : "text-emerald-600"}>{fmt(reste)}</span>
                         ) : "—"}
+                      </td>
+
+                      {/* Téléphone : paiement replié, résumé visible (reste à payer, soldé ou rien) */}
+                      <td className="md:hidden">
+                        <details className="group border-t border-gray-100 dark:border-gray-700">
+                          <summary className="min-h-11 flex items-center justify-between gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                            <span className="flex items-center gap-1.5 text-sm font-medium text-gray-700 dark:text-gray-200">
+                              <ChevronDown className="w-4 h-4 text-gray-400 transition-transform group-open:rotate-180" />
+                              Paiement
+                            </span>
+                            {!hasPaiement ? (
+                              <span className="text-sm text-gray-400">—</span>
+                            ) : reste > 0 ? (
+                              <span className="text-sm font-bold text-[#d61353]">Reste {fmt(reste)}</span>
+                            ) : (
+                              <span className="text-sm font-bold text-emerald-600">Soldé</span>
+                            )}
+                          </summary>
+                          <dl className="pb-2 space-y-1.5 text-sm">
+                            <div className="flex justify-between gap-3"><dt className="text-gray-500 dark:text-gray-400">À payer</dt><dd className="font-semibold text-gray-800 dark:text-gray-100">{hasPaiement ? fmt(paiementBase) : "—"}</dd></div>
+                            <div className="flex justify-between gap-3"><dt className="text-gray-500 dark:text-gray-400">Pénalité</dt><dd className="text-red-500">{hasPaiement ? `-${fmt(penalite)}` : "—"}</dd></div>
+                            <div className="flex justify-between gap-3"><dt className="text-gray-500 dark:text-gray-400">Payé</dt><dd className="font-medium text-blue-600 dark:text-blue-400">{hasPaiement ? fmt(totalPaye) : "—"}</dd></div>
+                            <div className="flex justify-between gap-3"><dt className="text-gray-500 dark:text-gray-400">Date paiement</dt><dd className="text-gray-500 dark:text-gray-400">{paiementDate ? new Date(paiementDate).toLocaleDateString("fr-FR") : "—"}</dd></div>
+                            <div className="flex justify-between gap-3"><dt className="text-gray-500 dark:text-gray-400">Reste</dt><dd className="font-bold">{hasPaiement ? <span className={reste > 0 ? "text-[#d61353]" : "text-emerald-600"}>{fmt(reste)}</span> : "—"}</dd></div>
+                          </dl>
+                        </details>
                       </td>
 
                       <td data-actions className="px-4 py-3">
@@ -1373,6 +1416,24 @@ export default function DetailCampagne({ id }: { id: string }) {
           prestataireId={selectedPrestataireForPhoto.id}
           initialPhotoUrl={selectedPrestataireForPhoto.photo_url}
           onPhotoUpdated={() => { fetchCampagne(); toast.success("Photo mise à jour"); }}
+        />
+      )}
+
+      {aInstaller && aInstaller.liste[aInstaller.rang] && (
+        <InstallationApresAffectation
+          key={aInstaller.liste[aInstaller.rang].id_prestataire}
+          campagneId={id}
+          prestataire={aInstaller.liste[aInstaller.rang]}
+          position={aInstaller.rang + 1}
+          total={aInstaller.liste.length}
+          avecPhoto={canGererPrestataires}
+          avecVerification={canVerifierMateriel}
+          onPlusTard={() => setAInstaller(f => f && f.rang + 1 < f.liste.length ? { ...f, rang: f.rang + 1 } : null)}
+          onEnregistre={() => {
+            fetchCampagne();
+            setAInstaller(f => f && f.rang + 1 < f.liste.length ? { ...f, rang: f.rang + 1 } : null);
+          }}
+          onFermer={() => setAInstaller(null)}
         />
       )}
 

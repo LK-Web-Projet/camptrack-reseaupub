@@ -6,7 +6,13 @@ import { ROLES, permissionDuGroupe } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { refusEcritureCampagne } from "@/lib/rbac/perimetreCampagnes";
 import { captureTraitementSchema } from "@/lib/validation/captureSchemas";
-import { erreurSelection, STATUTS_A_TRAITER, type ActionTraitement } from "@/lib/business/captureTraitement";
+import {
+  erreurSelection,
+  lirePropositionPhotoTerrain,
+  STATUTS_A_TRAITER,
+  type ActionTraitement,
+} from "@/lib/business/captureTraitement";
+import { rangerPhotoTerrain } from "@/lib/business/rangementPhotoTerrain";
 
 /**
  * Droit du processus visé, en plus de captures.traitement : ranger une photo ne doit pas permettre
@@ -23,7 +29,8 @@ function aLeDroit(auth: AuthResult, groupe: readonly string[]): boolean {
 /**
  * Page « Photos à traiter » (puis agent IA) : une action sur une sélection de photos capturées.
  * - PHOTO_TERRAIN : une saisie de photos terrain avec toutes les photos (auteur = le superviseur qui
- *   les a prises, date = celle de la première prise de vue) ;
+ *   les a prises, date = celle de la première prise de vue, sauf correction). Campagne avec véhicule :
+ *   le lieu est retrouvé ou créé, apprend sa position, et un lieu déjà saisi ce jour-là est complété ;
  * - AFFICHE_PRESTATAIRE : la photo devient l'affiche de l'affectation (même règle que la saisie
  *   directe : sur un renouvellement, le début de l'affectation passe à aujourd'hui) ;
  * - DEJA_SAISIE : la saisie a été faite par un autre écran, la photo sort de la liste ;
@@ -63,19 +70,44 @@ export async function POST(request: NextRequest) {
     const idTraiteur: string = authCheck.user.id_user;
     const statutFinal = action === "REJETER" ? StatutCapture.REJETEE : StatutCapture.TRAITEE;
 
+    const campagne = await prisma.campagne.findUnique({
+      where: { id_campagne: idCampagne },
+      select: { service: { select: { necessite_vehicule: true } } },
+    });
+    const avecVehicule = campagne?.service?.necessite_vehicule !== false;
+    // Auteur et date : ceux de la série validée sur le téléphone, pas d'une photo ajoutée par le bureau
+    const reference = captures.find((c) => lirePropositionPhotoTerrain(c.proposition)) ?? captures[0];
+    const datePrise: Date = value.date_prise ?? reference.date_prise;
+
     const resultat = await prisma.$transaction(async (tx) => {
       let detail: Prisma.InputJsonObject = { action };
 
-      if (action === "PHOTO_TERRAIN") {
+      if (action === "PHOTO_TERRAIN" && avecVehicule) {
+        const rangement = await rangerPhotoTerrain(tx, {
+          id_campagne: idCampagne,
+          id_auteur: reference.id_auteur,
+          captures,
+          date_prise: datePrise,
+          lieu: { nom: value.lieu_nom, ville: value.lieu_ville || "", villeConfirmee: true },
+          objet: value.objet,
+          typologie: value.typologie,
+        });
+        detail = {
+          action,
+          id_saisie: rangement.id_saisie,
+          lieu_nom: rangement.lieu.nom,
+          ajoutee_a_saisie_existante: rangement.ajoutee_a_saisie_existante,
+        };
+      } else if (action === "PHOTO_TERRAIN") {
         const saisie = await tx.photoTerrain.create({
           data: {
             id_campagne: idCampagne,
-            id_auteur: captures[0].id_auteur,
+            id_auteur: reference.id_auteur,
             lieu_nom: value.lieu_nom,
             lieu_ville: value.lieu_ville || null,
             objet: value.objet || null,
             typologie: value.typologie || null,
-            date_prise: captures[0].date_prise,
+            date_prise: datePrise,
             urls: captures.map((c) => c.url),
           },
           select: { id_saisie: true },

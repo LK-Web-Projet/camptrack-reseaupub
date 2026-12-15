@@ -1,12 +1,13 @@
 "use client"
 
-import { useState, useRef, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback } from "react"
 import DeletePhotoModal from "./DeletePhotoModal"
-import { X, UploadCloud, Image as ImageIcon, Camera, RotateCcw, Trash2, CheckCircle2 } from "lucide-react"
+import { X, Camera, Trash2, CheckCircle2 } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
 import { Button } from "@/components/ui/button"
-import { compresserPhotos } from "@/components/shared/PhotoZone"
+import PhotoZone from "@/components/shared/PhotoZone"
+import { usePhotosFormulaire } from "@/hooks/usePhotosFormulaire"
 
 interface QuickAddPhotoModalProps {
     isOpen: boolean
@@ -14,8 +15,6 @@ interface QuickAddPhotoModalProps {
     prestataireId: string
     onPhotosAdded: () => void
 }
-
-type CaptureMode = 'FILE' | 'CAMERA';
 
 interface ExistingPhoto {
     id_photo: string
@@ -25,8 +24,14 @@ interface ExistingPhoto {
 export default function QuickAddPhotoModal({ isOpen, onClose, prestataireId, onPhotosAdded }: QuickAddPhotoModalProps) {
     const { apiClient } = useAuth()
     const [submitting, setSubmitting] = useState(false)
-    const [photos, setPhotos] = useState<File[]>([])
-    const [previews, setPreviews] = useState<string[]>([])
+    const {
+        previews,
+        ajouter: ajouterPhotos,
+        retirer: retirerPhoto,
+        vider: viderPhotos,
+        enCompression,
+    } = usePhotosFormulaire()
+    const photos = previews.map(p => p.file)
     
     // Photos existantes
     const [existingPhotos, setExistingPhotos] = useState<ExistingPhoto[]>([])
@@ -36,17 +41,6 @@ export default function QuickAddPhotoModal({ isOpen, onClose, prestataireId, onP
     const [deleteModalOpen, setDeleteModalOpen] = useState(false)
     const [photoToDelete, setPhotoToDelete] = useState<string | null>(null)
     const [deletingPhoto, setDeletingPhoto] = useState(false)
-
-    // Photo State
-    const [captureMode, setCaptureMode] = useState<CaptureMode>('FILE')
-    const [isCameraActive, setIsCameraActive] = useState(false)
-
-    // Camera Refs
-    const videoRef = useRef<HTMLVideoElement>(null)
-    const canvasRef = useRef<HTMLCanvasElement>(null)
-    const streamRef = useRef<MediaStream | null>(null)
-    const nativeCameraInputRef = useRef<HTMLInputElement>(null)
-    const fileInputRef = useRef<HTMLInputElement>(null)
 
     // Charger les photos existantes du prestataire
     const loadExistingPhotos = useCallback(async () => {
@@ -77,129 +71,10 @@ export default function QuickAddPhotoModal({ isOpen, onClose, prestataireId, onP
         }
     }, [isOpen, prestataireId, loadExistingPhotos])
 
-    const stopCamera = useCallback(() => {
-        if (streamRef.current) {
-            streamRef.current.getTracks().forEach(track => track.stop())
-            streamRef.current = null
-        }
-        if (videoRef.current) {
-            videoRef.current.srcObject = null
-        }
-        setIsCameraActive(false)
-    }, [])
-
-    // Nettoyage à la fermeture ou au démontage
+    // Nettoyage à la fermeture (la caméra est coupée par PhotoZone)
     useEffect(() => {
-        if (!isOpen) {
-            stopCamera()
-            setPhotos([])
-            previews.forEach(url => URL.revokeObjectURL(url))
-            setPreviews([])
-            setCaptureMode('FILE')
-        }
-        return () => {
-            stopCamera()
-        }
-    }, [isOpen, stopCamera])
-
-    // Cleanup previews on unmount
-    useEffect(() => {
-        return () => {
-            previews.forEach(url => URL.revokeObjectURL(url))
-        }
-    }, [previews])
-
-    // Relier le flux vidéo à l'élément DOM dès que la caméra est active
-    useEffect(() => {
-        if (isCameraActive && videoRef.current && streamRef.current) {
-            videoRef.current.srcObject = streamRef.current
-        }
-    }, [isCameraActive])
-
-    // --- Camera Logic ---
-    const startCamera = async () => {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            console.warn("Camera API not available, falling back to native input")
-            nativeCameraInputRef.current?.click()
-            return
-        }
-
-        try {
-            const stream = await navigator.mediaDevices.getUserMedia({
-                video: { facingMode: { ideal: "environment" } }
-            })
-            streamRef.current = stream
-            setIsCameraActive(true)
-        } catch (err) {
-            console.error("Camera error or permission denied:", err)
-            toast.info("Caméra non accessible, ouverture de l'appareil photo...")
-            nativeCameraInputRef.current?.click()
-        }
-    }
-
-    const capturePhoto = () => {
-        if (videoRef.current && canvasRef.current) {
-            const video = videoRef.current
-            const canvas = canvasRef.current
-
-            if (video.videoWidth === 0 || video.videoHeight === 0) {
-                toast.warning("Initialisation de la caméra, réessayez dans un instant...")
-                return
-            }
-
-            canvas.width = video.videoWidth
-            canvas.height = video.videoHeight
-            const ctx = canvas.getContext('2d')
-            if (ctx) {
-                ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-                canvas.toBlob((blob) => {
-                    if (blob) {
-                        const file = new File([blob], `capture_${Date.now()}.jpg`, { type: "image/jpeg" })
-                        handleFileSelection(file)
-                        toast.success("Photo capturée !")
-                    }
-                }, 'image/jpeg', 0.85)
-            }
-        }
-    }
-
-    // --- File Logic ---
-    // Photos (galerie ou caméra) compressées avant ajout : 3 à 6 Mo → quelques centaines de Ko, iPhone converti
-    const [enCompression, setEnCompression] = useState(false)
-    const handleFileSelection = async (file: File) => {
-        setEnCompression(true)
-        try {
-            for (const photo of await compresserPhotos([file])) {
-                setPhotos(prev => [...prev, photo])
-                setPreviews(prev => [...prev, URL.createObjectURL(photo)])
-            }
-        } finally {
-            setEnCompression(false)
-        }
-    }
-
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (e.target.files) {
-            const newFiles = Array.from(e.target.files)
-            newFiles.forEach(handleFileSelection)
-            e.target.value = "" // Réinitialiser pour pouvoir re-sélectionner le même fichier si besoin
-        }
-    }
-
-    const handleRemovePhoto = (index: number) => {
-        setPhotos(prev => prev.filter((_, i) => i !== index))
-        setPreviews(prev => {
-            URL.revokeObjectURL(prev[index])
-            return prev.filter((_, i) => i !== index)
-        })
-    }
-
-    const resetNewPhotos = () => {
-        setPhotos([])
-        previews.forEach(url => URL.revokeObjectURL(url))
-        setPreviews([])
-        stopCamera()
-    }
+        if (!isOpen) viderPhotos()
+    }, [isOpen, viderPhotos])
 
     // --- Suppression d'une photo existante ---
     const openDeleteModal = (photoId: string) => {
@@ -277,7 +152,7 @@ export default function QuickAddPhotoModal({ isOpen, onClose, prestataireId, onP
 
             toast.success("Photos ajoutées avec succès !")
             onPhotosAdded()
-            resetNewPhotos()
+            viderPhotos()
             onClose()
 
         } catch (err: unknown) {
@@ -359,154 +234,13 @@ export default function QuickAddPhotoModal({ isOpen, onClose, prestataireId, onP
                             Ajouter de nouvelles photos
                         </h4>
 
-                        {/* Onglets Importer / Caméra */}
-                        <div className="flex gap-2 mb-3">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    stopCamera()
-                                    setCaptureMode('FILE')
-                                }}
-                                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
-                                    captureMode === 'FILE' 
-                                        ? 'bg-[#d61353] text-white shadow-sm shadow-[#d61353]/30' 
-                                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
-                                }`}
-                            >
-                                <UploadCloud size={15} />
-                                Importer des photos
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setCaptureMode('CAMERA')
-                                    startCamera()
-                                }}
-                                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
-                                    captureMode === 'CAMERA' 
-                                        ? 'bg-[#d61353] text-white shadow-sm shadow-[#d61353]/30' 
-                                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
-                                }`}
-                            >
-                                <Camera size={15} />
-                                Prendre une photo (Caméra)
-                            </button>
-                        </div>
-
-                        {enCompression && <p className="text-center text-xs text-gray-500 animate-pulse">Compression…</p>}
-
-                        {/* Inputs fichiers cachés */}
-                        <input
-                            ref={fileInputRef}
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            className="hidden"
-                            onChange={handleFileChange}
+                        <PhotoZone
+                            label="Photos à envoyer"
+                            previews={previews}
+                            onAdd={ajouterPhotos}
+                            onRemove={retirerPhoto}
+                            onClear={viderPhotos}
                         />
-                        <input
-                            ref={nativeCameraInputRef}
-                            type="file"
-                            accept="image/*"
-                            capture="environment"
-                            className="hidden"
-                            onChange={handleFileChange}
-                        />
-
-                        {/* Mode Import de fichier */}
-                        {captureMode === 'FILE' && (
-                            <div className="border-2 border-dashed border-gray-200 dark:border-gray-700 rounded-xl bg-gray-50/50 dark:bg-gray-800/30 p-4 text-center">
-                                <button
-                                    type="button"
-                                    onClick={() => fileInputRef.current?.click()}
-                                    className="inline-flex items-center gap-2 px-4 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-sm rounded-xl hover:bg-gray-50 dark:hover:bg-gray-750 text-xs font-medium text-gray-700 dark:text-gray-200 transition mb-3"
-                                >
-                                    <UploadCloud size={15} className="text-[#d61353]" />
-                                    Parcourir vos images
-                                </button>
-                                <p className="text-[11px] text-gray-400">JPEG, PNG, WebP ou HEIC acceptés</p>
-                            </div>
-                        )}
-
-                        {/* Mode Caméra */}
-                        {captureMode === 'CAMERA' && (
-                            <div className="border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden bg-black relative aspect-[4/3] flex flex-col justify-center items-center">
-                                {isCameraActive ? (
-                                    <>
-                                        <video 
-                                            ref={videoRef} 
-                                            autoPlay 
-                                            playsInline 
-                                            muted 
-                                            className="w-full h-full object-cover" 
-                                        />
-                                        <canvas ref={canvasRef} className="hidden" />
-                                        <div className="absolute bottom-3 left-0 right-0 flex justify-center items-center gap-4 z-10">
-                                            <button 
-                                                type="button" 
-                                                onClick={stopCamera} 
-                                                className="p-2.5 bg-black/60 backdrop-blur-md rounded-full text-white hover:bg-black/80 transition"
-                                                title="Arrêter la caméra"
-                                            >
-                                                <X size={18} />
-                                            </button>
-                                            <button 
-                                                type="button" 
-                                                onClick={capturePhoto} 
-                                                className="p-4 bg-white rounded-full text-[#d61353] shadow-lg hover:scale-105 active:scale-95 transition"
-                                                title="Capturer"
-                                            >
-                                                <Camera size={24} />
-                                            </button>
-                                        </div>
-                                    </>
-                                ) : (
-                                    <div className="p-6 text-center text-gray-300">
-                                        <Camera className="w-10 h-10 mx-auto mb-2 text-gray-500" />
-                                        <p className="text-xs mb-3 text-gray-400">Caméra inactive</p>
-                                        <button
-                                            type="button"
-                                            onClick={startCamera}
-                                            className="px-4 py-2 bg-white text-gray-900 rounded-xl text-xs font-semibold hover:bg-gray-100 transition shadow"
-                                        >
-                                            Démarrer la caméra
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
-                        )}
-
-                        {/* Aperçu des photos sélectionnées / capturées */}
-                        {previews.length > 0 && (
-                            <div className="mt-4">
-                                <div className="flex items-center justify-between mb-2">
-                                    <p className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                                        À envoyer ({previews.length})
-                                    </p>
-                                    <button
-                                        type="button"
-                                        onClick={resetNewPhotos}
-                                        className="text-xs text-gray-400 hover:text-red-500 flex items-center gap-1 transition"
-                                    >
-                                        <RotateCcw size={12} /> Tout effacer
-                                    </button>
-                                </div>
-                                <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-1">
-                                    {previews.map((url, index) => (
-                                        <div key={index} className="relative w-20 h-20 rounded-xl overflow-hidden border border-emerald-300 dark:border-emerald-700 shadow-sm">
-                                            <img src={url} alt={`Aperçu ${index}`} className="w-full h-full object-cover" />
-                                            <button
-                                                type="button"
-                                                onClick={() => handleRemovePhoto(index)}
-                                                className="absolute top-1 right-1 p-0.5 bg-black/60 text-white rounded-full hover:bg-black/90 transition"
-                                            >
-                                                <X size={12} />
-                                            </button>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
                     </div>
                 </div>
 

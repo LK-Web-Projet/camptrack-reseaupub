@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react"
 import AlerteDoublonPrestataire, { lireAlerteDoublon, type AlerteDoublon } from "@/components/prestataires/AlerteDoublonPrestataire"
 import { useFormik } from "formik"
 import * as Yup from "yup"
-import { X, UploadCloud, Image as ImageIcon } from "lucide-react"
+import { X } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
 import { Button } from "@/components/ui/button"
@@ -12,7 +12,8 @@ import { useServiceChampsPrestataire } from "@/hooks/useServiceChampsPrestataire
 import { useDonneesPrestataire } from "@/hooks/useDonneesPrestataire"
 import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
 import ServicesSecondairesField from "@/components/prestataires/ServicesSecondairesField"
-import { compresserPhotos } from "@/components/shared/PhotoZone"
+import PhotoZone from "@/components/shared/PhotoZone"
+import { usePhotosFormulaire } from "@/hooks/usePhotosFormulaire"
 
 interface Service {
   id_service: string
@@ -78,10 +79,14 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
   const [services, setServices] = useState<Service[]>([])
 
   // Photo states
-  const [photos, setPhotos] = useState<File[]>([])
-  const [previewUrls, setPreviewUrls] = useState<string[]>([])
-  const [enCompression, setEnCompression] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  const {
+    previews,
+    ajouter: ajouterPhotos,
+    retirer: retirerPhoto,
+    vider: viderPhotos,
+    enCompression,
+  } = usePhotosFormulaire()
+  const photos = previews.map(p => p.file)
 
   // Champs personnalisés dynamiques du service sélectionné (voir DetailService > Champs personnalisés du prestataire)
   const [selectedServiceId, setSelectedServiceId] = useState("")
@@ -107,51 +112,12 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
     if (isOpen) {
       fetchServices()
       // Reset photos on open
-      setPhotos([])
-      setPreviewUrls(prev => {
-        prev.forEach(url => URL.revokeObjectURL(url));
-        return [];
-      })
+      viderPhotos()
       setSelectedServiceId("")
       setServicesSecondaires([])
       setDonneesValues({})
     }
-  }, [isOpen, apiClient, services.length, setDonneesValues])
-
-
-  // Cleanup des URLs blob au démontage du composant
-  useEffect(() => {
-    return () => {
-      previewUrls.forEach(url => URL.revokeObjectURL(url))
-    }
-  }, [previewUrls])
-
-  // --- Photo Handling ---
-  const handleAddPhoto = (file: File) => {
-    setPhotos(prev => [...prev, file])
-    setPreviewUrls(prev => [...prev, URL.createObjectURL(file)])
-  }
-
-  // Photos compressées avant ajout (3 à 6 Mo → quelques centaines de Ko, iPhone converti)
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fichiers = Array.from(e.target.files ?? [])
-    e.target.value = ""
-    if (fichiers.length === 0) return
-    setEnCompression(true)
-    try {
-      (await compresserPhotos(fichiers)).forEach(file => handleAddPhoto(file))
-    } finally {
-      setEnCompression(false)
-    }
-  }
-
-  const handleRemovePhoto = (indexToRemove: number) => {
-    setPhotos(prev => prev.filter((_, index) => index !== indexToRemove))
-    setPreviewUrls(prev => {
-      URL.revokeObjectURL(prev[indexToRemove])
-      return prev.filter((_, index) => index !== indexToRemove)
-    })
-  }
+  }, [isOpen, apiClient, services.length, setDonneesValues, viderPhotos])
 
   const formik = useFormik({
     initialValues: {
@@ -518,51 +484,13 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
           {/* === PHOTOS === */}
           <h4 className="text-sm font-semibold text-[#d61353] mb-3 border-b pb-2">Photos (Optionnel)</h4>
           <div className="mb-6">
-            <div className="flex flex-col space-y-2">
-              <div className="flex-1 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-xl bg-gray-50 dark:bg-gray-900 p-4">
-                <div className="flex justify-center gap-3 mb-4">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={enCompression}
-                    className="flex items-center gap-2 px-4 py-2 bg-white border shadow-sm rounded-lg hover:bg-gray-50 text-sm font-medium transition disabled:opacity-60"
-                  >
-                    <UploadCloud size={16} />
-                    {enCompression ? "Compression…" : "Ajouter des photos"}
-                  </button>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="hidden"
-                    onChange={handleFileChange}
-                  />
-                </div>
-
-                {/* Previews */}
-                <div className="flex flex-wrap gap-2 justify-center max-h-[200px] overflow-y-auto">
-                  {previewUrls.map((url, index) => (
-                    <div key={index} className="relative w-24 h-24 rounded-lg overflow-hidden border">
-                      <img src={url} alt={`Aperçu ${index + 1}`} className="w-full h-full object-cover" />
-                      <button
-                        type="button"
-                        onClick={() => handleRemovePhoto(index)}
-                        className="absolute top-1 right-1 p-0.5 bg-black/50 text-white rounded-full hover:bg-black/70"
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                  ))}
-                  {previewUrls.length === 0 && (
-                    <div className="flex flex-col items-center justify-center py-4 text-center text-gray-400">
-                      <ImageIcon className="w-8 h-8 mb-1 opacity-50" />
-                      <p className="text-xs">Aucune photo sélectionnée</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
+            <PhotoZone
+              label="Photos du prestataire"
+              previews={previews}
+              onAdd={ajouterPhotos}
+              onRemove={retirerPhoto}
+              onClear={viderPhotos}
+            />
           </div>
 
           {/* === PAIEMENT MOMO === */}

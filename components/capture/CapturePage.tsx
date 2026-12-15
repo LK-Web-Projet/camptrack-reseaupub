@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { AlertCircle, ArrowLeft, Camera, Check, Images, Loader2, MapPin, RotateCcw, UserRound } from "lucide-react"
 import { toast } from "react-toastify"
 import { useAuth } from "@/app/context/AuthContext"
-import { compressImage, COMPRESSION_PHOTO } from "@/components/shared/PhotoZone"
+import { useTelephone } from "@/hooks/useTelephone"
+import { compresserPhotos, compressImage, COMPRESSION_PHOTO } from "@/components/shared/PhotoZone"
 import {
   TYPES_AVEC_PRESTATAIRE,
   TYPES_CAPTURE,
@@ -12,10 +13,15 @@ import {
   typesCaptureProposes,
   type CodeTypeCapture,
 } from "@/lib/business/captureRegles"
-import { MAX_PHOTOS_PAR_TRAITEMENT } from "@/lib/business/captureTraitement"
+import { lirePropositionPhotoTerrain, MAX_PHOTOS_PAR_TRAITEMENT } from "@/lib/business/captureTraitement"
 import ValidationPhotoTerrain from "./ValidationPhotoTerrain"
+import ValidationVerification, { type PhotoVerification } from "./ValidationVerification"
 
 /**
+ * Campagnes avec véhicule (décision du 2026-12-14) : l'affiche d'un prestataire est enregistrée dès
+ * l'envoi ; la vérification du matériel ouvre un écran (constats, état, description) dont « Valider »
+ * enregistre directement la vérification. Ni l'une ni l'autre ne passe par « Photos à traiter ».
+ *
  * Écran « Capture » : page d'accueil du superviseur, en étapes (une à la fois, « Retour » pour revenir) :
  *  1. la campagne ;
  *  2. le type de photo ;
@@ -24,8 +30,9 @@ import ValidationPhotoTerrain from "./ValidationPhotoTerrain"
  *     (affiche et vérification, faites une fois par campagne). Pour les autres types : l'appareil photo
  *     directement.
  *     « Photo terrain » : photos d'abord, puis « Terminer » ouvre un écran déjà rempli (lieu trouvé par le
- *     GPS, date et heure de la photo) ; « Valider » crée aussitôt la Photo terrain. Les photos envoyées
- *     mais pas validées restent en attente et sont reproposées au retour sur l'écran.
+ *     GPS, date et heure de la photo). « Valider » : avec véhicule, la série part dans « Photos à
+ *     traiter » avec son lieu, et le bureau l'enregistre ; sans véhicule, la Photo terrain est créée
+ *     aussitôt. Les photos envoyées mais pas validées sont reproposées au retour sur l'écran.
  * Chaque photo part aussitôt dans la boîte de réception (photos_capturees), où le bureau ou l'agent IA
  * la range ensuite. Aucun autre champ à remplir.
  */
@@ -58,6 +65,8 @@ interface CaptureEnvoyee {
   longitude: number | null
   precision_gps: number | null
   resultat: { lieu_nom?: string } | null
+  /** Lieu confirmé sur le téléphone, en attente du bureau (lirePropositionPhotoTerrain). */
+  proposition: unknown
   prestataire: { id_prestataire: string; nom: string; prenom: string } | null
 }
 
@@ -123,6 +132,11 @@ function dateDePrise(fichier: File): string {
   return (fichier.lastModified ? new Date(fichier.lastModified) : new Date()).toISOString()
 }
 
+/** Photo terrain envoyée mais pas encore validée par la personne (aucun lieu confirmé). */
+function attendSonLieu(c: CaptureEnvoyee): boolean {
+  return c.statut === "EN_ATTENTE" && !lirePropositionPhotoTerrain(c.proposition)
+}
+
 /** Photo envoyée, le nom du prestataire écrit dessus et son statut de traitement en haut. */
 function VignettePhoto({ url, nom, statut, lien }: { url: string | null; nom: string; statut: string; lien?: boolean }) {
   const etat = STATUTS[statut] ?? STATUTS.ENVOYEE
@@ -163,6 +177,7 @@ function Avatar({ url, taille }: { url: string | null; taille: "petit" | "grand"
 
 export default function CapturePage() {
   const { apiClient } = useAuth()
+  const telephone = useTelephone()
 
   const [campagnes, setCampagnes] = useState<CampagneCapture[] | null>(null)
   const [erreurCampagnes, setErreurCampagnes] = useState(false)
@@ -219,6 +234,14 @@ export default function CapturePage() {
   const avecPrestataires = type !== null && TYPES_AVEC_PRESTATAIRE.includes(type)
   const uneFoisParCampagne = type !== null && TYPES_UNE_FOIS_PAR_CAMPAGNE.includes(type)
   const cleListe = `${idCampagne}|${type ?? ""}`
+  // Vérification enregistrée directement sur le terrain (campagnes avec véhicule)
+  const verificationDirecte =
+    type === "VERIFICATION_MATERIEL" &&
+    campagnes?.find((c) => c.id_campagne === idCampagne)?.service?.necessite_vehicule !== false
+  const [verification, setVerification] = useState<{
+    prestataire: PrestataireAffecte
+    photos: PhotoVerification[]
+  } | null>(null)
 
   // Prestataires de l'étape 3 (rechargés après chaque photo envoyée, pour suivre aussi les collègues)
   useEffect(() => {
@@ -360,17 +383,44 @@ export default function CapturePage() {
     }
   }
 
+  /** Vérification directe : la photo reste sur le téléphone jusqu'à « Valider » (écran des constats). */
+  const preparerVerification = async (fichiers: File[], prestataire: PrestataireAffecte) => {
+    const nouvelles = (await compresserPhotos(fichiers)).map((fichier) => ({
+      fichier,
+      apercu: URL.createObjectURL(fichier),
+    }))
+    if (nouvelles.length === 0) return
+    apercusRef.current.push(...nouvelles.map((p) => p.apercu))
+    setVerification((v) =>
+      v && v.prestataire.id_prestataire === prestataire.id_prestataire
+        ? { ...v, photos: [...v.photos, ...nouvelles] }
+        : { prestataire, photos: nouvelles }
+    )
+  }
+
   const surChoixFichiers = (e: React.ChangeEvent<HTMLInputElement>) => {
     const fichiers = Array.from(e.target.files ?? [])
     // Remis à zéro pour pouvoir reprendre la même photo
     e.target.value = ""
-    ajouterPhotos(fichiers, prestataireCibleRef.current)
+    const cible = prestataireCibleRef.current
+    const prestataire = verificationDirecte ? liste?.prestataires.find((p) => p.id_prestataire === cible) : undefined
+    if (prestataire) void preparerVerification(fichiers, prestataire)
+    else ajouterPhotos(fichiers, cible)
   }
 
   /** Ouvre l'appareil photo (ou la galerie) pour ce prestataire, ou sans prestataire. */
   const photographier = (idPrestataire: string | null, galerie = utiliserGalerie) => {
     prestataireCibleRef.current = idPrestataire
     ;(galerie ? inputGalerieRef : inputCameraRef).current?.click()
+  }
+
+  /**
+   * Sur téléphone, choisir un type sans prestataire (photo terrain…) ouvre tout de suite l'appareil
+   * photo : le toucher du type suffit, il n'y a plus à choisir entre appareil photo et galerie.
+   */
+  const choisirType = (t: CodeTypeCapture) => {
+    setType(t)
+    if (telephone && !TYPES_AVEC_PRESTATAIRE.includes(t)) photographier(null, false)
   }
 
   const choisirCampagne = (id: string) => {
@@ -402,7 +452,7 @@ export default function CapturePage() {
     () =>
       estPhotoTerrain
         ? photosEnvoyees
-            .filter((c) => c.statut === "EN_ATTENTE")
+            .filter(attendSonLieu)
             .sort((a, b) => a.date_prise.localeCompare(b.date_prise))
         : [],
     [estPhotoTerrain, photosEnvoyees]
@@ -412,13 +462,13 @@ export default function CapturePage() {
   // Affiche / vérification : les photos rattachées à un prestataire sont déjà dans « Déjà faits » ;
   // photo terrain : la série en attente est affichée à part
   const autresPhotos = estPhotoTerrain
-    ? photosEnvoyees.filter((c) => c.statut !== "EN_ATTENTE")
+    ? photosEnvoyees.filter((c) => !attendSonLieu(c))
     : uneFoisParCampagne
       ? photosEnvoyees.filter((c) => !c.prestataire)
       : photosEnvoyees
   const nomVignette = (c: CaptureEnvoyee) =>
     estPhotoTerrain
-      ? c.resultat?.lieu_nom ?? "Photo terrain"
+      ? c.resultat?.lieu_nom ?? lirePropositionPhotoTerrain(c.proposition)?.lieu_nom ?? "Photo terrain"
       : c.prestataire
         ? `${c.prestataire.prenom} ${c.prestataire.nom}`
         : "Sans prestataire"
@@ -513,7 +563,7 @@ export default function CapturePage() {
                 <button
                   key={t.code}
                   type="button"
-                  onClick={() => setType(t.code)}
+                  onClick={() => choisirType(t.code)}
                   className="min-h-14 rounded-xl border border-gray-200 dark:border-gray-600 px-3 py-2 text-sm font-medium text-left text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-700"
                 >
                   {t.libelle}
@@ -586,13 +636,16 @@ export default function CapturePage() {
                       />
                       Prendre dans la galerie
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => photographier(null)}
-                      className="min-h-11 px-3 rounded-lg border border-gray-200 dark:border-gray-600 text-xs text-gray-700 dark:text-gray-200"
-                    >
-                      Photo sans prestataire
-                    </button>
+                    {/* Une vérification enregistrée directement a toujours un prestataire */}
+                    {!verificationDirecte && (
+                      <button
+                        type="button"
+                        onClick={() => photographier(null)}
+                        className="min-h-11 px-3 rounded-lg border border-gray-200 dark:border-gray-600 text-xs text-gray-700 dark:text-gray-200"
+                      >
+                        Photo sans prestataire
+                      </button>
+                    )}
                   </div>
                 </div>
               </>
@@ -609,9 +662,13 @@ export default function CapturePage() {
                   <button
                     type="button"
                     onClick={() => photographier(null, true)}
-                    className="min-h-14 rounded-xl border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 font-medium flex items-center justify-center gap-2"
+                    className={
+                      telephone
+                        ? "min-h-11 text-xs text-gray-500 dark:text-gray-400 underline"
+                        : "min-h-14 rounded-xl border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 font-medium flex items-center justify-center gap-2"
+                    }
                   >
-                    <Images className="w-5 h-5" /> Depuis la galerie
+                    {telephone ? "Choisir plutôt dans la galerie" : <><Images className="w-5 h-5" /> Depuis la galerie</>}
                   </button>
                 </div>
               </div>
@@ -732,14 +789,17 @@ export default function CapturePage() {
                           nom={`${p.prenom} ${p.nom}`}
                           statut={fait.statut}
                         />
-                        <button
-                          type="button"
-                          onClick={() => photographier(p.id_prestataire)}
-                          disabled={enCoursPour(p.id_prestataire)}
-                          className="w-full min-h-11 rounded-lg border border-gray-200 dark:border-gray-600 text-xs text-gray-700 dark:text-gray-200 flex items-center justify-center gap-1 disabled:opacity-50"
-                        >
-                          <RotateCcw className="w-4 h-4" /> Reprendre
-                        </button>
+                        {/* Vérification déjà enregistrée : une seule par campagne, le serveur refuserait la seconde */}
+                        {!(verificationDirecte && fait.statut === "SAISIE") && (
+                          <button
+                            type="button"
+                            onClick={() => photographier(p.id_prestataire)}
+                            disabled={enCoursPour(p.id_prestataire)}
+                            className="w-full min-h-11 rounded-lg border border-gray-200 dark:border-gray-600 text-xs text-gray-700 dark:text-gray-200 flex items-center justify-center gap-1 disabled:opacity-50"
+                          >
+                            <RotateCcw className="w-4 h-4" /> Reprendre
+                          </button>
+                        )}
                       </li>
                     )
                   })}
@@ -753,7 +813,7 @@ export default function CapturePage() {
               <div className={CARTE_CLASS}>
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <span className={`${LABEL_CLASS} mb-0`}>
-                    {estPhotoTerrain ? "Photos terrain enregistrées" : uneFoisParCampagne ? "Photos sans prestataire" : "Photos envoyées"}
+                    {estPhotoTerrain ? "Photos terrain validées" : uneFoisParCampagne ? "Photos sans prestataire" : "Photos envoyées"}
                   </span>
                   <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">{autresPhotos.length}</span>
                 </div>
@@ -781,6 +841,24 @@ export default function CapturePage() {
             onFermer={() => setValidationOuverte(false)}
             onValide={() => {
               setValidationOuverte(false)
+              setRechargementListe((n) => n + 1)
+            }}
+          />
+        )}
+
+        {verification && verificationDirecte && (
+          <ValidationVerification
+            key={verification.prestataire.id_prestataire}
+            idCampagne={idCampagne}
+            prestataire={verification.prestataire}
+            photos={verification.photos}
+            onAjouterPhoto={() => photographier(verification.prestataire.id_prestataire)}
+            onRetirerPhoto={(photo) =>
+              setVerification((v) => v && { ...v, photos: v.photos.filter((p) => p !== photo) })
+            }
+            onFermer={() => setVerification(null)}
+            onValide={() => {
+              setVerification(null)
               setRechargementListe((n) => n + 1)
             }}
           />

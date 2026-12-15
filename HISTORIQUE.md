@@ -5,6 +5,76 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-15 — Détail campagne sur téléphone : paiement replié dans les cartes prestataires
+
+**Pourquoi :** chaque carte affichait cinq lignes de paiement en plus des autres informations, trop chargé
+sur un petit écran (demande de l'utilisateur).
+- Sur téléphone, À payer / Pénalité / Payé / Date paiement / Reste sont regroupés dans une ligne « Paiement »
+  repliée (élément `details`), avec un résumé : « Reste … » en rouge, « Soldé » en vert, ou « — ».
+- Sur ordinateur, le tableau garde ses colonnes : les cinq cellules portent `data-masque-mobile` et la cellule
+  repliée est masquée au-delà de 768 px.
+- **À retenir :** `data-masque-mobile` ne masquait pas une cellule qui a aussi `data-label` (la règle
+  `display: flex` des lignes de carte, plus bas dans `globals.css`, l'emportait). Règle passée en `!important`.
+
+---
+## 2026-12-15 — Détail campagne : photo de l'affiche et vérification enchaînées après « Assigner »
+
+**Pourquoi :** après l'assignation, la photo de l'affiche et la vérification du matériel étaient souvent
+oubliées ; il fallait retrouver le prestataire dans le tableau et ouvrir deux fenêtres (demande de l'utilisateur).
+- Nouvelle fenêtre `InstallationApresAffectation`, en deux sections encadrées et titrées : « Vérification du
+  matériel » (constats, état calculé, description, photos facultatives) puis « Photo de l'affiche » (caméra
+  automatique sur téléphone). « Enregistrer » fait tout d'un coup par les
+  routes habituelles (PUT `image_affiche`, POST `/api/materiels-cases`) ; la photo de l'affiche sert aussi de
+  preuve à la vérification.
+- Plusieurs prestataires assignés : la fenêtre passe de l'un à l'autre (« 2 sur 3 »). « Plus tard » passe au
+  suivant sans rien enregistrer, la croix arrête tout ; les boutons du tableau restent pour le faire ensuite.
+- Seulement pour les campagnes avec véhicule. Photo de l'affiche obligatoire pour « Enregistrer ». Une partie
+  n'apparaît pas si l'utilisateur n'a pas le droit correspondant (`prestataires.ecriture`,
+  `materiels_cases.ecriture`).
+- Après un échec partiel (photo enregistrée, vérification refusée), « Enregistrer » ne renvoie pas la photo.
+
+---
+## 2026-12-14 — Sur téléphone, la caméra démarre seule (plus de choix caméra / galerie)
+
+**Pourquoi :** sur le terrain, choisir à chaque fois entre caméra et galerie fait perdre du temps (demande
+de l'utilisateur). La galerie reste en petit lien ; rien ne change sur ordinateur.
+- `PhotoZone` : sur téléphone ou tablette, la caméra démarre dès que la zone photo arrive à l'écran, s'éteint
+  quand on la quitte, et revient si on retire la photo pour la refaire. Elle ne redémarre pas si la personne
+  l'a fermée. Une seule caméra à la fois quand un formulaire a plusieurs zones. `cameraAuto={false}` pour
+  l'image de couverture d'un rapport ; pas de démarrage seul non plus quand des photos existent déjà
+  (fiche prestataire, arrêt d'un rapport journalier).
+- Six fenêtres avaient chacune leur copie de la caméra : incident, vérification du matériel, ajout et
+  modification d'un prestataire, photos d'un prestataire, affiche de campagne. Elles utilisent maintenant
+  `PhotoZone` + `hooks/usePhotosFormulaire.ts`.
+- La caméra demande du 1920 × 1440 : sans taille demandée, beaucoup de téléphones donnent 640 × 480.
+- Écran Capture : toucher « Photo terrain » ouvre directement l'appareil photo du téléphone.
+- **À retenir :** un navigateur n'autorise la caméra qu'en HTTPS (ou localhost) ; sinon la zone garde son
+  bouton « Ouvrir la caméra ». La première fois, le téléphone demande l'autorisation.
+
+---
+## 2026-12-14 — Capture, campagnes avec véhicule : affiche et vérification directes, photo terrain relue
+
+**Pourquoi :** accélérer l'ajout des photos sans perdre le contrôle du bureau là où il est utile
+(décisions de l'utilisateur). L'affiche et la vérification ne demandent aucune relecture ; la photo
+terrain, si (lieu, date, photos à écarter). Les campagnes sans véhicule ne changent pas. Aucune migration.
+- Type « Autre » retiré de l'écran Capture pour toutes les campagnes (les anciennes photos « Autre »
+  restent traitables).
+- **Affiche d'un prestataire** : enregistrée sur l'affectation dès l'envoi (POST /api/captures), photo
+  marquée TRAITEE. Sans le droit `prestataires.ecriture`, elle attend dans « Photos à traiter ».
+- **Vérification du matériel** : après la photo, écran `ValidationVerification.tsx` (constats, état
+  calculé, description) ; « Valider » crée directement la vérification par la route classique, donc avec
+  pénalité et paiement. Constats partagés avec le formulaire classique (`constatsMateriel.ts`).
+- **Photo terrain** (remplace le choix du 2026-12-11 d'enregistrer depuis le téléphone) : « Valider » sur
+  le téléphone range le lieu, la ville et l'objet dans `photos_capturees.proposition` avec un `id_serie`.
+  Rien n'est créé (ni photo terrain, ni lieu) avant la validation du bureau.
+- **Photos à traiter** : une carte par série, préremplie. Le bureau corrige lieu, ville, typologie, objet,
+  date et heure, retire une photo (elle reste à traiter) ou en ajoute (ordinateur, ou autre photo terrain
+  en attente de la même campagne). La saisie garde pour auteur la personne qui a pris la série.
+- Le rangement (lieu retrouvé ou créé, position apprise, saisie du jour complétée) est dans
+  `lib/business/rangementPhotoTerrain.ts`, commun aux deux routes, avec tests. Une ville corrigée par le
+  bureau est respectée : un lieu du même nom dans une autre ville n'est plus repris à sa place.
+
+---
 ## 2026-12-11 — Capture « Photo terrain » : position GPS des lieux (étape 1, migration)
 
 **Pourquoi :** sur l'écran Capture, la personne prend d'abord ses photos, puis valide un petit écran

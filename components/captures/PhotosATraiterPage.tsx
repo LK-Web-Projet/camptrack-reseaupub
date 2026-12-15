@@ -1,18 +1,30 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { CheckSquare, ChevronDown, ChevronRight, Inbox, Loader2, MapPin, Square, UserRound } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { CheckSquare, ChevronDown, ChevronRight, Images, Inbox, Loader2, MapPin, Square, Upload, UserRound, X } from "lucide-react"
 import { toast } from "react-toastify"
 import { useAuth } from "@/app/context/AuthContext"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { TYPOLOGIES } from "@/components/photos-terrain/PhotoTerrainForm"
+import { compresserPhotos } from "@/components/shared/PhotoZone"
 import { TYPES_CAPTURE } from "@/lib/business/captureRegles"
-import type { ActionTraitement } from "@/lib/business/captureTraitement"
+import { cleNomLieu } from "@/lib/business/capturePhotoTerrain"
+import {
+  lirePropositionPhotoTerrain,
+  MAX_PHOTOS_PAR_TRAITEMENT,
+  type ActionTraitement,
+  type PropositionPhotoTerrain,
+} from "@/lib/business/captureTraitement"
+import { depuisSaisieBenin, versSaisieBenin } from "@/lib/utils/dateHeureBenin"
 
 /**
  * Page « Photos à traiter » (bureau) : les photos envoyées depuis l'écran Capture attendent ici d'être
  * rangées dans le bon processus. L'agent IA fera plus tard les mêmes actions, par la même route
  * (POST /api/captures/traitement), avec les mêmes contrôles.
+ *
+ * Photos terrain des campagnes avec véhicule : elles arrivent par série, avec le lieu et l'objet
+ * confirmés sur le téléphone. Le bureau ouvre la série préremplie, la corrige (lieu, ville, typologie,
+ * objet, date et heure, photos retirées ou ajoutées) puis valide : la Photo terrain est alors créée.
  */
 
 interface Capture {
@@ -28,6 +40,8 @@ interface Capture {
   commentaire: string | null
   motif_rejet: string | null
   resultat: { action?: string } | null
+  /** Lieu et objet confirmés sur le téléphone (lirePropositionPhotoTerrain). */
+  proposition: unknown
   traitee_le: string | null
   campagne: { id_campagne: string; nom_campagne: string; numero_campagne: string | null } | null
   auteur: { nom: string; prenom: string } | null
@@ -76,6 +90,23 @@ const dateHeure = (iso: string) =>
     hour: "2-digit",
     minute: "2-digit",
   })
+
+/** Sépare les séries validées sur le téléphone (une par lieu) des photos encore sans lieu. */
+function separerSeries(photos: Capture[]) {
+  const series = new Map<string, { infos: PropositionPhotoTerrain; photos: Capture[] }>()
+  const libres: Capture[] = []
+  for (const p of photos) {
+    const infos = lirePropositionPhotoTerrain(p.proposition)
+    if (!infos) {
+      libres.push(p)
+      continue
+    }
+    const serie = series.get(infos.id_serie)
+    if (serie) serie.photos.push(p)
+    else series.set(infos.id_serie, { infos, photos: [p] })
+  }
+  return { series: [...series.values()], libres }
+}
 
 /** Action proposée d'office selon le type choisi par le superviseur. */
 function actionParDefaut(captures: Capture[]): ActionTraitement {
@@ -182,10 +213,13 @@ export default function PhotosATraiterPage() {
     setSelection((s) => (toutes ? s.filter((id) => !ids.includes(id)) : [...new Set([...s, ...ids])]))
   }
 
-  /** Traite les photos cochées du bloc, ou tout le bloc si aucune ne l'est. */
-  const traiterBloc = (photos: Capture[]) => {
+  /**
+   * Photos visées par « Traiter » : les cochées du bloc, sinon toutes celles sans série (une série a son
+   * propre bouton : les traiter toutes ensemble mélangerait plusieurs lieux dans une seule saisie).
+   */
+  const photosDuBloc = (photos: Capture[], libres: Capture[]) => {
     const cochees = photos.filter((p) => selection.includes(p.id_capture))
-    setOuvertes(cochees.length > 0 ? cochees : photos)
+    return cochees.length > 0 ? cochees : libres
   }
 
   const apresTraitement = () => {
@@ -361,6 +395,12 @@ export default function PhotosATraiterPage() {
                         const campReplie = replies.has(cle)
                         const nbCochees = camp.photos.filter((p) => selection.includes(p.id_capture)).length
                         const toutesCochees = nbCochees === camp.photos.length
+                        // Séries seulement dans « À traiter » ; ailleurs, la grille simple suffit
+                        const { series, libres } =
+                          onglet === "A_TRAITER" && g.type === "PHOTO_TERRAIN"
+                            ? separerSeries(camp.photos)
+                            : { series: [], libres: camp.photos }
+                        const aTraiter = photosDuBloc(camp.photos, libres)
                         return (
                           <div key={cle} className="rounded-xl border border-gray-100 dark:border-gray-700">
                             <div className="flex flex-wrap items-center gap-2 p-2">
@@ -387,21 +427,55 @@ export default function PhotosATraiterPage() {
                                   >
                                     {toutesCochees ? "Tout décocher" : "Tout sélectionner"}
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => traiterBloc(camp.photos)}
-                                    className="min-h-11 px-3 rounded-lg bg-[#d61353] text-white text-xs font-semibold"
-                                  >
-                                    Traiter {nbCochees > 0 ? nbCochees : camp.photos.length} photo
-                                    {(nbCochees > 0 ? nbCochees : camp.photos.length) > 1 ? "s" : ""}
-                                  </button>
+                                  {aTraiter.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setOuvertes(aTraiter)}
+                                      className="min-h-11 px-3 rounded-lg bg-[#d61353] text-white text-xs font-semibold"
+                                    >
+                                      Traiter {aTraiter.length} photo{aTraiter.length > 1 ? "s" : ""}
+                                      {series.length > 0 && nbCochees === 0 ? " sans lieu" : ""}
+                                    </button>
+                                  )}
                                 </div>
                               )}
                             </div>
                             {!campReplie && (
-                              <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3 p-2 pt-0">
-                                {camp.photos.map(carte)}
-                              </ul>
+                              <>
+                                {series.map((s) => (
+                                  <div key={s.infos.id_serie} className="m-2 mt-0 rounded-xl border border-[#d61353]/30 p-2">
+                                    <div className="mb-2 flex flex-wrap items-center gap-2">
+                                      <MapPin className="w-4 h-4 text-[#d61353] shrink-0" />
+                                      <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-sm font-semibold text-gray-900 dark:text-white">
+                                          {s.infos.lieu_nom}
+                                          {s.infos.lieu_ville && (
+                                            <span className="font-normal text-gray-500"> ({s.infos.lieu_ville})</span>
+                                          )}
+                                        </span>
+                                        {s.infos.objet && (
+                                          <span className="block truncate text-xs text-gray-500 dark:text-gray-400">{s.infos.objet}</span>
+                                        )}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setOuvertes(s.photos)}
+                                        className="min-h-11 px-3 rounded-lg bg-[#d61353] text-white text-xs font-semibold"
+                                      >
+                                        Vérifier et valider ({s.photos.length})
+                                      </button>
+                                    </div>
+                                    <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
+                                      {s.photos.map(carte)}
+                                    </ul>
+                                  </div>
+                                ))}
+                                {libres.length > 0 && (
+                                  <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3 p-2 pt-0">
+                                    {libres.map(carte)}
+                                  </ul>
+                                )}
+                              </>
                             )}
                           </div>
                         )
@@ -428,7 +502,10 @@ export default function PhotosATraiterPage() {
 
       {ouvertes && (
         <PanneauTraitement
-          captures={ouvertes}
+          initiales={ouvertes}
+          disponibles={(captures ?? []).filter(
+            (c) => c.type === "PHOTO_TERRAIN" && c.id_campagne === ouvertes[0].id_campagne
+          )}
           lectureSeule={onglet !== "A_TRAITER"}
           onFermer={() => setOuvertes(null)}
           onTraite={apresTraitement}
@@ -440,29 +517,150 @@ export default function PhotosATraiterPage() {
 
 // ── Volet de traitement d'une sélection ─────────────────────────────────────
 
+/** Photo ajoutée depuis l'ordinateur : envoyée seulement au moment de « Valider ». */
+interface PhotoAjoutee {
+  fichier: File
+  apercu: string
+  datePrise: string
+  /** Renseigné une fois la photo envoyée : pas de second envoi si la validation est à refaire. */
+  idCapture?: string
+}
+
 function PanneauTraitement({
-  captures,
+  initiales,
+  disponibles,
   lectureSeule,
   onFermer,
   onTraite,
 }: {
-  captures: Capture[]
+  initiales: Capture[]
+  /** Photos terrain en attente de la même campagne, que l'on peut joindre à la saisie. */
+  disponibles: Capture[]
   lectureSeule: boolean
   onFermer: () => void
   onTraite: () => void
 }) {
   const { apiClient } = useAuth()
+  const [captures, setCaptures] = useState(initiales)
   const memeCampagne = new Set(captures.map((c) => c.id_campagne)).size === 1
   const unique = captures.length === 1 ? captures[0] : null
 
-  const [action, setAction] = useState<ActionTraitement>(() => actionParDefaut(captures))
+  // Informations confirmées sur le téléphone (première photo qui en a)
+  const propositions = captures
+    .map((c) => lirePropositionPhotoTerrain(c.proposition))
+    .filter((p): p is PropositionPhotoTerrain => p !== null)
+  const plusieursLieux = new Set(propositions.map((p) => cleNomLieu(`${p.lieu_nom}|${p.lieu_ville}`))).size > 1
+  // Même règle que le serveur : la date est celle de la première photo de la série
+  const [dateInitiale] = useState(() => {
+    const deLaSerie = initiales.filter((c) => lirePropositionPhotoTerrain(c.proposition))
+    const dates = (deLaSerie.length > 0 ? deLaSerie : initiales).map((c) => c.date_prise).sort()
+    return versSaisieBenin(dates[0])
+  })
+
+  const [action, setAction] = useState<ActionTraitement>(() => actionParDefaut(initiales))
   const [enCours, setEnCours] = useState(false)
-  // Photo terrain
-  const [lieuNom, setLieuNom] = useState("")
-  const [lieuVille, setLieuVille] = useState("")
+  // Photo terrain, préremplie avec ce qui a été confirmé sur le téléphone
+  const [lieuNom, setLieuNom] = useState(propositions[0]?.lieu_nom ?? "")
+  const [lieuVille, setLieuVille] = useState(propositions[0]?.lieu_ville ?? "")
   const [typologie, setTypologie] = useState("")
   const [typologieAutre, setTypologieAutre] = useState("")
-  const [objet, setObjet] = useState("")
+  const [objet, setObjet] = useState(propositions[0]?.objet ?? "")
+  const [datePrise, setDatePrise] = useState(dateInitiale)
+  const [lieux, setLieux] = useState<{ id_lieu: string; nom: string; ville: string }[]>([])
+  const [ajoutees, setAjoutees] = useState<PhotoAjoutee[]>([])
+  const [choixOuvert, setChoixOuvert] = useState(false)
+  const inputFichierRef = useRef<HTMLInputElement>(null)
+  const apercusRef = useRef<string[]>([])
+
+  const total = captures.length + (action === "PHOTO_TERRAIN" ? ajoutees.length : 0)
+  const aJoindre = disponibles.filter((d) => !captures.some((c) => c.id_capture === d.id_capture))
+
+  // Aperçus libérés à la fermeture
+  useEffect(() => {
+    const apercus = apercusRef.current
+    return () => apercus.forEach((url) => URL.revokeObjectURL(url))
+  }, [])
+
+  // Lieux connus, proposés pendant la saisie (sans eux, le lieu s'écrit simplement à la main)
+  const idCampagne = initiales[0].id_campagne
+  useEffect(() => {
+    if (lectureSeule || action !== "PHOTO_TERRAIN") return
+    let actif = true
+    apiClient(`/api/captures/lieux?id_campagne=${encodeURIComponent(idCampagne)}`)
+      .then(async (res) => {
+        if (!res.ok) return
+        const data = await res.json()
+        if (actif) setLieux(data.lieux ?? [])
+      })
+      .catch(() => {})
+    return () => {
+      actif = false
+    }
+  }, [apiClient, idCampagne, action, lectureSeule])
+
+  /** Un lieu connu choisi dans la liste remplit aussi sa ville. */
+  const changerLieu = (nom: string) => {
+    setLieuNom(nom)
+    const memeNom = lieux.filter((l) => l.nom === nom)
+    if (memeNom.length === 1) setLieuVille(memeNom[0].ville)
+  }
+
+  const retirer = (id: string) => setCaptures((l) => (l.length > 1 ? l.filter((c) => c.id_capture !== id) : l))
+
+  const joindre = (photo: Capture) => {
+    if (total >= MAX_PHOTOS_PAR_TRAITEMENT) return toast.error(`${MAX_PHOTOS_PAR_TRAITEMENT} photos au plus par saisie`)
+    setCaptures((l) => [...l, photo])
+  }
+
+  const ajouterFichiers = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const choisis = Array.from(e.target.files ?? [])
+    e.target.value = ""
+    const place = MAX_PHOTOS_PAR_TRAITEMENT - total
+    if (choisis.length > place) toast.error(`${MAX_PHOTOS_PAR_TRAITEMENT} photos au plus par saisie`)
+    for (const original of choisis.slice(0, Math.max(0, place))) {
+      // La compression crée un fichier daté de maintenant : date d'origine lue avant
+      const date = new Date(original.lastModified || Date.now()).toISOString()
+      const [fichier] = await compresserPhotos([original])
+      if (!fichier) continue
+      const apercu = URL.createObjectURL(fichier)
+      apercusRef.current.push(apercu)
+      setAjoutees((l) => [...l, { fichier, apercu, datePrise: date }])
+    }
+  }
+
+  /** Envoie les photos ajoutées depuis l'ordinateur ; null si l'une d'elles est refusée. */
+  const envoyerAjoutees = async (): Promise<string[] | null> => {
+    const ids: string[] = []
+    for (const photo of ajoutees) {
+      if (photo.idCapture) {
+        ids.push(photo.idCapture)
+        continue
+      }
+      const formData = new FormData()
+      formData.append("file", photo.fichier)
+      formData.append("id_campagne", idCampagne)
+      formData.append("type", "PHOTO_TERRAIN")
+      formData.append("date_prise", photo.datePrise)
+      const res = await apiClient("/api/captures", { method: "POST", body: formData })
+      const data = await res.json().catch(() => ({}))
+      const idCapture: string | undefined = data.capture?.id_capture
+      if (!res.ok || !idCapture) {
+        toast.error(data.message || data.error || "Une photo ajoutée n'a pas pu être envoyée")
+        return null
+      }
+      setAjoutees((l) => l.map((p) => (p.apercu === photo.apercu ? { ...p, idCapture } : p)))
+      ids.push(idCapture)
+    }
+    return ids
+  }
+
+  // Photos ajoutées déjà envoyées mais saisie non validée : la liste derrière doit les montrer
+  const fermer = () => {
+    if (enCours) return
+    if (ajoutees.some((p) => p.idCapture)) onTraite()
+    else onFermer()
+  }
+
   // Affiche du prestataire
   const [prestataires, setPrestataires] = useState<PrestataireAffecte[] | null>(null)
   const [idPrestataire, setIdPrestataire] = useState<string | null>(unique?.prestataire?.id_prestataire ?? null)
@@ -512,6 +710,12 @@ function PanneauTraitement({
       if (!lieuNom.trim()) return toast.error("Indiquez le lieu")
       const typo = typologie === "Autre" ? typologieAutre.trim() : typologie
       Object.assign(corps, { lieu_nom: lieuNom.trim(), lieu_ville: lieuVille.trim(), typologie: typo, objet: objet.trim() })
+      // Envoyée seulement si elle a été corrigée (la saisie n'a pas les secondes)
+      if (datePrise !== dateInitiale) {
+        const date = depuisSaisieBenin(datePrise)
+        if (!date) return toast.error("Indiquez la date et l'heure")
+        corps.date_prise = date
+      }
     }
     if (action === "AFFICHE_PRESTATAIRE") {
       if (!idPrestataire) return toast.error("Choisissez le prestataire")
@@ -523,6 +727,11 @@ function PanneauTraitement({
     }
     setEnCours(true)
     try {
+      if (action === "PHOTO_TERRAIN" && ajoutees.length > 0) {
+        const idsAjoutees = await envoyerAjoutees()
+        if (!idsAjoutees) return
+        corps.ids = [...captures.map((c) => c.id_capture), ...idsAjoutees]
+      }
       const res = await apiClient("/api/captures/traitement", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -534,7 +743,15 @@ function PanneauTraitement({
         if (res.status === 409) onTraite()
         return
       }
-      toast.success(action === "REJETER" ? "Photo(s) rejetée(s)" : "Photo(s) traitée(s)")
+      toast.success(
+        action === "REJETER"
+          ? "Photo(s) rejetée(s)"
+          : action === "PHOTO_TERRAIN"
+            ? data.resultat?.ajoutee_a_saisie_existante
+              ? "Photos ajoutées à la photo terrain déjà enregistrée ce jour-là pour ce lieu"
+              : "Photo terrain enregistrée"
+            : "Photo(s) traitée(s)"
+      )
       onTraite()
     } catch {
       toast.error("Pas de connexion")
@@ -546,11 +763,11 @@ function PanneauTraitement({
   const prestataireChoisi = prestataires?.find((p) => p.id_prestataire === idPrestataire)
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onFermer()}>
+    <Dialog open onOpenChange={(o) => !o && fermer()}>
       <DialogContent className="sm:max-w-2xl max-h-[92dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
-            {lectureSeule ? "Photo" : captures.length > 1 ? `Traiter ${captures.length} photos` : "Traiter la photo"}
+            {lectureSeule ? "Photo" : total > 1 ? `Traiter ${total} photos` : "Traiter la photo"}
           </DialogTitle>
         </DialogHeader>
 
@@ -563,12 +780,97 @@ function PanneauTraitement({
         ) : (
           <ul className="grid grid-cols-4 gap-2">
             {captures.map((c) => (
-              <li key={c.id_capture}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- image Cloudinary, taille variable */}
-                <img src={c.url} alt="" className="w-full aspect-square object-cover rounded-lg" />
+              <li key={c.id_capture} className="relative">
+                <a href={c.url} target="_blank" rel="noopener noreferrer" className="block">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- image Cloudinary, taille variable */}
+                  <img src={c.url} alt="" className="w-full aspect-square object-cover rounded-lg" />
+                </a>
+                {!lectureSeule && (
+                  <button
+                    type="button"
+                    onClick={() => retirer(c.id_capture)}
+                    disabled={enCours}
+                    aria-label="Retirer cette photo (elle reste à traiter)"
+                    title="Retirer cette photo (elle reste à traiter)"
+                    className="absolute top-1 right-1 size-9 flex items-center justify-center rounded-lg bg-white/90 dark:bg-gray-900/80"
+                  >
+                    <X className="w-4 h-4 text-red-600" />
+                  </button>
+                )}
               </li>
             ))}
           </ul>
+        )}
+
+        {/* Photo terrain : ajouter des photos à la saisie */}
+        {!lectureSeule && action === "PHOTO_TERRAIN" && memeCampagne && (
+          <div className="space-y-2">
+            {ajoutees.length > 0 && (
+              <>
+                <span className={LABEL_CLASS}>Ajoutées depuis l&apos;ordinateur</span>
+                <ul className="grid grid-cols-4 gap-2">
+                  {ajoutees.map((p) => (
+                    <li key={p.apercu} className="relative">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- aperçu local (blob:) */}
+                      <img src={p.apercu} alt="" className="w-full aspect-square object-cover rounded-lg" />
+                      <button
+                        type="button"
+                        onClick={() => setAjoutees((l) => l.filter((x) => x.apercu !== p.apercu))}
+                        disabled={enCours || Boolean(p.idCapture)}
+                        aria-label="Enlever cette photo ajoutée"
+                        className="absolute top-1 right-1 size-9 flex items-center justify-center rounded-lg bg-white/90 dark:bg-gray-900/80 disabled:hidden"
+                      >
+                        <X className="w-4 h-4 text-red-600" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => inputFichierRef.current?.click()}
+                disabled={enCours}
+                className="min-h-11 px-3 rounded-lg border border-gray-200 dark:border-gray-600 text-xs text-gray-700 dark:text-gray-200 flex items-center gap-2"
+              >
+                <Upload className="w-4 h-4" /> Ajouter depuis l&apos;ordinateur
+              </button>
+              {aJoindre.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setChoixOuvert((o) => !o)}
+                  aria-expanded={choixOuvert}
+                  disabled={enCours}
+                  className="min-h-11 px-3 rounded-lg border border-gray-200 dark:border-gray-600 text-xs text-gray-700 dark:text-gray-200 flex items-center gap-2"
+                >
+                  <Images className="w-4 h-4" /> Ajouter une photo en attente ({aJoindre.length})
+                </button>
+              )}
+            </div>
+            <input ref={inputFichierRef} type="file" accept="image/*" multiple className="sr-only" onChange={ajouterFichiers} />
+            {choixOuvert && aJoindre.length > 0 && (
+              <ul className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-60 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-600 p-2">
+                {aJoindre.map((c) => (
+                  <li key={c.id_capture}>
+                    <button
+                      type="button"
+                      onClick={() => joindre(c)}
+                      disabled={enCours}
+                      aria-label={`Ajouter la photo du ${dateHeure(c.date_prise)}`}
+                      className="block w-full text-left"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element -- image Cloudinary, taille variable */}
+                      <img src={c.url} alt="" loading="lazy" className="w-full aspect-square object-cover rounded-lg" />
+                      <span className="block truncate text-xs text-gray-500 dark:text-gray-400">
+                        {lirePropositionPhotoTerrain(c.proposition)?.lieu_nom ?? dateHeure(c.date_prise)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
 
         {/* Informations */}
@@ -639,13 +941,44 @@ function PanneauTraitement({
             {action === "PHOTO_TERRAIN" && (
               <div className="space-y-3">
                 <p className="text-xs text-gray-500">
-                  {captures.length > 1
-                    ? `Une saisie de photos terrain regroupant les ${captures.length} photos sera créée.`
+                  {total > 1
+                    ? `Une saisie de photos terrain regroupant les ${total} photos sera créée.`
                     : "Une saisie de photos terrain sera créée avec cette photo."}
                 </p>
-                <div>
-                  <label htmlFor="pt-lieu" className={LABEL_CLASS}>Lieu *</label>
-                  <input id="pt-lieu" value={lieuNom} onChange={(e) => setLieuNom(e.target.value)} className={INPUT_CLASS} placeholder="Nom du lieu" />
+                {plusieursLieux && (
+                  <p className="rounded-lg bg-amber-50 dark:bg-amber-900/20 p-2 text-xs text-amber-800 dark:text-amber-200">
+                    Ces photos ont été prises sur des lieux différents : elles seront toutes rangées sous le lieu ci-dessous.
+                  </p>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="pt-lieu" className={LABEL_CLASS}>Lieu *</label>
+                    <input
+                      id="pt-lieu"
+                      list="pt-lieux"
+                      autoComplete="off"
+                      maxLength={200}
+                      value={lieuNom}
+                      onChange={(e) => changerLieu(e.target.value)}
+                      className={INPUT_CLASS}
+                      placeholder="Nom du lieu"
+                    />
+                    <datalist id="pt-lieux">
+                      {lieux.map((l) => (
+                        <option key={l.id_lieu} value={l.nom}>{l.ville}</option>
+                      ))}
+                    </datalist>
+                  </div>
+                  <div>
+                    <label htmlFor="pt-date" className={LABEL_CLASS}>Date et heure *</label>
+                    <input
+                      id="pt-date"
+                      type="datetime-local"
+                      value={datePrise}
+                      onChange={(e) => setDatePrise(e.target.value)}
+                      className={INPUT_CLASS}
+                    />
+                  </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -755,7 +1088,7 @@ function PanneauTraitement({
             )}
 
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={onFermer} className="min-h-11 px-4 rounded-lg text-sm text-gray-600 dark:text-gray-300">
+              <button type="button" onClick={fermer} className="min-h-11 px-4 rounded-lg text-sm text-gray-600 dark:text-gray-300">
                 Annuler
               </button>
               <button

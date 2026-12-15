@@ -24,6 +24,9 @@ function nombreOuNull(valeur: unknown): number | null {
  * Écran Capture : envoi d'UNE photo (le téléphone envoie les photos une par une, pour qu'une
  * coupure de réseau ne fasse perdre que la photo en cours). La photo entre dans la boîte de
  * réception avec le statut EN_ATTENTE ; elle sera rangée plus tard par un humain ou l'agent IA.
+ *
+ * Exception (décision de l'utilisateur du 2026-12-14) : sur une campagne avec véhicule, l'affiche d'un
+ * prestataire choisi est enregistrée tout de suite sur son affectation, sans « Photos à traiter ».
  */
 export async function POST(request: NextRequest) {
   try {
@@ -53,13 +56,14 @@ export async function POST(request: NextRequest) {
 
     const campagne = await prisma.campagne.findUnique({
       where: { id_campagne: value.id_campagne },
-      select: { status: true, service: { select: { necessite_vehicule: true } } },
+      select: { status: true, id_campagne_parent: true, service: { select: { necessite_vehicule: true } } },
     });
     if (campagne?.status === "ANNULEE") {
       throw new AppError("Cette campagne est annulée : impossible d'y ajouter des photos", 400);
     }
     // Même règle que la liste des types de l'écran Capture
-    if (!typeCaptureAutorise(value.type, campagne?.service?.necessite_vehicule !== false)) {
+    const avecVehicule = campagne?.service?.necessite_vehicule !== false;
+    if (!typeCaptureAutorise(value.type, avecVehicule)) {
       throw new AppError("Ce type de photo n'est pas proposé pour cette campagne", 400);
     }
 
@@ -86,22 +90,64 @@ export async function POST(request: NextRequest) {
 
     const latitude = nombreOuNull(value.latitude);
     const longitude = nombreOuNull(value.longitude);
-    const capture = await prisma.photoCapturee.create({
-      data: {
-        id_campagne: value.id_campagne,
-        id_auteur: authCheck.user.id_user,
-        type: value.type as TypeCapture,
-        id_prestataire: idPrestataire,
-        url,
-        date_prise: datePriseRetenue(value.date_prise),
-        // Une position n'a de sens que complète
-        latitude: latitude !== null && longitude !== null ? latitude : null,
-        longitude: latitude !== null && longitude !== null ? longitude : null,
-        precision_gps: latitude !== null && longitude !== null ? nombreOuNull(value.precision_gps) : null,
-        commentaire: value.commentaire ? value.commentaire : null,
-      },
-      select: { id_capture: true, url: true, type: true, statut: true, date_prise: true, created_at: true },
-    });
+    const donnees: Prisma.PhotoCaptureeUncheckedCreateInput = {
+      id_campagne: value.id_campagne,
+      id_auteur: authCheck.user.id_user,
+      type: value.type as TypeCapture,
+      id_prestataire: idPrestataire,
+      url,
+      date_prise: datePriseRetenue(value.date_prise),
+      // Une position n'a de sens que complète
+      latitude: latitude !== null && longitude !== null ? latitude : null,
+      longitude: latitude !== null && longitude !== null ? longitude : null,
+      precision_gps: latitude !== null && longitude !== null ? nombreOuNull(value.precision_gps) : null,
+      commentaire: value.commentaire ? value.commentaire : null,
+    };
+    const select = { id_capture: true, url: true, type: true, statut: true, date_prise: true, created_at: true } as const;
+
+    // Enregistrer une affiche demande le même droit que l'écran classique. Sans ce droit, la photo
+    // n'est pas perdue : elle attend dans « Photos à traiter ».
+    const droits = authCheck.roleContext;
+    const peutEnregistrerAffiche = Boolean(droits && (droits.isAdmin || droits.hasPermission("prestataires.ecriture")));
+
+    if (value.type === TypeCapture.AFFICHE_PRESTATAIRE && avecVehicule && idPrestataire && peutEnregistrerAffiche) {
+      const cleAffectation = {
+        id_campagne_id_prestataire: { id_campagne: value.id_campagne, id_prestataire: idPrestataire },
+      };
+      const capture = await prisma.$transaction(async (tx) => {
+        const avant = await tx.prestataireCampagne.findUnique({
+          where: cleAffectation,
+          select: { image_affiche: true },
+        });
+        await tx.prestataireCampagne.update({
+          where: cleAffectation,
+          data: {
+            image_affiche: url,
+            // Même règle que PUT /api/campagnes/[id]/prestataires/[prestataireId] (renouvellement)
+            ...(campagne?.id_campagne_parent ? { date_creation: new Date() } : {}),
+          },
+        });
+        return tx.photoCapturee.create({
+          data: {
+            ...donnees,
+            statut: StatutCapture.TRAITEE,
+            id_traiteur: authCheck.user.id_user,
+            traitee_le: new Date(),
+            resultat: {
+              action: "AFFICHE_PRESTATAIRE",
+              id_campagne: value.id_campagne,
+              id_prestataire: idPrestataire,
+              affiche_remplacee: avant?.image_affiche ?? null,
+              depuis: "CAPTURE",
+            },
+          },
+          select,
+        });
+      });
+      return NextResponse.json({ message: "Affiche enregistrée", capture }, { status: 201 });
+    }
+
+    const capture = await prisma.photoCapturee.create({ data: donnees, select });
 
     return NextResponse.json({ message: "Photo envoyée", capture }, { status: 201 });
   } catch (error) {

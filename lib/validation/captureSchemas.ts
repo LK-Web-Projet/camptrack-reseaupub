@@ -53,6 +53,10 @@ export const captureTraitementSchema = Joi.object({
   lieu_ville: Joi.string().trim().max(100).optional().allow(""),
   typologie: Joi.string().trim().max(100).optional().allow(""),
   objet: Joi.string().trim().max(300).optional().allow(""),
+  // Date et heure corrigées par le bureau ; absente = celle de la première photo
+  date_prise: Joi.date().iso().max("now").optional().messages({
+    "date.max": "La date de la photo ne peut pas être dans le futur",
+  }),
   // AFFICHE_PRESTATAIRE
   id_prestataire: Joi.when("action", {
     is: "AFFICHE_PRESTATAIRE",
