@@ -58,7 +58,9 @@ export async function POST(request: NextRequest) {
       where: { id_campagne: value.id_campagne },
       select: { status: true, id_campagne_parent: true, service: { select: { necessite_vehicule: true } } },
     });
-    if (campagne?.status === "ANNULEE") {
+    // Avant l'envoi sur Cloudinary : sinon la photo y reste orpheline et l'enregistrement échoue en 500
+    if (!campagne) throw new AppError("Campagne non trouvée", 404);
+    if (campagne.status === "ANNULEE") {
       throw new AppError("Cette campagne est annulée : impossible d'y ajouter des photos", 400);
     }
     // Même règle que la liste des types de l'écran Capture

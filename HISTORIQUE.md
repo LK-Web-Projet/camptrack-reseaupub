@@ -5,6 +5,40 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-15 — Audit général : corrections de sécurité
+
+**Pourquoi :** vérification générale demandée par l'utilisateur avant d'avoir des problèmes en production.
+Constat global sain (typage, ESLint sans erreur, tests verts, les 171 routes API protégées) ; les points
+ci-dessous ont été corrigés.
+
+- **Anti brute-force contournable** (`lib/auth/loginRateLimit.ts`) : l'IP était lue dans la première
+  adresse de `X-Forwarded-For`, que le client écrit lui-même. En la changeant à chaque essai, il n'était
+  jamais bloqué. L'IP est maintenant `X-Real-IP` (posé par nginx), sinon la **dernière** adresse de
+  `X-Forwarded-For`. Ajout d'un troisième compteur **par email seul** (10 échecs / 15 min, quelle que soit
+  l'IP) : un compte attaqué depuis des adresses toutes différentes est quand même bloqué. Contrepartie
+  acceptée : 10 mauvais mots de passe bloquent ce compte 15 minutes, même pour son propriétaire. Une
+  connexion réussie remet ce compteur à zéro. 3 tests ajoutés.
+- **`proxy.ts`** : `/capture` et `/photos-a-traiter` manquaient dans la liste des pages privées (pas de
+  renvoi vers la connexion sans session).
+- **`POST /api/captures`** : campagne inexistante → 404 avant l'envoi sur Cloudinary (avant : image
+  orpheline puis erreur 500).
+- **`lib/auth/jwt.ts`** : la vérification des jetons impose l'algorithme HS256 et l'émetteur
+  `campagne-app`, comme à la signature.
+- **`POST /api/documentation`** : le contenu d'un PDF, .doc ou .docx doit correspondre à son extension
+  (signature du fichier) ; un fichier renommé est refusé.
+
+**Revus sans changement :** alertes `pnpm audit` (xlsx ne sert qu'à écrire des exports, les failles
+concernent la lecture ; deepmerge-ts et effect sont dans le CLI Prisma). Envoi de vidéos : Cloudinary en
+mode vidéo refuse déjà les autres fichiers.
+
+**À vérifier sur le VPS :** que nginx envoie `proxy_set_header X-Real-IP $remote_addr;` à l'app, et
+`client_max_body_size` au moins 12M (photos Capture jusqu'à 10 Mo).
+
+**Reste à faire :** contrôle du contenu des fichiers de campagne (types attendus à préciser) ; purge de
+l'historique git + rotation des secrets JWT ; `Float` → `Decimal` ; CSP ; pagination des API
+appels/incidents/arbre des campagnes.
+
+---
 ## 2026-12-15 — Détail campagne sur téléphone : paiement replié dans les cartes prestataires
 
 **Pourquoi :** chaque carte affichait cinq lignes de paiement en plus des autres informations, trop chargé
