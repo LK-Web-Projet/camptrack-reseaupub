@@ -18,9 +18,14 @@
  *
  * Les jours sont comptés à l'heure du Bénin (UTC+1, sans heure d'été) : les dates de campagne sont
  * stockées à minuit local (ex. 2026-11-09T23:00Z = 10/11), et le serveur tourne en UTC.
+ *
+ * Paiements TIERS (depuis le 2026-12-17) : montant fixe saisi à la main (frais, prime…), période =
+ * celle de la campagne. Ignorés par le cumul, le recalcul des dates, le changement / retrait de
+ * superviseur et le report de tarif ; réglés pour leur montant, sans suite. Seule l'annulation de la
+ * campagne les annule (s'ils sont encore en attente).
  */
 
-import { Prisma, PrismaClient, PaiementSuperviseur, StatutPaiement } from '@prisma/client';
+import { Prisma, PrismaClient, PaiementSuperviseur, StatutPaiement, TypePaiementSuperviseur } from '@prisma/client';
 import { AppError } from '@/lib/utils/errorHandler';
 import { joursTravailles } from '@/lib/utils/dateHeureBenin';
 
@@ -51,6 +56,9 @@ export function periodeCampagne(debutCampagne: Date, finCampagne: Date): { debut
 
 const estRegle = (p: Pick<PaiementSuperviseur, 'statut'>) =>
   p.statut === StatutPaiement.PAYE || p.statut === StatutPaiement.PARTIEL;
+
+/** Filtre Prisma : seulement les paiements à la journée (les TIERS ne suivent aucun automatisme). */
+const JOURNALIER = { type: TypePaiementSuperviseur.JOURNALIER } as const;
 
 const ajouterNote = (description: string | null, note: string) => (description ? `${description} — ${note}` : note);
 
@@ -103,10 +111,10 @@ export async function genererPaiementSuperviseurCampagne(
   return genererPaiementSuperviseur(prisma, idCampagne, idSuperviseur, periode.debut, periode.fin, tarifJournalier, description);
 }
 
-/** Paiement en cours (non annulé, le plus récent) d'un superviseur sur une campagne. */
+/** Paiement journalier en cours (non annulé, le plus récent) d'un superviseur sur une campagne. */
 async function paiementActif(prisma: PrismaClient, idCampagne: string, idSuperviseur: string) {
   return prisma.paiementSuperviseur.findFirst({
-    where: { id_campagne: idCampagne, id_superviseur: idSuperviseur, statut: { not: StatutPaiement.ANNULE } },
+    where: { id_campagne: idCampagne, id_superviseur: idSuperviseur, statut: { not: StatutPaiement.ANNULE }, ...JOURNALIER },
     orderBy: { created_at: 'desc' },
   });
 }
@@ -271,14 +279,15 @@ export async function recalculerPaiementsSuperviseur(prisma: PrismaClient, idCam
   });
   if (!campagne) return;
 
-  const paiements = await prisma.paiementSuperviseur.findMany({
+  const tous = await prisma.paiementSuperviseur.findMany({
     where: { id_campagne: idCampagne, statut: { not: StatutPaiement.ANNULE } },
     orderBy: [{ date_debut: 'asc' }, { created_at: 'asc' }],
   });
-  if (paiements.length === 0) return;
+  if (tous.length === 0) return;
 
+  // Campagne annulée : tous les paiements, tiers compris
   if (campagne.status === 'ANNULEE') {
-    for (const p of paiements) {
+    for (const p of tous) {
       await prisma.paiementSuperviseur.update({
         where: { id_paiement_superviseur: p.id_paiement_superviseur },
         data: estRegle(p)
@@ -289,6 +298,8 @@ export async function recalculerPaiementsSuperviseur(prisma: PrismaClient, idCam
     return;
   }
 
+  // Nouvelles dates : seuls les paiements journaliers suivent la période (un tiers garde ses dates)
+  const paiements = tous.filter((p) => p.type !== TypePaiementSuperviseur.TIERS);
   const { premier: jDebut, dernier: jFin } = joursTravailles(campagne.date_debut, campagne.date_fin);
   const dernierIndex = paiements.length - 1;
 
@@ -358,7 +369,7 @@ export async function appliquerTarifAuxPaiementsEnAttente(
   tarif: number
 ): Promise<{ mis_a_jour: number; factures_ignores: number }> {
   const enAttente = await db.paiementSuperviseur.findMany({
-    where: { statut: StatutPaiement.EN_ATTENTE, campagne: { id_service: idService } },
+    where: { statut: StatutPaiement.EN_ATTENTE, campagne: { id_service: idService }, ...JOURNALIER },
     select: { id_paiement_superviseur: true, nb_jours: true, tarif_journalier: true, montant_total: true, id_facture: true },
   });
 
@@ -425,6 +436,7 @@ export async function actualiserCumulSuperviseur(
   const paiements = await prisma.paiementSuperviseur.findMany({
     where: {
       statut: StatutPaiement.EN_ATTENTE,
+      ...JOURNALIER,
       ...(filtre.idCampagne ? { id_campagne: filtre.idCampagne } : {}),
       ...(filtre.idPaiement ? { id_paiement_superviseur: filtre.idPaiement } : {}),
     },
@@ -479,6 +491,13 @@ export async function chargerEtCalculerJoursAPayer(
 
   const jDebut = numeroJour(p.date_debut);
   const jFinPrevue = numeroJour(p.date_fin);
+
+  // Tiers : montant fixe saisi, payable à tout moment, période inchangée (donc jamais de suite)
+  if (p.type === TypePaiementSuperviseur.TIERS) {
+    if (p.montant_total <= 0) throw new AppError('Montant nul : rien à payer pour ce paiement', 400);
+    return { paiement: p, jours: { jFinPrevue, jFinAcquis: jFinPrevue, nb: p.nb_jours, montant: p.montant_total } };
+  }
+
   const jFinAcquis = Math.min(jFinPrevue, limiteJoursAcquis(p.campagne.date_fin, maintenant));
   const nb = Math.max(0, jFinAcquis - jDebut + 1);
   if (nb === 0) {
@@ -562,6 +581,81 @@ export async function payerPaiementSuperviseur(
 ): Promise<{ paye: PaiementSuperviseur; suite: PaiementSuperviseur | null }> {
   const { paiement, jours } = await chargerEtCalculerJoursAPayer(prisma, idPaiement, maintenant);
   return commiterPaiementSuperviseur(prisma, paiement, jours, datePaiement);
+}
+
+// ── Paiements tiers (décision du 2026-12-17) ─────────────────────────────────────────────────────
+
+export interface SuperviseurPayable {
+  id_user: string;
+  nom: string;
+  prenom: string;
+  /** Superviseur actuel de la campagne (proposé par défaut). */
+  actuel: boolean;
+}
+
+/**
+ * Superviseurs à qui un paiement tiers peut être fait sur une campagne : l'actuel (en premier), puis
+ * ceux qui l'ont supervisée avant (ils ont un paiement non annulé dessus). Lève si la campagne n'existe pas.
+ */
+export async function superviseursPayables(prisma: PrismaClient, idCampagne: string): Promise<SuperviseurPayable[]> {
+  const campagne = await prisma.campagne.findUnique({
+    where: { id_campagne: idCampagne },
+    select: { superviseur: { select: { id_user: true, nom: true, prenom: true } } },
+  });
+  if (!campagne) throw new AppError('Campagne introuvable', 404);
+
+  const paiements = await prisma.paiementSuperviseur.findMany({
+    where: { id_campagne: idCampagne, statut: { not: StatutPaiement.ANNULE } },
+    select: { superviseur: { select: { id_user: true, nom: true, prenom: true } } },
+    distinct: ['id_superviseur'],
+  });
+
+  const liste: SuperviseurPayable[] = campagne.superviseur ? [{ ...campagne.superviseur, actuel: true }] : [];
+  for (const { superviseur } of paiements) {
+    if (!liste.some((s) => s.id_user === superviseur.id_user)) liste.push({ ...superviseur, actuel: false });
+  }
+  return liste;
+}
+
+/**
+ * Crée un paiement tiers (montant fixe, en attente) pour un superviseur, actuel ou ancien, de la
+ * campagne. Période = celle de la campagne ; ni tarif ni jours.
+ */
+export async function creerPaiementTiersSuperviseur(
+  prisma: PrismaClient,
+  input: { idCampagne: string; idSuperviseur: string; montant: number; description: string }
+): Promise<PaiementSuperviseur> {
+  const description = input.description.trim();
+  if (!Number.isFinite(input.montant) || input.montant <= 0) throw new AppError('Le montant doit être supérieur à 0', 400);
+  if (!description) throw new AppError('Le motif est obligatoire', 400);
+
+  const campagne = await prisma.campagne.findUnique({
+    where: { id_campagne: input.idCampagne },
+    select: { date_debut: true, date_fin: true, status: true },
+  });
+  if (!campagne) throw new AppError('Campagne introuvable', 404);
+  if (campagne.status === 'ANNULEE') throw new AppError('Campagne annulée : impossible de créer un paiement', 400);
+
+  const payables = await superviseursPayables(prisma, input.idCampagne);
+  if (!payables.some((s) => s.id_user === input.idSuperviseur)) {
+    throw new AppError("Ce superviseur n'a jamais supervisé cette campagne", 400);
+  }
+
+  const periode = periodeCampagne(campagne.date_debut, campagne.date_fin);
+  return prisma.paiementSuperviseur.create({
+    data: {
+      id_campagne: input.idCampagne,
+      id_superviseur: input.idSuperviseur,
+      type: TypePaiementSuperviseur.TIERS,
+      tarif_journalier: 0,
+      nb_jours: 0,
+      montant_total: Math.round(input.montant * 100) / 100,
+      date_debut: periode.debut,
+      date_fin: periode.fin,
+      statut: StatutPaiement.EN_ATTENTE,
+      description,
+    },
+  });
 }
 
 /**

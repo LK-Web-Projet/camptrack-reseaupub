@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAuth } from "@/lib/middleware/authMiddleware";
+import { requireAuth, requirePermission } from "@/lib/middleware/authMiddleware";
 import { getUserPermissionContext } from "@/lib/rbac/service";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { StatutPaiement, UserType } from "@prisma/client";
-import { actualiserCumulSuperviseur, joursPrevus } from "@/lib/business/paiementSuperviseur";
+import { actualiserCumulSuperviseur, creerPaiementTiersSuperviseur, joursPrevus } from "@/lib/business/paiementSuperviseur";
 
 // GET /api/paiements-superviseur - Lister les paiements des superviseurs
 export async function GET(request: NextRequest) {
@@ -139,6 +139,49 @@ export async function GET(request: NextRequest) {
         count: total,
       },
     });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+// POST /api/paiements-superviseur - Créer un paiement tiers (montant fixe) pour un superviseur
+// de la campagne. Même droit que le paiement tiers prestataire.
+export async function POST(request: NextRequest) {
+  try {
+    const authCheck = await requirePermission(request, "paiements.creation");
+    if (!authCheck.ok) return authCheck.response;
+
+    const body = await request.json().catch(() => ({}));
+    const { id_campagne, id_superviseur, montant, description } = body ?? {};
+    if (typeof id_campagne !== "string" || !id_campagne) throw new AppError("Campagne obligatoire", 400);
+    if (typeof id_superviseur !== "string" || !id_superviseur) throw new AppError("Superviseur obligatoire", 400);
+    if (typeof description !== "string") throw new AppError("Le motif est obligatoire", 400);
+
+    const paiement = await creerPaiementTiersSuperviseur(prisma, {
+      idCampagne: id_campagne,
+      idSuperviseur: id_superviseur,
+      montant: Number(montant),
+      description,
+    });
+
+    await prisma.auditLog
+      .create({
+        data: {
+          user_id: authCheck.user!.id_user,
+          action: "PAIEMENT_SUPERVISEUR_TIERS_CREE",
+          ressource: "PAIEMENT",
+          details: {
+            id_paiement_superviseur: paiement.id_paiement_superviseur,
+            id_campagne,
+            id_superviseur,
+            montant_total: paiement.montant_total,
+            description: paiement.description,
+          },
+        },
+      })
+      .catch((e: unknown) => console.error("[PAIEMENT_SUPERVISEUR] Échec de l'audit", e));
+
+    return NextResponse.json({ message: "Paiement tiers créé avec succès", paiement }, { status: 201 });
   } catch (error) {
     return handleApiError(error);
   }

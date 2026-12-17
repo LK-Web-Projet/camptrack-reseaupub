@@ -520,6 +520,9 @@ model PaiementSuperviseur {
   created_at              DateTime       @default(now())
   updated_at              DateTime       @updatedAt
   description             String?
+  // JOURNALIER : jours × tarif, cumulé jour par jour. TIERS : montant fixe saisi à la main, ignoré
+  // par tous les automatismes (cumul, recalcul des dates, changement de superviseur).
+  type                    TypePaiementSuperviseur @default(JOURNALIER)
   id_facture              String?
   // Renseignés au règlement, quand il passe par Proforma (caisse choisie, code opérateur MoMo…) —
   // absents pour un règlement purement local (historique, avant cette intégration).
@@ -1106,6 +1109,11 @@ enum TypePaiement {
   DESINSTALLATION
   AUTRE
   RENOUVELLEMENT
+}
+
+enum TypePaiementSuperviseur {
+  JOURNALIER
+  TIERS
 }
 
 enum NotificationPriority {

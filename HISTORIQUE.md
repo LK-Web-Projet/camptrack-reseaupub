@@ -5,6 +5,37 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-17 — Paiements tiers pour les superviseurs
+
+**Pourquoi :** les prestataires avaient déjà des paiements tiers (frais, prime… à montant libre), pas
+les superviseurs : seuls existaient les forfaits journaliers générés automatiquement. Ajouter un tel
+paiement tel quel dans `paiements_superviseur` l'aurait fait écraser par les automatismes (le cumul jour
+par jour l'aurait remis à 0 F, le changement de superviseur ou de dates l'aurait raccourci ou annulé).
+
+- **Migration `20261217085923_ajout_type_paiement_superviseur`** : colonne `type` (`JOURNALIER` par
+  défaut, ou `TIERS`). Les paiements existants passent tous en `JOURNALIER` sans autre changement
+  (vérifié sur Supabase : 16 paiements). Appliquée sur Supabase ; sur le VPS, au démarrage du conteneur.
+- **Un paiement `TIERS` est ignoré par tous les automatismes** (`lib/business/paiementSuperviseur.ts`) :
+  cumul jour par jour, recalcul après changement des dates de la campagne, changement ou retrait du
+  superviseur, report d'un nouveau tarif journalier. **Seule exception, validée par l'utilisateur : une
+  campagne annulée annule aussi ses paiements tiers encore en attente.**
+- **Règlement** : payé pour son montant fixe, à tout moment (même avant le premier jour), sans paiement
+  « suite ». Libellé Proforma : « Paiement tiers superviseur NOM Prénom — campagne X : motif ».
+- **Création** : `POST /api/paiements-superviseur` (montant > 0, motif obligatoire, campagne non annulée,
+  superviseur actuel ou ancien de la campagne ; trace `PAIEMENT_SUPERVISEUR_TIERS_CREE` dans le journal
+  d'audit). `GET /api/campagnes/[id]/superviseurs-payables` donne le superviseur actuel puis les anciens
+  (ceux qui ont un paiement non annulé sur la campagne). Droit `paiements.creation`, le même que pour le
+  paiement tiers prestataire.
+- **Écran Paiements › Superviseurs** : bouton « Créer un paiement tiers » ; la fenêtre préremplit le
+  superviseur actuel de la campagne choisie (les anciens restent sélectionnables). Période du paiement =
+  celle de la campagne (choix de l'utilisateur). Dans le tableau : badge « Tiers » avec le motif, « — »
+  pour le tarif et les jours ; le bouton de paiement n'est plus bloqué à 0 jour pour un tiers.
+- **Bouton « Payer » remplacé par l'icône dollar**, comme sur la page des paiements prestataires
+  (demande de l'utilisateur).
+- Vérifié : tests `paiementSuperviseur` et `paiementSuperviseurProforma` (nouveaux cas pour les tiers), 199 tests des
+  paiements au vert, ESLint, types. **Pas encore testé dans le navigateur.**
+
+---
 ## 2026-12-08 — Mobile first, chantier 7a : compression des photos avant envoi
 
 **Pourquoi :** sur 10 écrans d'envoi de photos, 8 envoyaient la photo d'origine (3 à 6 Mo depuis un
