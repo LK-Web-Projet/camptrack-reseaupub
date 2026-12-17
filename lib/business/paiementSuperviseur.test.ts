@@ -13,8 +13,10 @@ import {
   actualiserCumulSuperviseur,
   payerPaiementSuperviseur,
   resoudreProformaRacine,
+  superviseursPayables,
+  creerPaiementTiersSuperviseur,
 } from './paiementSuperviseur';
-import { StatutPaiement } from '@prisma/client';
+import { StatutPaiement, TypePaiementSuperviseur } from '@prisma/client';
 
 describe('calculerNbJours', () => {
   it('retourne 1 quand debut == fin', () => {
@@ -213,6 +215,30 @@ describe('recalculerPaiementsSuperviseur', () => {
     await recalculerPaiementsSuperviseur(prisma, 'camp-1');
     expect(prisma.paiementSuperviseur.update.mock.calls[0][0].data.statut).toBe(StatutPaiement.ANNULE);
   });
+
+  it('paiement tiers : ses dates ne suivent pas les nouvelles dates de la campagne', async () => {
+    const journalier = { ...paiementAncien(StatutPaiement.EN_ATTENTE), id_paiement_superviseur: 'ps-j', type: TypePaiementSuperviseur.JOURNALIER };
+    const tiers = { ...paiementAncien(StatutPaiement.EN_ATTENTE), id_paiement_superviseur: 'ps-t', type: TypePaiementSuperviseur.TIERS, nb_jours: 0, montant_total: 15000 };
+    const prisma = prismaCampagne({ date_debut: debutC('2026-06-01'), date_fin: finC('2026-06-15'), status: 'EN_COURS' }, [journalier, tiers]);
+    await recalculerPaiementsSuperviseur(prisma, 'camp-1');
+    expect(prisma.paiementSuperviseur.update).toHaveBeenCalledOnce();
+    expect(prisma.paiementSuperviseur.update.mock.calls[0][0].where.id_paiement_superviseur).toBe('ps-j');
+  });
+
+  it('campagne annulée : un paiement tiers en attente est annulé aussi', async () => {
+    const tiers = { ...paiementAncien(StatutPaiement.EN_ATTENTE), type: TypePaiementSuperviseur.TIERS };
+    const prisma = prismaCampagne({ date_debut: debutC('2026-06-01'), date_fin: finC('2026-06-10'), status: 'ANNULEE' }, [tiers]);
+    await recalculerPaiementsSuperviseur(prisma, 'camp-1');
+    expect(prisma.paiementSuperviseur.update.mock.calls[0][0].data.statut).toBe(StatutPaiement.ANNULE);
+  });
+});
+
+describe('paiements tiers ignorés par le changement / retrait de superviseur', () => {
+  it('le paiement « actif » cherché ne prend que les paiements journaliers', async () => {
+    const prisma = prismaAvec(null);
+    await retirerSuperviseur(prisma, 'camp-1', 'sup-old', j('2026-06-04'));
+    expect(prisma.paiementSuperviseur.findFirst.mock.calls[0][0].where.type).toBe(TypePaiementSuperviseur.JOURNALIER);
+  });
 });
 
 describe('annulerPaiementSuperviseur', () => {
@@ -263,6 +289,7 @@ describe('appliquerTarifAuxPaiementsEnAttente', () => {
     expect(d.paiementSuperviseur.findMany.mock.calls[0][0].where).toEqual({
       statut: StatutPaiement.EN_ATTENTE,
       campagne: { id_service: 'svc' },
+      type: TypePaiementSuperviseur.JOURNALIER,
     });
   });
 
@@ -343,6 +370,12 @@ describe('actualiserCumulSuperviseur', () => {
     expect(await actualiserCumulSuperviseur(prisma, {}, instant('2026-12-04T09:00:00'))).toBe(0);
     expect(prisma.paiementSuperviseur.updateMany).not.toHaveBeenCalled();
   });
+
+  it('ne charge que les paiements journaliers (le montant d\'un tiers ne bouge jamais)', async () => {
+    const prisma = prismaCumul({ id_paiement_superviseur: 'ps-1', ...periode, tarif_journalier: 5000, nb_jours: 3, montant_total: 15000, campagne: { date_fin: FIN_CAMPAGNE } });
+    await actualiserCumulSuperviseur(prisma, {}, instant('2026-12-04T09:00:00'));
+    expect(prisma.paiementSuperviseur.findMany.mock.calls[0][0].where.type).toBe(TypePaiementSuperviseur.JOURNALIER);
+  });
 });
 
 describe('payerPaiementSuperviseur', () => {
@@ -388,6 +421,64 @@ describe('payerPaiementSuperviseur', () => {
     const prisma = prismaPaiement(enAttente);
     await expect(payerPaiementSuperviseur(prisma, 'ps-1', new Date(), instant('2026-12-01T15:00:00'))).rejects.toThrow(/Aucun jour acquis/);
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  const tiers = { ...enAttente, type: TypePaiementSuperviseur.TIERS, tarif_journalier: 0, nb_jours: 0, montant_total: 12000 };
+
+  it('paiement tiers : payé pour son montant fixe, même avant le premier jour, sans suite', async () => {
+    const prisma = prismaPaiement(tiers);
+    const { suite } = await payerPaiementSuperviseur(prisma, 'ps-1', new Date(), instant('2026-11-28T10:00:00'));
+    const paye = prisma.tx.paiementSuperviseur.updateMany.mock.calls[0][0].data;
+    expect(paye).toMatchObject({ statut: StatutPaiement.PAYE, nb_jours: 0, montant_total: 12000 });
+    expect(paye.date_fin.toISOString()).toBe(periode.date_fin.toISOString());
+    expect(suite).toBeNull();
+    expect(prisma.tx.paiementSuperviseur.create).not.toHaveBeenCalled();
+  });
+
+  it('paiement tiers à 0 F : refusé', async () => {
+    const prisma = prismaPaiement({ ...tiers, montant_total: 0 });
+    await expect(payerPaiementSuperviseur(prisma, 'ps-1', new Date(), instant('2026-12-04T10:00:00'))).rejects.toThrow(/Montant nul/);
+  });
+});
+
+describe('paiements tiers : superviseurs proposés et création', () => {
+  const sup = (id: string) => ({ id_user: id, nom: `NOM-${id}`, prenom: `P-${id}` });
+  function prismaTiers(campagne: Record<string, unknown> | null, anciens: string[] = []) {
+    return {
+      campagne: { findUnique: vi.fn().mockResolvedValue(campagne) },
+      paiementSuperviseur: {
+        findMany: vi.fn().mockResolvedValue(anciens.map((id) => ({ superviseur: sup(id) }))),
+        create: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id_paiement_superviseur: 'ps-t', ...data })),
+      },
+    } as any;
+  }
+  const campagne = { superviseur: sup('actuel'), date_debut: debutC('2026-06-01'), date_fin: finC('2026-06-10'), status: 'EN_COURS' };
+
+  it("propose l'actuel en premier puis les anciens, sans doublon", async () => {
+    const liste = await superviseursPayables(prismaTiers(campagne, ['ancien', 'actuel']), 'c1');
+    expect(liste.map((s) => [s.id_user, s.actuel])).toEqual([['actuel', true], ['ancien', false]]);
+  });
+
+  it('crée un paiement TIERS en attente, montant fixe, période de la campagne', async () => {
+    const prisma = prismaTiers(campagne);
+    await creerPaiementTiersSuperviseur(prisma, { idCampagne: 'c1', idSuperviseur: 'actuel', montant: 15000, description: '  Frais de déplacement ' });
+    const data = prisma.paiementSuperviseur.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({ type: TypePaiementSuperviseur.TIERS, statut: StatutPaiement.EN_ATTENTE, montant_total: 15000, tarif_journalier: 0, nb_jours: 0, description: 'Frais de déplacement' });
+    expect(data.date_debut.toISOString()).toBe(j('2026-06-01').toISOString());
+    expect(data.date_fin.toISOString()).toBe(j('2026-06-10').toISOString());
+  });
+
+  it("refuse un superviseur qui n'a jamais supervisé la campagne", async () => {
+    const prisma = prismaTiers(campagne, ['ancien']);
+    await expect(creerPaiementTiersSuperviseur(prisma, { idCampagne: 'c1', idSuperviseur: 'autre', montant: 1000, description: 'x' })).rejects.toThrow(/jamais supervisé/);
+    expect(prisma.paiementSuperviseur.create).not.toHaveBeenCalled();
+  });
+
+  it('refuse montant nul, motif vide et campagne annulée', async () => {
+    const ok = { idCampagne: 'c1', idSuperviseur: 'actuel', montant: 1000, description: 'x' };
+    await expect(creerPaiementTiersSuperviseur(prismaTiers(campagne), { ...ok, montant: 0 })).rejects.toThrow(/supérieur à 0/);
+    await expect(creerPaiementTiersSuperviseur(prismaTiers(campagne), { ...ok, description: '   ' })).rejects.toThrow(/motif/);
+    await expect(creerPaiementTiersSuperviseur(prismaTiers({ ...campagne, status: 'ANNULEE' }), ok)).rejects.toThrow(/annulée/);
   });
 });
 

@@ -134,6 +134,30 @@ describe("payerPaiementSuperviseurViaProforma", () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it("paiement tiers : envoie le montant fixe et un libellé « Paiement tiers » avec le motif", async () => {
+    createCashJournalDepense.mockResolvedValue({
+      statut: "enregistre",
+      deja: false,
+      cashJournalEntry: { id: 778, montant: 12000, solde: 38000 },
+    });
+    const prisma = construirePrisma();
+    prisma.paiementSuperviseur.findUnique.mockResolvedValue({
+      ...paiementEnAttente,
+      type: "TIERS",
+      tarif_journalier: 0,
+      montant_total: 12000,
+      description: "Frais de déplacement",
+    });
+
+    await payerPaiementSuperviseurViaProforma(prisma, input);
+
+    const payload = createCashJournalDepense.mock.calls[0][0];
+    expect(payload.montant).toBe(12000);
+    expect(payload.libelle).toMatch(/^Paiement tiers superviseur TOSSOUDAN Sédric/);
+    expect(payload.libelle).toContain("Frais de déplacement");
+    expect(prisma.tx.paiementSuperviseur.create).not.toHaveBeenCalled();
+  });
+
   it("résultat inconnu : lève une erreur sûre invitant à réessayer, n'écrit rien en local", async () => {
     createCashJournalDepense.mockResolvedValue({ statut: "inconnu", motif: "Pas de réponse de l'app Proforma dans le délai." });
     const prisma = construirePrisma();

@@ -16,12 +16,14 @@ import {
   UserCheck,
   User,
   Calendar,
+  PlusCircle,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import Link from "next/link";
 import { formatMoney } from "./lots/outils";
 import AssocierFactureModal from "./AssocierFactureModal";
 import PayerSuperviseurModal from "./PayerSuperviseurModal";
+import AddPaiementTiersSuperviseurModal from "./AddPaiementTiersSuperviseurModal";
 import { ouvrirJustificatif } from "./factures/ouvrirJustificatif";
 
 interface PaiementSuperviseurItem {
@@ -33,6 +35,8 @@ interface PaiementSuperviseurItem {
   /** Jours de la période prévue (nb_jours = jours déjà acquis, un de plus à chaque minuit) */
   nb_jours_prevus?: number;
   montant_total: number;
+  /** JOURNALIER : jours × tarif cumulés ; TIERS : montant fixe saisi à la main */
+  type?: "JOURNALIER" | "TIERS";
   date_debut: string;
   date_fin: string;
   statut: "EN_ATTENTE" | "PAYE" | "ANNULE";
@@ -65,6 +69,8 @@ export default function PaiementSuperviseurTable() {
   const { apiClient, hasPermission } = useAuth();
   const peutGerer = hasPermission("paiements.ecriture");
   const peutAssocierFacture = hasPermission("factures.ecriture");
+  const peutCreerTiers = hasPermission("paiements.creation");
+  const [isTiersModalOpen, setIsTiersModalOpen] = useState(false);
 
   const [paiements, setPaiements] = useState<PaiementSuperviseurItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -169,9 +175,20 @@ export default function PaiementSuperviseurTable() {
             Paiements superviseurs
           </h1>
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            Gestion des forfaits journaliers calculés pour chaque superviseur assigné à une campagne
+            Forfaits journaliers de chaque superviseur assigné à une campagne, et paiements tiers
           </p>
         </div>
+
+        <div className="flex items-center gap-3 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
+        {peutCreerTiers && (
+          <button
+            onClick={() => setIsTiersModalOpen(true)}
+            className="flex items-center justify-center gap-2 px-4 py-2 text-sm rounded-lg bg-[#d61353] hover:bg-[#b01044] text-white font-medium shadow-sm transition max-sm:h-11"
+          >
+            <PlusCircle className="w-4 h-4" />
+            Créer un paiement tiers
+          </button>
+        )}
 
         <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 px-4 py-2 shadow-sm flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-[#d61353]/10 flex items-center justify-center">
@@ -181,6 +198,7 @@ export default function PaiementSuperviseurTable() {
             <p className="text-[10px] uppercase font-semibold text-gray-400">Total affiché</p>
             <p className="text-sm font-bold text-gray-900 dark:text-white">{formatMoney(totalMontant)}</p>
           </div>
+        </div>
         </div>
       </div>
 
@@ -305,16 +323,26 @@ export default function PaiementSuperviseurTable() {
                       {p.campagne.service && (
                         <p className="text-xs text-gray-400">{p.campagne.service.nom}</p>
                       )}
+                      {p.type === "TIERS" && (
+                        <p className="mt-1 flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full font-medium bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">
+                            Tiers
+                          </span>
+                          {p.description && <span className="truncate max-w-[200px]" title={p.description}>{p.description}</span>}
+                        </p>
+                      )}
                     </div></td>
                     <td data-label="Période" className="px-4 py-3.5 text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap">
                       {new Date(p.date_debut).toLocaleDateString("fr-FR")} →{" "}
                       {new Date(p.date_fin).toLocaleDateString("fr-FR")}
                     </td>
                     <td data-label="Tarif/j" className="px-4 py-3.5 text-sm text-right font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">
-                      {formatMoney(p.tarif_journalier)}
+                      {p.type === "TIERS" ? <span className="text-gray-400">—</span> : formatMoney(p.tarif_journalier)}
                     </td>
                     <td data-label="Jours" className="px-4 py-3.5 text-sm text-right font-bold text-gray-700 dark:text-gray-300">
-                      {p.statut === "EN_ATTENTE" && (p.nb_jours_prevus ?? p.nb_jours) > p.nb_jours ? (
+                      {p.type === "TIERS" ? (
+                        <span className="font-normal text-gray-400">—</span>
+                      ) : p.statut === "EN_ATTENTE" && (p.nb_jours_prevus ?? p.nb_jours) > p.nb_jours ? (
                         <span title="Jours acquis / jours prévus : un jour de plus est ajouté à la fin de chaque journée">
                           {p.nb_jours} <span className="font-normal text-gray-400">/ {p.nb_jours_prevus} j</span>
                         </span>
@@ -351,11 +379,18 @@ export default function PaiementSuperviseurTable() {
                       {peutGerer && p.statut === "EN_ATTENTE" && (
                         <button
                           onClick={() => ouvrirPaiement(p.id_paiement_superviseur)}
-                          disabled={p.nb_jours === 0}
-                          title={p.nb_jours === 0 ? "Aucun jour acquis pour l'instant (le premier jour est dû à la fin de la journée)" : "Marquer comme payé (jours acquis)"}
-                          className="px-2.5 py-1 text-xs font-medium rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400 hover:bg-emerald-100 transition disabled:opacity-50"
+                          disabled={p.type !== "TIERS" && p.nb_jours === 0}
+                          title={
+                            p.type === "TIERS"
+                              ? "Marquer comme payé (montant fixe)"
+                              : p.nb_jours === 0
+                                ? "Aucun jour acquis pour l'instant (le premier jour est dû à la fin de la journée)"
+                                : "Marquer comme payé (jours acquis)"
+                          }
+                          aria-label="Marquer comme payé"
+                          className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                          Payer
+                          <DollarSign className="w-4 h-4" />
                         </button>
                       )}
                     </td>
@@ -410,6 +445,14 @@ export default function PaiementSuperviseurTable() {
             setSelectedIds(new Set());
             fetchPaiements();
           }}
+        />
+      )}
+
+      {isTiersModalOpen && (
+        <AddPaiementTiersSuperviseurModal
+          isOpen={isTiersModalOpen}
+          onClose={() => setIsTiersModalOpen(false)}
+          onSuccess={fetchPaiements}
         />
       )}
 
