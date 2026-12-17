@@ -15,6 +15,8 @@ interface Props {
     nb_jours_prevus?: number;
     tarif_journalier: number;
     montant_total: number;
+    type?: "JOURNALIER" | "TIERS";
+    description?: string | null;
     superviseur: { nom: string; prenom: string };
     campagne: { nom_campagne: string };
   };
@@ -119,12 +121,19 @@ export default function PayerSuperviseurModal({ paiement, onClose, onSuccess }: 
               libelle="Proforma"
               valeur={!budget ? "Chargement…" : budget.proforma ? budget.proforma.numero ?? budget.proforma.id : "Aucune"}
             />
-            <Resume
-              libelle="Jours acquis"
-              valeur={`${paiement.nb_jours} × ${formatMoney(paiement.tarif_journalier)}`}
-            />
+            {paiement.type === "TIERS" ? (
+              <>
+                <Resume libelle="Type" valeur="Paiement tiers (montant fixe)" />
+                {paiement.description && <Resume libelle="Motif" valeur={paiement.description} />}
+              </>
+            ) : (
+              <Resume
+                libelle="Jours acquis"
+                valeur={`${paiement.nb_jours} × ${formatMoney(paiement.tarif_journalier)}`}
+              />
+            )}
             <Resume libelle="Montant" valeur={<strong className="text-[#d61353]">{formatMoney(paiement.montant_total)}</strong>} />
-            {(paiement.nb_jours_prevus ?? paiement.nb_jours) > paiement.nb_jours && (
+            {paiement.type !== "TIERS" && (paiement.nb_jours_prevus ?? paiement.nb_jours) > paiement.nb_jours && (
               <p className="pt-1 text-xs text-gray-500 dark:text-gray-400">
                 Les jours restants de la période passeront sur un nouveau paiement, qui se remplira jour après jour.
               </p>
