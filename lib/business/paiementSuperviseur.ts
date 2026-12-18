@@ -583,6 +583,48 @@ export async function payerPaiementSuperviseur(
   return commiterPaiementSuperviseur(prisma, paiement, jours, datePaiement);
 }
 
+// ── Trop-perçu signalé à la main (décision du 2026-12-18) ────────────────────────────────────────
+
+/** Texte de la note de trop-perçu (même formule que les notes posées automatiquement). */
+export function noteTropPercuManuel(montant: number, motif?: string | null): string {
+  const base = `Trop-perçu à régulariser : ${Math.round(montant).toLocaleString('fr-FR')} F`;
+  const m = motif?.trim();
+  return m ? `${base} (${m})` : base;
+}
+
+/**
+ * Signale qu'un superviseur a reçu plus que ce qu'il aurait dû : une note est ajoutée à la description
+ * du paiement réglé. Le montant payé n'est PAS modifié (c'est ce qui a été versé et enregistré dans
+ * Proforma) ; le trop-perçu reste à récupérer (remboursement ou retenue sur un prochain paiement).
+ */
+export async function signalerTropPercuSuperviseur(
+  prisma: Pick<PrismaClient, 'paiementSuperviseur'>,
+  idPaiement: string,
+  input: { montant: number; motif?: string | null }
+): Promise<PaiementSuperviseur> {
+  const montant = Math.round(Number(input.montant) * 100) / 100;
+  const motif = typeof input.motif === 'string' ? input.motif.trim() : '';
+  if (!Number.isFinite(montant) || montant <= 0) throw new AppError('Le montant du trop-perçu doit être supérieur à 0', 400);
+  if (motif.length > 200) throw new AppError('Motif trop long (200 caractères au plus)', 400);
+
+  const p = await prisma.paiementSuperviseur.findUnique({ where: { id_paiement_superviseur: idPaiement } });
+  if (!p) throw new AppError('Paiement superviseur introuvable', 404);
+  if (!estRegle(p)) {
+    throw new AppError("Seul un paiement déjà payé peut avoir un trop-perçu. Un paiement en attente se corrige avant d'être payé.", 400);
+  }
+  if (montant > p.montant_total) {
+    throw new AppError(`Le trop-perçu ne peut pas dépasser le montant payé (${p.montant_total.toLocaleString('fr-FR')} F)`, 400);
+  }
+
+  // Conditionnel sur la description lue : deux signalements simultanés ne s'écrasent pas
+  const { count } = await prisma.paiementSuperviseur.updateMany({
+    where: { id_paiement_superviseur: idPaiement, statut: p.statut, description: p.description },
+    data: { description: ajouterNote(p.description, noteTropPercuManuel(montant, motif)) },
+  });
+  if (count === 0) throw new AppError("Ce paiement vient d'être modifié par quelqu'un d'autre. Rechargez la page.", 409);
+  return prisma.paiementSuperviseur.findUniqueOrThrow({ where: { id_paiement_superviseur: idPaiement } });
+}
+
 // ── Paiements tiers (décision du 2026-12-17) ─────────────────────────────────────────────────────
 
 export interface SuperviseurPayable {
