@@ -17,6 +17,7 @@ import {
   User,
   Calendar,
   PlusCircle,
+  AlertTriangle,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import Link from "next/link";
@@ -24,6 +25,7 @@ import { formatMoney } from "./lots/outils";
 import AssocierFactureModal from "./AssocierFactureModal";
 import PayerSuperviseurModal from "./PayerSuperviseurModal";
 import AddPaiementTiersSuperviseurModal from "./AddPaiementTiersSuperviseurModal";
+import TropPercuSuperviseurModal from "./TropPercuSuperviseurModal";
 import { ouvrirJustificatif } from "./factures/ouvrirJustificatif";
 
 interface PaiementSuperviseurItem {
@@ -81,6 +83,7 @@ export default function PaiementSuperviseurTable() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isFactureModalOpen, setIsFactureModalOpen] = useState(false);
   const [paiementAPayer, setPaiementAPayer] = useState<PaiementSuperviseurItem | null>(null);
+  const [paiementTropPercu, setPaiementTropPercu] = useState<PaiementSuperviseurItem | null>(null);
 
   const fetchPaiements = useCallback(async () => {
     setLoading(true);
@@ -331,6 +334,17 @@ export default function PaiementSuperviseurTable() {
                           {p.description && <span className="truncate max-w-[200px]" title={p.description}>{p.description}</span>}
                         </p>
                       )}
+                      {p.description?.includes("Trop-perçu à régulariser") && (
+                        <p className="mt-1">
+                          <span
+                            title={p.description}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 cursor-help"
+                          >
+                            <AlertTriangle className="w-3 h-3" />
+                            Trop-perçu à régulariser
+                          </span>
+                        </p>
+                      )}
                     </div></td>
                     <td data-label="Période" className="px-4 py-3.5 text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap">
                       {new Date(p.date_debut).toLocaleDateString("fr-FR")} →{" "}
@@ -391,6 +405,16 @@ export default function PaiementSuperviseurTable() {
                           className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           <DollarSign className="w-4 h-4" />
+                        </button>
+                      )}
+                      {peutGerer && p.statut === "PAYE" && (
+                        <button
+                          onClick={() => setPaiementTropPercu(p)}
+                          title="Signaler un trop-perçu (le superviseur a reçu plus que prévu)"
+                          aria-label="Signaler un trop-perçu"
+                          className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition"
+                        >
+                          <AlertTriangle className="w-4 h-4" />
                         </button>
                       )}
                     </td>
@@ -460,6 +484,14 @@ export default function PaiementSuperviseurTable() {
         <PayerSuperviseurModal
           paiement={paiementAPayer}
           onClose={() => setPaiementAPayer(null)}
+          onSuccess={fetchPaiements}
+        />
+      )}
+
+      {paiementTropPercu && (
+        <TropPercuSuperviseurModal
+          paiement={paiementTropPercu}
+          onClose={() => setPaiementTropPercu(null)}
           onSuccess={fetchPaiements}
         />
       )}

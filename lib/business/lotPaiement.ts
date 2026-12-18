@@ -152,26 +152,52 @@ export function numeroMtn(numero: string | null | undefined): string | null {
   return /^01\d{8}$/.test(chiffres) ? `229${chiffres}` : null;
 }
 
-/** Motif d'une ligne : « Paiement prestation <service> campagne <nom de la campagne> ». */
+/** Longueur maximale du motif accepté par la plateforme MTN. */
+export const LONGUEUR_MAX_MOTIF_MTN = 150;
+
+/**
+ * Texte accepté par la plateforme MTN : accents retirés (é → e, ç → c, œ → oe), tout autre caractère
+ * que lettre, chiffre ou espace remplacé par un espace (apostrophe, tiret, point…), espaces réduits.
+ * La plateforme refuse le fichier dès qu'une case contient un accent ou un caractère spécial.
+ */
+export function texteMtn(texte: string | null | undefined): string {
+  return (texte ?? "")
+    .replace(/œ/g, "oe").replace(/Œ/g, "OE").replace(/æ/g, "ae").replace(/Æ/g, "AE")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^A-Za-z0-9 ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Motif d'une ligne : « Paiement prestation <service> campagne <nom de la campagne> », 150 caractères au plus. */
 export function motifMtn(lot: LotExport): string {
   const service = lot.nom_service?.trim().toLowerCase();
-  return `Paiement prestation${service ? ` ${service}` : ""} campagne ${lot.nom_campagne}`;
+  const motif = texteMtn(`Paiement prestation${service ? ` ${service}` : ""} campagne ${lot.nom_campagne}`);
+  return motif.slice(0, LONGUEUR_MAX_MOTIF_MTN).trim();
 }
 
 /**
- * Lignes du fichier MTN (tableau de tableaux) : en-tête HDR puis une ligne par transaction. 6e colonne
- * (ajoutée le 2026-11-24 à la demande de l'utilisateur) : nom du titulaire du compte MoMo, pour contrôler
- * chaque numéro. À retirer si la plateforme MTN refuse le fichier.
+ * Lignes du fichier MTN (tableau de tableaux) : en-tête puis une ligne par transaction. Colonnes
+ * (format demandé le 2026-12-18) :
+ *   A : HDR, puis le n° de ligne
+ *   B : libellé d'en-tête, puis MSISDN
+ *   C : « Nom Prestataires », puis le nom du prestataire
+ *   D : nombre de lignes, puis le numéro MoMo (229…)
+ *   E : total du lot, puis le montant
+ *   F : « Nom Ben », puis le nom du titulaire du compte MoMo (vide s'il n'est pas renseigné)
+ *   G : sans en-tête, puis le motif (150 caractères au plus)
+ * Aucun accent ni caractère spécial dans le fichier (voir texteMtn).
  */
 export function lignesMtn(lot: LotExport): (string | number)[][] {
   const total = Math.round(lot.lignes.reduce((acc, l) => acc + l.montant, 0) * 100) / 100;
   const motif = motifMtn(lot);
   return [
-    ["HDR", LIBELLE_ENTETE_MTN, lot.lignes.length, total, "", ""],
+    ["HDR", LIBELLE_ENTETE_MTN, "Nom Prestataires", lot.lignes.length, total, "Nom Ben", ""],
     ...lot.lignes.map((l, i) => {
       const numero = numeroMtn(l.numero_momo);
       if (!numero) throw new Error(`Numéro MoMo non convertible au format MTN : ${l.beneficiaire} (${l.numero_momo})`);
-      return [i + 1, TYPE_IDENTIFIANT_MTN, Number(numero), l.montant, motif, l.nom_compte_momo?.trim() ?? ""];
+      return [i + 1, TYPE_IDENTIFIANT_MTN, texteMtn(l.beneficiaire), Number(numero), l.montant, texteMtn(l.nom_compte_momo), motif];
     }),
   ];
 }
@@ -228,7 +254,7 @@ export const FORMATS_EXPORT: Record<string, FormatExport> = {
     contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     generer: (lot) => {
       const ws = XLSX.utils.aoa_to_sheet(lignesMtn(lot));
-      ws["!cols"] = [{ wch: 6 }, { wch: 10 }, { wch: 16 }, { wch: 10 }, { wch: 48 }, { wch: 28 }];
+      ws["!cols"] = [{ wch: 6 }, { wch: 10 }, { wch: 30 }, { wch: 16 }, { wch: 10 }, { wch: 28 }, { wch: 60 }];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Feuil1");
       return XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;

@@ -8,6 +8,8 @@ import {
   FORMATS_EXPORT,
   FORMAT_PAR_DEFAUT,
   numeroMtn,
+  texteMtn,
+  motifMtn,
   estFormatExport,
   prendreVerrouLot,
   libererVerrouLot,
@@ -93,27 +95,47 @@ describe('formats d’export', () => {
     expect(csv).toContain('KOFFI Jean;0197123456;Jean Koffi;15000');
   });
 
-  it('génère le fichier MTN au format du modèle (HDR, MSISDN, 229…, montant, motif, nom du compte MoMo)', () => {
+  it('génère le fichier MTN au format du modèle (HDR, MSISDN, nom, 229…, montant, nom Ben, motif)', () => {
     const lotMtn = {
       reference: 'LOT-20261110-ABCD',
       nom_campagne: 'MTN',
       nom_service: 'Tricycle',
       lignes: [
-        { numero: 1, beneficiaire: 'A', numero_momo: '0157454634', nom_compte_momo: 'Jean KOFFI', montant: 1, type_paiement: 'INSTALLATION' },
-        { numero: 2, beneficiaire: 'B', numero_momo: '+229 01 90 01 99 80', nom_compte_momo: null, montant: 1, type_paiement: 'INSTALLATION' },
-        { numero: 3, beneficiaire: 'C', numero_momo: '96654585', nom_compte_momo: null, montant: 1, type_paiement: 'INSTALLATION' },
+        { numero: 1, beneficiaire: 'KOFFI Jean', numero_momo: '0157454634', nom_compte_momo: 'Jean KOFFI', montant: 1, type_paiement: 'INSTALLATION' },
+        { numero: 2, beneficiaire: 'ADJO Awa', numero_momo: '+229 01 90 01 99 80', nom_compte_momo: null, montant: 1, type_paiement: 'INSTALLATION' },
+        { numero: 3, beneficiaire: 'HOUNSOU Rémi', numero_momo: '96654585', nom_compte_momo: null, montant: 1, type_paiement: 'INSTALLATION' },
       ],
     };
     const wb = XLSX.read(FORMATS_EXPORT.MTN_MOMO_XLSX.generer(lotMtn));
     const lignes = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
     expect(lignes).toEqual([
-      ['HDR', 'Saraly', 3, 3, '', ''],
-      [1, 'MSISDN', 2290157454634, 1, 'Paiement prestation tricycle campagne MTN', 'Jean KOFFI'],
+      ['HDR', 'Saraly', 'Nom Prestataires', 3, 3, 'Nom Ben', ''],
+      [1, 'MSISDN', 'KOFFI Jean', 2290157454634, 1, 'Jean KOFFI', 'Paiement prestation tricycle campagne MTN'],
       // Nom du compte non renseigné : case vide (jamais le nom du prestataire à la place)
-      [2, 'MSISDN', 2290190019980, 1, 'Paiement prestation tricycle campagne MTN', ''],
-      [3, 'MSISDN', 2290196654585, 1, 'Paiement prestation tricycle campagne MTN', ''],
+      [2, 'MSISDN', 'ADJO Awa', 2290190019980, 1, '', 'Paiement prestation tricycle campagne MTN'],
+      [3, 'MSISDN', 'HOUNSOU Remi', 2290196654585, 1, '', 'Paiement prestation tricycle campagne MTN'],
     ]);
     expect(FORMAT_PAR_DEFAUT).toBe('MTN_MOMO_XLSX');
+  });
+
+  it('retire accents et caractères spéciaux du fichier MTN et limite le motif à 150 caractères', () => {
+    expect(texteMtn("N'GUESSAN Jean-Rémi")).toBe('N GUESSAN Jean Remi');
+    expect(texteMtn('Cœur & Ça, 50%')).toBe('Coeur Ca 50');
+    expect(texteMtn(null)).toBe('');
+
+    const lot = {
+      reference: 'LOT-20261218-ABCD',
+      nom_campagne: 'Élection — très longue campagne '.repeat(10),
+      nom_service: 'Désinstallation',
+      lignes: [{ numero: 1, beneficiaire: 'Zoé', numero_momo: '0157454634', nom_compte_momo: 'Zoé Agbé', montant: 500, type_paiement: 'AUTRE' }],
+    };
+    const motif = motifMtn(lot);
+    expect(motif.length).toBeLessThanOrEqual(150);
+    expect(motif.startsWith('Paiement prestation desinstallation campagne Election tres longue')).toBe(true);
+
+    const wb = XLSX.read(FORMATS_EXPORT.MTN_MOMO_XLSX.generer(lot));
+    const cellules = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }).flat();
+    for (const c of cellules) expect(String(c)).toMatch(/^[A-Za-z0-9 .]*$/);
   });
 
   it('convertit les numéros au format MTN ou les refuse', () => {

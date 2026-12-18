@@ -15,6 +15,8 @@ import {
   resoudreProformaRacine,
   superviseursPayables,
   creerPaiementTiersSuperviseur,
+  signalerTropPercuSuperviseur,
+  noteTropPercuManuel,
 } from './paiementSuperviseur';
 import { StatutPaiement, TypePaiementSuperviseur } from '@prisma/client';
 
@@ -509,5 +511,49 @@ describe('resoudreProformaRacine', () => {
   it('renvoie null si aucune proforma liée, à aucun niveau', async () => {
     const prisma = prismaCampagnes({ c1: { id_campagne_parent: null, id_proforma: null } });
     await expect(resoudreProformaRacine(prisma, 'c1')).resolves.toBeNull();
+  });
+});
+
+describe('signalerTropPercuSuperviseur', () => {
+  const paye = {
+    id_paiement_superviseur: 'ps-1',
+    statut: StatutPaiement.PAYE,
+    montant_total: 3500,
+    description: null as string | null,
+  };
+  const db = (p: Record<string, unknown> | null, count = 1) => ({
+    paiementSuperviseur: {
+      findUnique: vi.fn().mockResolvedValue(p),
+      updateMany: vi.fn().mockResolvedValue({ count }),
+      findUniqueOrThrow: vi.fn().mockResolvedValue(p),
+    },
+  }) as any;
+
+  it('ajoute une note sans toucher au montant payé', async () => {
+    const d = db(paye);
+    await signalerTropPercuSuperviseur(d, 'ps-1', { montant: 200, motif: ' tarif 3300 au lieu de 3500 ' });
+    const appel = d.paiementSuperviseur.updateMany.mock.calls[0][0];
+    expect(appel.data).toEqual({ description: noteTropPercuManuel(200, 'tarif 3300 au lieu de 3500') });
+    expect(appel.data.description).toMatch(/^Trop-perçu à régulariser : 200 F \(tarif 3300 au lieu de 3500\)$/);
+    expect(appel.where).toMatchObject({ id_paiement_superviseur: 'ps-1', statut: StatutPaiement.PAYE, description: null });
+  });
+
+  it('garde la description existante et ajoute la note à la suite', async () => {
+    const d = db({ ...paye, description: 'Suite de la campagne' });
+    await signalerTropPercuSuperviseur(d, 'ps-1', { montant: 200 });
+    expect(d.paiementSuperviseur.updateMany.mock.calls[0][0].data.description).toBe(
+      'Suite de la campagne — Trop-perçu à régulariser : 200 F'
+    );
+  });
+
+  it('refuse un paiement en attente, un montant nul ou supérieur au montant payé', async () => {
+    await expect(signalerTropPercuSuperviseur(db({ ...paye, statut: StatutPaiement.EN_ATTENTE }), 'ps-1', { montant: 200 })).rejects.toThrow(/déjà payé/);
+    await expect(signalerTropPercuSuperviseur(db(paye), 'ps-1', { montant: 0 })).rejects.toThrow(/supérieur à 0/);
+    await expect(signalerTropPercuSuperviseur(db(paye), 'ps-1', { montant: 4000 })).rejects.toThrow(/dépasser/);
+    await expect(signalerTropPercuSuperviseur(db(null), 'ps-1', { montant: 200 })).rejects.toThrow(/introuvable/);
+  });
+
+  it('signale une modification concurrente', async () => {
+    await expect(signalerTropPercuSuperviseur(db(paye, 0), 'ps-1', { montant: 200 })).rejects.toThrow(/modifié/);
   });
 });
