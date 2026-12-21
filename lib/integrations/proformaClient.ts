@@ -94,6 +94,18 @@ export type ResultatDepenseProforma =
    * Proforma a pu enregistrer la dépense ou non — ne jamais rejouer avec une référence différente. */
   | { statut: "inconnu"; motif: string };
 
+/**
+ * Catégorie de dépense du journal de caisse Proforma pour les paiements CampTrack : CampTrack paie des
+ * prestataires, donc « Prestation / sous-traitance ». Proforma met PRESTATION si la catégorie manque
+ * ou est inconnue (jamais de refus pour ce motif) ; une ligne de budget qui a sa propre catégorie la garde.
+ */
+export const CATEGORIES_DEPENSE_PROFORMA = [
+  "CARBURANT", "TRANSPORT", "LOYER_CHARGES", "COMMUNICATION", "ABONNEMENT", "FOURNITURES", "EQUIPEMENT",
+  "MAINTENANCE", "IMPRESSION", "PRESTATION", "SALAIRES", "COTISATION_CNSS", "PERSONNEL", "RESTAURATION", "AUTRE",
+] as const;
+export type CategorieDepenseProforma = (typeof CATEGORIES_DEPENSE_PROFORMA)[number];
+export const CATEGORIE_PAIEMENTS_CAMPTRACK: CategorieDepenseProforma = "PRESTATION";
+
 export async function createCashJournalDepense(payload: {
   cashRegisterId: number;
   montant: number;
@@ -106,6 +118,8 @@ export async function createCashJournalDepense(payload: {
   /** Personne qui enregistre le paiement (séparation des tâches côté Proforma) — requis avec ligneBudgetId */
   comptableEmail?: string;
   modePaiement?: ModePaiementProforma;
+  /** Catégorie de la sortie dans le journal de caisse (CATEGORIE_PAIEMENTS_CAMPTRACK) */
+  categorie?: CategorieDepenseProforma;
 }): Promise<ResultatDepenseProforma> {
   // ligneBudgetId/comptableEmail/modePaiement absents du payload si non fournis (JSON.stringify omet
   // déjà les clés undefined) : le comportement actuel, sans ces champs, reste inchangé.
@@ -225,6 +239,8 @@ export interface LotPaiementProformaPayload {
   datePaiement: string;
   /** Somme exacte des lignes[].montant */
   montantTotal: number;
+  /** Catégorie de la sortie dans le journal de caisse (CATEGORIE_PAIEMENTS_CAMPTRACK) */
+  categorie?: CategorieDepenseProforma;
   lignes: {
     reference: string;
     beneficiaire: string;

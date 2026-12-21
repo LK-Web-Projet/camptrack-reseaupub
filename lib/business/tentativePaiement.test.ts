@@ -5,6 +5,7 @@ const createCashJournalDepense = vi.fn();
 vi.mock("@/lib/integrations/proformaClient", () => ({
   createCashJournalDepense: (...args: unknown[]) => createCashJournalDepense(...args),
   MODES_PAIEMENT_PROFORMA: ["MOBILE_MONEY", "VIREMENT", "ESPECES", "CHEQUE", "CARTE", "AUTRE"],
+  CATEGORIE_PAIEMENTS_CAMPTRACK: "PRESTATION",
 }));
 
 const lotOuvertDuPaiement = vi.fn().mockResolvedValue(null);
@@ -110,6 +111,7 @@ describe("creerTentative", () => {
     expect(donnees.proformaId).toBe("proforma-1");
     expect(donnees.modePaiement).toBe("ESPECES"); // ESPECE (local) -> ESPECES (Proforma)
     expect(donnees.montant).toBe(1000);
+    expect(donnees.categorie).toBe("PRESTATION"); // « Prestation / sous-traitance » dans la caisse Proforma
     expect(donnees).not.toHaveProperty("date_operation");
   });
 });

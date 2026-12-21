@@ -7,7 +7,7 @@
  * (sinon un prestataire peut être payé deux fois).
  */
 import * as XLSX from "xlsx";
-import type { LotPaiementProformaPayload } from "@/lib/integrations/proformaClient";
+import { CATEGORIE_PAIEMENTS_CAMPTRACK, type LotPaiementProformaPayload } from "@/lib/integrations/proformaClient";
 
 // Tolérance d'arrondi : les montants sont stockés en Float (même valeur que lib/business/paiement.ts).
 const TOLERANCE = 0.01;
@@ -232,6 +232,8 @@ export function construireLotProforma(params: {
     modePaiement: "MOBILE_MONEY",
     datePaiement: datePaiement.toISOString(),
     montantTotal,
+    // Paiement de prestataires : « Prestation / sous-traitance » dans le journal de caisse Proforma
+    categorie: CATEGORIE_PAIEMENTS_CAMPTRACK,
     lignes: lignes.map((l) => {
       const type = LIBELLES_TYPES[l.type_paiement] ?? l.type_paiement;
       return {

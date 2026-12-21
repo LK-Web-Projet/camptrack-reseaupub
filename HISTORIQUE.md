@@ -5,6 +5,29 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-21 — Catégorie « Prestation » envoyée avec chaque paiement à Proforma
+
+**Pourquoi :** les sorties de caisse créées dans Proforma par CampTrack arrivaient sans catégorie et
+n'apparaissaient donc pas dans les états de dépenses par catégorie. CampTrack paie des prestataires :
+la catégorie est toujours « Prestation / sous-traitance ».
+
+- **`lib/integrations/proformaClient.ts`** : liste des catégories de Proforma et
+  `CATEGORIE_PAIEMENTS_CAMPTRACK = "PRESTATION"` ; champ `categorie` ajouté aux deux appels
+  (paiement individuel et lot).
+- **Envoyée par les trois chemins de paiement** : lot Mobile Money (`construireLotProforma`,
+  `lib/business/lotPaiement.ts`), superviseur (`lib/business/paiementSuperviseurProforma.ts`), paiement
+  individuel d'un prestataire (`lib/business/tentativePaiement.ts`).
+- **Sans risque pour les paiements en cours** : Proforma met « Prestation » si la catégorie manque et ne
+  refuse jamais pour ce motif ; elle ne fait pas partie de son contrôle anti-doublon, donc une tentative
+  créée avant ce changement puis reprise reste reconnue « déjà payée ». Une ligne de budget qui a sa
+  propre catégorie la garde.
+- **Tests** : catégorie vérifiée dans les trois tests de paiement ; `docs/INTEGRATION_FINANCE_PAIEMENTS_GROUPES.md`
+  complété.
+- **Incident** : une coupure a rempli de zéros des fichiers en cours d'écriture (ce fichier, `package.json`,
+  le document d'intégration, deux tests ; côté Proforma son historique). Le code était intact ; fichiers
+  remis depuis git et ajouts refaits. `package.json` n'apparaissait pas comme modifié dans git (même
+  taille, même date) : seul un contrôle du contenu l'a révélé.
+
 ## 2026-12-17 — Paiements tiers pour les superviseurs
 
 **Pourquoi :** les prestataires avaient déjà des paiements tiers (frais, prime… à montant libre), pas

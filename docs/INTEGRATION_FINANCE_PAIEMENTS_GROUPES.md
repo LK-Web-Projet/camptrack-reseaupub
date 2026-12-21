@@ -36,12 +36,18 @@ Les deux appels utilisent `Authorization: Bearer <PROFORMA_API_KEY>`.
   "modePaiement": "MOBILE_MONEY",
   "datePaiement": "2026-11-16T17:30:00.000Z",
   "montantTotal": 22500.5,
+  "categorie": "PRESTATION",
   "lignes": [
     { "reference": "LOT-20261116-K7QM-001", "beneficiaire": "KOFFI Jean", "numero": "0197123456", "montant": 15000, "libelle": "Installation — campagne Orange Novembre" },
     { "reference": "LOT-20261116-K7QM-002", "beneficiaire": "ADJO Ama", "numero": "0166554433", "montant": 7500.5, "libelle": "Autre — campagne Orange Novembre" }
   ]
 }
 ```
+
+`categorie` : catégorie de la sortie dans le journal de caisse Proforma. CampTrack envoie toujours
+`PRESTATION` (« Prestation / sous-traitance », `CATEGORIE_PAIEMENTS_CAMPTRACK`), pour les lots comme
+pour les paiements individuels (`createCashJournalDepense`). Proforma met `PRESTATION` si elle manque ou
+n'est pas connue (jamais de refus pour ce motif) ; une ligne de budget qui a sa propre catégorie la garde.
 
 | Réponse | Traitement dans CampTrack |
 |---|---|

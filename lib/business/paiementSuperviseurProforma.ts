@@ -20,7 +20,7 @@ import type { PrismaClient, PaiementSuperviseur } from "@prisma/client";
 import { AppError } from "@/lib/utils/errorHandler";
 import { formaterDateHeureBenin } from "@/lib/utils/dateHeureBenin";
 import { versModePaiementProforma } from "@/lib/business/budgetPaiement";
-import { createCashJournalDepense, type ModePaiementProforma } from "@/lib/integrations/proformaClient";
+import { CATEGORIE_PAIEMENTS_CAMPTRACK, createCashJournalDepense, type ModePaiementProforma } from "@/lib/integrations/proformaClient";
 import { chargerEtCalculerJoursAPayer, commiterPaiementSuperviseur, resoudreProformaRacine } from "@/lib/business/paiementSuperviseur";
 
 export interface PaiementSuperviseurProformaInput {
@@ -69,6 +69,7 @@ export async function payerPaiementSuperviseurViaProforma(
     ligneBudgetId: input.ligneBudgetId,
     comptableEmail: input.comptableEmail,
     modePaiement,
+    categorie: CATEGORIE_PAIEMENTS_CAMPTRACK,
   });
 
   switch (resultat.statut) {
