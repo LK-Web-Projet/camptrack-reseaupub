@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma, TypePaiement } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
@@ -8,55 +9,83 @@ import { bornesJourBenin, jourBenin } from "@/lib/utils/dateHeureBenin";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Où en est le paiement d'un conducteur affecté ce jour :
+ * - A_PAYER : paiement créé, reste un montant à verser (compté dans le décompte) ;
+ * - DEJA_PAYE : paiement soldé (affiché, pas compté) ;
+ * - NON_GENERE : aucun paiement encore créé, la vérification du matériel n'est pas faite (pas compté).
+ */
+export type StatutDecompte = "A_PAYER" | "DEJA_PAYE" | "NON_GENERE";
+
 export interface PrestataireJourItem {
   id_prestataire: string;
   nom: string;
   prenom: string;
-  contact: string;
   plaque: string | null;
-  id_verification: string | null;
-  type_panneau: string | null;
-  image_affiche: string | null;
-  photos_verification: string[];
-  montant_paye: number;
   date_pose: string;
+  statut_decompte: StatutDecompte;
+  /** Reste à verser (0 si DEJA_PAYE ou NON_GENERE). */
+  montant_a_payer: number;
 }
 
 export interface CampagneJourItem {
   id_campagne: string;
   nom_campagne: string;
   numero_campagne: string | null;
-  client_nom: string;
   service_nom: string;
-  service_id: string;
-  status: string;
+  /** Renouvellement d'une campagne précédente. */
+  est_renouvellement: boolean;
   total_prevu: number;
   fait_avant: number;
   fait_jour: number;
   reste_a_faire: number;
-  taux_avancement: number;
-  montant_paye_jour: number;
+  montant_a_payer: number;
   prestataires_du_jour: PrestataireJourItem[];
 }
 
 export interface RapportJournalierData {
+  /** Jour du passage terrain (AAAA-MM-JJ). */
   date: string;
   date_formatee: string;
+  /** Paiement prévu : le lendemain du passage (AAAA-MM-JJ). */
+  date_paiement: string;
+  date_paiement_formatee: string;
   totaux: {
     nb_campagnes: number;
+    nb_conducteurs: number;
+    nb_a_payer: number;
+    nb_non_generes: number;
     total_prevu: number;
-    total_fait_avant: number;
-    total_fait_jour: number;
-    total_reste: number;
-    total_paye_jour: number;
-    taux_global: number;
+    total_fait: number;
+    total_a_payer: number;
   };
   campagnes: CampagneJourItem[];
 }
 
+const TYPES_PAIEMENT_POSE: TypePaiement[] = [TypePaiement.INSTALLATION, TypePaiement.RENOUVELLEMENT];
+const TOLERANCE = 0.5;
+
+// Statut d'affectation facultatif : `not: "ANNULE"` seul écarterait aussi les affectations sans statut
+// (en SQL, NULL <> 'ANNULE' n'est pas vrai).
+const AFFECTATION_NON_ANNULEE: Prisma.PrestataireCampagneWhereInput = {
+  OR: [{ status: null }, { status: { not: "ANNULE" } }],
+};
+
+function formaterJour(debut: Date) {
+  const texte = debut.toLocaleDateString("fr-FR", {
+    timeZone: "Africa/Porto-Novo",
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+  return texte.charAt(0).toUpperCase() + texte.slice(1);
+}
+
 /**
  * GET /api/rapports/journalier-campagnes
- * Génère les données consolidées pour le rapport journalier de toutes les campagnes en cours.
+ * Décompte à payer du jour : conducteurs affectés ce jour-là, montant de leur paiement, paiement prévu
+ * le lendemain.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -82,82 +111,51 @@ export async function GET(request: NextRequest) {
     const startOfDay = bornes.debut;
     const endOfDay = bornes.fin;
 
-    // Récupérer les campagnes actives ou ayant eu des activités à cette date
-    const whereCampagne: Record<string, unknown> = {
-      OR: [
-        {
-          date_debut: { lte: endOfDay },
-          date_fin: { gte: startOfDay },
-          status: { in: ["EN_COURS", "PLANIFIEE", "TERMINEE"] },
-        },
-        {
-          affectations: {
-            some: {
-              date_creation: { gte: startOfDay, lte: endOfDay },
-            },
-          },
-        },
-      ],
-    };
+    // Lendemain : +24 h depuis minuit au Bénin (pas d'heure d'été au Bénin)
+    const lendemain = jourBenin(new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000));
+    const bornesLendemain = bornesJourBenin(lendemain)!;
 
+    // Campagnes avec au moins un conducteur affecté ce jour (affectation non annulée)
+    const whereCampagne: Record<string, unknown> = {
+      status: { not: "ANNULEE" },
+      affectations: {
+        some: {
+          date_creation: { gte: startOfDay, lte: endOfDay },
+          ...AFFECTATION_NON_ANNULEE,
+        },
+      },
+      // Superviseur (rôle restreint) : uniquement ses campagnes, actuelles ou passées
+      AND: [filtreCampagnesVisibles(authCheck.user)],
+    };
     if (serviceId) {
       whereCampagne.id_service = serviceId;
     }
 
-    // Superviseur (rôle restreint) : uniquement ses campagnes, actuelles ou passées
-    whereCampagne.AND = [filtreCampagnesVisibles(authCheck.user)];
-
     const campagnes = await prisma.campagne.findMany({
       where: whereCampagne,
-      include: {
-        client: {
-          select: {
-            nom: true,
-            prenom: true,
-            entreprise: true,
-          },
-        },
-        service: {
-          select: {
-            id_service: true,
-            nom: true,
-            famille: true,
-          },
-        },
+      select: {
+        id_campagne: true,
+        nom_campagne: true,
+        numero_campagne: true,
+        id_campagne_parent: true,
+        nbr_prestataire: true,
+        quantite_service: true,
+        service: { select: { nom: true } },
         affectations: {
-          include: {
+          where: AFFECTATION_NON_ANNULEE,
+          select: {
+            date_creation: true,
             prestataire: {
-              select: {
-                id_prestataire: true,
-                nom: true,
-                prenom: true,
-                contact: true,
-                plaque: true,
-                id_verification: true,
-                type_panneau: true,
-                photos: {
-                  select: { url: true },
-                  take: 3,
-                },
-              },
+              select: { id_prestataire: true, nom: true, prenom: true, plaque: true },
             },
             paiement: {
-              include: {
-                transactions: true,
+              where: { type: { in: TYPES_PAIEMENT_POSE }, statut: { not: "ANNULE" } },
+              select: {
+                paiement_final: true,
+                statut: true,
+                transactions: { select: { montant: true } },
               },
             },
-          },
-        },
-        dommages: {
-          where: {
-            date_creation: { gte: startOfDay, lte: endOfDay },
-          },
-          select: {
-            id_prestataire: true,
-            nom_materiel: true,
-            etat: true,
-            photo_url: true,
-            preuve_media: true,
           },
         },
       },
@@ -165,134 +163,84 @@ export async function GET(request: NextRequest) {
     });
 
     const items: CampagneJourItem[] = [];
-
-    let totalGlobalPrevu = 0;
-    let totalGlobalFaitAvant = 0;
-    let totalGlobalFaitJour = 0;
-    let totalGlobalReste = 0;
-    let totalGlobalPayeJour = 0;
+    const totaux = {
+      nb_campagnes: 0,
+      nb_conducteurs: 0,
+      nb_a_payer: 0,
+      nb_non_generes: 0,
+      total_prevu: 0,
+      total_fait: 0,
+      total_a_payer: 0,
+    };
 
     for (const c of campagnes) {
       const totalPrevu = c.nbr_prestataire || c.quantite_service || 0;
+      const faitAvant = c.affectations.filter((a) => a.date_creation < startOfDay).length;
+      const affectationsJour = c.affectations
+        .filter((a) => a.date_creation >= startOfDay && a.date_creation <= endOfDay)
+        .sort((a, b) => a.date_creation.getTime() - b.date_creation.getTime());
+      if (affectationsJour.length === 0) continue;
 
-      // Affectations faites avant ce jour
-      const faitAvant = c.affectations.filter((a) => new Date(a.date_creation) < startOfDay).length;
-
-      // Affectations faites durant cette journée
-      const affectationsJour = c.affectations.filter((a) => {
-        const d = new Date(a.date_creation);
-        return d >= startOfDay && d <= endOfDay;
-      });
-
-      const faitJour = affectationsJour.length;
-
-      // Si aucune activité passée ni présente et prévu = 0, ignorer
-      if (totalPrevu === 0 && faitAvant === 0 && faitJour === 0) {
-        continue;
-      }
-
-      const resteAFaire = Math.max(0, totalPrevu - (faitAvant + faitJour));
-      const tauxAvancement = totalPrevu > 0 ? Math.round(((faitAvant + faitJour) / totalPrevu) * 100) : 0;
-
-      // Calculer les paiements réglés ce jour sur cette campagne
-      let montantPayeJour = 0;
-      for (const aff of c.affectations) {
-        for (const p of aff.paiement) {
-          for (const t of p.transactions) {
-            const dTrans = new Date(t.date_transaction);
-            if (dTrans >= startOfDay && dTrans <= endOfDay) {
-              montantPayeJour += t.montant;
-            }
+      const prestataires: PrestataireJourItem[] = affectationsJour.map((aff) => {
+        let statut: StatutDecompte = "NON_GENERE";
+        let montant = 0;
+        if (aff.paiement.length > 0) {
+          let reste = 0;
+          for (const p of aff.paiement) {
+            if (p.statut === "PAYE") continue;
+            const verse = p.transactions.reduce((s, t) => s + t.montant, 0);
+            reste += Math.max(0, p.paiement_final - verse);
+          }
+          if (reste > TOLERANCE) {
+            statut = "A_PAYER";
+            montant = Math.round(reste);
+          } else {
+            statut = "DEJA_PAYE";
           }
         }
-      }
-
-      // Détails des prestataires du jour
-      const prestatairesDuJour: PrestataireJourItem[] = affectationsJour.map((aff) => {
-        // Photos de vérification du matériel créées ce jour pour ce prestataire
-        const preuvesMateriel = c.dommages
-          .filter((m) => m.id_prestataire === aff.id_prestataire)
-          .map((m) => m.photo_url || m.preuve_media)
-          .filter((url): url is string => !!url);
-
-        // Si pas de photos de matériel, prendre les photos d'identification du tricycle/véhicule
-        const photosVehicule = aff.prestataire.photos.map((p) => p.url);
-        const photosVerif = preuvesMateriel.length > 0 ? preuvesMateriel : photosVehicule;
-
-        // Montant payé à ce prestataire ce jour
-        let montantPrestataireJour = 0;
-        for (const p of aff.paiement) {
-          for (const t of p.transactions) {
-            const dTrans = new Date(t.date_transaction);
-            if (dTrans >= startOfDay && dTrans <= endOfDay) {
-              montantPrestataireJour += t.montant;
-            }
-          }
-        }
-
         return {
           id_prestataire: aff.prestataire.id_prestataire,
           nom: aff.prestataire.nom,
           prenom: aff.prestataire.prenom,
-          contact: aff.prestataire.contact,
           plaque: aff.prestataire.plaque,
-          id_verification: aff.prestataire.id_verification,
-          type_panneau: aff.prestataire.type_panneau,
-          image_affiche: aff.image_affiche || null,
-          photos_verification: photosVerif,
-          montant_paye: montantPrestataireJour,
           date_pose: aff.date_creation.toISOString(),
+          statut_decompte: statut,
+          montant_a_payer: montant,
         };
       });
+
+      const faitJour = affectationsJour.length;
+      const montantCampagne = prestataires.reduce((s, p) => s + p.montant_a_payer, 0);
 
       items.push({
         id_campagne: c.id_campagne,
         nom_campagne: c.nom_campagne,
         numero_campagne: c.numero_campagne,
-        client_nom: c.client ? `${c.client.nom} ${c.client.prenom || ""}${c.client.entreprise ? ` (${c.client.entreprise})` : ""}`.trim() : "Client anonyme",
-        service_nom: c.service?.nom || "Service standard",
-        service_id: c.service?.id_service || c.id_service,
-        status: c.status || "EN_COURS",
+        service_nom: c.service?.nom || "",
+        est_renouvellement: !!c.id_campagne_parent,
         total_prevu: totalPrevu,
         fait_avant: faitAvant,
         fait_jour: faitJour,
-        reste_a_faire: resteAFaire,
-        taux_avancement: tauxAvancement,
-        montant_paye_jour: montantPayeJour,
-        prestataires_du_jour: prestatairesDuJour,
+        reste_a_faire: Math.max(0, totalPrevu - (faitAvant + faitJour)),
+        montant_a_payer: montantCampagne,
+        prestataires_du_jour: prestataires,
       });
 
-      totalGlobalPrevu += totalPrevu;
-      totalGlobalFaitAvant += faitAvant;
-      totalGlobalFaitJour += faitJour;
-      totalGlobalReste += resteAFaire;
-      totalGlobalPayeJour += montantPayeJour;
+      totaux.nb_campagnes += 1;
+      totaux.nb_conducteurs += faitJour;
+      totaux.nb_a_payer += prestataires.filter((p) => p.statut_decompte === "A_PAYER").length;
+      totaux.nb_non_generes += prestataires.filter((p) => p.statut_decompte === "NON_GENERE").length;
+      totaux.total_prevu += totalPrevu;
+      totaux.total_fait += faitAvant + faitJour;
+      totaux.total_a_payer += montantCampagne;
     }
-
-    const tauxGlobal = totalGlobalPrevu > 0
-      ? Math.round(((totalGlobalFaitAvant + totalGlobalFaitJour) / totalGlobalPrevu) * 100)
-      : 0;
-
-    const dateFormatee = startOfDay.toLocaleDateString("fr-FR", {
-      timeZone: "Africa/Porto-Novo",
-      weekday: "long",
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    });
 
     const responseData: RapportJournalierData = {
       date: jour,
-      date_formatee: dateFormatee.charAt(0).toUpperCase() + dateFormatee.slice(1),
-      totaux: {
-        nb_campagnes: items.length,
-        total_prevu: totalGlobalPrevu,
-        total_fait_avant: totalGlobalFaitAvant,
-        total_fait_jour: totalGlobalFaitJour,
-        total_reste: totalGlobalReste,
-        total_paye_jour: totalGlobalPayeJour,
-        taux_global: tauxGlobal,
-      },
+      date_formatee: formaterJour(startOfDay),
+      date_paiement: lendemain,
+      date_paiement_formatee: formaterJour(bornesLendemain.debut),
+      totaux,
       campagnes: items,
     };
 
@@ -301,4 +249,3 @@ export async function GET(request: NextRequest) {
     return handleApiError(error);
   }
 }
-

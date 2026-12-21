@@ -1,594 +1,281 @@
 "use client";
 
-import {
-  Document,
-  Page,
-  Text,
-  View,
-  StyleSheet,
-  Image,
-} from "@react-pdf/renderer";
-import { IMG_LOGO_MIXTE } from "@/lib/pdf-assets";
-import { deriveReportPalette } from "@/lib/pdf-color";
-import type { RapportJournalierData, CampagneJourItem, PrestataireJourItem } from "@/app/api/rapports/journalier-campagnes/route";
+import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
+import type { RapportJournalierData, PrestataireJourItem, CampagneJourItem } from "@/app/api/rapports/journalier-campagnes/route";
+import { montantEnLettres } from "@/lib/utils/montantEnLettres";
+
+/**
+ * Décompte à payer du jour (« Point des opérations terrain et décompte à payer ») : bilan du jour,
+ * liste des conducteurs à payer le lendemain, somme arrêtée en lettres, cases de signature.
+ */
+
+/** Nom écrit dans la case « La Directrice ». */
+const NOM_DIRECTRICE = "Karamatou AGBETOU";
 
 const C = {
-  white: "#ffffff",
-  offwhite: "#f8f9fa",
-  gray50: "#f1f3f5",
-  gray100: "#e9ecef",
-  gray200: "#dee2e6",
-  gray400: "#adb5bd",
-  gray600: "#495057",
-  gray800: "#343a40",
-  ink: "#212529",
-  red: "#d61353",
-  redLight: "#fde8ef",
-  green: "#2b8a3e",
-  greenLight: "#ebfbee",
-  blue: "#1c7ed6",
-  blueLight: "#e7f5ff",
+  ink: "#111111",
+  gray: "#555555",
+  light: "#888888",
+  line: "#9a9a9a",
+  head: "#e9e9e9",
+  total: "#d9d9d9",
 };
-
-const F = {
-  bold: "Helvetica-Bold",
-  reg: "Helvetica",
-  light: "Helvetica-Light",
-  obl: "Helvetica-Oblique",
-};
-
-const formatMoney = (amount: number) =>
-  `${Math.round(amount).toLocaleString("fr-FR")} FCFA`;
 
 const S = StyleSheet.create({
-  page: {
-    fontFamily: F.reg,
-    backgroundColor: C.white,
-    color: C.ink,
-    padding: 0,
-    fontSize: 9,
-  },
-  header: {
+  page: { fontFamily: "Helvetica", fontSize: 9.5, color: C.ink, paddingHorizontal: 40, paddingTop: 50, paddingBottom: 50 },
+  entite: { textAlign: "center", fontSize: 8.5, color: C.gray, letterSpacing: 0.5 },
+  titre: { textAlign: "center", fontFamily: "Helvetica-Bold", fontSize: 13, marginTop: 4, marginBottom: 10 },
+  metaBar: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 35,
-    paddingVertical: 14,
-    backgroundColor: C.white,
-    borderBottomWidth: 1,
-    borderBottomColor: C.gray200,
-  },
-  headerLogo: {
-    width: 90,
-    height: 28,
-    objectFit: "contain",
-  },
-  headerMeta: {
-    alignItems: "flex-end",
-  },
-  headerTitle: {
-    fontFamily: F.bold,
-    fontSize: 11,
-    color: C.red,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  headerDate: {
-    fontFamily: F.reg,
-    fontSize: 8,
-    color: C.gray600,
-    marginTop: 2,
-  },
-  footer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 25,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 35,
-    borderTopWidth: 1,
-    borderTopColor: C.gray100,
-    backgroundColor: C.white,
-  },
-  footerText: {
-    fontSize: 7,
-    color: C.gray400,
-  },
-  footerPageNum: {
-    fontSize: 7,
-    color: C.gray600,
-    fontFamily: F.bold,
-  },
-  body: {
-    paddingHorizontal: 35,
-    paddingTop: 16,
-    paddingBottom: 35,
-  },
-  // KPI Cards
-  kpiRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 16,
-  },
-  kpiCard: {
-    flex: 1,
-    backgroundColor: C.offwhite,
-    borderWidth: 1,
-    borderColor: C.gray200,
-    borderRadius: 6,
-    padding: 8,
-  },
-  kpiLabel: {
-    fontSize: 7,
-    fontFamily: F.bold,
-    color: C.gray600,
-    textTransform: "uppercase",
-    letterSpacing: 0.3,
-  },
-  kpiValue: {
-    fontSize: 14,
-    fontFamily: F.bold,
-    color: C.ink,
-    marginTop: 2,
-  },
-  kpiSub: {
-    fontSize: 7,
-    color: C.gray400,
-    marginTop: 1,
-  },
-  // Section Headers
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: C.gray50,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 4,
-    marginTop: 12,
-    marginBottom: 8,
-    borderLeftWidth: 3,
-    borderLeftColor: C.red,
-  },
-  sectionTitle: {
-    fontSize: 10,
-    fontFamily: F.bold,
-    color: C.gray800,
-    textTransform: "uppercase",
-    letterSpacing: 0.3,
-  },
-  sectionBadge: {
-    fontSize: 8,
-    fontFamily: F.bold,
-    color: C.red,
-  },
-  // Table Styling
-  table: {
-    borderWidth: 1,
-    borderColor: C.gray200,
-    borderRadius: 4,
-    overflow: "hidden",
-    marginBottom: 16,
-  },
-  tableHeader: {
-    flexDirection: "row",
-    backgroundColor: C.gray100,
-    borderBottomWidth: 1,
-    borderBottomColor: C.gray200,
-    paddingVertical: 5,
-    paddingHorizontal: 6,
-  },
-  tableRow: {
-    flexDirection: "row",
-    borderBottomWidth: 1,
-    borderBottomColor: C.gray100,
-    paddingVertical: 5,
-    paddingHorizontal: 6,
-    alignItems: "center",
-  },
-  tableRowTotal: {
-    flexDirection: "row",
-    backgroundColor: C.gray50,
-    paddingVertical: 6,
-    paddingHorizontal: 6,
-    borderTopWidth: 1.5,
-    borderTopColor: C.gray400,
-  },
-  thText: {
-    fontSize: 7,
-    fontFamily: F.bold,
-    color: C.gray600,
-    textTransform: "uppercase",
-  },
-  tdText: {
-    fontSize: 8,
-    color: C.ink,
-  },
-  tdBold: {
-    fontSize: 8,
-    fontFamily: F.bold,
-    color: C.ink,
-  },
-  // Campaign detail block
-  campaignBlock: {
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: C.gray200,
-    borderRadius: 6,
-    overflow: "hidden",
-  },
-  campaignHeader: {
-    backgroundColor: C.offwhite,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: C.gray200,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  campaignTitle: {
-    fontFamily: F.bold,
-    fontSize: 10,
-    color: C.ink,
-  },
-  campaignSub: {
-    fontSize: 7.5,
-    color: C.gray600,
-    marginTop: 1,
-  },
-  campaignStats: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  // Prestataire Card
-  prestataireCard: {
-    padding: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: C.gray100,
-  },
-  prestataireHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 6,
-  },
-  prestataireName: {
-    fontFamily: F.bold,
-    fontSize: 9,
-    color: C.ink,
-  },
-  prestataireContact: {
-    fontSize: 7.5,
-    color: C.gray600,
-  },
-  prestatairePay: {
-    fontSize: 8,
-    fontFamily: F.bold,
-    color: C.green,
-    backgroundColor: C.greenLight,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 3,
-  },
-  // Photos container
-  photosRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 4,
-  },
-  photoBox: {
-    flex: 1,
-    backgroundColor: C.offwhite,
-    borderWidth: 1,
-    borderColor: C.gray200,
-    borderRadius: 4,
-    padding: 4,
-    alignItems: "center",
-  },
-  photoLabel: {
-    fontSize: 7,
-    fontFamily: F.bold,
-    color: C.gray600,
-    marginBottom: 4,
-    textAlign: "center",
-    textTransform: "uppercase",
-  },
-  photoImg: {
-    width: "100%",
-    height: 110,
-    objectFit: "contain",
-    borderRadius: 2,
-    backgroundColor: "#ffffff",
-  },
-  noPhoto: {
-    height: 110,
     justifyContent: "center",
-    alignItems: "center",
+    flexWrap: "wrap",
+    borderTopWidth: 1.5,
+    borderTopColor: C.ink,
+    borderBottomWidth: 0.5,
+    borderBottomColor: C.line,
+    paddingVertical: 4,
+    marginBottom: 14,
   },
-  noPhotoText: {
-    fontSize: 7.5,
-    color: C.gray400,
-    fontFamily: F.obl,
+  metaText: { fontSize: 8.5 },
+  metaBold: { fontFamily: "Helvetica-Bold" },
+  metaSep: { fontSize: 8.5, color: C.light, marginHorizontal: 6 },
+  section: { fontFamily: "Helvetica-Bold", fontSize: 10.5, marginBottom: 6, marginTop: 4 },
+  campagneTitre: { fontFamily: "Helvetica-Bold", fontSize: 9.5, marginTop: 2, marginBottom: 2 },
+  puce: { flexDirection: "row", marginBottom: 3, paddingLeft: 6 },
+  puceSigne: { width: 10 },
+  puceTexte: { flex: 1 },
+  gras: { fontFamily: "Helvetica-Bold" },
+  table: { borderWidth: 0.5, borderColor: C.line, marginTop: 4, marginBottom: 10 },
+  row: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: C.line },
+  rowLast: { flexDirection: "row" },
+  headRow: { flexDirection: "row", backgroundColor: C.head, borderBottomWidth: 0.5, borderBottomColor: C.line },
+  totalRow: { flexDirection: "row", backgroundColor: C.total },
+  cell: { paddingVertical: 4, paddingHorizontal: 5, justifyContent: "center" },
+  th: { fontFamily: "Helvetica-Bold", fontSize: 8.5 },
+  colN: { width: "9%" },
+  colNom: { width: "30%" },
+  colCampagne: { width: "21%" },
+  colStatut: { width: "25%", textAlign: "center" },
+  colMontant: { width: "15%", textAlign: "right" },
+  arrete: { marginBottom: 14 },
+  signatures: { flexDirection: "row", borderWidth: 0.5, borderColor: C.line, marginTop: 4 },
+  signCase: { flex: 1, borderRightWidth: 0.5, borderRightColor: C.line },
+  signCaseLast: { flex: 1 },
+  signTitre: {
+    fontFamily: "Helvetica-Bold",
+    fontSize: 8.5,
+    textAlign: "center",
+    paddingVertical: 4,
+    borderBottomWidth: 0.5,
+    borderBottomColor: C.line,
   },
-  // Page de garde (uniquement si une image est choisie dans le modal de personnalisation)
-  cover: { flex: 1, backgroundColor: C.ink, position: "relative" },
-  coverImg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, width: "100%", height: "100%", objectFit: "cover", opacity: 0.35 },
-  coverContent: { flex: 1, padding: 50, justifyContent: "space-between" },
-  coverLogo: { width: 110, height: 34, objectFit: "contain", backgroundColor: C.white, padding: 8, borderRadius: 4 },
-  coverAccentBar: { width: 60, height: 4, backgroundColor: C.red, marginBottom: 18 },
-  coverTitle: { fontFamily: F.bold, fontSize: 34, color: C.white, lineHeight: 1.15, marginBottom: 12 },
-  coverSub: { fontSize: 16, color: C.gray200 },
-  coverMeta: { borderTopWidth: 1, borderTopColor: C.gray600, paddingTop: 16, flexDirection: "row", gap: 28 },
-  coverMetaLbl: { fontSize: 8, color: C.gray400 },
-  coverMetaVal: { fontFamily: F.bold, color: C.white, fontSize: 11 },
+  signZone: { height: 80, padding: 4, justifyContent: "space-between" },
+  signIndice: { fontSize: 7.5, color: C.light, fontFamily: "Helvetica-Oblique", textAlign: "center" },
+  signNom: { fontSize: 8.5, fontFamily: "Helvetica-Bold", textAlign: "center" },
+  footer: { position: "absolute", bottom: 22, left: 40, right: 40, fontSize: 7, color: C.light, textAlign: "center" },
 });
 
-export default function RapportJournalierCampagnesPDF({
-  data,
-  coverImageOverride,
-  accentColor,
-}: {
-  data: RapportJournalierData;
-  /** Image de couverture choisie dans le modal : ajoute une page de garde (non persistée). */
-  coverImageOverride?: string;
-  /** Couleur d'accent choisie pour cette génération uniquement (non persistée). */
-  accentColor?: string;
-}) {
-  const palette = accentColor ? deriveReportPalette(accentColor) : null;
-  const accent = palette?.accent ?? C.red;
-  const headerTitle = palette ? [S.headerTitle, { color: accent }] : S.headerTitle;
-  const sectionHeader = palette ? [S.sectionHeader, { borderLeftColor: accent }] : S.sectionHeader;
-  const sectionBadge = palette ? [S.sectionBadge, { color: accent }] : S.sectionBadge;
+const deuxChiffres = (n: number) => String(n).padStart(2, "0");
+const formatMoney = (n: number) => `${Math.round(n).toLocaleString("fr-FR").replace(/[\u202f\u00a0]/g, " ")} FCFA`;
 
+/** « 16/12 » à partir de « 2026-12-16 ». */
+const jourCourt = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+/** « 15/12/2026 » à partir de « 2026-12-15 ». */
+const jourComplet = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+/** Montant unique si tous les conducteurs à payer ont le même, sinon null. */
+function tarifUnique(lignes: PrestataireJourItem[]): number | null {
+  const montants = new Set(lignes.filter((p) => p.statut_decompte === "A_PAYER").map((p) => p.montant_a_payer));
+  return montants.size === 1 ? [...montants][0] : null;
+}
+
+function libelleStatut(p: PrestataireJourItem, datePaiement: string) {
+  if (p.statut_decompte === "A_PAYER") return `À payer demain (${jourCourt(datePaiement)})`;
+  if (p.statut_decompte === "DEJA_PAYE") return "Déjà payé";
+  return "Paiement non généré";
+}
+
+function Puce({ children }: { children: React.ReactNode }) {
   return (
-    <Document title={`Rapport-Journalier-${data.date}`} author="Camptrack - Réseau Publicité">
-      {/* PAGE DE GARDE — seulement si une image a été choisie (le rapport couvre plusieurs
-          campagnes, il n'y a donc pas d'image de campagne unique à réutiliser) */}
-      {coverImageOverride && (
-        <Page size="A4" style={S.page}>
-          <View style={palette ? [S.cover, { backgroundColor: palette.ink }] : S.cover}>
-            <Image src={coverImageOverride} style={S.coverImg} />
-            <View style={S.coverContent}>
-              <View><Image src={IMG_LOGO_MIXTE} style={S.coverLogo} /></View>
-              <View>
-                <View style={palette ? [S.coverAccentBar, { backgroundColor: accent }] : S.coverAccentBar} />
-                <Text style={S.coverTitle}>RAPPORT D&apos;ACTIVITÉ{"\n"}JOURNALIER</Text>
-                <Text style={S.coverSub}>{data.date_formatee}</Text>
-              </View>
-              <View style={S.coverMeta}>
-                <View>
-                  <Text style={S.coverMetaLbl}>CAMPAGNES</Text>
-                  <Text style={S.coverMetaVal}>{data.totaux.nb_campagnes}</Text>
-                </View>
-                <View>
-                  <Text style={S.coverMetaLbl}>AFFICHAGES DU JOUR</Text>
-                  <Text style={S.coverMetaVal}>+{data.totaux.total_fait_jour}</Text>
-                </View>
-                <View>
-                  <Text style={S.coverMetaLbl}>PROGRESSION GLOBALE</Text>
-                  <Text style={S.coverMetaVal}>{data.totaux.taux_global}%</Text>
-                </View>
-              </View>
-            </View>
-          </View>
-        </Page>
-      )}
-
-      {/* PAGE 1 : RÉCAPITULATIF SYNTHÉTIQUE (PARTIE 1) */}
-      <Page size="A4" style={S.page}>
-        {/* Header commun */}
-        <View style={S.header} fixed>
-          <Image src={IMG_LOGO_MIXTE} style={S.headerLogo} />
-          <View style={S.headerMeta}>
-            <Text style={headerTitle}>Rapport d&apos;activité journalier</Text>
-            <Text style={S.headerDate}>{data.date_formatee}</Text>
-          </View>
-        </View>
-
-        <View style={S.body}>
-          {/* Indicateurs clés du jour */}
-          <View style={S.kpiRow}>
-            <View style={S.kpiCard}>
-              <Text style={S.kpiLabel}>Campagnes actives</Text>
-              <Text style={S.kpiValue}>{data.totaux.nb_campagnes}</Text>
-              <Text style={S.kpiSub}>En cours ou travaillées</Text>
-            </View>
-            <View style={S.kpiCard}>
-              <Text style={S.kpiLabel}>Affichages du jour</Text>
-              <Text style={{ ...S.kpiValue, color: accent }}>+{data.totaux.total_fait_jour}</Text>
-              <Text style={S.kpiSub}>Poses réalisées ce jour</Text>
-            </View>
-            <View style={S.kpiCard}>
-              <Text style={S.kpiLabel}>Total cumulé / Prévu</Text>
-              <Text style={S.kpiValue}>
-                {data.totaux.total_fait_avant + data.totaux.total_fait_jour} / {data.totaux.total_prevu}
-              </Text>
-              <Text style={S.kpiSub}>Progression globale : {data.totaux.taux_global}%</Text>
-            </View>
-            <View style={S.kpiCard}>
-              <Text style={S.kpiLabel}>Reste à faire</Text>
-              <Text style={{ ...S.kpiValue, color: C.gray800 }}>{data.totaux.total_reste}</Text>
-              <Text style={S.kpiSub}>Pour les jours à venir</Text>
-            </View>
-            <View style={S.kpiCard}>
-              <Text style={S.kpiLabel}>Paiements du jour</Text>
-              <Text style={{ ...S.kpiValue, color: C.green }}>{formatMoney(data.totaux.total_paye_jour)}</Text>
-              <Text style={S.kpiSub}>Décaissé ce jour</Text>
-            </View>
-          </View>
-
-          {/* PARTIE 1 : RÉCAPITULATIF PAR CAMPAGNE */}
-          <View style={sectionHeader}>
-            <Text style={S.sectionTitle}>Partie 1 – Récapitulatif par campagne</Text>
-            <Text style={sectionBadge}>Niveau d&apos;évolution</Text>
-          </View>
-
-          <View style={S.table}>
-            <View style={S.tableHeader}>
-              <Text style={{ ...S.thText, flex: 3.2 }}>Campagne &amp; Client</Text>
-              <Text style={{ ...S.thText, flex: 1.8 }}>Service</Text>
-              <Text style={{ ...S.thText, flex: 1, textAlign: "right" }}>Prévu</Text>
-              <Text style={{ ...S.thText, flex: 1, textAlign: "right" }}>Déjà fait</Text>
-              <Text style={{ ...S.thText, flex: 1.2, textAlign: "right", color: accent }}>Fait ce jour</Text>
-              <Text style={{ ...S.thText, flex: 1, textAlign: "right" }}>Reste</Text>
-              <Text style={{ ...S.thText, flex: 1.1, textAlign: "right" }}>Progr.</Text>
-            </View>
-
-            {data.campagnes.map((c) => (
-              <View key={c.id_campagne} style={S.tableRow}>
-                <View style={{ flex: 3.2 }}>
-                  <Text style={S.tdBold}>{c.nom_campagne}</Text>
-                  <Text style={{ fontSize: 7, color: C.gray600 }}>{c.client_nom}</Text>
-                </View>
-                <Text style={{ ...S.tdText, flex: 1.8 }}>{c.service_nom}</Text>
-                <Text style={{ ...S.tdText, flex: 1, textAlign: "right" }}>{c.total_prevu}</Text>
-                <Text style={{ ...S.tdText, flex: 1, textAlign: "right", color: C.gray600 }}>{c.fait_avant}</Text>
-                <Text style={{ ...S.tdBold, flex: 1.2, textAlign: "right", color: c.fait_jour > 0 ? accent : C.gray400 }}>
-                  {c.fait_jour > 0 ? `+${c.fait_jour}` : "0"}
-                </Text>
-                <Text style={{ ...S.tdText, flex: 1, textAlign: "right" }}>{c.reste_a_faire}</Text>
-                <Text style={{ ...S.tdBold, flex: 1.1, textAlign: "right", color: c.taux_avancement >= 100 ? C.green : C.ink }}>
-                  {c.taux_avancement}%
-                </Text>
-              </View>
-            ))}
-
-            {/* Total Row */}
-            <View style={S.tableRowTotal}>
-              <Text style={{ ...S.tdBold, flex: 5 }}>TOTAL GÉNÉRAL</Text>
-              <Text style={{ ...S.tdBold, flex: 1, textAlign: "right" }}>{data.totaux.total_prevu}</Text>
-              <Text style={{ ...S.tdBold, flex: 1, textAlign: "right" }}>{data.totaux.total_fait_avant}</Text>
-              <Text style={{ ...S.tdBold, flex: 1.2, textAlign: "right", color: accent }}>+{data.totaux.total_fait_jour}</Text>
-              <Text style={{ ...S.tdBold, flex: 1, textAlign: "right" }}>{data.totaux.total_reste}</Text>
-              <Text style={{ ...S.tdBold, flex: 1.1, textAlign: "right" }}>{data.totaux.taux_global}%</Text>
-            </View>
-          </View>
-
-          {data.campagnes.length === 0 && (
-            <Text style={{ textAlign: "center", color: C.gray400, marginTop: 20, fontFamily: F.obl }}>
-              Aucune activité enregistrée pour cette journée.
-            </Text>
-          )}
-        </View>
-
-        {/* Footer */}
-        <View style={S.footer} fixed>
-          <Text style={S.footerText}>Camptrack - Réseau Publicité • Rapport d&apos;activité</Text>
-          <Text
-            style={S.footerPageNum}
-            render={({ pageNumber, totalPages }) => `Page ${pageNumber} / ${totalPages}`}
-          />
-        </View>
-      </Page>
-
-      {/* PAGES SUIVANTES : DÉTAIL DES TRAVAUX ET PREUVES PHOTOS (PARTIE 2) */}
-      {data.campagnes.filter((c) => c.prestataires_du_jour.length > 0).length > 0 && (
-        <Page size="A4" style={S.page}>
-          <View style={S.header} fixed>
-            <Image src={IMG_LOGO_MIXTE} style={S.headerLogo} />
-            <View style={S.headerMeta}>
-              <Text style={headerTitle}>Rapport d&apos;activité journalier</Text>
-              <Text style={S.headerDate}>{data.date_formatee}</Text>
-            </View>
-          </View>
-
-          <View style={S.body}>
-            <View style={sectionHeader}>
-              <Text style={S.sectionTitle}>Partie 2 – Détail des travaux &amp; Preuves photos du jour</Text>
-              <Text style={sectionBadge}>
-                {data.totaux.total_fait_jour} pose(s) enregistrée(s)
-              </Text>
-            </View>
-
-            {data.campagnes
-              .filter((c) => c.prestataires_du_jour.length > 0)
-              .map((campagne) => (
-                <View key={campagne.id_campagne} style={S.campaignBlock} wrap={false}>
-                  {/* Campagne Title Bar */}
-                  <View style={S.campaignHeader}>
-                    <View>
-                      <Text style={S.campaignTitle}>{campagne.nom_campagne}</Text>
-                      <Text style={S.campaignSub}>
-                        Client : {campagne.client_nom} • Service : {campagne.service_nom}
-                      </Text>
-                    </View>
-                    <View style={S.campaignStats}>
-                      <Text style={{ fontSize: 8, fontFamily: F.bold, color: accent }}>
-                        +{campagne.fait_jour} fait aujourd&apos;hui
-                      </Text>
-                      {campagne.montant_paye_jour > 0 && (
-                        <Text style={{ fontSize: 8, fontFamily: F.bold, color: C.green }}>
-                          Payé : {formatMoney(campagne.montant_paye_jour)}
-                        </Text>
-                      )}
-                    </View>
-                  </View>
-
-                  {/* List of prestataires worked on that day */}
-                  {campagne.prestataires_du_jour.map((p, idx) => (
-                    <View key={p.id_prestataire} style={S.prestataireCard} wrap={false}>
-                      <View style={S.prestataireHeader}>
-                        <View>
-                          <Text style={S.prestataireName}>
-                            #{idx + 1} {p.prenom} {p.nom}
-                          </Text>
-                          <Text style={S.prestataireContact}>
-                            Contact : {p.contact || "—"} • Plaque / Support : {p.plaque || p.id_verification || "—"}
-                          </Text>
-                        </View>
-                        {p.montant_paye > 0 && (
-                          <Text style={S.prestatairePay}>
-                            Payé : {formatMoney(p.montant_paye)}
-                          </Text>
-                        )}
-                      </View>
-
-                      {/* Photos Row : Photo Vérification & Photo Finale */}
-                      <View style={S.photosRow}>
-                        {/* 1. Photo de Vérification (Matériel ou Tricycle) */}
-                        <View style={S.photoBox}>
-                          <Text style={S.photoLabel}>Vérification Matériel / Tricycle</Text>
-                          {p.photos_verification.length > 0 ? (
-                            <Image src={p.photos_verification[0]} style={S.photoImg} />
-                          ) : (
-                            <View style={S.noPhoto}>
-                              <Text style={S.noPhotoText}>Aucune photo de vérification</Text>
-                            </View>
-                          )}
-                        </View>
-
-                        {/* 2. Photo Finale de Pose / Affichage */}
-                        <View style={S.photoBox}>
-                          <Text style={{ ...S.photoLabel, color: accent }}>Preuve Finale de Pose (Affichage)</Text>
-                          {p.image_affiche ? (
-                            <Image src={p.image_affiche} style={S.photoImg} />
-                          ) : (
-                            <View style={S.noPhoto}>
-                              <Text style={S.noPhotoText}>Aucune photo finale enregistrée</Text>
-                            </View>
-                          )}
-                        </View>
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              ))}
-          </View>
-
-          <View style={S.footer} fixed>
-            <Text style={S.footerText}>Camptrack - Réseau Publicité • Rapport d&apos;activité</Text>
-            <Text
-              style={S.footerPageNum}
-              render={({ pageNumber, totalPages }) => `Page ${pageNumber} / ${totalPages}`}
-            />
-          </View>
-        </Page>
-      )}
-    </Document>
+    <View style={S.puce}>
+      <Text style={S.puceSigne}>•</Text>
+      <Text style={S.puceTexte}>{children}</Text>
+    </View>
   );
 }
 
+function BilanCampagne({ c, date }: { c: CampagneJourItem; date: string }) {
+  const fait = c.fait_avant + c.fait_jour;
+  const verbe = c.est_renouvellement ? "renouvelés" : "réalisés";
+  return (
+    <>
+      <Puce>
+        <Text style={S.gras}>Passages du {jourComplet(date)} : </Text>
+        {deuxChiffres(c.fait_jour)} conducteur{c.fait_jour > 1 ? "s" : ""}
+        {c.service_nom ? ` (${c.service_nom.toLowerCase()})` : ""} enregistré{c.fait_jour > 1 ? "s" : ""} au titre{" "}
+        {c.est_renouvellement ? "du renouvellement de la" : "de la"} campagne {c.nom_campagne}.
+      </Puce>
+      <Puce>
+        <Text style={S.gras}>État d&apos;avancement : </Text>
+        {c.total_prevu > 0
+          ? `${deuxChiffres(fait)} ${verbe} sur un objectif total de ${c.total_prevu}.`
+          : `${deuxChiffres(fait)} ${verbe} (objectif non renseigné).`}
+      </Puce>
+    </>
+  );
+}
+
+export default function RapportJournalierCampagnesPDF({
+  data,
+  responsable,
+}: {
+  data: RapportJournalierData;
+  /** Responsable Régie : la personne qui génère le décompte. */
+  responsable: string;
+}) {
+  const lignes = data.campagnes.flatMap((c) => c.prestataires_du_jour.map((p) => ({ p, c })));
+  const tous = lignes.map((l) => l.p);
+  const tarif = tarifUnique(tous);
+  const { totaux } = data;
+  const uneSeuleCampagne = data.campagnes.length === 1;
+  const totalLettres = montantEnLettres(totaux.total_a_payer);
+
+  return (
+    <Document title={`Décompte à payer ${data.date}`} author="CampTrack">
+      <Page size="A4" style={S.page}>
+        <Text style={S.entite}>RÉSEAUPUB — DÉPARTEMENT RÉGIE</Text>
+        <Text style={S.titre}>POINT DES OPÉRATIONS TERRAIN ET DÉCOMPTE À PAYER</Text>
+
+        <View style={S.metaBar}>
+          <Text style={S.metaText}>
+            <Text style={S.metaBold}>Passage terrain : </Text>
+            {data.date_formatee}
+          </Text>
+          <Text style={S.metaSep}>|</Text>
+          <Text style={S.metaText}>
+            <Text style={S.metaBold}>Paiement prévu : </Text>
+            {data.date_paiement_formatee}
+          </Text>
+          <Text style={S.metaSep}>|</Text>
+          <Text style={S.metaText}>
+            <Text style={S.metaBold}>Responsable Régie : </Text>
+            {responsable}
+          </Text>
+        </View>
+
+        {/* 1. Bilan */}
+        <Text style={S.section}>1. BILAN DES OPÉRATIONS DU JOUR ET ÉTAT D&apos;AVANCEMENT</Text>
+        {data.campagnes.map((c) => (
+          <View key={c.id_campagne} wrap={false}>
+            {!uneSeuleCampagne && <Text style={S.campagneTitre}>{c.nom_campagne}</Text>}
+            <BilanCampagne c={c} date={data.date} />
+          </View>
+        ))}
+        <Puce>
+          <Text style={S.gras}>Modalité de règlement : </Text>
+          Paiement prévu le {data.date_paiement_formatee.toLowerCase()}
+          {totaux.nb_a_payer === 0
+            ? " — aucun montant à décaisser."
+            : tarif !== null
+              ? `, au tarif unitaire de ${formatMoney(tarif)} (${deuxChiffres(totaux.nb_a_payer)} × ${formatMoney(tarif)} = ${formatMoney(totaux.total_a_payer)}).`
+              : `, selon le montant de chaque paiement (total : ${formatMoney(totaux.total_a_payer)}).`}
+        </Puce>
+        {totaux.nb_non_generes > 0 && (
+          <Puce>
+            <Text style={S.gras}>À régulariser : </Text>
+            {deuxChiffres(totaux.nb_non_generes)} conducteur{totaux.nb_non_generes > 1 ? "s" : ""} sans paiement
+            généré (vérification du matériel à faire), non compté{totaux.nb_non_generes > 1 ? "s" : ""} dans ce
+            décompte.
+          </Puce>
+        )}
+
+        {/* 2. Liste nominative */}
+        <Text style={[S.section, { marginTop: 10 }]}>
+          2. LISTE NOMINATIVE DES CONDUCTEURS À PAYER DEMAIN ({data.date_paiement_formatee.toUpperCase()})
+        </Text>
+        <View style={S.table}>
+          <View style={S.headRow} fixed>
+            <Text style={[S.cell, S.th, S.colN]}>N°</Text>
+            <Text style={[S.cell, S.th, S.colNom]}>Nom &amp; Prénoms du conducteur</Text>
+            <Text style={[S.cell, S.th, S.colCampagne]}>Campagne</Text>
+            <Text style={[S.cell, S.th, S.colStatut]}>Statut / Échéance</Text>
+            <Text style={[S.cell, S.th, S.colMontant]}>Montant</Text>
+          </View>
+          {lignes.map(({ p, c }, i) => (
+            <View key={`${c.id_campagne}-${p.id_prestataire}`} style={S.row} wrap={false}>
+              <Text style={[S.cell, S.colN]}>{deuxChiffres(i + 1)}</Text>
+              <Text style={[S.cell, S.colNom]}>
+                {`${(p.nom || "").toUpperCase()} ${p.prenom || ""}`.trim()}
+              </Text>
+              <Text style={[S.cell, S.colCampagne]}>{c.nom_campagne}</Text>
+              <Text style={[S.cell, S.colStatut]}>{libelleStatut(p, data.date_paiement)}</Text>
+              <Text style={[S.cell, S.colMontant, S.gras]}>
+                {p.statut_decompte === "A_PAYER" ? formatMoney(p.montant_a_payer) : "—"}
+              </Text>
+            </View>
+          ))}
+          <View style={S.totalRow} wrap={false}>
+            <Text style={[S.cell, S.colN, S.gras]}>TOTAL</Text>
+            <Text style={[S.cell, S.colNom, S.gras]}>
+              TOTAL GÉNÉRAL À DÉCAISSER ({deuxChiffres(totaux.nb_a_payer)} CONDUCTEUR{totaux.nb_a_payer > 1 ? "S" : ""})
+            </Text>
+            <Text style={[S.cell, S.colCampagne]}>
+              Avancement : {deuxChiffres(totaux.total_fait)}
+              {totaux.total_prevu > 0 ? ` / ${totaux.total_prevu}` : ""}
+            </Text>
+            <Text style={[S.cell, S.colStatut]}>
+              {tarif !== null && totaux.nb_a_payer > 0
+                ? `${deuxChiffres(totaux.nb_a_payer)} × ${formatMoney(tarif)}`
+                : ""}
+            </Text>
+            <Text style={[S.cell, S.colMontant, S.gras]}>{formatMoney(totaux.total_a_payer)}</Text>
+          </View>
+        </View>
+
+        <Text style={S.arrete}>
+          Arrêté le présent décompte à la somme totale de :{" "}
+          <Text style={S.gras}>
+            {formatMoney(totaux.total_a_payer)} ({totalLettres})
+          </Text>
+          .
+        </Text>
+
+        {/* 3. Signatures */}
+        <View wrap={false}>
+          <Text style={S.section}>3. VALIDATION ET SIGNATURES</Text>
+          <View style={S.signatures}>
+            <View style={S.signCase}>
+              <Text style={S.signTitre}>LE COMPTABLE</Text>
+              <View style={S.signZone}>
+                <Text style={S.signIndice}>Signature</Text>
+                <Text> </Text>
+              </View>
+            </View>
+            <View style={S.signCase}>
+              <Text style={S.signTitre}>LA CONTRÔLEUSE</Text>
+              <View style={S.signZone}>
+                <Text style={S.signIndice}>Signature</Text>
+                <Text> </Text>
+              </View>
+            </View>
+            <View style={S.signCaseLast}>
+              <Text style={S.signTitre}>LA DIRECTRICE</Text>
+              <View style={S.signZone}>
+                <Text style={S.signIndice}>Signature &amp; Cachet</Text>
+                <Text style={S.signNom}>{NOM_DIRECTRICE}</Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        <Text
+          style={S.footer}
+          fixed
+          render={({ pageNumber, totalPages }) =>
+            `CampTrack — Décompte du ${jourComplet(data.date)}${totalPages > 1 ? ` — page ${pageNumber} / ${totalPages}` : ""}`
+          }
+        />
+      </Page>
+    </Document>
+  );
+}
