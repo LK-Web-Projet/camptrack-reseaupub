@@ -15,6 +15,7 @@ type RegisterData = {
   contact?: string;
   nom_utilisateur?: string;
   est_agent_ia?: boolean;
+  tarif_journalier?: number | null;
 };
 
 // Préfixe de l'email, suffixé (2, 3, …) si un autre utilisateur porte déjà ce nom.
@@ -81,6 +82,7 @@ export async function GET(request: NextRequest) {
           nom_utilisateur: true,
           is_active: true,
           est_agent_ia: true,
+          tarif_journalier: true,
           created_at: true,
           updated_at: true,
         },
@@ -123,7 +125,7 @@ export async function POST(request: NextRequest) {
       throw new AppError(validation.error, 400);
     }
 
-    const { email, password, nom, prenom, type_user, role_id, contact, est_agent_ia } = validation.data;
+    const { email, password, nom, prenom, type_user, role_id, contact, est_agent_ia, tarif_journalier } = validation.data;
 
     // Vérifier si l'email existe déjà (sans tenir compte des majuscules). Un utilisateur
     // "supprimé" est seulement désactivé : son email reste pris, on le dit clairement.
@@ -178,6 +180,8 @@ export async function POST(request: NextRequest) {
         contact: contact || "",
         est_agent_ia: est_agent_ia === true,
         nom_utilisateur: await genererNomUtilisateurUnique(email),
+        // Tarif journalier personnel : réservé aux superviseurs (vide = tarif du service)
+        tarif_journalier: resolvedRole.profil === "SUPERVISEUR_CAMPAGNE" ? (tarif_journalier ?? null) : null,
       },
       select: {
         id_user: true,
@@ -198,6 +202,7 @@ export async function POST(request: NextRequest) {
         nom_utilisateur: true,
         is_active: true,
         est_agent_ia: true,
+        tarif_journalier: true,
         created_at: true,
         updated_at: true,
       },

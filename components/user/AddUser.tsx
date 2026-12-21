@@ -27,9 +27,22 @@ const DEFAULT_ROLE_OPTIONS = [
   { code: "COMPTABLE", nom: "Comptable" },
 ];
 
+/** Rôle de superviseur : rôle système, ou rôle personnalisé de profil superviseur. */
+const estRoleSuperviseur = (role?: { code: string; profil?: string }) =>
+  !!role && (role.profil === "SUPERVISEUR_CAMPAGNE" || role.code === "SUPERVISEUR_CAMPAGNE")
+
+/**
+ * "" (vide) → null = tarif du service ; sinon le nombre saisi. Formik renvoie un nombre pour un champ
+ * type="number" (et "" s'il est vide) : on accepte les deux.
+ */
+const tarifSaisi = (v: string | number | null | undefined) => {
+  const texte = String(v ?? "").trim()
+  return texte === "" ? null : Number(texte)
+}
+
 export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModalProps) {
   const { apiClient } = useAuth()
-  const [availableRoles, setAvailableRoles] = useState<{ id_role?: string; code: string; nom: string }[]>(DEFAULT_ROLE_OPTIONS)
+  const [availableRoles, setAvailableRoles] = useState<{ id_role?: string; code: string; nom: string; profil?: string }[]>(DEFAULT_ROLE_OPTIONS)
   const [showPwd, setShowPwd] = useState(false)
 
   useEffect(() => {
@@ -45,7 +58,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
   }, [isOpen, apiClient]);
 
   const formik = useFormik({
-    initialValues: { nom: "", prenom: "", type_user: "", email: "", contact: "", password: "", est_agent_ia: false },
+    initialValues: { nom: "", prenom: "", type_user: "", email: "", contact: "", password: "", est_agent_ia: false, tarif_journalier: "" },
     validationSchema: Yup.object({
       nom: Yup.string().required("Champ obligatoire"),
       prenom: Yup.string().required("Champ obligatoire"),
@@ -53,6 +66,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
       email: Yup.string().email("Email invalide").required("Champ obligatoire"),
       contact: Yup.string().required("Champ obligatoire"),
       password: Yup.string().min(6, "Minimum 6 caractères").required("Champ obligatoire"),
+      tarif_journalier: Yup.string().test("tarif", "Montant invalide (nombre positif ou vide)", (v) => !v || (!Number.isNaN(Number(v)) && Number(v) >= 0)),
     }),
     onSubmit: async (values, { resetForm, setSubmitting }) => {
       try {
@@ -60,6 +74,8 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
         const payload = {
           ...values,
           role_id: selectedRole?.id_role,
+          // Seulement pour un superviseur ; vide = tarif du service
+          tarif_journalier: estRoleSuperviseur(selectedRole) ? tarifSaisi(values.tarif_journalier) : null,
         };
 
         const res = await apiClient("/api/users", {
@@ -147,6 +163,15 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
               </select>
               {formik.touched.type_user && formik.errors.type_user && <p className="text-red-500 text-xs mt-1">{formik.errors.type_user}</p>}
             </div>
+
+            {estRoleSuperviseur(availableRoles.find((r) => r.code === formik.values.type_user)) && (
+              <div>
+                <label className={labelCls}>Tarif journalier (FCFA)</label>
+                <input type="number" inputMode="numeric" min={0} step={1} name="tarif_journalier" placeholder="Tarif du service" value={formik.values.tarif_journalier} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                <p className="text-xs text-gray-400 mt-1">Laisser vide pour appliquer le tarif journalier superviseur du service de chaque campagne.</p>
+                {formik.touched.tarif_journalier && formik.errors.tarif_journalier && <p className="text-red-500 text-xs mt-1">{formik.errors.tarif_journalier}</p>}
+              </div>
+            )}
 
             <label className="flex items-start gap-3 p-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-900/10 cursor-pointer">
               <input type="checkbox" name="est_agent_ia" checked={formik.values.est_agent_ia} onChange={formik.handleChange} className="mt-0.5 w-4 h-4 accent-[#d61353]" />

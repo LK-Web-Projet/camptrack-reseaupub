@@ -60,6 +60,18 @@ const estRegle = (p: Pick<PaiementSuperviseur, 'statut'>) =>
 /** Filtre Prisma : seulement les paiements à la journée (les TIERS ne suivent aucun automatisme). */
 const JOURNALIER = { type: TypePaiementSuperviseur.JOURNALIER } as const;
 
+/**
+ * Tarif journalier appliqué à un superviseur (décision du 2026-12-21) : son tarif personnel s'il en a
+ * un (0 compris), sinon le tarif journalier superviseur du service de la campagne.
+ */
+export function tarifJournalierEffectif(
+  tarifUtilisateur: number | null | undefined,
+  tarifService: number | null | undefined
+): number {
+  if (tarifUtilisateur !== null && tarifUtilisateur !== undefined) return tarifUtilisateur;
+  return tarifService ?? 0;
+}
+
 const ajouterNote = (description: string | null, note: string) => (description ? `${description} — ${note}` : note);
 
 /** Note posée sur un paiement déjà réglé qui couvre plus de jours que ce qui a été fait. */
@@ -168,6 +180,10 @@ async function arreterPaiement(
  *  - après la fin → c'est une correction : le nouveau reprend la période de l'ancien. Refusé si
  *    cette période est déjà payée (à régulariser à la main).
  * Un paiement déjà réglé n'est jamais modifié (note de trop-perçu à la place).
+ *
+ * `tarifJournalier` : un seul tarif pour les deux, ou le tarif de chacun (tarif personnel du
+ * superviseur, sinon celui du service : voir tarifJournalierEffectif). Le nouveau est toujours payé
+ * à SON tarif, y compris quand il reprend la période de l'ancien après la fin de campagne.
  */
 export async function reassignerSuperviseur(
   prisma: PrismaClient,
@@ -176,9 +192,11 @@ export async function reassignerSuperviseur(
   nouvelIdSuperviseur: string,
   debutCampagne: Date,
   finCampagne: Date,
-  tarifJournalier: number,
+  tarifJournalier: number | { ancien: number; nouveau: number },
   dateReassignation: Date = new Date()
 ): Promise<{ ancien: PaiementSuperviseur | null; nouveau: PaiementSuperviseur }> {
+  const tarifAncien = typeof tarifJournalier === 'number' ? tarifJournalier : tarifJournalier.ancien;
+  const tarifNouveau = typeof tarifJournalier === 'number' ? tarifJournalier : tarifJournalier.nouveau;
   // Dates de campagne à l'heure près → premier et dernier jour travaillés
   const { debut: dateDebutCampagne, fin: dateFinCampagne } = periodeCampagne(debutCampagne, finCampagne);
   const ancienPaiement = await paiementActif(prisma, idCampagne, ancienIdSuperviseur);
@@ -204,7 +222,7 @@ export async function reassignerSuperviseur(
         })
       : null;
     const nouveau = await genererPaiementSuperviseur(
-      prisma, idCampagne, nouvelIdSuperviseur, periodeDebut, periodeFin, ancienPaiement?.tarif_journalier ?? tarifJournalier,
+      prisma, idCampagne, nouvelIdSuperviseur, periodeDebut, periodeFin, tarifNouveau,
       `Reprise de la période après correction du superviseur le ${quand}`
     );
     return { ancien, nouveau };
@@ -215,7 +233,7 @@ export async function reassignerSuperviseur(
     const ancien = ancienPaiement
       ? await arreterPaiement(prisma, ancienPaiement, jDebut, `Superviseur remplacé le ${quand}`)
       : null;
-    const nouveau = await genererPaiementSuperviseur(prisma, idCampagne, nouvelIdSuperviseur, dateDebutCampagne, dateFinCampagne, tarifJournalier);
+    const nouveau = await genererPaiementSuperviseur(prisma, idCampagne, nouvelIdSuperviseur, dateDebutCampagne, dateFinCampagne, tarifNouveau);
     return { ancien, nouveau };
   }
 
@@ -223,10 +241,10 @@ export async function reassignerSuperviseur(
   const ancien = ancienPaiement
     ? await arreterPaiement(prisma, ancienPaiement, jChangement, `Superviseur remplacé le ${quand}`)
     : await genererPaiementSuperviseur(
-        prisma, idCampagne, ancienIdSuperviseur, dateDebutCampagne, dateDuJour(jChangement - 1), tarifJournalier,
+        prisma, idCampagne, ancienIdSuperviseur, dateDebutCampagne, dateDuJour(jChangement - 1), tarifAncien,
         `Superviseur remplacé le ${quand} : payé jusqu'au ${fmt(jChangement - 1)}`
       );
-  const nouveau = await genererPaiementSuperviseur(prisma, idCampagne, nouvelIdSuperviseur, dateDuJour(jChangement), dateFinCampagne, tarifJournalier);
+  const nouveau = await genererPaiementSuperviseur(prisma, idCampagne, nouvelIdSuperviseur, dateDuJour(jChangement), dateFinCampagne, tarifNouveau);
   return { ancien, nouveau };
 }
 
@@ -362,6 +380,7 @@ export async function recalculerPaiementsSuperviseur(prisma: PrismaClient, idCam
  *
  * Jamais touchés : PAYE / PARTIEL (argent versé), ANNULE, et les paiements rattachés à une facture
  * (le montant figure sur une pièce comptable ; ils sont comptés à part pour être régularisés à la main).
+ * Ni ceux des superviseurs qui ont leur propre tarif journalier : il prime sur celui du service.
  */
 export async function appliquerTarifAuxPaiementsEnAttente(
   db: Pick<PrismaClient, 'paiementSuperviseur'> | Prisma.TransactionClient,
@@ -369,13 +388,55 @@ export async function appliquerTarifAuxPaiementsEnAttente(
   tarif: number
 ): Promise<{ mis_a_jour: number; factures_ignores: number }> {
   const enAttente = await db.paiementSuperviseur.findMany({
-    where: { statut: StatutPaiement.EN_ATTENTE, campagne: { id_service: idService }, ...JOURNALIER },
+    where: {
+      statut: StatutPaiement.EN_ATTENTE,
+      campagne: { id_service: idService },
+      superviseur: { tarif_journalier: null },
+      ...JOURNALIER,
+    },
     select: { id_paiement_superviseur: true, nb_jours: true, tarif_journalier: true, montant_total: true, id_facture: true },
   });
+  return reporterTarif(db, enAttente.map((p) => ({ ...p, tarif })));
+}
 
+/**
+ * Tarif personnel d'un superviseur créé, modifié ou retiré : ses paiements EN_ATTENTE passent à son
+ * nouveau tarif, ou à celui du service de chaque campagne s'il n'en a plus (`tarifUtilisateur` null).
+ * Mêmes exclusions que appliquerTarifAuxPaiementsEnAttente (payés, annulés, facturés).
+ */
+export async function appliquerTarifUtilisateurAuxPaiementsEnAttente(
+  db: Pick<PrismaClient, 'paiementSuperviseur'> | Prisma.TransactionClient,
+  idSuperviseur: string,
+  tarifUtilisateur: number | null
+): Promise<{ mis_a_jour: number; factures_ignores: number }> {
+  const enAttente = await db.paiementSuperviseur.findMany({
+    where: { statut: StatutPaiement.EN_ATTENTE, id_superviseur: idSuperviseur, ...JOURNALIER },
+    select: {
+      id_paiement_superviseur: true, nb_jours: true, tarif_journalier: true, montant_total: true, id_facture: true,
+      campagne: { select: { service: { select: { tarif_journalier_superviseur: true } } } },
+    },
+  });
+  return reporterTarif(
+    db,
+    enAttente.map((p) => ({
+      ...p,
+      tarif: tarifJournalierEffectif(tarifUtilisateur, p.campagne?.service?.tarif_journalier_superviseur),
+    }))
+  );
+}
+
+/** Met chaque paiement à son tarif cible : tarif_journalier = tarif, montant_total = tarif × nb_jours. */
+async function reporterTarif(
+  db: Pick<PrismaClient, 'paiementSuperviseur'> | Prisma.TransactionClient,
+  enAttente: Array<{
+    id_paiement_superviseur: string; nb_jours: number; tarif_journalier: number; montant_total: number;
+    id_facture: string | null; tarif: number;
+  }>
+): Promise<{ mis_a_jour: number; factures_ignores: number }> {
   let mis_a_jour = 0;
   let factures_ignores = 0;
   for (const p of enAttente) {
+    const tarif = p.tarif;
     const montant = tarif * p.nb_jours;
     if (p.tarif_journalier === tarif && p.montant_total === montant) continue;
     if (p.id_facture) {

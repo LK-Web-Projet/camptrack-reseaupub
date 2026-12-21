@@ -17,6 +17,7 @@ interface User {
   contact: string
   created_at: string
   est_agent_ia?: boolean
+  tarif_journalier?: number | null
 }
 
 interface EditUserModalProps {
@@ -38,9 +39,22 @@ const DEFAULT_ROLE_OPTIONS = [
   { code: "COMPTABLE", nom: "Comptable" },
 ];
 
+/** Rôle de superviseur : rôle système, ou rôle personnalisé de profil superviseur. */
+const estRoleSuperviseur = (role?: { code: string; profil?: string }) =>
+  !!role && (role.profil === "SUPERVISEUR_CAMPAGNE" || role.code === "SUPERVISEUR_CAMPAGNE")
+
+/**
+ * "" (vide) → null = tarif du service ; sinon le nombre saisi. Formik renvoie un nombre pour un champ
+ * type="number" (et "" s'il est vide) : on accepte les deux.
+ */
+const tarifSaisi = (v: string | number | null | undefined) => {
+  const texte = String(v ?? "").trim()
+  return texte === "" ? null : Number(texte)
+}
+
 export default function EditUserModal({ isOpen, onClose, onUpdateUser, user }: EditUserModalProps) {
   const { apiClient } = useAuth()
-  const [availableRoles, setAvailableRoles] = useState<{ id_role?: string; code: string; nom: string }[]>(DEFAULT_ROLE_OPTIONS)
+  const [availableRoles, setAvailableRoles] = useState<{ id_role?: string; code: string; nom: string; profil?: string }[]>(DEFAULT_ROLE_OPTIONS)
 
   useEffect(() => {
     if (!isOpen) return;
@@ -63,6 +77,7 @@ export default function EditUserModal({ isOpen, onClose, onUpdateUser, user }: E
       email: user?.email || "",
       contact: user?.contact || "",
       est_agent_ia: user?.est_agent_ia ?? false,
+      tarif_journalier: user?.tarif_journalier === null || user?.tarif_journalier === undefined ? "" : String(user.tarif_journalier),
     },
     validationSchema: Yup.object({
       nom: Yup.string().required("Champ obligatoire"),
@@ -70,6 +85,7 @@ export default function EditUserModal({ isOpen, onClose, onUpdateUser, user }: E
       type_user: Yup.string().required("Rôle obligatoire"),
       email: Yup.string().email("Email invalide").required("Champ obligatoire"),
       contact: Yup.string().required("Champ obligatoire"),
+      tarif_journalier: Yup.string().test("tarif", "Montant invalide (nombre positif ou vide)", (v) => !v || (!Number.isNaN(Number(v)) && Number(v) >= 0)),
     }),
     onSubmit: async (values, { setSubmitting }) => {
       if (!user) return
@@ -78,6 +94,8 @@ export default function EditUserModal({ isOpen, onClose, onUpdateUser, user }: E
         const payload = {
           ...values,
           role_id: selectedRole?.id_role,
+          // Seulement pour un superviseur ; vide = tarif du service
+          tarif_journalier: estRoleSuperviseur(selectedRole) ? tarifSaisi(values.tarif_journalier) : null,
         };
 
         const res = await apiClient(`/api/users/${user.id_user}`, {
@@ -92,6 +110,14 @@ export default function EditUserModal({ isOpen, onClose, onUpdateUser, user }: E
         const updated = await res.json()
         onUpdateUser(updated.user || updated)
         toast.success("Utilisateur modifié avec succès")
+        // Tarif journalier changé : paiements en attente recalculés (les facturés sont laissés de côté)
+        const ps = updated.paiementsSuperviseur
+        if (ps && (ps.mis_a_jour > 0 || ps.factures_ignores > 0)) {
+          toast.info(
+            `${ps.mis_a_jour} paiement(s) en attente mis au nouveau tarif` +
+              (ps.factures_ignores > 0 ? ` — ${ps.factures_ignores} rattaché(s) à une facture, à régulariser à la main` : "")
+          )
+        }
         onClose()
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Erreur")
@@ -156,6 +182,15 @@ export default function EditUserModal({ isOpen, onClose, onUpdateUser, user }: E
               </select>
               {formik.touched.type_user && formik.errors.type_user && <p className="text-red-500 text-xs mt-1">{formik.errors.type_user}</p>}
             </div>
+
+            {estRoleSuperviseur(availableRoles.find((r) => r.code === formik.values.type_user)) && (
+              <div>
+                <label className={labelCls}>Tarif journalier (FCFA)</label>
+                <input type="number" inputMode="numeric" min={0} step={1} name="tarif_journalier" placeholder="Tarif du service" value={formik.values.tarif_journalier} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                <p className="text-xs text-gray-400 mt-1">Laisser vide pour appliquer le tarif journalier superviseur du service de chaque campagne. Un changement s&apos;applique aussi à ses paiements en attente.</p>
+                {formik.touched.tarif_journalier && formik.errors.tarif_journalier && <p className="text-red-500 text-xs mt-1">{formik.errors.tarif_journalier}</p>}
+              </div>
+            )}
 
             <label className="flex items-start gap-3 p-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-900/10 cursor-pointer">
               <input type="checkbox" name="est_agent_ia" checked={formik.values.est_agent_ia} onChange={formik.handleChange} className="mt-0.5 w-4 h-4 accent-[#d61353]" />

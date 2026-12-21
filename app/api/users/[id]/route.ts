@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/middleware/authMiddleware";
 import { userUpdateSchema, validateData } from "@/lib/validation/schemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { invalidatePermissionsCache } from "@/lib/rbac/service";
+import { appliquerTarifUtilisateurAuxPaiementsEnAttente } from "@/lib/business/paiementSuperviseur";
 
 // GET /api/users/[id] - Récupérer un utilisateur spécifique (ADMIN seulement)
 export async function GET(
@@ -38,6 +39,7 @@ export async function GET(
         nom_utilisateur: true,
         is_active: true,
         est_agent_ia: true,
+        tarif_journalier: true,
         created_at: true,
         updated_at: true
       }
@@ -156,6 +158,13 @@ export async function PUT(
       throw new AppError("Vous ne pouvez pas désactiver votre propre compte", 400);
     }
 
+    // Tarif journalier personnel : réservé aux superviseurs. Un compte qui n'est (plus) superviseur
+    // n'en a pas : ses paiements superviseur éventuels repassent au tarif du service.
+    const profilFinal = updateData.type_user ?? existingUser.type_user;
+    if (profilFinal !== "SUPERVISEUR_CAMPAGNE") {
+      updateData.tarif_journalier = null;
+    }
+
     // Mettre à jour l'utilisateur
     const updatedUser = await prisma.user.update({
       where: { id_user: userId },
@@ -179,9 +188,21 @@ export async function PUT(
         nom_utilisateur: true,
         is_active: true,
         est_agent_ia: true,
+        tarif_journalier: true,
         updated_at: true
       }
     });
+
+    // Tarif journalier modifié : ses paiements superviseur pas encore payés suivent le nouveau tarif
+    // (ou celui du service s'il est vidé). Payés, annulés ou facturés : inchangés.
+    let paiementsSuperviseur: { mis_a_jour: number; factures_ignores: number } | null = null;
+    if (updatedUser.tarif_journalier !== existingUser.tarif_journalier) {
+      paiementsSuperviseur = await appliquerTarifUtilisateurAuxPaiementsEnAttente(
+        prisma,
+        userId,
+        updatedUser.tarif_journalier
+      );
+    }
 
     // Compte désactivé : révoquer aussi les sessions, comme DELETE
     if (updateData.is_active === false) {
@@ -201,6 +222,7 @@ export async function PUT(
         type_user: updatedUser.role?.code || updatedUser.type_user,
         role_nom: updatedUser.role?.nom,
       },
+      paiementsSuperviseur,
     });
 
   } catch (error) {
