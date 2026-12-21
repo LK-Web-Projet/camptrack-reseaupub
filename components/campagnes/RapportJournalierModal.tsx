@@ -1,15 +1,14 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { X, Calendar, FileText, Download, Loader2, CheckCircle2, Megaphone, DollarSign, Layers } from "lucide-react";
+import { X, Calendar, FileText, Download, Loader2, Layers, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { jourBenin } from "@/lib/utils/dateHeureBenin";
 import { toast } from "react-toastify";
 import { pdf } from "@react-pdf/renderer";
 import RapportJournalierCampagnesPDF from "@/components/reports/RapportJournalierCampagnesPDF";
-import type { RapportJournalierData } from "@/app/api/rapports/journalier-campagnes/route";
-import { prechargerImagesRapportJournalier } from "@/lib/pdf-image-loader";
-import ReportCustomizationModal, { type ReportCustomization } from "@/components/reports/ReportCustomizationModal";
+import type { RapportJournalierData, StatutDecompte } from "@/app/api/rapports/journalier-campagnes/route";
+import { montantEnLettres } from "@/lib/utils/montantEnLettres";
 
 interface ServiceOption {
   id_service: string;
@@ -24,11 +23,21 @@ interface RapportJournalierModalProps {
 const formatMoney = (amount: number) =>
   `${Math.round(amount).toLocaleString("fr-FR")} FCFA`;
 
+const STATUTS: Record<StatutDecompte, { libelle: string; classe: string }> = {
+  A_PAYER: { libelle: "À payer", classe: "bg-[#d61353]/10 text-[#d61353]" },
+  DEJA_PAYE: { libelle: "Déjà payé", classe: "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" },
+  NON_GENERE: { libelle: "Paiement non généré", classe: "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300" },
+};
+
+/**
+ * « Rapport du jour » : décompte à payer des conducteurs affectés le jour choisi, paiement prévu le
+ * lendemain. Aperçu puis téléchargement du PDF à faire signer.
+ */
 export default function RapportJournalierModal({
   isOpen,
   onClose,
 }: RapportJournalierModalProps) {
-  const { apiClient } = useAuth();
+  const { apiClient, user } = useAuth();
 
   const [date, setDate] = useState(() => jourBenin());
   const [serviceId, setServiceId] = useState<string>("");
@@ -37,7 +46,6 @@ export default function RapportJournalierModal({
   const [previewData, setPreviewData] = useState<RapportJournalierData | null>(null);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [showCustomization, setShowCustomization] = useState(false);
 
   // Charger la liste des services disponibles
   useEffect(() => {
@@ -79,37 +87,31 @@ export default function RapportJournalierModal({
 
   if (!isOpen) return null;
 
-  const handleDownloadPDF = async (customization: ReportCustomization) => {
-    setShowCustomization(false);
+  const responsable =
+    [user?.prenom, user?.nom].filter(Boolean).join(" ").trim() || user?.email || "—";
+
+  const lignes = previewData
+    ? previewData.campagnes.flatMap((c) => c.prestataires_du_jour.map((p) => ({ p, c })))
+    : [];
+
+  const handleDownloadPDF = async () => {
     if (!previewData) return;
     setIsDownloading(true);
     try {
-      toast.info("Préparation des données et des images...");
+      const blob = await pdf(
+        <RapportJournalierCampagnesPDF data={previewData} responsable={responsable} />
+      ).toBlob();
 
-      // 1. Pré-charger les images via le proxy
-      const dataAvecImages = await prechargerImagesRapportJournalier(previewData);
-
-      // 2. Générer le document PDF
-      const doc = (
-        <RapportJournalierCampagnesPDF
-          data={dataAvecImages}
-          coverImageOverride={customization.coverImageDataUrl}
-          accentColor={customization.accentColor}
-        />
-      );
-      const blob = await pdf(doc).toBlob();
-
-      // 3. Déclencher le téléchargement
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `rapport-journalier-${previewData.date}.pdf`;
+      a.download = `decompte-a-payer-${previewData.date}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
 
-      toast.success("Rapport journalier téléchargé avec succès !");
+      toast.success("Décompte téléchargé");
       onClose();
     } catch (err) {
       console.error("Erreur génération PDF:", err);
@@ -120,7 +122,6 @@ export default function RapportJournalierModal({
   };
 
   return (
-    <>
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-sm:items-end max-sm:p-0">
       <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
       <div className="relative z-10 w-full max-w-lg bg-white dark:bg-gray-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] max-sm:w-full max-sm:rounded-b-none max-sm:max-h-[92dvh] max-sm:border-b-[length:env(safe-area-inset-bottom)] max-sm:border-b-transparent max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200">
@@ -131,8 +132,8 @@ export default function RapportJournalierModal({
               <FileText className="w-5 h-5 text-[#d61353]" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-gray-900 dark:text-white">Rapport d&apos;activité de la journée</h2>
-              <p className="text-xs text-gray-400">Rapport consolidé sur l&apos;ensemble des campagnes en cours</p>
+              <h2 className="text-base font-bold text-gray-900 dark:text-white">Décompte à payer du jour</h2>
+              <p className="text-xs text-gray-400">Conducteurs du jour, paiement prévu le lendemain</p>
             </div>
           </div>
           <button
@@ -145,12 +146,11 @@ export default function RapportJournalierModal({
 
         {/* Body */}
         <div className="p-6 space-y-5 overflow-y-auto flex-1">
-          {/* Options de filtrage */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                Date du rapport
+                Jour du passage terrain
               </label>
               <input
                 type="date"
@@ -170,7 +170,7 @@ export default function RapportJournalierModal({
                 onChange={(e) => setServiceId(e.target.value)}
                 className="w-full px-3 h-9 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 focus:border-[#d61353] transition"
               >
-                <option value="">Tous les services (Tricycle, etc.)</option>
+                <option value="">Tous les services</option>
                 {services.map((s) => (
                   <option key={s.id_service} value={s.id_service}>
                     {s.nom}
@@ -180,11 +180,11 @@ export default function RapportJournalierModal({
             </div>
           </div>
 
-          {/* Aperçu des chiffres de la journée */}
+          {/* Aperçu du décompte */}
           <div className="border border-gray-100 dark:border-gray-700 rounded-xl p-4 bg-gray-50/50 dark:bg-gray-700/20 space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-gray-700 dark:text-gray-200 uppercase tracking-wider">
-                Aperçu de la journée sélectionnée
+                Aperçu du décompte
               </span>
               {isLoadingPreview && (
                 <span className="flex items-center gap-1 text-xs text-gray-400">
@@ -193,53 +193,76 @@ export default function RapportJournalierModal({
               )}
             </div>
 
-            {previewData ? (
+            {previewData && (
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Paiement prévu : <b className="text-gray-700 dark:text-gray-200">{previewData.date_paiement_formatee}</b>
+                {" • "}Responsable Régie : <b className="text-gray-700 dark:text-gray-200">{responsable}</b>
+              </p>
+            )}
+
+            {previewData && (
               <div className="grid grid-cols-3 gap-3">
                 <div className="bg-white dark:bg-gray-800 p-3 rounded-lg border border-gray-100 dark:border-gray-700">
-                  <p className="text-[10px] font-semibold text-gray-400 uppercase">Campagnes</p>
-                  <p className="text-lg font-bold text-gray-900 dark:text-white">
-                    {previewData.totaux.nb_campagnes}
-                  </p>
+                  <p className="text-[10px] font-semibold text-gray-400 uppercase">Conducteurs</p>
+                  <p className="text-lg font-bold text-gray-900 dark:text-white">{previewData.totaux.nb_conducteurs}</p>
                 </div>
                 <div className="bg-white dark:bg-gray-800 p-3 rounded-lg border border-gray-100 dark:border-gray-700">
-                  <p className="text-[10px] font-semibold text-[#d61353] uppercase">Affichages ce jour</p>
-                  <p className="text-lg font-bold text-[#d61353]">
-                    +{previewData.totaux.total_fait_jour}
-                  </p>
+                  <p className="text-[10px] font-semibold text-gray-400 uppercase">À payer</p>
+                  <p className="text-lg font-bold text-gray-900 dark:text-white">{previewData.totaux.nb_a_payer}</p>
                 </div>
                 <div className="bg-white dark:bg-gray-800 p-3 rounded-lg border border-gray-100 dark:border-gray-700">
-                  <p className="text-[10px] font-semibold text-emerald-600 uppercase">Reste à faire</p>
-                  <p className="text-lg font-bold text-gray-900 dark:text-white">
-                    {previewData.totaux.total_reste}
-                  </p>
-                </div>
-              </div>
-            ) : null}
-
-            {previewData && previewData.campagnes.length > 0 && (
-              <div className="space-y-1.5 pt-2">
-                <p className="text-[11px] font-medium text-gray-500">Campagnes incluses dans le rapport :</p>
-                <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
-                  {previewData.campagnes.map((c) => (
-                    <div
-                      key={c.id_campagne}
-                      className="flex items-center justify-between text-xs py-1 px-2 rounded bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700"
-                    >
-                      <span className="font-medium text-gray-800 dark:text-gray-200 truncate max-w-[220px]">
-                        {c.nom_campagne}
-                      </span>
-                      <span className="text-gray-500 text-[11px]">
-                        Fait aujourd&apos;hui: <b className="text-[#d61353]">+{c.fait_jour}</b> • Reste: {c.reste_a_faire}
-                      </span>
-                    </div>
-                  ))}
+                  <p className="text-[10px] font-semibold text-[#d61353] uppercase">Total</p>
+                  <p className="text-sm font-bold text-[#d61353] leading-7">{formatMoney(previewData.totaux.total_a_payer)}</p>
                 </div>
               </div>
             )}
 
-            {previewData && previewData.campagnes.length === 0 && !isLoadingPreview && (
+            {previewData && previewData.totaux.nb_non_generes > 0 && (
+              <div className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-2.5">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-px" />
+                <span>
+                  {previewData.totaux.nb_non_generes} conducteur{previewData.totaux.nb_non_generes > 1 ? "s n'ont" : " n'a"} pas
+                  encore de paiement (vérification du matériel à faire) : non compté{previewData.totaux.nb_non_generes > 1 ? "s" : ""} dans
+                  le total.
+                </span>
+              </div>
+            )}
+
+            {lignes.length > 0 && (
+              <div className="max-h-56 overflow-y-auto space-y-1 pr-1">
+                {lignes.map(({ p, c }, i) => (
+                  <div
+                    key={`${c.id_campagne}-${p.id_prestataire}`}
+                    className="flex items-center justify-between gap-2 text-xs py-1.5 px-2 rounded bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-gray-800 dark:text-gray-200 truncate">
+                        {String(i + 1).padStart(2, "0")}. {p.nom?.toUpperCase()} {p.prenom}
+                      </p>
+                      <p className="text-[11px] text-gray-400 truncate">{c.nom_campagne}</p>
+                    </div>
+                    <div className="flex flex-col items-end shrink-0 gap-0.5">
+                      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${STATUTS[p.statut_decompte].classe}`}>
+                        {STATUTS[p.statut_decompte].libelle}
+                      </span>
+                      {p.statut_decompte === "A_PAYER" && (
+                        <span className="font-semibold text-gray-800 dark:text-gray-200">{formatMoney(p.montant_a_payer)}</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {previewData && previewData.totaux.total_a_payer > 0 && (
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 italic">
+                Arrêté à {formatMoney(previewData.totaux.total_a_payer)} ({montantEnLettres(previewData.totaux.total_a_payer)}).
+              </p>
+            )}
+
+            {previewData && lignes.length === 0 && !isLoadingPreview && (
               <p className="text-xs text-amber-600 dark:text-amber-400 py-2 text-center">
-                Aucune campagne active ou pose trouvée pour cette date.
+                Aucun conducteur affecté ce jour-là.
               </p>
             )}
           </div>
@@ -258,8 +281,8 @@ export default function RapportJournalierModal({
 
           <button
             type="button"
-            onClick={() => setShowCustomization(true)}
-            disabled={isDownloading || !previewData || previewData.campagnes.length === 0}
+            onClick={handleDownloadPDF}
+            disabled={isDownloading || isLoadingPreview || lignes.length === 0}
             className="px-5 h-9 bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 text-white text-xs font-semibold rounded-lg shadow-sm transition flex items-center gap-2 max-sm:h-11 max-sm:flex-1"
           >
             {isDownloading ? (
@@ -270,20 +293,12 @@ export default function RapportJournalierModal({
             ) : (
               <>
                 <Download className="w-4 h-4" />
-                Télécharger le rapport (PDF)
+                Télécharger le décompte (PDF)
               </>
             )}
           </button>
         </div>
       </div>
     </div>
-
-    {showCustomization && (
-      <ReportCustomizationModal
-        onCancel={() => setShowCustomization(false)}
-        onConfirm={handleDownloadPDF}
-      />
-    )}
-    </>
   );
 }
