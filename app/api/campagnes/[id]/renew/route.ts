@@ -4,7 +4,7 @@ import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { renewCampaign } from "@/lib/business/renewal";
 import { prisma } from "@/lib/prisma";
-import { genererPaiementSuperviseurCampagne, actualiserCumulSuperviseur } from "@/lib/business/paiementSuperviseur";
+import { genererPaiementSuperviseurCampagne, actualiserCumulSuperviseur, tarifJournalierEffectif } from "@/lib/business/paiementSuperviseur";
 import { z } from "zod";
 
 // Schéma de validation pour le renouvellement
@@ -54,17 +54,21 @@ export async function POST(
         const supId = result.nouvelle_campagne?.id_superviseur;
         if (supId) {
             try {
-                const serviceForTarif = await prisma.service.findUnique({
-                    where: { id_service: result.nouvelle_campagne.id_service },
-                    select: { tarif_journalier_superviseur: true }
-                });
+                const [serviceForTarif, superviseurForTarif] = await Promise.all([
+                    prisma.service.findUnique({
+                        where: { id_service: result.nouvelle_campagne.id_service },
+                        select: { tarif_journalier_superviseur: true }
+                    }),
+                    prisma.user.findUnique({ where: { id_user: supId }, select: { tarif_journalier: true } }),
+                ]);
                 await genererPaiementSuperviseurCampagne(
                     prisma,
                     result.nouvelle_campagne.id_campagne,
                     supId,
                     new Date(date_debut),
                     new Date(date_fin),
-                    serviceForTarif?.tarif_journalier_superviseur ?? 0
+                    // Tarif personnel du superviseur s'il en a un, sinon celui du service
+                    tarifJournalierEffectif(superviseurForTarif?.tarif_journalier, serviceForTarif?.tarif_journalier_superviseur)
                 );
                 // Montant au niveau des jours acquis (la période prévue reste sur le paiement)
                 await actualiserCumulSuperviseur(prisma, { idCampagne: result.nouvelle_campagne.id_campagne });

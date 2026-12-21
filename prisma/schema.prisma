@@ -20,6 +20,9 @@ model User {
   is_active                   Boolean                @default(true)
   // Compte utilisé par un agent IA : le serveur lui applique des restrictions en plus de son rôle
   est_agent_ia                Boolean                @default(false)
+  // Tarif journalier propre à un superviseur (FCFA). Vide : on applique le tarif journalier
+  // superviseur du service de la campagne. 0 est permis (superviseur non payé à la journée).
+  tarif_journalier            Float?
   created_at                  DateTime               @default(now())
   updated_at                  DateTime               @updatedAt
   appels                      Appel[]

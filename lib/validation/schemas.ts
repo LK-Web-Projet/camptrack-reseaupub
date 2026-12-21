@@ -59,6 +59,12 @@ export const changeOwnPasswordSchema = Joi.object({
   })
 })
 
+// Tarif journalier personnel d'un superviseur (FCFA) : null = tarif du service, 0 permis.
+const tarifJournalierSchema = Joi.number().min(0).allow(null).optional().messages({
+  'number.base': 'Le tarif journalier doit être un nombre',
+  'number.min': 'Le tarif journalier ne peut pas être négatif'
+})
+
 export const userCreateSchema = Joi.object({
   email: Joi.string().email().trim().lowercase().required().messages({
     'string.email': 'Email invalide',
@@ -80,7 +86,8 @@ export const userCreateSchema = Joi.object({
   role_id: Joi.string().trim().optional(),
   contact: Joi.string().trim().allow('').optional(),
   nom_utilisateur: Joi.string().trim().optional(),
-  est_agent_ia: Joi.boolean().optional()
+  est_agent_ia: Joi.boolean().optional(),
+  tarif_journalier: tarifJournalierSchema
 })
 
 export const userUpdateSchema = Joi.object({
@@ -98,7 +105,8 @@ export const userUpdateSchema = Joi.object({
   contact: Joi.string().trim().allow('').optional(),
   nom_utilisateur: Joi.string().trim().optional(),
   is_active: Joi.boolean().optional(),
-  est_agent_ia: Joi.boolean().optional()
+  est_agent_ia: Joi.boolean().optional(),
+  tarif_journalier: tarifJournalierSchema
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification'
 })

@@ -5,6 +5,60 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-21 — Tarif journalier personnel des superviseurs
+
+**Pourquoi :** tous les superviseurs d'un même service étaient payés au même tarif journalier (celui du
+service). L'utilisateur veut pouvoir fixer un tarif propre à une personne. Décisions de l'utilisateur :
+réservé aux superviseurs, un seul tarif par personne quel que soit le service, 0 permis, et **quand le
+champ est vide on applique le tarif du service** (comme avant).
+
+- **Migration `20261221150211_ajout_tarif_journalier_utilisateur`** : `users.tarif_journalier`, facultatif
+  (aucune donnée touchée, tout le monde reste au tarif du service).
+- **Règle unique** `tarifJournalierEffectif` (`lib/business/paiementSuperviseur.ts`) : tarif personnel s'il
+  existe (0 compris), sinon tarif du service. Utilisée à la création de campagne, au renouvellement et au
+  changement de superviseur.
+- **Changement de superviseur** : chacun est payé à son tarif (avant, le même tarif pour les deux). Après la
+  fin de campagne, le nouveau reprend la période de l'ancien à **son** tarif (avant : celui de l'ancien).
+- **Modification du tarif d'un utilisateur** (choix (a) de l'utilisateur) : ses paiements EN_ATTENTE
+  passent au nouveau tarif, ou au tarif du service de chaque campagne si le champ est vidé
+  (`appliquerTarifUtilisateurAuxPaiementsEnAttente`). Payés, partiels, annulés, facturés : jamais touchés.
+- **Tarif d'un service modifié** : ne touche plus les paiements des superviseurs qui ont leur propre tarif.
+- **Formulaires utilisateur** : champ « Tarif journalier (FCFA) » visible seulement pour un rôle de profil
+  superviseur (système ou personnalisé) ; le serveur l'efface pour tout autre rôle. Après modification, un
+  message indique combien de paiements en attente ont été recalculés.
+- Les paiements déjà créés gardent le tarif enregistré dessus.
+- Vérifié : types, ESLint, 211 tests `lib/business` (nouveaux cas : règle, changement de superviseur à
+  deux tarifs, report sur les paiements en attente). **Pas encore testé dans le navigateur.**
+
+---
+## 2026-12-21 — « Rapport du jour » remplacé par le décompte à payer
+
+**Pourquoi :** chaque soir, la Régie fait signer au comptable, à la contrôleuse et à la directrice un
+« Point des opérations terrain et décompte à payer » (conducteurs du jour, payés le lendemain). Il était
+rédigé à la main hors de CampTrack ; l'ancien rapport du jour (couverture, chiffres clés, photos) ne
+servait pas à ça. L'utilisateur a demandé de le remplacer entièrement par ce document.
+
+- **PDF** (`components/reports/RapportJournalierCampagnesPDF.tsx`), une page : en-tête (passage terrain,
+  paiement prévu le lendemain, responsable Régie = la personne connectée), 1. bilan par campagne et
+  modalité de règlement, 2. liste nominative (N°, nom, campagne, statut/échéance, montant) avec ligne
+  TOTAL, somme arrêtée en lettres, 3. cases de signature (nom de la directrice écrit en dur :
+  `NOM_DIRECTRICE`).
+- **Avancement = cumul** (avant + jour) : sur le papier signé du 15/12, la ligne TOTAL portait « 04/40 »
+  corrigé à la main en « 06/40 ».
+- **Montant** (`GET /api/rapports/journalier-campagnes`, réécrite) : conducteurs affectés le jour choisi
+  (affectations annulées et campagnes annulées exclues), paiement d'installation ou de renouvellement
+  non annulé, montant final moins ce qui est déjà versé. Paiement soldé → « Déjà payé », pas de paiement
+  (vérification du matériel pas faite) → « Paiement non généré » ; aucun des deux n'entre dans le total,
+  la fenêtre prévient.
+- **Montant en lettres** : `lib/utils/montantEnLettres.ts` + tests (orthographe traditionnelle,
+  « quatre-vingts », « deux cents millions », « un million de francs CFA »).
+- **Fenêtre** (`RapportJournalierModal.tsx`) : aperçu des conducteurs et du total, téléchargement direct
+  `decompte-a-payer-AAAA-MM-JJ.pdf` (plus d'étape de personnalisation couverture/couleur). La fonction
+  de préchargement des photos de l'ancien rapport est supprimée.
+- Vérifié : types, ESLint, tests, PDF d'essai rendu avec les données du papier du 15/12. **Pas encore
+  testé dans le navigateur sur de vraies données.**
+
+---
 ## 2026-12-17 — Paiements tiers pour les superviseurs
 
 **Pourquoi :** les prestataires avaient déjà des paiements tiers (frais, prime… à montant libre), pas
