@@ -86,14 +86,19 @@ const S = StyleSheet.create({
 
   // Page "Résumé de l'activité" dédiée (pas une carte greffée en bas de la page stats) :
   // vraiment centrée horizontalement ET verticalement, comme une page à part entière. Le texte est
-  // borné en longueur (voir `truncateResume`) précisément pour que ce centrage reste toujours sûr —
+  // centré seulement s'il est court (voir `RESUME_MAX_CENTRE`) précisément pour que ce centrage reste sûr —
   // un bloc centré de longueur non bornée est ce qui causait les pages blanches en série
   // (voir HISTORIQUE.md).
   resumeBody:     { flex: 1, paddingHorizontal: 70, paddingVertical: 40, justifyContent: "center", alignItems: "center" },
   resumeIconWrap: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", marginBottom: 20 },
   resumeLabel:    { fontFamily: F.bold, fontSize: 11, textTransform: "uppercase", letterSpacing: 1.4, marginBottom: 18, textAlign: "center" },
   resumeText:     { fontSize: 13, color: C.ink, lineHeight: 1.75, textAlign: "center", maxWidth: 480 },
-  resumeTruncNote:{ fontSize: 8, color: C.gray400, fontFamily: F.obl, marginTop: 20, textAlign: "center" },
+  // Variante "long" : au-delà de RESUME_MAX_CENTRE caractères, le résumé n'est plus centré mais aligné
+  // en haut et coule librement sur plusieurs pages (jamais tronqué, jamais de page blanche). Le
+  // paddingBottom de la page réserve la place du pied de page (absolu) sur chaque page de continuation.
+  resumeLongPage: { paddingBottom: 44 },
+  resumeLongHead: { alignItems: "center", paddingHorizontal: 70, paddingTop: 14 },
+  resumeLongText: { fontSize: 11, color: C.ink, lineHeight: 1.7, textAlign: "justify", paddingHorizontal: 70, paddingTop: 4 },
 
   photosPageBody: { flex: 1, paddingHorizontal: 40, paddingTop: 14, paddingBottom: 30, justifyContent: "center" },
   lieuTitle:    { fontFamily: F.bold, fontSize: 12, color: C.ink, textAlign: "center", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10, maxLines: 2, textOverflow: "ellipsis" },
@@ -145,15 +150,9 @@ export interface RapportFinalData {
 const fmt = (d: string) => { try { return format(new Date(d), "dd MMMM yyyy", { locale: fr }) } catch { return d } }
 const fmtShort = (d: string) => { try { return format(new Date(d), "dd/MM/yyyy") } catch { return d } }
 const tint = (hex: string, alpha: number) => { const [r, g, b] = hexToRgb(hex); return `rgba(${r}, ${g}, ${b}, ${alpha})` }
-// Borne la longueur du résumé affiché sur sa page dédiée (centrée sur les deux axes) : un bloc
-// centré doit tenir sur une seule page pour rester sûr, voir le commentaire sur `resumeBody`.
-function truncateResume(texte: string, max = 600): { texte: string; tronque: boolean } {
-  const propre = texte.trim()
-  if (propre.length <= max) return { texte: propre, tronque: false }
-  const coupe = propre.slice(0, max)
-  const dernierEspace = coupe.lastIndexOf(" ")
-  return { texte: `${coupe.slice(0, dernierEspace > 0 ? dernierEspace : max)}…`, tronque: true }
-}
+// Longueur max d'un résumé affiché centré sur les deux axes : un bloc centré doit tenir sur une
+// seule page pour rester sûr (voir le commentaire sur `resumeBody`). Au-delà, mise en page "longue".
+const RESUME_MAX_CENTRE = 600
 
 function formatValeurChamp(champ: RapportFinalChamp): string {
   const { valeur, type_champ, unite } = champ
@@ -420,10 +419,10 @@ const JourStatsPage = ({
   )
 }
 
-// ── 3a-bis. Page "Résumé de l'activité" du jour (dédiée, vraiment centrée) ────
-// Sur sa propre page (pas une carte greffée en bas de la page stats), donc peut être centrée sur
-// les deux axes (justifyContent + alignItems "center") sans risque : le texte est borné en
-// longueur par `truncateResume` pour garantir qu'il tient toujours sur cette seule page.
+// ── 3a-bis. Page "Résumé de l'activité" du jour (dédiée, s'adapte à la longueur) ────
+// Résumé court (≤ RESUME_MAX_CENTRE) : page centrée sur les deux axes, sans risque car il tient
+// forcément sur une page. Résumé long : même en-tête de section mais texte aligné en haut, qui coule
+// sur autant de pages que nécessaire — le texte complet est toujours affiché, jamais tronqué.
 const JourResumePage = ({
   jour, jourIndex, accentColor, footerLabel,
 }: {
@@ -434,21 +433,37 @@ const JourResumePage = ({
 }) => {
   if (!jour.commentaire) return null
   const color = accentColor || C.red
-  const { texte, tronque } = truncateResume(jour.commentaire)
+  const texte = jour.commentaire.trim()
+  if (!texte) return null
+  const titre = (
+    <>
+      <View style={[S.resumeIconWrap, { backgroundColor: tint(color, 0.12) }]}>
+        <IconNote color={color} />
+      </View>
+      <Text style={[S.resumeLabel, { color }]}>{`Résumé de l'activité — Jour ${jourIndex}`}</Text>
+    </>
+  )
+
+  if (texte.length <= RESUME_MAX_CENTRE) {
+    return (
+      <Page size="A4" orientation="landscape" style={S.page}>
+        <Header title="RAPPORT JOURNALIER" />
+        <View style={S.resumeBody}>
+          {titre}
+          <Text style={S.resumeText}>{texte}</Text>
+        </View>
+        <Footer label={footerLabel} />
+      </Page>
+    )
+  }
 
   return (
-    <Page size="A4" orientation="landscape" style={S.page}>
+    <Page size="A4" orientation="landscape" style={[S.page, S.resumeLongPage]}>
       <Header title="RAPPORT JOURNALIER" />
-      <View style={S.resumeBody}>
-        <View style={[S.resumeIconWrap, { backgroundColor: tint(color, 0.12) }]}>
-          <IconNote color={color} />
-        </View>
-        <Text style={[S.resumeLabel, { color }]}>{`Résumé de l'activité — Jour ${jourIndex}`}</Text>
-        <Text style={S.resumeText}>{texte}</Text>
-        {tronque && (
-          <Text style={S.resumeTruncNote}>Résumé tronqué pour tenir sur la page — texte complet dans l&apos;application.</Text>
-        )}
-      </View>
+      {/* Espace sous l'en-tête répété sur chaque page de continuation (sinon le texte le colle). */}
+      <View fixed style={{ height: 16 }} />
+      <View style={S.resumeLongHead} wrap={false}>{titre}</View>
+      <Text style={S.resumeLongText}>{texte}</Text>
       <Footer label={footerLabel} />
     </Page>
   )

@@ -5,6 +5,25 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-22 — Résumé de l'activité affiché en entier dans les rapports PDF
+
+**Pourquoi :** le client doit voir tout le commentaire saisi dans le rapport journalier (campagnes
+sans véhicule), mais la page « Résumé de l'activité — Jour N » le coupait à 600 caractères
+(`truncateResume`) avec la mention « Résumé tronqué… ». Cette limite existait parce que la page centre
+le texte sur les deux axes, et un bloc centré plus haut qu'une page produit des pages blanches en série
+avec react-pdf (voir les entrées du 2026-08-05).
+
+**Ce qui a changé** (`components/rapports-journaliers/RapportFinalPDF.tsx`, `JourResumePage`, utilisé
+par le rapport global et le rapport d'un seul jour) :
+- Commentaire de 600 caractères ou moins (`RESUME_MAX_CENTRE`) : page centrée, inchangée.
+- Commentaire plus long : même en-tête de section (icône + titre), mais texte aligné en haut, justifié,
+  police 11 au lieu de 13, qui continue sur autant de pages que nécessaire. En-tête et pied de page se
+  répètent ; `paddingBottom` sur la page réserve la place du pied de page (absolu), et un espace `fixed`
+  sous l'en-tête évite que le texte le colle sur les pages de suite.
+- `truncateResume` et la mention « tronqué » supprimées : plus aucune coupure.
+- Vérifié en générant un PDF avec un commentaire de 8 590 caractères : affiché en entier sur 3 pages,
+  aucune page blanche.
+
 ## 2026-12-21 — Tarif journalier personnel des superviseurs
 
 **Pourquoi :** tous les superviseurs d'un même service étaient payés au même tarif journalier (celui du
