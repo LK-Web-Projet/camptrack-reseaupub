@@ -10,6 +10,7 @@ import { genererNumeroMere, creerAvecNumeroUnique } from "@/lib/business/numeroC
 import { genererPaiementSuperviseurCampagne, actualiserCumulSuperviseur, tarifJournalierEffectif } from "@/lib/business/paiementSuperviseur";
 import { filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
 import { statutSelonDates } from "@/lib/business/statutCampagne";
+import { cleCoherente } from "@/lib/business/propositionsProforma";
 
 // GET /api/campagnes - Lister toutes les campagnes
 export async function GET(request: NextRequest) {
@@ -64,6 +65,8 @@ export async function GET(request: NextRequest) {
           quantite_service: true,
           nbr_prestataire: true,
           type_campagne: true,
+          duree_prevue: true,
+          unite_duree: true,
           date_debut: true,
           date_fin: true,
           status: true,
@@ -164,8 +167,13 @@ export async function POST(request: NextRequest) {
       date_fin,
       id_superviseur,
       id_proforma,
-      image_couverture
+      image_couverture,
+      duree_prevue,
+      unite_duree,
+      cle_integration
     } = validation.data;
+    // Durée gardée seulement complète (nombre et unité).
+    const duree = duree_prevue && unite_duree ? { duree_prevue, unite_duree } : { duree_prevue: null, unite_duree: null };
 
     // Vérifier que le client existe
     const client = await prisma.client.findUnique({
@@ -211,6 +219,18 @@ export async function POST(request: NextRequest) {
       await getProforma(id_proforma);
     }
 
+    // Campagne proposée par Proforma : sa clé est gardée (Proforma ne la recréera pas), sauf si elle ne
+    // correspond plus à la proforma et au service choisis. Déjà créée ou en attente : refus.
+    const cle = cleCoherente(cle_integration, id_proforma, id_service) ? cle_integration : null;
+    if (cle) {
+      const [dejaCreee, enAttente] = await Promise.all([
+        prisma.campagne.findUnique({ where: { cle_integration: cle }, select: { numero_campagne: true } }),
+        prisma.campagneAPlanifier.findUnique({ where: { cle_integration: cle }, select: { id_a_planifier: true } }),
+      ]);
+      if (dejaCreee) throw new AppError(`Cette campagne de la proforma existe déjà (${dejaCreee.numero_campagne ?? "sans numéro"}).`, 409);
+      if (enAttente) throw new AppError("Cette campagne de la proforma attend déjà d'être planifiée : planifiez-la depuis « À planifier ».", 409);
+    }
+
     // Créer la campagne (transaction + retry pour limiter le risque de course sur la séquence du numéro)
     const campagne = await creerAvecNumeroUnique(() => prisma.$transaction(async (tx) => {
       const numero_campagne = await genererNumeroMere(tx, new Date());
@@ -223,6 +243,7 @@ export async function POST(request: NextRequest) {
           id_gestionnaire: authCheck.user.id_user,
           id_superviseur: id_superviseur || null,
           id_proforma: id_proforma || null,
+          cle_integration: cle,
           image_couverture: image_couverture || null,
           numero_campagne,
           nom_campagne,
@@ -231,6 +252,7 @@ export async function POST(request: NextRequest) {
           quantite_service: quantite_service || null,
           nbr_prestataire: nbr_prestataire || null,
           type_campagne: type_campagne || null,
+          ...duree,
           date_debut: new Date(date_debut),
           date_fin: new Date(date_fin),
           // Statut déduit des dates (le choix manuel du formulaire n'est plus utilisé)
@@ -244,6 +266,8 @@ export async function POST(request: NextRequest) {
           quantite_service: true,
           nbr_prestataire: true,
           type_campagne: true,
+          duree_prevue: true,
+          unite_duree: true,
           date_debut: true,
           date_fin: true,
           status: true,

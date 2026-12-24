@@ -5,6 +5,50 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-24 — Nouvelle campagne : service, durée, quantité et prestataires repris de la proforma
+
+**Pourquoi :** choisir la proforma doit pré-remplir tout ce qui peut l'être, comme la fenêtre de validation de Proforma. Quand la proforma prévoit plusieurs campagnes (un service avec deux durées, ou plusieurs services), l'utilisateur choisit laquelle créer.
+
+**Quoi :**
+- Proforma envoie, avec chaque proforma de la liste, ses `campagnesProposees` : une par service et par durée, avec nom, quantité, prestataires, type, durée, dates et la clé de son envoi automatique.
+- `lib/business/propositionsProforma.ts` (nouveau) :
+  - `marquerPropositionsExistantes` marque celles déjà créées (avec leur numéro) ou déjà « À planifier » ;
+  - `cleCoherente` vérifie qu'une clé correspond bien à la proforma et au service.
+- `GET /api/proformas` : renvoie ces marques.
+- Fenêtre « Nouvelle campagne » (`components/campagnes/AddCampagne.tsx`) :
+  - la proforma est maintenant en tête du formulaire (à choisir en premier) ;
+  - une seule campagne proposée : service, nom, type, quantité, prestataires, durée et dates se remplissent ;
+  - plusieurs : liste « Cette proforma prévoit N campagnes : laquelle créer ? ». Celles qui existent déjà sont grisées (« déjà créée (numéro) » ou « déjà dans « À planifier » »). S'il n'en reste qu'une libre, elle est prise d'office ;
+  - un champ changé à la main n'est jamais écrasé ;
+  - le client reste repris comme avant.
+- `POST /api/campagnes` + `campagneCreateSchema` : `cle_integration` facultative.
+  - La clé est gardée si elle correspond à la proforma et au service choisis : un envoi automatique de Proforma pour cette campagne la met à jour au lieu d'en créer une seconde.
+  - Campagne déjà créée ou en attente « À planifier » : refus 409 avec un message clair.
+- Tests : `lib/business/propositionsProforma.test.ts` (3 tests), `lib/validation/campagneSchemas.test.ts` (+1 test).
+- Pas de migration.
+
+**Remarques :**
+- Proforma doit être mis à jour pour que les campagnes proposées arrivent. Sinon, l'ancien comportement reste : nom et service seul repris.
+- Le lieu et le superviseur restent à choisir dans CampTrack.
+
+---
+## 2026-12-24 — Nouvelle campagne : champ « Durée prévue » (jours, semaines, mois)
+
+**Pourquoi :** la durée prévue existait sur les campagnes envoyées par Proforma et dans « Modifier », mais pas à l'ajout d'une campagne dans CampTrack.
+
+**Quoi :**
+- Fenêtre « Nouvelle campagne » (`components/campagnes/AddCampagne.tsx`) : champ « Durée prévue » (nombre + « Sans durée » / jours / semaines / mois).
+  - Semaines et mois : la fin se calcule depuis le début (même règle que « Planifier » : `finSelonDuree`) tant qu'on ne l'a pas changée à la main.
+  - Jours : nombre de jours de déploiement, pas forcément à la suite ; la fin se saisit à la main.
+- `POST /api/campagnes` et `campagneCreateSchema` : `duree_prevue` (1 à 1000) et `unite_duree`, gardés seulement si les deux sont donnés. La liste (`GET /api/campagnes`) les renvoie aussi.
+- Tests : `lib/validation/campagneSchemas.test.ts` (3 tests).
+- Pas de migration : les colonnes existent depuis `20261224100757_campagnes_depuis_proforma`.
+
+**Remarques :**
+- Après la fusion de `develop` (champ `tarif_journalier`), il faut relancer `pnpm exec prisma generate` en local, sinon la vérification des types échoue.
+- `components/paiements/TransactionModal.test.tsx` échoue parfois sur son temps limite de 5 secondes ; relancé, il passe.
+
+---
 ## 2026-12-24 — Nouvelle campagne : le client se remplit depuis la proforma choisie
 
 **Pourquoi :** Proforma est la source des clients. À la création d'une campagne, choisir la proforma doit suffire : le client vient d'elle, sans le chercher ni le ressaisir dans CampTrack. On évite ainsi les doublons de fiches.
