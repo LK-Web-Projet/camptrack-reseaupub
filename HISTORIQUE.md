@@ -5,6 +5,23 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-24 — Nouvelle campagne : champ « Durée prévue » (jours, semaines, mois)
+
+**Pourquoi :** la durée prévue existait sur les campagnes envoyées par Proforma et dans « Modifier », mais pas à l'ajout d'une campagne dans CampTrack.
+
+**Quoi :**
+- Fenêtre « Nouvelle campagne » (`components/campagnes/AddCampagne.tsx`) : champ « Durée prévue » (nombre + « Sans durée » / jours / semaines / mois).
+  - Semaines et mois : la fin se calcule depuis le début (même règle que « Planifier » : `finSelonDuree`) tant qu'on ne l'a pas changée à la main.
+  - Jours : nombre de jours de déploiement, pas forcément à la suite ; la fin se saisit à la main.
+- `POST /api/campagnes` et `campagneCreateSchema` : `duree_prevue` (1 à 1000) et `unite_duree`, gardés seulement si les deux sont donnés. La liste (`GET /api/campagnes`) les renvoie aussi.
+- Tests : `lib/validation/campagneSchemas.test.ts` (3 tests).
+- Pas de migration : les colonnes existent depuis `20261224100757_campagnes_depuis_proforma`.
+
+**Remarques :**
+- Après la fusion de `develop` (champ `tarif_journalier`), il faut relancer `pnpm exec prisma generate` en local, sinon la vérification des types échoue.
+- `components/paiements/TransactionModal.test.tsx` échoue parfois sur son temps limite de 5 secondes ; relancé, il passe.
+
+---
 ## 2026-12-24 — Nouvelle campagne : le client se remplit depuis la proforma choisie
 
 **Pourquoi :** Proforma est la source des clients. À la création d'une campagne, choisir la proforma doit suffire : le client vient d'elle, sans le chercher ni le ressaisir dans CampTrack. On évite ainsi les doublons de fiches.

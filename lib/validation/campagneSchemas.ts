@@ -40,7 +40,10 @@ export const campagneCreateSchema = Joi.object({
     'any.required': 'Proforma requise : impossible de créer une campagne sans proforma liée',
     'string.empty': 'Proforma requise : impossible de créer une campagne sans proforma liée'
   }),
-  image_couverture: Joi.string().uri().optional().allow('', null)
+  image_couverture: Joi.string().uri().optional().allow('', null),
+  // Durée prévue : JOUR = nombre de jours de déploiement (pas forcément à la suite), SEMAINE, MOIS.
+  duree_prevue: Joi.number().integer().min(1).max(1000).optional().allow(null),
+  unite_duree: Joi.string().valid('JOUR', 'SEMAINE', 'MOIS').optional().allow(null)
 })
 
 export const campagneUpdateSchema = Joi.object({

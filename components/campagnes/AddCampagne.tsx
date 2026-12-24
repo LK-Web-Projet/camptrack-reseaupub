@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useFormik } from "formik"
 import * as Yup from "yup"
 import JoursSuperviseur from "./JoursSuperviseur"
-import { depuisSaisieBenin } from "@/lib/utils/dateHeureBenin"
+import { depuisSaisieBenin, versSaisieBenin } from "@/lib/utils/dateHeureBenin"
+import { finSelonDuree, libelleDuree, UNITES_DUREE, type UniteDuree } from "@/lib/business/campagnesProformaRegles"
 import { statutSelonDates, LIBELLE_STATUT_CAMPAGNE } from "@/lib/business/statutCampagne"
 import { PlusCircle, X, Megaphone, UserCheck, Loader2 } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
@@ -162,6 +163,19 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
     }
   }
 
+  // Fin calculée depuis le début et la durée (semaines, mois), tant qu'on ne l'a pas changée à la main.
+  const finAuto = useRef("")
+  const majFinAuto = (debut: string, duree: string, unite: string) => {
+    const iso = depuisSaisieBenin(debut)
+    const fin = iso && duree ? finSelonDuree(new Date(iso), parseInt(duree), (unite || null) as UniteDuree | null) : null
+    const actuelle = formik.values.date_fin
+    if (fin && (!actuelle || actuelle === finAuto.current)) {
+      const saisie = versSaisieBenin(fin)
+      formik.setFieldValue("date_fin", saisie)
+      finAuto.current = saisie
+    }
+  }
+
   const handleClientAdded = (newClient: Client) => {
     fetchOptions()
     formik.setFieldValue("id_client", newClient.id_client)
@@ -172,7 +186,7 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
     initialValues: {
       nom_campagne: "", type_campagne: "", description: "", objectif: "",
       date_debut: "", date_fin: "", id_client: "", id_lieu: "", id_service: "", id_superviseur: "",
-      id_proforma: "", quantite_service: "", nbr_prestataire: "",
+      id_proforma: "", quantite_service: "", nbr_prestataire: "", duree_prevue: "", unite_duree: "",
     },
     validationSchema: Yup.object({
       nom_campagne: Yup.string().required("Champ obligatoire"),
@@ -202,6 +216,8 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
             date_fin: depuisSaisieBenin(values.date_fin),
             quantite_service: values.quantite_service ? parseInt(values.quantite_service) : null,
             nbr_prestataire: values.nbr_prestataire ? parseInt(values.nbr_prestataire) : null,
+            duree_prevue: values.duree_prevue && values.unite_duree ? parseInt(values.duree_prevue) : null,
+            unite_duree: values.duree_prevue && values.unite_duree ? values.unite_duree : null,
           }),
         })
         if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b?.error || `Erreur ${res.status}`) }
@@ -430,13 +446,54 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className={labelCls}>Début (date et heure) *</label>
-                    <input type="datetime-local" name="date_debut" value={formik.values.date_debut} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                    <input type="datetime-local" name="date_debut" value={formik.values.date_debut} onChange={e => { formik.handleChange(e); majFinAuto(e.target.value, formik.values.duree_prevue, formik.values.unite_duree) }} onBlur={formik.handleBlur} className={inputCls} />
                     {formik.touched.date_debut && formik.errors.date_debut && <p className={errCls}>{formik.errors.date_debut}</p>}
                   </div>
                   <div>
                     <label className={labelCls}>Fin (date et heure) *</label>
                     <input type="datetime-local" name="date_fin" value={formik.values.date_fin} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
                     {formik.touched.date_fin && formik.errors.date_fin && <p className={errCls}>{formik.errors.date_fin}</p>}
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className={labelCls}>Durée prévue</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="number" min={1} max={1000} inputMode="numeric" name="duree_prevue" placeholder="—"
+                        value={formik.values.duree_prevue}
+                        onChange={e => {
+                          formik.handleChange(e)
+                          const unite = formik.values.unite_duree || (e.target.value ? "MOIS" : "")
+                          if (unite !== formik.values.unite_duree) formik.setFieldValue("unite_duree", unite)
+                          majFinAuto(formik.values.date_debut, e.target.value, unite)
+                        }}
+                        className={`${inputCls} w-24`}
+                        aria-label="Durée prévue"
+                      />
+                      <Select
+                        value={formik.values.unite_duree || "AUCUNE"}
+                        onValueChange={v => {
+                          const unite = v === "AUCUNE" ? "" : v
+                          formik.setFieldValue("unite_duree", unite)
+                          if (!unite) formik.setFieldValue("duree_prevue", "")
+                          majFinAuto(formik.values.date_debut, unite ? formik.values.duree_prevue || "1" : "", unite)
+                          if (unite && !formik.values.duree_prevue) formik.setFieldValue("duree_prevue", "1")
+                        }}
+                      >
+                        <SelectTrigger className="flex-1 h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700" aria-label="Unité de durée"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="AUCUNE">Sans durée</SelectItem>
+                          {UNITES_DUREE.map(u => <SelectItem key={u} value={u}>{u === "JOUR" ? "jour(s)" : u === "SEMAINE" ? "semaine(s)" : "mois"}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {formik.values.unite_duree === "JOUR" && formik.values.duree_prevue && (
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        {libelleDuree(parseInt(formik.values.duree_prevue), "JOUR")} de déploiement, pas forcément à la suite : la fin se saisit à la main.
+                      </p>
+                    )}
+                    {(formik.values.unite_duree === "SEMAINE" || formik.values.unite_duree === "MOIS") && formik.values.duree_prevue && (
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">La fin se calcule avec la durée à partir du début ; elle reste modifiable.</p>
+                    )}
                   </div>
                   <JoursSuperviseur debut={formik.values.date_debut} fin={formik.values.date_fin} />
                 </div>

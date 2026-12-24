@@ -64,6 +64,8 @@ export async function GET(request: NextRequest) {
           quantite_service: true,
           nbr_prestataire: true,
           type_campagne: true,
+          duree_prevue: true,
+          unite_duree: true,
           date_debut: true,
           date_fin: true,
           status: true,
@@ -164,8 +166,12 @@ export async function POST(request: NextRequest) {
       date_fin,
       id_superviseur,
       id_proforma,
-      image_couverture
+      image_couverture,
+      duree_prevue,
+      unite_duree
     } = validation.data;
+    // Durée gardée seulement complète (nombre et unité).
+    const duree = duree_prevue && unite_duree ? { duree_prevue, unite_duree } : { duree_prevue: null, unite_duree: null };
 
     // Vérifier que le client existe
     const client = await prisma.client.findUnique({
@@ -231,6 +237,7 @@ export async function POST(request: NextRequest) {
           quantite_service: quantite_service || null,
           nbr_prestataire: nbr_prestataire || null,
           type_campagne: type_campagne || null,
+          ...duree,
           date_debut: new Date(date_debut),
           date_fin: new Date(date_fin),
           // Statut déduit des dates (le choix manuel du formulaire n'est plus utilisé)
@@ -244,6 +251,8 @@ export async function POST(request: NextRequest) {
           quantite_service: true,
           nbr_prestataire: true,
           type_campagne: true,
+          duree_prevue: true,
+          unite_duree: true,
           date_debut: true,
           date_fin: true,
           status: true,
