@@ -25,3 +25,16 @@ describe('campagneCreateSchema — durée prévue', () => {
     expect(validateData(campagneCreateSchema, { ...base, duree_prevue: 0, unite_duree: 'MOIS' }).success).toBe(false);
   });
 });
+
+// Campagne proposée par Proforma : sa clé est envoyée avec la création (facultative).
+describe('campagneCreateSchema — clé de la campagne proposée', () => {
+  const base = {
+    id_client: 'c1', id_lieu: 'l1', id_service: 's1', nom_campagne: 'Campagne test', id_proforma: 'pf1',
+    date_debut: '2027-01-10T07:00:00.000Z', date_fin: '2027-02-10T07:00:00.000Z',
+  };
+  it('accepte une clé, une clé vide ou aucune', () => {
+    for (const cle_integration of ['pf1:s1:1-MOIS', '', null, undefined]) {
+      expect(validateData(campagneCreateSchema, { ...base, cle_integration }).success).toBe(true);
+    }
+  });
+});
