@@ -5,49 +5,85 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
-## 2026-12-22 — Résumé de l'activité affiché en entier dans les rapports PDF
+## 2026-12-24 — Nouvelle campagne : le client se remplit depuis la proforma choisie
 
-**Pourquoi :** le client doit voir tout le commentaire saisi dans le rapport journalier (campagnes
-sans véhicule), mais la page « Résumé de l'activité — Jour N » le coupait à 600 caractères
-(`truncateResume`) avec la mention « Résumé tronqué… ». Cette limite existait parce que la page centre
-le texte sur les deux axes, et un bloc centré plus haut qu'une page produit des pages blanches en série
-avec react-pdf (voir les entrées du 2026-08-05).
+**Pourquoi :** Proforma est la source des clients. À la création d'une campagne, choisir la proforma doit suffire : le client vient d'elle, sans le chercher ni le ressaisir dans CampTrack. On évite ainsi les doublons de fiches.
 
-**Ce qui a changé** (`components/rapports-journaliers/RapportFinalPDF.tsx`, `JourResumePage`, utilisé
-par le rapport global et le rapport d'un seul jour) :
-- Commentaire de 600 caractères ou moins (`RESUME_MAX_CENTRE`) : page centrée, inchangée.
-- Commentaire plus long : même en-tête de section (icône + titre), mais texte aligné en haut, justifié,
-  police 11 au lieu de 13, qui continue sur autant de pages que nécessaire. En-tête et pied de page se
-  répètent ; `paddingBottom` sur la page réserve la place du pied de page (absolu), et un espace `fixed`
-  sous l'en-tête évite que le texte le colle sur les pages de suite.
-- `truncateResume` et la mention « tronqué » supprimées : plus aucune coupure.
-- Vérifié en générant un PDF avec un commentaire de 8 590 caractères : affiché en entier sur 3 pages,
-  aucune page blanche.
+**Quoi :**
+- Fenêtre « Nouvelle campagne » (`components/campagnes/AddCampagne.tsx`) : en choisissant la proforma, le client est cherché.
+  - Fiche déjà reliée à ce client Proforma : elle est sélectionnée.
+  - Fiches non reliées qui lui ressemblent (même e-mail, ou nom d'entreprise proche) : « Est-ce l'une de ces fiches CampTrack ? ». « Oui » relie la fiche choisie, son nom d'entreprise suit Proforma. « Non, aucune » crée la fiche depuis Proforma et l'associe.
+  - Aucune fiche ressemblante : la fiche est créée depuis Proforma (type externe, e-mail repris s'il est libre) et associée.
+  - Le client reste modifiable à la main. Les fiches sans nom ni prénom s'affichent par leur nom d'entreprise.
+- Entrée `POST /api/clients/depuis-proforma` (actions `CHERCHER`, `RELIER`, `CREER`), avec le droit « Créer une campagne ».
+- Logique dans `lib/business/clientsProforma.ts`. La création y est partagée avec la réception des campagnes envoyées par Proforma (`trouverOuCreerClientProforma`). Tests : `lib/business/clientsProforma.test.ts` (8 tests).
+- Branche `feature/campagnes-depuis-proforma` supprimée (sur le poste et sur GitHub) : son contenu était déjà dans `fix/review_code`.
 
-## 2026-12-21 — Tarif journalier personnel des superviseurs
+**À tester :**
+- Nouvelle campagne avec une proforma dont le client est déjà relié, avec un client ressemblant (oui / non), puis avec un client inconnu.
+- Pas de migration.
 
-**Pourquoi :** tous les superviseurs d'un même service étaient payés au même tarif journalier (celui du
-service). L'utilisateur veut pouvoir fixer un tarif propre à une personne. Décisions de l'utilisateur :
-réservé aux superviseurs, un seul tarif par personne quel que soit le service, 0 permis, et **quand le
-champ est vide on applique le tarif du service** (comme avant).
+---
+## 2026-12-24 — Recherche de campagnes pour « Joindre » depuis Proforma (même branche)
 
-- **Migration `20261221150211_ajout_tarif_journalier_utilisateur`** : `users.tarif_journalier`, facultatif
-  (aucune donnée touchée, tout le monde reste au tarif du service).
-- **Règle unique** `tarifJournalierEffectif` (`lib/business/paiementSuperviseur.ts`) : tarif personnel s'il
-  existe (0 compris), sinon tarif du service. Utilisée à la création de campagne, au renouvellement et au
-  changement de superviseur.
-- **Changement de superviseur** : chacun est payé à son tarif (avant, le même tarif pour les deux). Après la
-  fin de campagne, le nouveau reprend la période de l'ancien à **son** tarif (avant : celui de l'ancien).
-- **Modification du tarif d'un utilisateur** (choix (a) de l'utilisateur) : ses paiements EN_ATTENTE
-  passent au nouveau tarif, ou au tarif du service de chaque campagne si le champ est vidé
-  (`appliquerTarifUtilisateurAuxPaiementsEnAttente`). Payés, partiels, annulés, facturés : jamais touchés.
-- **Tarif d'un service modifié** : ne touche plus les paiements des superviseurs qui ont leur propre tarif.
-- **Formulaires utilisateur** : champ « Tarif journalier (FCFA) » visible seulement pour un rôle de profil
-  superviseur (système ou personnalisé) ; le serveur l'efface pour tout autre rôle. Après modification, un
-  message indique combien de paiements en attente ont été recalculés.
-- Les paiements déjà créés gardent le tarif enregistré dessus.
-- Vérifié : types, ESLint, 211 tests `lib/business` (nouveaux cas : règle, changement de superviseur à
-  deux tarifs, report sur les paiements en attente). **Pas encore testé dans le navigateur.**
+**Pourquoi :** depuis une proforma déjà validée, on peut joindre une campagne CampTrack existante. Proforma ne trouvait que les campagnes d’un client déjà relié ; or la plupart des anciennes fiches clients ne le sont pas encore.
+
+**Quoi :** `GET /api/integration/campagnes?recherche=texte` renvoie les campagnes non annulées dont le numéro ou le nom contient le texte (2 caractères au moins, 20 résultats au plus). Deux tests ajoutés ; contrat mis à jour dans `docs/INTEGRATION_CAMPAGNES_PROFORMA.md`. Pas de migration.
+
+---
+## 2026-12-24 — Campagnes envoyées par Proforma (branche `feature/campagnes-depuis-proforma`)
+
+**Pourquoi :** une proforma validée doit créer ses campagnes dans CampTrack sans ressaisie : une par service et par durée. Les clients viennent désormais de Proforma. Plan d'ensemble côté Proforma : `docs/plan-campagnes-camptrack.md`.
+
+**Décisions (23/12/2026) :**
+- Sans date, la campagne attend « à planifier ».
+- Lieu « À définir » et gestionnaire choisis dans CampTrack après l'arrivée.
+- Durée :
+  - en jours = nombre de jours de déploiement, pas forcément à la suite : aucune fin calculée ;
+  - en semaines et en mois : la fin se déduit du début.
+- Type (masse ou proximité) obligatoire.
+
+**Base (migration `20261224100757_campagnes_depuis_proforma`, rien de supprimé) :**
+- `clients.id_client_proforma` (unique) ;
+- `campagnes` : `id_gestionnaire` devient facultatif (suppression d'un compte toujours bloquée), `duree_prevue` + `unite_duree`, `cle_integration` (unique, anti-doublon) ;
+- table `campagnes_a_planifier` ;
+- enum `UniteDureeCampagne` ;
+- notifications `CAMPAGNE_A_PLANIFIER`, `CAMPAGNE_PROFORMA_MODIFIEE` ;
+- lieu fixe `lieu_a_definir` (« À définir »).
+
+**Code :**
+- `lib/business/campagnesProformaRegles.ts` (sans base) : fin selon la durée (heure du Bénin, 31/01 + 1 mois = fin février), schéma de l'envoi, ce qui peut encore changer.
+- `lib/business/campagnesProforma.ts` :
+  - réception (crée, met à planifier, ou met à jour selon la même clé ; jamais les dates, le lieu ni le gestionnaire) ;
+  - annulation (seulement une campagne « Planifiée » sans prestataire, sinon notification) ;
+  - « Planifier » ;
+  - « Joindre » ;
+  - recherche ou création du client relié à Proforma.
+- `lib/business/responsablesCampagnes.ts` : administrateurs et rôles qui ont « Créer une campagne ».
+- `lib/services/notificationService.ts` : les rappels d'une campagne sans superviseur ni gestionnaire vont aux responsables (avant : `user_id` vide).
+- **Entrées pour Proforma** (`docs/INTEGRATION_CAMPAGNES_PROFORMA.md`) :
+  - `POST` / `DELETE` / `GET` `/api/integration/campagnes` (le GET garde ses champs et en ajoute) ;
+  - `POST /api/integration/campagnes/[id]/proforma`.
+- **Routes des écrans** :
+  - `GET /api/campagnes/a-planifier`, `POST …/[id]/planifier`, `DELETE …/[id]` ;
+  - `GET /api/campagnes/gestionnaires` ;
+  - `GET /api/proformas/clients` ; `PUT /api/clients/[id]/proforma` ;
+  - `PUT /api/campagnes/[id]` accepte gestionnaire et durée (droit « informations de base »).
+- **Écrans** :
+  - encadré « À planifier » et fenêtre « Planifier » (page Campagnes) ;
+  - badges « Lieu / Gestionnaire à définir » (liste, fiche) ;
+  - champs Gestionnaire et Durée prévue dans « Modifier » ;
+  - durée sur la fiche ;
+  - badge « Proforma » et « Relier à Proforma » (page Clients).
+- Renouvellement : la durée prévue est reprise (jamais la clé d'envoi).
+
+**Tests :** `campagnesProformaRegles.test.ts` (17), `campagnesProforma.test.ts` (19), `app/api/integration/campagnes/route.test.ts` (6).
+
+**À faire / points d'attention :**
+- Appliquer la migration sur la base de test (`pnpm exec prisma migrate deploy`).
+- Côté DevOps, donner à la clé de Proforma les droits `campagnes.ecriture` et `campagnes.modification` si elle est créée dans l'admin.
+- Mise en ligne : CampTrack avant Proforma.
+- Tant que Proforma n'envoie rien, rien ne change pour les utilisateurs, sauf : le gestionnaire est modifiable dans « Modifier », et les fiches clients montrent « Relier à Proforma ».
 
 ---
 ## 2026-12-21 — « Rapport du jour » remplacé par le décompte à payer

@@ -6,7 +6,7 @@ import * as Yup from "yup"
 import JoursSuperviseur from "./JoursSuperviseur"
 import { depuisSaisieBenin } from "@/lib/utils/dateHeureBenin"
 import { statutSelonDates, LIBELLE_STATUT_CAMPAGNE } from "@/lib/business/statutCampagne"
-import { PlusCircle, X, Megaphone } from "lucide-react"
+import { PlusCircle, X, Megaphone, UserCheck, Loader2 } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -17,7 +17,21 @@ interface Service { id_service: string; nom: string; description?: string }
 interface User { id_user: string; nom: string; prenom: string }
 // nomCampagne / campagne : nom de campagne donné sur Proforma à la validation (campagne = « Nom (Services) »).
 // servicesCampagne : services choisis sur Proforma (id = id_service de CampTrack, Proforma reprend notre liste).
-interface Proforma { id: string; numero?: string; totalTTC?: number; devise?: string; client?: { nom?: string }; nomCampagne?: string | null; campagne?: string | null; servicesCampagne?: { id: string; nom: string }[] }
+interface ClientDeProforma { id?: string; nom?: string; email?: string | null; telephone?: string | null; adresse?: string | null }
+interface Proforma { id: string; numero?: string; totalTTC?: number; devise?: string; client?: ClientDeProforma; nomCampagne?: string | null; campagne?: string | null; servicesCampagne?: { id: string; nom: string }[] }
+// Fiche CampTrack renvoyée par /api/clients/depuis-proforma.
+interface FicheClient { id_client: string; nom: string | null; prenom: string | null; entreprise: string; mail: string | null; contact: string | null; type_client: string; id_client_proforma: string | null }
+// Client repris de la proforma choisie : recherche, confirmation d'une fiche qui ressemble, ou fiche reliée / créée.
+type RepriseClient =
+  | { etat: "RECHERCHE"; nomProforma: string }
+  | { etat: "CONFIRMER"; nomProforma: string; client: Required<Pick<ClientDeProforma, "id" | "nom">> & ClientDeProforma; candidats: (FicheClient & { raison: "EMAIL" | "NOM" })[]; envoi?: boolean }
+  | { etat: "FAIT"; nomProforma: string; message: string }
+  | { etat: "ERREUR"; nomProforma: string; message: string }
+
+const libelleClient = (c: { nom?: string | null; prenom?: string | null; entreprise?: string | null }) => {
+  const personne = [c.nom, c.prenom].filter(Boolean).join(" ")
+  return personne ? `${personne}${c.entreprise ? ` (${c.entreprise})` : ""}` : c.entreprise || "—"
+}
 
 interface AddCampagneModalProps {
   isOpen: boolean; onClose: () => void; onAddCampagne: () => void
@@ -39,6 +53,9 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [isAddClientOpen, setIsAddClientOpen] = useState(false)
+  const [repriseClient, setRepriseClient] = useState<RepriseClient | null>(null)
+  // Proforma pour laquelle la reprise du client est en cours (une réponse arrivée trop tard est ignorée).
+  const repriseCourante = useRef("")
 
   const fetchOptions = useCallback(async () => {
     setLoading(true)
@@ -64,7 +81,7 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
     finally { setLoading(false) }
   }, [apiClient])
 
-  useEffect(() => { if (isOpen) { fetchOptions(); setProformaSearch("") } }, [isOpen, fetchOptions])
+  useEffect(() => { if (isOpen) { fetchOptions(); setProformaSearch(""); setRepriseClient(null); repriseCourante.current = "" } }, [isOpen, fetchOptions])
 
   const filteredProformas = proformas.filter(p => {
     const q = proformaSearch.trim().toLowerCase()
@@ -77,6 +94,73 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
   // Service repris de la proforma (une proforma = un service en général ; plusieurs = une campagne par service).
   const serviceRepris = useRef("")
   const servicesDeLaProforma = (idProforma: string) => proformas.find(p => p.id === idProforma)?.servicesCampagne ?? []
+
+  // Fiche choisie ou créée : ajoutée à la liste si elle n'y est pas, puis sélectionnée.
+  const choisirFiche = (fiche: FicheClient) => {
+    setClients(prev => prev.some(c => c.id_client === fiche.id_client)
+      ? prev
+      : [...prev, { ...fiche, nom: fiche.nom ?? "", prenom: fiche.prenom ?? "", created_at: "" }])
+    formik.setFieldValue("id_client", fiche.id_client)
+  }
+
+  const appelReprise = async (corps: Record<string, unknown>) => {
+    const res = await apiClient("/api/clients/depuis-proforma", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(typeof data.error === "string" ? data.error : "Client de la proforma : opération impossible.")
+    return data
+  }
+
+  // Client de la proforma choisie : fiche déjà reliée → prise ; fiches qui lui ressemblent → on demande ;
+  // aucune → fiche créée depuis Proforma et reliée.
+  const reprendreClient = async (p: Proforma | undefined) => {
+    const c = p?.client
+    if (!p || !c?.id || !c.nom) { setRepriseClient(null); repriseCourante.current = ""; return }
+    const client = { id: c.id, nom: c.nom, email: c.email ?? null, telephone: c.telephone ?? null, adresse: c.adresse ?? null }
+    repriseCourante.current = p.id
+    setRepriseClient({ etat: "RECHERCHE", nomProforma: c.nom })
+    try {
+      const r = await appelReprise({ action: "CHERCHER", client })
+      if (repriseCourante.current !== p.id) return
+      if (r.relie) {
+        choisirFiche(r.relie)
+        setRepriseClient({ etat: "FAIT", nomProforma: c.nom, message: `Client repris de la proforma : « ${libelleClient(r.relie)} ».` })
+      } else if (Array.isArray(r.candidats) && r.candidats.length > 0) {
+        setRepriseClient({ etat: "CONFIRMER", nomProforma: c.nom, client, candidats: r.candidats })
+      } else {
+        await creerDepuisProforma(p.id, client)
+      }
+    } catch (e) {
+      if (repriseCourante.current === p.id) setRepriseClient({ etat: "ERREUR", nomProforma: c.nom, message: e instanceof Error ? e.message : "Recherche du client impossible." })
+    }
+  }
+
+  const creerDepuisProforma = async (idProforma: string, client: ClientDeProforma & { id: string; nom: string }) => {
+    const r = await appelReprise({ action: "CREER", client })
+    if (repriseCourante.current !== idProforma) return
+    choisirFiche(r.client)
+    setRepriseClient({ etat: "FAIT", nomProforma: client.nom, message: `Client « ${client.nom} » créé depuis la proforma et associé.` })
+    toast.success(`Client « ${client.nom} » créé depuis Proforma.`)
+  }
+
+  // Réponse à « Est-ce bien ce client ? » : une fiche (reliée) ou aucune (fiche créée).
+  const confirmerClient = async (idClient: string | null) => {
+    if (repriseClient?.etat !== "CONFIRMER") return
+    const { client, nomProforma } = repriseClient
+    const idProforma = repriseCourante.current
+    setRepriseClient({ ...repriseClient, envoi: true })
+    try {
+      if (idClient) {
+        const r = await appelReprise({ action: "RELIER", client, id_client: idClient })
+        if (repriseCourante.current !== idProforma) return
+        choisirFiche(r.client)
+        setRepriseClient({ etat: "FAIT", nomProforma, message: `Fiche « ${libelleClient(r.client)} » associée au client de la proforma.` })
+      } else {
+        await creerDepuisProforma(idProforma, client)
+      }
+    } catch (e) {
+      setRepriseClient({ etat: "ERREUR", nomProforma, message: e instanceof Error ? e.message : "Opération impossible." })
+    }
+  }
 
   const handleClientAdded = (newClient: Client) => {
     fetchOptions()
@@ -185,13 +269,20 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
                     <div className="flex gap-2">
                       <Select value={formik.values.id_client} onValueChange={v => formik.setFieldValue("id_client", v)}>
                         <SelectTrigger className="flex-1 h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
-                        <SelectContent>{clients.map(c => <SelectItem key={c.id_client} value={c.id_client}>{c.nom} {c.prenom}{c.entreprise ? ` (${c.entreprise})` : ""}</SelectItem>)}</SelectContent>
+                        <SelectContent>{clients.map(c => <SelectItem key={c.id_client} value={c.id_client}>{libelleClient(c)}</SelectItem>)}</SelectContent>
                       </Select>
                       <button type="button" onClick={() => setIsAddClientOpen(true)} className="w-9 h-9 flex items-center justify-center rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0" title="Nouveau client">
                         <PlusCircle className="w-4 h-4" />
                       </button>
                     </div>
                     {formik.touched.id_client && formik.errors.id_client && <p className={errCls}>{formik.errors.id_client}</p>}
+                    {repriseClient?.etat === "RECHERCHE" && (
+                      <p className="mt-1 flex items-center gap-1 text-xs text-gray-500"><Loader2 className="w-3 h-3 animate-spin" /> Recherche du client « {repriseClient.nomProforma} »…</p>
+                    )}
+                    {repriseClient?.etat === "FAIT" && (
+                      <p className="mt-1 flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400"><UserCheck className="w-3 h-3" /> {repriseClient.message}</p>
+                    )}
+                    {repriseClient?.etat === "ERREUR" && <p className={errCls}>{repriseClient.message} Choisissez le client à la main.</p>}
                   </div>
                   <div>
                     <label className={labelCls}>Statut</label>
@@ -267,6 +358,8 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
                       formik.setFieldValue("id_service", duProforma[0].id)
                       serviceRepris.current = duProforma[0].id
                     }
+                    // Client repris de la proforma (cherché, confirmé ou créé, puis associé).
+                    void reprendreClient(proformas.find(p => p.id === v))
                   }}>
                     <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder={proformasError ? "Indisponible" : "Sélectionner"} /></SelectTrigger>
                     <SelectContent>
@@ -291,6 +384,35 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
                       ))}
                     </SelectContent>
                   </Select>
+                  {repriseClient?.etat === "CONFIRMER" && (
+                    <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20 p-3 text-xs">
+                      <p className="font-medium text-amber-900 dark:text-amber-200">
+                        Le client de la proforma est « {repriseClient.nomProforma} ». Est-ce l&apos;une de ces fiches CampTrack ?
+                      </p>
+                      <div className="mt-2 flex flex-col gap-1.5">
+                        {repriseClient.candidats.map(c => (
+                          <button
+                            key={c.id_client}
+                            type="button"
+                            disabled={repriseClient.envoi}
+                            onClick={() => confirmerClient(c.id_client)}
+                            className="text-left rounded-md border border-amber-300 bg-white dark:bg-gray-800 px-2 py-1.5 hover:bg-amber-100 dark:hover:bg-gray-700 disabled:opacity-50"
+                          >
+                            Oui, c&apos;est « {libelleClient(c)} »
+                            <span className="text-gray-500"> · {c.raison === "EMAIL" ? `même e-mail (${c.mail})` : "nom proche"}{c.contact ? ` · ${c.contact}` : ""}</span>
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          disabled={repriseClient.envoi}
+                          onClick={() => confirmerClient(null)}
+                          className="text-left rounded-md border border-gray-300 bg-white dark:bg-gray-800 px-2 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50"
+                        >
+                          Non, aucune : créer « {repriseClient.nomProforma} » depuis Proforma et l&apos;associer
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {proformasError && <p className={errCls}>Impossible de charger les proformas (app proforma indisponible).</p>}
                   {formik.touched.id_proforma && formik.errors.id_proforma && <p className={errCls}>{formik.errors.id_proforma}</p>}
                 </div>
