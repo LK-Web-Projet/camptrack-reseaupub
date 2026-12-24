@@ -21,7 +21,7 @@ import type { TentativePaiement } from "@prisma/client";
 import { calculerStatut, verifierMontantTransaction } from "./paiement";
 import { lotOuvertDuPaiement } from "./lotPaiementService";
 import { versModePaiementProforma } from "./budgetPaiement";
-import { createCashJournalDepense, type DepenseEnregistree } from "@/lib/integrations/proformaClient";
+import { CATEGORIE_PAIEMENTS_CAMPTRACK, createCashJournalDepense, type DepenseEnregistree } from "@/lib/integrations/proformaClient";
 
 export type DonneesProforma = Parameters<typeof createCashJournalDepense>[0];
 
@@ -114,6 +114,9 @@ export async function creerTentative(demande: DemandePaiement): Promise<Tentativ
       ligneBudgetId,
       comptableEmail,
       modePaiement: versModePaiementProforma(moyenPaiement),
+      // « Prestation / sous-traitance » dans la caisse Proforma (hors comparaison anti-doublon côté Proforma :
+      // une tentative créée avant ce champ et reprise sans lui reste valable).
+      categorie: CATEGORIE_PAIEMENTS_CAMPTRACK,
     };
 
     return tx.tentativePaiement.create({

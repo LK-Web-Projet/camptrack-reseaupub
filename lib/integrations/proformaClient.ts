@@ -61,6 +61,40 @@ export async function getProforma(id: string) {
   return res.json();
 }
 
+/** Client de Proforma (source des clients), tel que le renvoie sa recherche d'intégration. */
+export interface ClientProformaRecherche {
+  id: string;
+  nom: string;
+  email: string | null;
+  telephone: string | null;
+  adresse: string | null;
+  ville: string | null;
+}
+
+/** Recherche de clients dans Proforma (nom ou e-mail), 50 au plus. */
+export async function rechercherClientsProforma(recherche: string): Promise<ClientProformaRecherche[]> {
+  const res = await fetch(`${baseUrl()}/api/integration/clients?search=${encodeURIComponent(recherche)}`, {
+    headers: baseHeaders(),
+    cache: "no-store",
+  });
+  if (res.status === 401) throw new AppError(ERREUR_CLE, 502);
+  if (!res.ok) {
+    throw new AppError(await messageProforma(res, "Impossible de rechercher les clients dans Proforma"), 502);
+  }
+  const data = (await res.json()) as unknown;
+  if (!Array.isArray(data)) return [];
+  return data
+    .filter((c): c is Record<string, unknown> => !!c && typeof c.id === "string" && typeof c.nom === "string")
+    .map((c) => ({
+      id: c.id as string,
+      nom: c.nom as string,
+      email: typeof c.email === "string" ? c.email : null,
+      telephone: typeof c.telephone === "string" ? c.telephone : null,
+      adresse: typeof c.adresse === "string" ? c.adresse : null,
+      ville: typeof c.ville === "string" ? c.ville : null,
+    }));
+}
+
 export async function listCashRegisters() {
   const res = await fetch(`${baseUrl()}/api/integration/cash-journal/registers`, {
     headers: baseHeaders(),
@@ -94,6 +128,18 @@ export type ResultatDepenseProforma =
    * Proforma a pu enregistrer la dépense ou non — ne jamais rejouer avec une référence différente. */
   | { statut: "inconnu"; motif: string };
 
+/**
+ * Catégorie de dépense du journal de caisse Proforma pour les paiements CampTrack : CampTrack paie des
+ * prestataires, donc « Prestation / sous-traitance ». Proforma met PRESTATION si la catégorie manque
+ * ou est inconnue (jamais de refus pour ce motif) ; une ligne de budget qui a sa propre catégorie la garde.
+ */
+export const CATEGORIES_DEPENSE_PROFORMA = [
+  "CARBURANT", "TRANSPORT", "LOYER_CHARGES", "COMMUNICATION", "ABONNEMENT", "FOURNITURES", "EQUIPEMENT",
+  "MAINTENANCE", "IMPRESSION", "PRESTATION", "SALAIRES", "COTISATION_CNSS", "PERSONNEL", "RESTAURATION", "AUTRE",
+] as const;
+export type CategorieDepenseProforma = (typeof CATEGORIES_DEPENSE_PROFORMA)[number];
+export const CATEGORIE_PAIEMENTS_CAMPTRACK: CategorieDepenseProforma = "PRESTATION";
+
 export async function createCashJournalDepense(payload: {
   cashRegisterId: number;
   montant: number;
@@ -106,6 +152,8 @@ export async function createCashJournalDepense(payload: {
   /** Personne qui enregistre le paiement (séparation des tâches côté Proforma) — requis avec ligneBudgetId */
   comptableEmail?: string;
   modePaiement?: ModePaiementProforma;
+  /** Catégorie de la sortie dans le journal de caisse (CATEGORIE_PAIEMENTS_CAMPTRACK) */
+  categorie?: CategorieDepenseProforma;
 }): Promise<ResultatDepenseProforma> {
   // ligneBudgetId/comptableEmail/modePaiement absents du payload si non fournis (JSON.stringify omet
   // déjà les clés undefined) : le comportement actuel, sans ces champs, reste inchangé.
@@ -225,6 +273,8 @@ export interface LotPaiementProformaPayload {
   datePaiement: string;
   /** Somme exacte des lignes[].montant */
   montantTotal: number;
+  /** Catégorie de la sortie dans le journal de caisse (CATEGORIE_PAIEMENTS_CAMPTRACK) */
+  categorie?: CategorieDepenseProforma;
   lignes: {
     reference: string;
     beneficiaire: string;

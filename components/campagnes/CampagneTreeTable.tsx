@@ -14,12 +14,15 @@ import RapportJournalierModal from "@/components/campagnes/RapportJournalierModa
 import { Input } from "@/components/ui/input";
 import { Paginate } from "@/components/Paginate";
 import AlerteSansProforma from "@/components/campagnes/AlerteSansProforma";
+import BadgesADefinir from "@/components/campagnes/BadgesADefinir";
+import CampagnesAPlanifier from "@/components/campagnes/CampagnesAPlanifier";
 
 interface CampagneNode {
   id_campagne: string;
   nom_campagne: string;
   numero_campagne?: string | null;
   id_superviseur?: string | null;
+  id_gestionnaire?: string | null;
   id_proforma?: string | null;
   date_debut?: string;
   date_fin?: string;
@@ -237,9 +240,10 @@ export default function CampagneTreeTable() {
               ) : (<span style={{ width: 18 }} />)}
 
               <div>
-                <div className="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-2">
+                <div className="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-2 flex-wrap">
                   <Link href={`/dashboard/campagnes/${node.id_campagne}`} className="hover:underline">{node.nom_campagne}</Link>
                   {!node.id_proforma && <AlerteSansProforma compact />}
+                  <BadgesADefinir compact idLieu={node.lieu?.id_lieu} idGestionnaire={node.id_gestionnaire} />
                 </div>
                 {node.numero_campagne && <p className="text-xs font-mono text-gray-400">{node.numero_campagne}</p>}
                 {node.client?.entreprise && <p className="text-xs text-gray-400">{node.client.entreprise}</p>}
@@ -310,6 +314,7 @@ export default function CampagneTreeTable() {
                   <Link href={`/dashboard/campagnes/${desc.id_campagne}`} className="hover:underline">{desc.nom_campagne}</Link>
                   <span className="md:hidden inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#d61353]/10 text-[#d61353]">Renouvellement</span>
                   {!desc.id_proforma && <AlerteSansProforma compact />}
+                  <BadgesADefinir compact idLieu={desc.lieu?.id_lieu} idGestionnaire={desc.id_gestionnaire} />
                 </div>
                 {desc.numero_campagne && <p className="text-xs font-mono text-gray-400">{desc.numero_campagne}</p>}
                 {desc.client?.entreprise && <p className="text-xs text-gray-400">{desc.client.entreprise}</p>}
@@ -421,6 +426,8 @@ export default function CampagneTreeTable() {
           </div>
         </div>
       </div>
+
+      <CampagnesAPlanifier onPlanifiee={fetchTree} />
 
       <div className="flex items-center gap-1 mb-4">
         <button

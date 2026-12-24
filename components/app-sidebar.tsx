@@ -20,6 +20,8 @@ import {
   ShieldCheck,
   KeyRound,
   Bot,
+  Aperture,
+  Inbox,
 } from "lucide-react"
 
 import {
@@ -64,6 +66,14 @@ const NAV_ITEMS: NavItem[] = [
     url: "__DASHBOARD__",
     permission: "page.dashboard",
     roles: ["ADMIN", "CONTROLEUR", "OPERATIONNEL", "EQUIPE", "COMPTABLE"],
+  },
+  {
+    // Écran de prise de photos du superviseur (sa page d'accueil quand il en a le droit)
+    title: "Capture",
+    icon: Aperture,
+    url: "/capture",
+    permission: "page.capture",
+    roles: ["SUPERVISEUR_CAMPAGNE"],
   },
   {
     title: "Utilisateurs",
@@ -187,6 +197,15 @@ const NAV_ITEMS: NavItem[] = [
     url: "/photos-terrain",
     permission: "page.photos_terrain",
     roles: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "EQUIPE"],
+  },
+  {
+    // Bureau : ranger les photos envoyées depuis l'écran Capture
+    title: "Photos à traiter",
+    court: "À traiter",
+    icon: Inbox,
+    url: "/photos-a-traiter",
+    permission: "page.photos_a_traiter",
+    roles: ["ADMIN"],
   },
 ]
 

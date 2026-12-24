@@ -74,9 +74,12 @@ export function signRefreshToken(payload: TokenPayload): string {
   );
 }
 
+// Mêmes réglages qu'à la signature : un jeton signé autrement (autre algorithme, autre émetteur) est refusé.
+const OPTIONS_VERIFICATION: jwt.VerifyOptions = { algorithms: ["HS256"], issuer: "campagne-app" };
+
 export function verifyAccessToken<T = TokenPayload & { jti: string }>(token: string): T {
   try {
-    return jwt.verify(token, getAccessSecret()) as T;
+    return jwt.verify(token, getAccessSecret(), OPTIONS_VERIFICATION) as T;
   } catch (error) {
     if (error instanceof jwt.TokenExpiredError) {
       throw new Error("ACCESS_TOKEN_EXPIRED");
@@ -90,7 +93,7 @@ export function verifyAccessToken<T = TokenPayload & { jti: string }>(token: str
 
 export function verifyRefreshToken<T = TokenPayload & { jti: string }>(token: string): T {
   try {
-    return jwt.verify(token, getRefreshSecret()) as T;
+    return jwt.verify(token, getRefreshSecret(), OPTIONS_VERIFICATION) as T;
   } catch (error) {
     if (error instanceof jwt.TokenExpiredError) {
       throw new Error("REFRESH_TOKEN_EXPIRED");

@@ -67,6 +67,8 @@ interface RoleMatrixEditorProps {
 const SECTION_DES_PAGES: Record<string, string> = {
   "page.dashboard": "statistiques",
   "page.configurations_paiement": "paiements",
+  "page.capture": "captures",
+  "page.photos_a_traiter": "captures",
   "page.users": "administration",
   "page.roles": "administration",
   "page.api_keys": "administration",

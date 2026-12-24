@@ -1,0 +1,873 @@
+"use client"
+
+import { useEffect, useMemo, useRef, useState } from "react"
+import { AlertCircle, ArrowLeft, Camera, Check, Images, Loader2, MapPin, RotateCcw, UserRound } from "lucide-react"
+import { toast } from "react-toastify"
+import { useAuth } from "@/app/context/AuthContext"
+import { useTelephone } from "@/hooks/useTelephone"
+import { compresserPhotos, compressImage, COMPRESSION_PHOTO } from "@/components/shared/PhotoZone"
+import {
+  TYPES_AVEC_PRESTATAIRE,
+  TYPES_CAPTURE,
+  TYPES_UNE_FOIS_PAR_CAMPAGNE,
+  typesCaptureProposes,
+  type CodeTypeCapture,
+} from "@/lib/business/captureRegles"
+import { lirePropositionPhotoTerrain, MAX_PHOTOS_PAR_TRAITEMENT } from "@/lib/business/captureTraitement"
+import ValidationPhotoTerrain from "./ValidationPhotoTerrain"
+import ValidationVerification, { type PhotoVerification } from "./ValidationVerification"
+
+/**
+ * Campagnes avec véhicule (décision du 2026-12-14) : l'affiche d'un prestataire est enregistrée dès
+ * l'envoi ; la vérification du matériel ouvre un écran (constats, état, description) dont « Valider »
+ * enregistre directement la vérification. Ni l'une ni l'autre ne passe par « Photos à traiter ».
+ *
+ * Écran « Capture » : page d'accueil du superviseur, en étapes (une à la fois, « Retour » pour revenir) :
+ *  1. la campagne ;
+ *  2. le type de photo ;
+ *  3. pour l'affiche, la vérification et l'incident : les prestataires affectés. Toucher un prestataire
+ *     ouvre l'appareil photo ; une fois la photo envoyée, il passe de « Reste à faire » à « Déjà faits »
+ *     (affiche et vérification, faites une fois par campagne). Pour les autres types : l'appareil photo
+ *     directement.
+ *     « Photo terrain » : photos d'abord, puis « Terminer » ouvre un écran déjà rempli (lieu trouvé par le
+ *     GPS, date et heure de la photo). « Valider » : avec véhicule, la série part dans « Photos à
+ *     traiter » avec son lieu, et le bureau l'enregistre ; sans véhicule, la Photo terrain est créée
+ *     aussitôt. Les photos envoyées mais pas validées sont reproposées au retour sur l'écran.
+ * Chaque photo part aussitôt dans la boîte de réception (photos_capturees), où le bureau ou l'agent IA
+ * la range ensuite. Aucun autre champ à remplir.
+ */
+
+interface CampagneCapture {
+  id_campagne: string
+  nom_campagne: string
+  numero_campagne: string | null
+  date_debut: string
+  date_fin: string
+  client: { entreprise: string } | null
+  service: { nom: string; necessite_vehicule: boolean } | null
+}
+
+interface PrestataireAffecte {
+  id_prestataire: string
+  nom: string
+  prenom: string
+  plaque: string | null
+  photo: string | null
+  fait: { url: string | null; statut: string } | null
+}
+
+interface CaptureEnvoyee {
+  id_capture: string
+  url: string
+  statut: "EN_ATTENTE" | "A_VERIFIER" | "TRAITEE" | "REJETEE"
+  date_prise: string
+  latitude: number | null
+  longitude: number | null
+  precision_gps: number | null
+  resultat: { lieu_nom?: string } | null
+  /** Lieu confirmé sur le téléphone, en attente du bureau (lirePropositionPhotoTerrain). */
+  proposition: unknown
+  prestataire: { id_prestataire: string; nom: string; prenom: string } | null
+}
+
+interface Envoi {
+  id: string
+  apercu: string
+  fichier: File
+  datePrise: string
+  idCampagne: string
+  type: CodeTypeCapture
+  idPrestataire: string | null
+  etat: "envoi" | "ok" | "echec"
+  message?: string
+}
+
+interface Position {
+  latitude: number
+  longitude: number
+  precision: number
+}
+
+// Dernière campagne, retrouvée à la prochaine ouverture (même campagne toute la journée, en général)
+const CLE_CAMPAGNE = "capture.derniereCampagne"
+
+const LIBELLE_TYPE: Record<string, string> = Object.fromEntries(TYPES_CAPTURE.map((t) => [t.code, t.libelle]))
+
+const STATUTS: Record<string, { libelle: string; classe: string }> = {
+  EN_ATTENTE: { libelle: "En attente", classe: "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200" },
+  A_VERIFIER: { libelle: "À vérifier", classe: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200" },
+  TRAITEE: { libelle: "Traitée", classe: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200" },
+  REJETEE: { libelle: "Rejetée", classe: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200" },
+  SAISIE: { libelle: "Déjà saisie", classe: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200" },
+  ENVOYEE: { libelle: "Envoyée", classe: "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200" },
+}
+
+const LABEL_CLASS = "block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2"
+const CARTE_CLASS = "bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4"
+
+function idLocal(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+function lireMemoire(cle: string): string | null {
+  try {
+    return localStorage.getItem(cle)
+  } catch {
+    return null
+  }
+}
+
+function ecrireMemoire(cle: string, valeur: string) {
+  try {
+    localStorage.setItem(cle, valeur)
+  } catch {
+    // Navigation privée : pas de mémoire, sans gravité
+  }
+}
+
+/** Date de la photo d'origine (la compression crée un nouveau fichier daté de maintenant). */
+function dateDePrise(fichier: File): string {
+  return (fichier.lastModified ? new Date(fichier.lastModified) : new Date()).toISOString()
+}
+
+/** Photo terrain envoyée mais pas encore validée par la personne (aucun lieu confirmé). */
+function attendSonLieu(c: CaptureEnvoyee): boolean {
+  return c.statut === "EN_ATTENTE" && !lirePropositionPhotoTerrain(c.proposition)
+}
+
+/** Photo envoyée, le nom du prestataire écrit dessus et son statut de traitement en haut. */
+function VignettePhoto({ url, nom, statut, lien }: { url: string | null; nom: string; statut: string; lien?: boolean }) {
+  const etat = STATUTS[statut] ?? STATUTS.ENVOYEE
+  const image = (
+    <span className="relative block w-full aspect-square overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-700">
+      {url ? (
+        // eslint-disable-next-line @next/next/no-img-element -- photo Cloudinary ou aperçu local
+        <img src={url} alt={nom} loading="lazy" className="w-full h-full object-cover" />
+      ) : (
+        <span className="w-full h-full flex items-center justify-center">
+          <UserRound className="w-10 h-10 text-gray-400" />
+        </span>
+      )}
+      <span className={`absolute top-1 left-1 rounded px-1.5 py-0.5 text-xs font-medium ${etat.classe}`}>{etat.libelle}</span>
+      <span className="absolute inset-x-0 bottom-0 bg-black/60 px-2 py-1 text-xs font-semibold text-white truncate">{nom}</span>
+    </span>
+  )
+  return lien && url ? (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="block">{image}</a>
+  ) : (
+    image
+  )
+}
+
+/** Photo de profil ronde, ou silhouette quand le prestataire n'en a pas. */
+function Avatar({ url, taille }: { url: string | null; taille: "petit" | "grand" }) {
+  const dim = taille === "grand" ? "w-16 h-16" : "w-12 h-12"
+  if (url) {
+    // eslint-disable-next-line @next/next/no-img-element -- photo de profil Cloudinary
+    return <img src={url} alt="" loading="lazy" className={`${dim} rounded-full object-cover`} />
+  }
+  return (
+    <span className={`${dim} rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center`}>
+      <UserRound className="w-7 h-7 text-gray-400" />
+    </span>
+  )
+}
+
+export default function CapturePage() {
+  const { apiClient } = useAuth()
+  const telephone = useTelephone()
+
+  const [campagnes, setCampagnes] = useState<CampagneCapture[] | null>(null)
+  const [erreurCampagnes, setErreurCampagnes] = useState(false)
+  const [idCampagne, setIdCampagne] = useState("")
+  const [type, setType] = useState<CodeTypeCapture | null>(null)
+  // Prestataires de l'étape 3, gardés avec leur clé « campagne|type » pour ne jamais afficher ceux
+  // d'une autre étape pendant un rechargement
+  const [liste, setListe] = useState<{ cle: string; prestataires: PrestataireAffecte[] } | null>(null)
+  const [rechargementListe, setRechargementListe] = useState(0)
+  // Photos envoyées pendant cette visite, affichées dans « Déjà faits » sans attendre le serveur
+  const [faitsLocaux, setFaitsLocaux] = useState<Record<string, string>>({})
+  const [utiliserGalerie, setUtiliserGalerie] = useState(false)
+  const [envois, setEnvois] = useState<Envoi[]>([])
+  // Mes photos déjà envoyées pour la campagne et le type choisis (étape 3 seulement)
+  const [envoyees, setEnvoyees] = useState<{ cle: string; captures: CaptureEnvoyee[] } | null>(null)
+  const [position, setPosition] = useState<Position | null>(null)
+  const [gpsRefuse, setGpsRefuse] = useState(false)
+  // Photo terrain : écran de validation ouvert, et photos envoyées pendant cette visite (les autres
+  // photos en attente viennent d'une visite précédente : bandeau pour les compléter)
+  const [validationOuverte, setValidationOuverte] = useState(false)
+  const [envoyeesCetteVisite, setEnvoyeesCetteVisite] = useState<ReadonlySet<string>>(new Set())
+
+  const inputCameraRef = useRef<HTMLInputElement>(null)
+  const inputGalerieRef = useRef<HTMLInputElement>(null)
+  // Prestataire visé par la prochaine photo (fixé au toucher de sa carte, juste avant l'appareil photo)
+  const prestataireCibleRef = useRef<string | null>(null)
+  const positionRef = useRef<Position | null>(null)
+  const apercusRef = useRef<string[]>([])
+
+  // Campagnes proposées + dernière campagne mémorisée
+  useEffect(() => {
+    let actif = true
+    apiClient("/api/captures/campagnes")
+      .then(async (res) => {
+        if (!res.ok) throw new Error()
+        const data = await res.json()
+        if (!actif) return
+        const listeCampagnes: CampagneCapture[] = data.campagnes ?? []
+        setCampagnes(listeCampagnes)
+        const memoire = lireMemoire(CLE_CAMPAGNE)
+        const choix =
+          listeCampagnes.find((c) => c.id_campagne === memoire) ??
+          (listeCampagnes.length === 1 ? listeCampagnes[0] : undefined)
+        if (choix) setIdCampagne(choix.id_campagne)
+      })
+      .catch(() => {
+        if (actif) setErreurCampagnes(true)
+      })
+    return () => {
+      actif = false
+    }
+  }, [apiClient])
+
+  const avecPrestataires = type !== null && TYPES_AVEC_PRESTATAIRE.includes(type)
+  const uneFoisParCampagne = type !== null && TYPES_UNE_FOIS_PAR_CAMPAGNE.includes(type)
+  const cleListe = `${idCampagne}|${type ?? ""}`
+  // Vérification enregistrée directement sur le terrain (campagnes avec véhicule)
+  const verificationDirecte =
+    type === "VERIFICATION_MATERIEL" &&
+    campagnes?.find((c) => c.id_campagne === idCampagne)?.service?.necessite_vehicule !== false
+  const [verification, setVerification] = useState<{
+    prestataire: PrestataireAffecte
+    photos: PhotoVerification[]
+  } | null>(null)
+
+  // Prestataires de l'étape 3 (rechargés après chaque photo envoyée, pour suivre aussi les collègues)
+  useEffect(() => {
+    if (!idCampagne || !type || !TYPES_AVEC_PRESTATAIRE.includes(type)) return
+    let actif = true
+    const cle = `${idCampagne}|${type}`
+    const params = new URLSearchParams({ id_campagne: idCampagne, type })
+    apiClient(`/api/captures/prestataires?${params}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error()
+        const data = await res.json()
+        if (actif) setListe({ cle, prestataires: data.prestataires ?? [] })
+      })
+      .catch(() => {
+        if (actif) setListe({ cle, prestataires: [] })
+      })
+    return () => {
+      actif = false
+    }
+  }, [apiClient, idCampagne, type, rechargementListe])
+
+  // Position GPS suivie tant que l'écran est ouvert : jointe à chaque photo si le téléphone la donne
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return
+    const id = navigator.geolocation.watchPosition(
+      (pos) => {
+        const p = { latitude: pos.coords.latitude, longitude: pos.coords.longitude, precision: pos.coords.accuracy }
+        positionRef.current = p
+        setPosition(p)
+        setGpsRefuse(false)
+      },
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) setGpsRefuse(true)
+      },
+      { enableHighAccuracy: true, maximumAge: 30_000, timeout: 30_000 }
+    )
+    return () => navigator.geolocation.clearWatch(id)
+  }, [])
+
+  // Aperçus libérés en quittant l'écran
+  useEffect(() => {
+    const apercus = apercusRef.current
+    return () => apercus.forEach((url) => URL.revokeObjectURL(url))
+  }, [])
+
+  // Mes photos envoyées pour cette campagne et ce type (rechargées après chaque envoi)
+  useEffect(() => {
+    if (!idCampagne || !type) return
+    let actif = true
+    const cle = `${idCampagne}|${type}`
+    const params = new URLSearchParams({ id_campagne: idCampagne, type, auteur: "moi", limit: "60" })
+    apiClient(`/api/captures?${params}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error()
+        const data = await res.json()
+        if (actif) setEnvoyees({ cle, captures: data.captures ?? [] })
+      })
+      .catch(() => {
+        if (actif) setEnvoyees({ cle, captures: [] })
+      })
+    return () => {
+      actif = false
+    }
+  }, [apiClient, idCampagne, type, rechargementListe])
+
+  const majEnvoi = (id: string, modif: Partial<Envoi>) =>
+    setEnvois((l) => l.map((e) => (e.id === id ? { ...e, ...modif } : e)))
+
+  const envoyer = async (envoi: Envoi): Promise<boolean> => {
+    majEnvoi(envoi.id, { etat: "envoi", message: undefined })
+    const formData = new FormData()
+    formData.append("file", envoi.fichier)
+    formData.append("id_campagne", envoi.idCampagne)
+    formData.append("type", envoi.type)
+    if (envoi.idPrestataire) formData.append("id_prestataire", envoi.idPrestataire)
+    formData.append("date_prise", envoi.datePrise)
+    const pos = positionRef.current
+    if (pos) {
+      formData.append("latitude", String(pos.latitude))
+      formData.append("longitude", String(pos.longitude))
+      formData.append("precision_gps", String(Math.round(pos.precision)))
+    }
+    try {
+      const res = await apiClient("/api/captures", { method: "POST", body: formData })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        majEnvoi(envoi.id, { etat: "echec", message: data.message || data.error || "Envoi refusé" })
+        return false
+      }
+      majEnvoi(envoi.id, { etat: "ok" })
+      const data = await res.json().catch(() => ({}))
+      const idCapture: string | undefined = data.capture?.id_capture
+      if (idCapture) setEnvoyeesCetteVisite((s) => new Set(s).add(idCapture))
+      if (envoi.idPrestataire) {
+        setFaitsLocaux((f) => ({ ...f, [`${envoi.idCampagne}|${envoi.type}|${envoi.idPrestataire}`]: envoi.apercu }))
+      }
+      return true
+    } catch {
+      majEnvoi(envoi.id, { etat: "echec", message: "Pas de connexion" })
+      return false
+    }
+  }
+
+  const ajouterPhotos = async (fichiers: File[], idPrestataire: string | null) => {
+    if (!idCampagne || !type || fichiers.length === 0) return
+    // Campagne, type et prestataire figés au moment de la prise : revenir en arrière pendant l'envoi
+    // ne déplace rien
+    const campagneChoisie = idCampagne
+    const typeChoisi = type
+    let reussies = 0
+    // Une par une : une coupure de réseau ne fait perdre que la photo en cours
+    for (const original of fichiers) {
+      const datePrise = dateDePrise(original)
+      let fichier: File
+      try {
+        fichier = await compressImage(original, COMPRESSION_PHOTO.maxDim, COMPRESSION_PHOTO.quality)
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : `Photo illisible : ${original.name}`)
+        continue
+      }
+      const apercu = URL.createObjectURL(fichier)
+      apercusRef.current.push(apercu)
+      const envoi: Envoi = {
+        id: idLocal(),
+        apercu,
+        fichier,
+        datePrise,
+        idCampagne: campagneChoisie,
+        type: typeChoisi,
+        idPrestataire,
+        etat: "envoi",
+      }
+      setEnvois((l) => [envoi, ...l])
+      if (await envoyer(envoi)) reussies++
+    }
+    if (reussies > 0) {
+      toast.success(reussies === 1 ? "Photo envoyée" : `${reussies} photos envoyées`)
+      setRechargementListe((n) => n + 1)
+    }
+  }
+
+  /** Vérification directe : la photo reste sur le téléphone jusqu'à « Valider » (écran des constats). */
+  const preparerVerification = async (fichiers: File[], prestataire: PrestataireAffecte) => {
+    const nouvelles = (await compresserPhotos(fichiers)).map((fichier) => ({
+      fichier,
+      apercu: URL.createObjectURL(fichier),
+    }))
+    if (nouvelles.length === 0) return
+    apercusRef.current.push(...nouvelles.map((p) => p.apercu))
+    setVerification((v) =>
+      v && v.prestataire.id_prestataire === prestataire.id_prestataire
+        ? { ...v, photos: [...v.photos, ...nouvelles] }
+        : { prestataire, photos: nouvelles }
+    )
+  }
+
+  const surChoixFichiers = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fichiers = Array.from(e.target.files ?? [])
+    // Remis à zéro pour pouvoir reprendre la même photo
+    e.target.value = ""
+    const cible = prestataireCibleRef.current
+    const prestataire = verificationDirecte ? liste?.prestataires.find((p) => p.id_prestataire === cible) : undefined
+    if (prestataire) void preparerVerification(fichiers, prestataire)
+    else ajouterPhotos(fichiers, cible)
+  }
+
+  /** Ouvre l'appareil photo (ou la galerie) pour ce prestataire, ou sans prestataire. */
+  const photographier = (idPrestataire: string | null, galerie = utiliserGalerie) => {
+    prestataireCibleRef.current = idPrestataire
+    ;(galerie ? inputGalerieRef : inputCameraRef).current?.click()
+  }
+
+  /**
+   * Sur téléphone, choisir un type sans prestataire (photo terrain…) ouvre tout de suite l'appareil
+   * photo : le toucher du type suffit, il n'y a plus à choisir entre appareil photo et galerie.
+   */
+  const choisirType = (t: CodeTypeCapture) => {
+    setType(t)
+    if (telephone && !TYPES_AVEC_PRESTATAIRE.includes(t)) photographier(null, false)
+  }
+
+  const choisirCampagne = (id: string) => {
+    setIdCampagne(id)
+    setType(null)
+    if (id) ecrireMemoire(CLE_CAMPAGNE, id)
+  }
+
+  const campagne = campagnes?.find((c) => c.id_campagne === idCampagne)
+  const prestataires = liste && liste.cle === cleListe ? liste.prestataires : null
+  const faitDe = (p: PrestataireAffecte): { url: string | null; statut: string } | null => {
+    const local = faitsLocaux[`${cleListe}|${p.id_prestataire}`]
+    if (p.fait) return p.fait
+    return local ? { url: local, statut: "ENVOYEE" } : null
+  }
+  const resteAFaire = prestataires?.filter((p) => !uneFoisParCampagne || !faitDe(p)) ?? []
+  const dejaFaits = uneFoisParCampagne ? prestataires?.filter((p) => faitDe(p)) ?? [] : []
+  const enCoursPour = (id: string) =>
+    envois.some((e) => e.idPrestataire === id && e.idCampagne === idCampagne && e.type === type && e.etat === "envoi")
+  // Envois en cours ou en échec de cette étape (les réussis apparaissent dans les photos envoyées)
+  const envoisEtape = envois.filter((e) => e.idCampagne === idCampagne && e.type === type && e.etat !== "ok")
+  const photosEnvoyees = useMemo(
+    () => (envoyees && envoyees.cle === cleListe ? envoyees.captures : []),
+    [envoyees, cleListe]
+  )
+  const estPhotoTerrain = type === "PHOTO_TERRAIN"
+  // Photo terrain : série en attente de son lieu (de la plus ancienne à la plus récente)
+  const enAttente = useMemo(
+    () =>
+      estPhotoTerrain
+        ? photosEnvoyees
+            .filter(attendSonLieu)
+            .sort((a, b) => a.date_prise.localeCompare(b.date_prise))
+        : [],
+    [estPhotoTerrain, photosEnvoyees]
+  )
+  const serie = useMemo(() => enAttente.slice(0, MAX_PHOTOS_PAR_TRAITEMENT), [enAttente])
+  const nbVisitePrecedente = enAttente.filter((c) => !envoyeesCetteVisite.has(c.id_capture)).length
+  // Affiche / vérification : les photos rattachées à un prestataire sont déjà dans « Déjà faits » ;
+  // photo terrain : la série en attente est affichée à part
+  const autresPhotos = estPhotoTerrain
+    ? photosEnvoyees.filter((c) => !attendSonLieu(c))
+    : uneFoisParCampagne
+      ? photosEnvoyees.filter((c) => !c.prestataire)
+      : photosEnvoyees
+  const nomVignette = (c: CaptureEnvoyee) =>
+    estPhotoTerrain
+      ? c.resultat?.lieu_nom ?? lirePropositionPhotoTerrain(c.proposition)?.lieu_nom ?? "Photo terrain"
+      : c.prestataire
+        ? `${c.prestataire.prenom} ${c.prestataire.nom}`
+        : "Sans prestataire"
+  const etape = !campagne ? 1 : !type ? 2 : 3
+
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-3 sm:p-4 lg:p-6">
+      <div className="max-w-xl mx-auto space-y-4">
+        {/* En-tête */}
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#d61353]/10 flex items-center justify-center shrink-0">
+            <Camera className="w-5 h-5 text-[#d61353]" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white">Capture</h1>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              {etape === 1 && "Choisissez la campagne."}
+              {etape === 2 && "Choisissez le type de photo."}
+              {etape === 3 &&
+                (avecPrestataires
+                  ? "Touchez un prestataire pour le photographier."
+                  : estPhotoTerrain
+                    ? "Prenez vos photos, puis « Terminer »."
+                    : "Photographiez.")}
+            </p>
+          </div>
+        </div>
+
+        {/* Étape 1 : campagne */}
+        {etape === 1 && (
+          <div className={CARTE_CLASS}>
+            <span className={LABEL_CLASS}>Campagne</span>
+            {erreurCampagnes ? (
+              <p className="text-sm text-red-600 dark:text-red-400">
+                Impossible de charger vos campagnes. Vérifiez la connexion puis rouvrez l&apos;écran.
+              </p>
+            ) : campagnes === null ? (
+              <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Chargement…</p>
+            ) : campagnes.length === 0 ? (
+              <p className="text-sm text-gray-600 dark:text-gray-300">Aucune campagne en cours ne vous est attribuée.</p>
+            ) : (
+              <ul className="space-y-2">
+                {campagnes.map((c) => (
+                  <li key={c.id_campagne}>
+                    <button
+                      type="button"
+                      onClick={() => choisirCampagne(c.id_campagne)}
+                      className="w-full min-h-14 rounded-xl border border-gray-200 dark:border-gray-600 px-3 py-2 text-left hover:bg-gray-50 dark:hover:bg-gray-700"
+                    >
+                      <span className="block text-sm font-semibold text-gray-900 dark:text-white">
+                        {c.numero_campagne ? `${c.numero_campagne} · ` : ""}{c.nom_campagne}
+                      </span>
+                      <span className="block text-xs text-gray-500 dark:text-gray-400">
+                        {[c.client?.entreprise, c.service?.nom].filter(Boolean).join(" · ")}
+                        {" · jusqu'au "}
+                        {new Date(c.date_fin).toLocaleDateString("fr-FR", { timeZone: "Africa/Porto-Novo" })}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {/* Fil d'Ariane avec retour (étapes 2 et 3) */}
+        {etape >= 2 && campagne && (
+          <button
+            type="button"
+            onClick={() => (etape === 3 ? setType(null) : choisirCampagne(""))}
+            className="w-full min-h-11 flex items-center gap-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-sm px-3 text-left"
+          >
+            <ArrowLeft className="w-5 h-5 text-[#d61353] shrink-0" />
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-gray-900 dark:text-white truncate">
+                {etape === 3 && type ? `${LIBELLE_TYPE[type]} · ` : ""}{campagne.nom_campagne}
+              </span>
+              <span className="block text-xs text-gray-500 dark:text-gray-400">
+                {etape === 3 ? "Retour au choix du type" : "Changer de campagne"}
+              </span>
+            </span>
+          </button>
+        )}
+
+        {/* Étape 2 : type de photo */}
+        {etape === 2 && (
+          <div className={CARTE_CLASS}>
+            <span className={LABEL_CLASS}>Type de photo</span>
+            <div className="grid grid-cols-2 gap-2">
+              {/* Pas d'incident ; arrêt de rapport seulement pour les campagnes sans véhicule */}
+              {typesCaptureProposes(campagne?.service?.necessite_vehicule !== false).map((t) => (
+                <button
+                  key={t.code}
+                  type="button"
+                  onClick={() => choisirType(t.code)}
+                  className="min-h-14 rounded-xl border border-gray-200 dark:border-gray-600 px-3 py-2 text-sm font-medium text-left text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-700"
+                >
+                  {t.libelle}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Étape 3 : photographier */}
+        {etape === 3 && type && (
+          <>
+            {avecPrestataires ? (
+              <>
+                {/* Reste à faire */}
+                <div className={CARTE_CLASS}>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className={`${LABEL_CLASS} mb-0`}>{uneFoisParCampagne ? "Reste à faire" : "Prestataires"}</span>
+                    {prestataires && uneFoisParCampagne && (
+                      <span className="text-sm font-semibold text-gray-900 dark:text-white">
+                        {resteAFaire.length} / {prestataires.length}
+                      </span>
+                    )}
+                  </div>
+                  {prestataires === null ? (
+                    <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Chargement…</p>
+                  ) : prestataires.length === 0 ? (
+                    <p className="text-sm text-gray-500 dark:text-gray-400">Aucun prestataire affecté à cette campagne.</p>
+                  ) : resteAFaire.length === 0 ? (
+                    <p className="flex items-center gap-2 text-sm text-green-700 dark:text-green-400">
+                      <Check className="w-5 h-5" /> Tous les prestataires sont faits.
+                    </p>
+                  ) : (
+                    <ul className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                      {resteAFaire.map((p) => {
+                        const enCours = enCoursPour(p.id_prestataire)
+                        return (
+                          <li key={p.id_prestataire}>
+                            <button
+                              type="button"
+                              disabled={enCours}
+                              onClick={() => photographier(p.id_prestataire)}
+                              className="w-full rounded-xl border border-gray-200 dark:border-gray-600 p-2 flex flex-col items-center gap-1 text-center hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-60"
+                            >
+                              <span className="relative">
+                                <Avatar url={p.photo} taille="grand" />
+                                {enCours && (
+                                  <span className="absolute inset-0 rounded-full bg-white/70 dark:bg-gray-900/70 flex items-center justify-center">
+                                    <Loader2 className="w-6 h-6 animate-spin text-[#d61353]" />
+                                  </span>
+                                )}
+                              </span>
+                              <span className="w-full text-xs font-medium text-gray-900 dark:text-white line-clamp-2">
+                                {p.prenom} {p.nom}
+                              </span>
+                              {p.plaque && <span className="w-full text-xs text-gray-500 dark:text-gray-400 truncate">{p.plaque}</span>}
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 min-h-11">
+                      <input
+                        type="checkbox"
+                        checked={utiliserGalerie}
+                        onChange={(e) => setUtiliserGalerie(e.target.checked)}
+                        className="size-4 accent-[#d61353]"
+                      />
+                      Prendre dans la galerie
+                    </label>
+                    {/* Une vérification enregistrée directement a toujours un prestataire */}
+                    {!verificationDirecte && (
+                      <button
+                        type="button"
+                        onClick={() => photographier(null)}
+                        className="min-h-11 px-3 rounded-lg border border-gray-200 dark:border-gray-600 text-xs text-gray-700 dark:text-gray-200"
+                      >
+                        Photo sans prestataire
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className={CARTE_CLASS}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => photographier(null, false)}
+                    className="min-h-14 rounded-xl bg-[#d61353] text-white font-semibold flex items-center justify-center gap-2"
+                  >
+                    <Camera className="w-5 h-5" /> Prendre une photo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => photographier(null, true)}
+                    className={
+                      telephone
+                        ? "min-h-11 text-xs text-gray-500 dark:text-gray-400 underline"
+                        : "min-h-14 rounded-xl border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 font-medium flex items-center justify-center gap-2"
+                    }
+                  >
+                    {telephone ? "Choisir plutôt dans la galerie" : <><Images className="w-5 h-5" /> Depuis la galerie</>}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Photo terrain : série prise, en attente de son lieu */}
+            {estPhotoTerrain && enAttente.length > 0 && (
+              <div className={`${CARTE_CLASS} border-[#d61353]/30`}>
+                {nbVisitePrecedente > 0 && (
+                  <p className="mb-3 flex items-start gap-1.5 rounded-lg bg-amber-50 dark:bg-amber-900/20 p-2 text-xs text-amber-800 dark:text-amber-200">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    {nbVisitePrecedente === 1
+                      ? "1 photo envoyée plus tôt attend encore son lieu : terminez pour l'enregistrer."
+                      : `${nbVisitePrecedente} photos envoyées plus tôt attendent encore leur lieu : terminez pour les enregistrer.`}
+                  </p>
+                )}
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className={`${LABEL_CLASS} mb-0`}>Photos prises</span>
+                  <span className="text-sm font-semibold text-gray-900 dark:text-white">{enAttente.length}</span>
+                </div>
+                <ul className="grid grid-cols-4 gap-2">
+                  {enAttente.map((c) => (
+                    <li key={c.id_capture}>
+                      {/* eslint-disable-next-line @next/next/no-img-element -- photo Cloudinary */}
+                      <img src={c.url} alt="" loading="lazy" className="w-full aspect-square rounded-lg object-cover" />
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => setValidationOuverte(true)}
+                  disabled={envoisEtape.some((e) => e.etat === "envoi")}
+                  className="mt-3 w-full min-h-14 rounded-xl bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 text-white font-semibold flex items-center justify-center gap-2"
+                >
+                  <Check className="w-5 h-5" />
+                  Terminer ({serie.length} photo{serie.length > 1 ? "s" : ""})
+                </button>
+                {enAttente.length > serie.length && (
+                  <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                    {MAX_PHOTOS_PAR_TRAITEMENT} photos au plus par lieu : les suivantes seront proposées ensuite.
+                  </p>
+                )}
+              </div>
+            )}
+
+            <p className="flex items-center gap-1.5 px-1 text-xs text-gray-500 dark:text-gray-400">
+              <MapPin className="w-3.5 h-3.5 shrink-0" />
+              {position
+                ? `Position GPS jointe aux photos (à ${Math.round(position.precision)} m près)`
+                : gpsRefuse
+                  ? "Position refusée : les photos partent sans position GPS"
+                  : "Recherche de la position GPS…"}
+            </p>
+
+            {/* Envois en cours ou en échec */}
+            {envoisEtape.length > 0 && (
+              <div className={CARTE_CLASS}>
+                <span className={LABEL_CLASS}>Envois en cours</span>
+                <ul className="space-y-2">
+                  {envoisEtape.map((e) => {
+                    const p = e.idPrestataire ? prestataires?.find((x) => x.id_prestataire === e.idPrestataire) : undefined
+                    return (
+                      <li key={e.id} className="flex items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- aperçu local (blob:) */}
+                        <img src={e.apercu} alt="" className="w-14 h-14 rounded-lg object-cover shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm text-gray-900 dark:text-white truncate">
+                            {/* Le prestataire n'est nommé que pour les types qui en ont un (pas la photo terrain) */}
+                            {!avecPrestataires
+                              ? e.etat === "echec" ? "Photo non envoyée" : "Envoi en cours…"
+                              : p ? `${p.prenom} ${p.nom}` : e.idPrestataire ? "Prestataire" : "Sans prestataire"}
+                          </p>
+                          {e.etat === "echec" && <p className="text-xs text-red-600 dark:text-red-400">{e.message}</p>}
+                        </div>
+                        {e.etat === "envoi" && <Loader2 className="w-5 h-5 animate-spin text-gray-400 shrink-0" aria-label="Envoi en cours" />}
+                        {e.etat === "ok" && <Check className="w-5 h-5 text-green-600 shrink-0" aria-label="Envoyée" />}
+                        {e.etat === "echec" && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (await envoyer(e)) {
+                                toast.success("Photo envoyée")
+                                setRechargementListe((n) => n + 1)
+                              }
+                            }}
+                            className="min-h-11 px-3 rounded-lg border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-sm flex items-center gap-1 shrink-0"
+                          >
+                            <RotateCcw className="w-4 h-4" /> Réessayer
+                          </button>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+                {envoisEtape.some((e) => e.etat === "echec") && (
+                  <p className="mt-3 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    Les photos non envoyées sont perdues si vous quittez cet écran : réessayez une fois le réseau revenu.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Déjà faits : section à part, en bas, photo et nom du prestataire */}
+            {avecPrestataires && uneFoisParCampagne && dejaFaits.length > 0 && (
+              <div className={`${CARTE_CLASS} border-green-100 dark:border-green-900/50`}>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className={`${LABEL_CLASS} mb-0`}>Déjà faits</span>
+                  <span className="text-sm font-semibold text-green-700 dark:text-green-400">{dejaFaits.length}</span>
+                </div>
+                <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {dejaFaits.map((p) => {
+                    const fait = faitDe(p)!
+                    return (
+                      <li key={p.id_prestataire} className="space-y-1">
+                        <VignettePhoto
+                          url={fait.url ?? p.photo}
+                          nom={`${p.prenom} ${p.nom}`}
+                          statut={fait.statut}
+                        />
+                        {/* Vérification déjà enregistrée : une seule par campagne, le serveur refuserait la seconde */}
+                        {!(verificationDirecte && fait.statut === "SAISIE") && (
+                          <button
+                            type="button"
+                            onClick={() => photographier(p.id_prestataire)}
+                            disabled={enCoursPour(p.id_prestataire)}
+                            className="w-full min-h-11 rounded-lg border border-gray-200 dark:border-gray-600 text-xs text-gray-700 dark:text-gray-200 flex items-center justify-center gap-1 disabled:opacity-50"
+                          >
+                            <RotateCcw className="w-4 h-4" /> Reprendre
+                          </button>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )}
+
+            {/* Mes photos envoyées pour cette campagne et ce type (sans prestataire pour l'affiche et la
+                vérification, puisque les autres sont dans « Déjà faits ») */}
+            {autresPhotos.length > 0 && (
+              <div className={CARTE_CLASS}>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className={`${LABEL_CLASS} mb-0`}>
+                    {estPhotoTerrain ? "Photos terrain validées" : uneFoisParCampagne ? "Photos sans prestataire" : "Photos envoyées"}
+                  </span>
+                  <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">{autresPhotos.length}</span>
+                </div>
+                <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {autresPhotos.map((c) => (
+                    <li key={c.id_capture}>
+                      <VignettePhoto
+                        url={c.url}
+                        nom={nomVignette(c)}
+                        statut={c.statut}
+                        lien
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
+
+        {validationOuverte && estPhotoTerrain && serie.length > 0 && (
+          <ValidationPhotoTerrain
+            idCampagne={idCampagne}
+            photos={serie}
+            onFermer={() => setValidationOuverte(false)}
+            onValide={() => {
+              setValidationOuverte(false)
+              setRechargementListe((n) => n + 1)
+            }}
+          />
+        )}
+
+        {verification && verificationDirecte && (
+          <ValidationVerification
+            key={verification.prestataire.id_prestataire}
+            idCampagne={idCampagne}
+            prestataire={verification.prestataire}
+            photos={verification.photos}
+            onAjouterPhoto={() => photographier(verification.prestataire.id_prestataire)}
+            onRetirerPhoto={(photo) =>
+              setVerification((v) => v && { ...v, photos: v.photos.filter((p) => p !== photo) })
+            }
+            onFermer={() => setVerification(null)}
+            onValide={() => {
+              setVerification(null)
+              setRechargementListe((n) => n + 1)
+            }}
+          />
+        )}
+
+        <input ref={inputCameraRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={surChoixFichiers} />
+        <input ref={inputGalerieRef} type="file" accept="image/*" multiple className="sr-only" onChange={surChoixFichiers} />
+
+      </div>
+    </div>
+  )
+}

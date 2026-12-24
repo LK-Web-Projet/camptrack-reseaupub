@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 
 /** Ordre de priorité des raccourcis (adresses de NAV_ITEMS) ; les 4 premiers autorisés sont affichés. */
 const PRIORITE = [
+  "/capture",
   "__DASHBOARD__",
   "/dashboard/campagnes",
   "/prestataires",

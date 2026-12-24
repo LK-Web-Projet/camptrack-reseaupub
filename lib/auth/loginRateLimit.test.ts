@@ -53,9 +53,33 @@ describe('loginRateLimit', () => {
     expect(verifierBlocage('2.2.2.2', 'nouveau@x.com', T0)).toBeNull();
   });
 
-  it("lit l'IP client depuis x-forwarded-for puis x-real-ip", () => {
-    expect(ipDuClient(new Request('http://x', { headers: { 'x-forwarded-for': '9.9.9.9, 10.0.0.1' } }))).toBe('9.9.9.9');
-    expect(ipDuClient(new Request('http://x', { headers: { 'x-real-ip': '8.8.8.8' } }))).toBe('8.8.8.8');
+  it("lit l'IP posée par nginx : x-real-ip, sinon la dernière adresse de x-forwarded-for", () => {
+    expect(ipDuClient(new Request('http://x', { headers: { 'x-real-ip': '8.8.8.8', 'x-forwarded-for': '1.2.3.4, 8.8.8.8' } }))).toBe('8.8.8.8');
+    expect(ipDuClient(new Request('http://x', { headers: { 'x-forwarded-for': '9.9.9.9, 10.0.0.1' } }))).toBe('10.0.0.1');
+    expect(ipDuClient(new Request('http://x', { headers: { 'x-forwarded-for': '10.0.0.1' } }))).toBe('10.0.0.1');
     expect(ipDuClient(new Request('http://x'))).toBe('inconnue');
+  });
+
+  it("une adresse inventée par le client dans x-forwarded-for ne change pas l'IP retenue", () => {
+    const avecFausseIp = (fausse: string) =>
+      new Request('http://x', { headers: { 'x-forwarded-for': `${fausse}, 41.85.1.1` } });
+    expect(ipDuClient(avecFausseIp('1.1.1.1'))).toBe('41.85.1.1');
+    expect(ipDuClient(avecFausseIp('2.2.2.2'))).toBe('41.85.1.1');
+  });
+
+  it("bloque un compte attaqué depuis des IP toutes différentes (10 échecs)", () => {
+    for (let i = 0; i < 9; i++) enregistrerEchec(`10.0.0.${i}`, 'a@x.com', T0);
+    expect(verifierBlocage('10.0.0.99', 'a@x.com', T0)).toBeNull();
+
+    enregistrerEchec('10.0.0.9', 'A@X.com ', T0);
+    expect(verifierBlocage('10.0.0.99', 'a@x.com', T0)).toBe(15 * 60);
+    expect(verifierBlocage('10.0.0.99', 'b@x.com', T0)).toBeNull();
+  });
+
+  it("une connexion réussie remet aussi à zéro le compteur par email", () => {
+    for (let i = 0; i < 9; i++) enregistrerEchec(`10.0.0.${i}`, 'a@x.com', T0);
+    enregistrerSucces('10.0.0.50', 'a@x.com');
+    enregistrerEchec('10.0.0.9', 'a@x.com', T0);
+    expect(verifierBlocage('10.0.0.99', 'a@x.com', T0)).toBeNull();
   });
 });

@@ -188,6 +188,8 @@ describe('construireLotProforma', () => {
       modePaiement: 'MOBILE_MONEY',
       datePaiement: '2026-11-16T17:30:00.000Z',
       montantTotal: 22500.5,
+      // Paiement de prestataires : catégorie « Prestation / sous-traitance » dans la caisse Proforma
+      categorie: 'PRESTATION',
     });
     expect(payload.lignes).toEqual([
       { reference: 'LOT-20261103-ABCD-001', beneficiaire: 'KOFFI Jean', numero: '0197123456', montant: 15000, libelle: 'Installation — campagne Orange Novembre' },
