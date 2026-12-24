@@ -19,6 +19,7 @@ import { statutSelonDates } from "@/lib/business/statutCampagne";
 import { appliquerAnnulationCampagne } from "@/lib/business/annulationCampagne";
 import { recalculerPaiementsSuperviseur, actualiserCumulSuperviseur } from "@/lib/business/paiementSuperviseur";
 import { destinatairesCampagne, idsResponsablesCampagnes } from "@/lib/business/responsablesCampagnes";
+import { creerFicheProforma } from "@/lib/business/clientsProforma";
 import {
   LIBELLES_CHAMPS,
   LIEU_A_DEFINIR_ID,
@@ -141,18 +142,7 @@ export async function trouverOuCreerClientProforma(tx: Tx, client: ClientProform
     return candidat.id_client;
   }
 
-  const emailLibre = email ? !(await tx.client.findFirst({ where: { mail: { equals: email, mode: "insensitive" } }, select: { id_client: true } })) : false;
-  const cree = await tx.client.create({
-    data: {
-      entreprise: client.nom,
-      mail: emailLibre ? email : null,
-      contact: client.telephone,
-      adresse: client.adresse,
-      type_client: "EXTERNE",
-      id_client_proforma: client.id,
-    },
-    select: { id_client: true },
-  });
+  const cree = await creerFicheProforma(tx, client);
   return cree.id_client;
 }
 

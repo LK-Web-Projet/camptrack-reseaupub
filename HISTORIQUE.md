@@ -5,6 +5,25 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-24 — Nouvelle campagne : le client se remplit depuis la proforma choisie
+
+**Pourquoi :** Proforma est la source des clients. À la création d'une campagne, choisir la proforma doit suffire : le client vient d'elle, sans le chercher ni le ressaisir dans CampTrack. On évite ainsi les doublons de fiches.
+
+**Quoi :**
+- Fenêtre « Nouvelle campagne » (`components/campagnes/AddCampagne.tsx`) : en choisissant la proforma, le client est cherché.
+  - Fiche déjà reliée à ce client Proforma : elle est sélectionnée.
+  - Fiches non reliées qui lui ressemblent (même e-mail, ou nom d'entreprise proche) : « Est-ce l'une de ces fiches CampTrack ? ». « Oui » relie la fiche choisie, son nom d'entreprise suit Proforma. « Non, aucune » crée la fiche depuis Proforma et l'associe.
+  - Aucune fiche ressemblante : la fiche est créée depuis Proforma (type externe, e-mail repris s'il est libre) et associée.
+  - Le client reste modifiable à la main. Les fiches sans nom ni prénom s'affichent par leur nom d'entreprise.
+- Entrée `POST /api/clients/depuis-proforma` (actions `CHERCHER`, `RELIER`, `CREER`), avec le droit « Créer une campagne ».
+- Logique dans `lib/business/clientsProforma.ts`. La création y est partagée avec la réception des campagnes envoyées par Proforma (`trouverOuCreerClientProforma`). Tests : `lib/business/clientsProforma.test.ts` (8 tests).
+- Branche `feature/campagnes-depuis-proforma` supprimée (sur le poste et sur GitHub) : son contenu était déjà dans `fix/review_code`.
+
+**À tester :**
+- Nouvelle campagne avec une proforma dont le client est déjà relié, avec un client ressemblant (oui / non), puis avec un client inconnu.
+- Pas de migration.
+
+---
 ## 2026-12-24 — Recherche de campagnes pour « Joindre » depuis Proforma (même branche)
 
 **Pourquoi :** depuis une proforma déjà validée, on peut joindre une campagne CampTrack existante. Proforma ne trouvait que les campagnes d’un client déjà relié ; or la plupart des anciennes fiches clients ne le sont pas encore.
