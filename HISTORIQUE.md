@@ -5,6 +5,68 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-24 — Recherche de campagnes pour « Joindre » depuis Proforma (même branche)
+
+**Pourquoi :** depuis une proforma déjà validée, on peut joindre une campagne CampTrack existante. Proforma ne trouvait que les campagnes d’un client déjà relié ; or la plupart des anciennes fiches clients ne le sont pas encore.
+
+**Quoi :** `GET /api/integration/campagnes?recherche=texte` renvoie les campagnes non annulées dont le numéro ou le nom contient le texte (2 caractères au moins, 20 résultats au plus). Deux tests ajoutés ; contrat mis à jour dans `docs/INTEGRATION_CAMPAGNES_PROFORMA.md`. Pas de migration.
+
+---
+## 2026-12-24 — Campagnes envoyées par Proforma (branche `feature/campagnes-depuis-proforma`)
+
+**Pourquoi :** une proforma validée doit créer ses campagnes dans CampTrack sans ressaisie : une par service et par durée. Les clients viennent désormais de Proforma. Plan d'ensemble côté Proforma : `docs/plan-campagnes-camptrack.md`.
+
+**Décisions (23/12/2026) :**
+- Sans date, la campagne attend « à planifier ».
+- Lieu « À définir » et gestionnaire choisis dans CampTrack après l'arrivée.
+- Durée :
+  - en jours = nombre de jours de déploiement, pas forcément à la suite : aucune fin calculée ;
+  - en semaines et en mois : la fin se déduit du début.
+- Type (masse ou proximité) obligatoire.
+
+**Base (migration `20261224100757_campagnes_depuis_proforma`, rien de supprimé) :**
+- `clients.id_client_proforma` (unique) ;
+- `campagnes` : `id_gestionnaire` devient facultatif (suppression d'un compte toujours bloquée), `duree_prevue` + `unite_duree`, `cle_integration` (unique, anti-doublon) ;
+- table `campagnes_a_planifier` ;
+- enum `UniteDureeCampagne` ;
+- notifications `CAMPAGNE_A_PLANIFIER`, `CAMPAGNE_PROFORMA_MODIFIEE` ;
+- lieu fixe `lieu_a_definir` (« À définir »).
+
+**Code :**
+- `lib/business/campagnesProformaRegles.ts` (sans base) : fin selon la durée (heure du Bénin, 31/01 + 1 mois = fin février), schéma de l'envoi, ce qui peut encore changer.
+- `lib/business/campagnesProforma.ts` :
+  - réception (crée, met à planifier, ou met à jour selon la même clé ; jamais les dates, le lieu ni le gestionnaire) ;
+  - annulation (seulement une campagne « Planifiée » sans prestataire, sinon notification) ;
+  - « Planifier » ;
+  - « Joindre » ;
+  - recherche ou création du client relié à Proforma.
+- `lib/business/responsablesCampagnes.ts` : administrateurs et rôles qui ont « Créer une campagne ».
+- `lib/services/notificationService.ts` : les rappels d'une campagne sans superviseur ni gestionnaire vont aux responsables (avant : `user_id` vide).
+- **Entrées pour Proforma** (`docs/INTEGRATION_CAMPAGNES_PROFORMA.md`) :
+  - `POST` / `DELETE` / `GET` `/api/integration/campagnes` (le GET garde ses champs et en ajoute) ;
+  - `POST /api/integration/campagnes/[id]/proforma`.
+- **Routes des écrans** :
+  - `GET /api/campagnes/a-planifier`, `POST …/[id]/planifier`, `DELETE …/[id]` ;
+  - `GET /api/campagnes/gestionnaires` ;
+  - `GET /api/proformas/clients` ; `PUT /api/clients/[id]/proforma` ;
+  - `PUT /api/campagnes/[id]` accepte gestionnaire et durée (droit « informations de base »).
+- **Écrans** :
+  - encadré « À planifier » et fenêtre « Planifier » (page Campagnes) ;
+  - badges « Lieu / Gestionnaire à définir » (liste, fiche) ;
+  - champs Gestionnaire et Durée prévue dans « Modifier » ;
+  - durée sur la fiche ;
+  - badge « Proforma » et « Relier à Proforma » (page Clients).
+- Renouvellement : la durée prévue est reprise (jamais la clé d'envoi).
+
+**Tests :** `campagnesProformaRegles.test.ts` (17), `campagnesProforma.test.ts` (19), `app/api/integration/campagnes/route.test.ts` (6).
+
+**À faire / points d'attention :**
+- Appliquer la migration sur la base de test (`pnpm exec prisma migrate deploy`).
+- Côté DevOps, donner à la clé de Proforma les droits `campagnes.ecriture` et `campagnes.modification` si elle est créée dans l'admin.
+- Mise en ligne : CampTrack avant Proforma.
+- Tant que Proforma n'envoie rien, rien ne change pour les utilisateurs, sauf : le gestionnaire est modifiable dans « Modifier », et les fiches clients montrent « Relier à Proforma ».
+
+---
 ## 2026-12-21 — Catégorie « Prestation » envoyée avec chaque paiement à Proforma
 
 **Pourquoi :** les sorties de caisse créées dans Proforma par CampTrack arrivaient sans catégorie et

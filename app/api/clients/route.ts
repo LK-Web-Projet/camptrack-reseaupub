@@ -46,6 +46,7 @@ export async function GET(request: NextRequest) {
           commentaire: true,
           mail: true,
           type_client: true,
+          id_client_proforma: true,
           created_at: true,
           updated_at: true,
           _count: {

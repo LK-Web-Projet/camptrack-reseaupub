@@ -82,7 +82,11 @@ model Client {
   updated_at         DateTime   @updatedAt
   commentaire        String?
   fonction_contact   String?
+  // Identifiant du client dans Proforma (source des clients) : relie cette fiche à la sienne. Rempli à
+  // la réception d'une campagne envoyée par Proforma, ou à la main (page Clients, « Relier à Proforma »).
+  id_client_proforma    String?              @unique
   campagnes          Campagne[]
+  campagnes_a_planifier CampagneAPlanifier[]
 
   @@map("clients")
 }
@@ -132,6 +136,7 @@ model Service {
   // Tarif journalier alloué au superviseur de la campagne pour ce service
   tarif_journalier_superviseur Float                   @default(0)
   campagnes                    Campagne[]
+  campagnes_a_planifier        CampagneAPlanifier[]
   champs_rapport          champs_rapport[]
   champs_prestataire      champs_prestataire[]
   materiels_service       materiels_service[]
@@ -240,7 +245,9 @@ model Campagne {
   id_campagne          String                 @id @default(cuid())
   id_client            String
   id_lieu              String
-  id_gestionnaire      String
+  // Facultatif depuis l'arrivée des campagnes envoyées par Proforma : choisi ensuite dans CampTrack
+  // (« Planifier », « Modifier la campagne »). Une campagne créée à la main a son créateur.
+  id_gestionnaire       String?
   id_service           String
   nom_campagne         String
   description          String?
@@ -258,10 +265,17 @@ model Campagne {
   id_proforma          String?
   image_couverture     String?                // URL image de couverture de la campagne (page de garde rapport)
   numero_campagne      String?                @unique
+  // Durée vendue sur la proforma (2 semaines, 1 mois…). En JOUR : nombre de jours de déploiement, pas
+  // forcément à la suite (ne sert pas à calculer la fin) ; en SEMAINE / MOIS : la fin en est déduite.
+  duree_prevue          Int?
+  unite_duree           UniteDureeCampagne?
+  // Clé de l'envoi par Proforma (lib/business/campagnesProforma.ts) : un même envoi reçu deux fois
+  // renvoie la campagne déjà créée. Null pour une campagne créée à la main.
+  cle_integration       String?                @unique
   campagne_parent      Campagne?              @relation("CampagneRenouvellement", fields: [id_campagne_parent], references: [id_campagne])
   renouvellements      Campagne[]             @relation("CampagneRenouvellement")
   client               Client                 @relation(fields: [id_client], references: [id_client])
-  gestionnaire         User                   @relation(fields: [id_gestionnaire], references: [id_user])
+  gestionnaire          User?                  @relation(fields: [id_gestionnaire], references: [id_user], onDelete: Restrict)
   lieu                 Lieu                   @relation(fields: [id_lieu], references: [id_lieu])
   service              Service                @relation(fields: [id_service], references: [id_service])
   superviseur          User?                  @relation("CampagneSuperviseur", fields: [id_superviseur], references: [id_user])
@@ -1173,10 +1187,43 @@ enum TypeFichier {
   AUTRE
 }
 
+/// Campagne envoyée par Proforma sans date (proforma validée) : attend qu'on la planifie dans
+/// CampTrack (date de début, lieu, gestionnaire). « Planifier » crée la vraie campagne et retire cette
+/// ligne. Voir lib/business/campagnesProforma.ts.
+model CampagneAPlanifier {
+  id_a_planifier   String              @id @default(cuid())
+  cle_integration  String              @unique
+  id_proforma      String
+  numero_proforma  String?
+  id_client        String
+  id_service       String
+  nom_campagne     String
+  quantite_service Int?
+  nbr_prestataire  Int?
+  type_campagne    TypeCampagne?
+  duree_prevue     Int?
+  unite_duree      UniteDureeCampagne?
+  date_creation    DateTime            @default(now())
+  updated_at       DateTime            @updatedAt
+  client           Client              @relation(fields: [id_client], references: [id_client])
+  service          Service             @relation(fields: [id_service], references: [id_service])
+
+  @@index([id_proforma])
+  @@map("campagnes_a_planifier")
+}
+
+enum UniteDureeCampagne {
+  JOUR
+  SEMAINE
+  MOIS
+}
+
 enum NotificationType {
   CAMPAIGN_EXPIRING
   ASSIGNMENT_WEEK_BEFORE
   ASSIGNMENT_2DAYS_BEFORE
+  CAMPAGNE_A_PLANIFIER
+  CAMPAGNE_PROFORMA_MODIFIEE
 }
 
 enum TypePaiement {
@@ -1272,7 +1319,6 @@ enum TypeChampRapport {
   BOOLEEN
   LISTE_CHOIX
 }
-
 
 model Role {
   id_role               String           @id @default(cuid())

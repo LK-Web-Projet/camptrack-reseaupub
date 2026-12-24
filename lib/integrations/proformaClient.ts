@@ -61,6 +61,40 @@ export async function getProforma(id: string) {
   return res.json();
 }
 
+/** Client de Proforma (source des clients), tel que le renvoie sa recherche d'intégration. */
+export interface ClientProformaRecherche {
+  id: string;
+  nom: string;
+  email: string | null;
+  telephone: string | null;
+  adresse: string | null;
+  ville: string | null;
+}
+
+/** Recherche de clients dans Proforma (nom ou e-mail), 50 au plus. */
+export async function rechercherClientsProforma(recherche: string): Promise<ClientProformaRecherche[]> {
+  const res = await fetch(`${baseUrl()}/api/integration/clients?search=${encodeURIComponent(recherche)}`, {
+    headers: baseHeaders(),
+    cache: "no-store",
+  });
+  if (res.status === 401) throw new AppError(ERREUR_CLE, 502);
+  if (!res.ok) {
+    throw new AppError(await messageProforma(res, "Impossible de rechercher les clients dans Proforma"), 502);
+  }
+  const data = (await res.json()) as unknown;
+  if (!Array.isArray(data)) return [];
+  return data
+    .filter((c): c is Record<string, unknown> => !!c && typeof c.id === "string" && typeof c.nom === "string")
+    .map((c) => ({
+      id: c.id as string,
+      nom: c.nom as string,
+      email: typeof c.email === "string" ? c.email : null,
+      telephone: typeof c.telephone === "string" ? c.telephone : null,
+      adresse: typeof c.adresse === "string" ? c.adresse : null,
+      ville: typeof c.ville === "string" ? c.ville : null,
+    }));
+}
+
 export async function listCashRegisters() {
   const res = await fetch(`${baseUrl()}/api/integration/cash-journal/registers`, {
     headers: baseHeaders(),

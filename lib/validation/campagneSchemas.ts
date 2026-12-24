@@ -68,6 +68,11 @@ export const campagneUpdateSchema = Joi.object({
   id_client: Joi.string().optional(),
   id_lieu: Joi.string().optional(),
   id_service: Joi.string().optional(),
+  // Gestionnaire : choisi après coup pour une campagne venue de Proforma (null = à définir).
+  id_gestionnaire: Joi.string().optional().allow(null),
+  // Durée prévue (reprise de la proforma) : nombre + unité, les deux ou aucun.
+  duree_prevue: Joi.number().integer().min(1).optional().allow(null),
+  unite_duree: Joi.string().valid('JOUR', 'SEMAINE', 'MOIS').optional().allow(null),
   image_couverture: Joi.string().uri().optional().allow('', null)
 }).min(1).messages({
   'object.min': 'Au moins un champ doit être fourni pour la modification'

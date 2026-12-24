@@ -35,6 +35,8 @@ import AssignEquitrackEquipementModal from "@/components/campagnes/AssignEquitra
 import CoverImageManager from "@/components/common/CoverImageManager";
 import EditCampagneModal from "@/components/campagnes/EditCampagne";
 import AlerteSansProforma from "@/components/campagnes/AlerteSansProforma";
+import BadgesADefinir from "@/components/campagnes/BadgesADefinir";
+import { libelleDuree, LIEU_A_DEFINIR_ID } from "@/lib/business/campagnesProformaRegles";
 import { getServiceCoverImage } from "@/lib/pdf-service-map";
 
 interface Client { id_client?: string; nom?: string; prenom?: string; entreprise?: string | null; contact?: string | null; mail?: string | null; }
@@ -80,6 +82,11 @@ interface Campagne {
   id_campagne_parent?: string | null;
   campagne_parent?: { id_campagne: string; nom_campagne: string } | null;
   id_proforma?: string | null;
+  // Campagne venue de Proforma : gestionnaire choisi après coup (null = à définir), durée vendue.
+  id_gestionnaire?: string | null;
+  duree_prevue?: number | null;
+  unite_duree?: "JOUR" | "SEMAINE" | "MOIS" | null;
+  cle_integration?: string | null;
   numero_campagne?: string | null;
   id_superviseur?: string | null;
   /** Aperçu du libellé qu'aurait le prochain renouvellement (ex. "Jours 4"), calculé côté API. */
@@ -595,6 +602,16 @@ export default function DetailCampagne({ id }: { id: string }) {
         </div>
       </div>
 
+      {/* Campagne venue de Proforma encore incomplète : lieu et / ou gestionnaire à définir */}
+      {(campagne.lieu?.id_lieu === LIEU_A_DEFINIR_ID || campagne.id_gestionnaire === null) && (
+        <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-900/50 rounded-xl p-4 flex flex-wrap items-center gap-3">
+          <BadgesADefinir idLieu={campagne.lieu?.id_lieu} idGestionnaire={campagne.id_gestionnaire} />
+          <p className="text-sm text-amber-800 dark:text-amber-300">
+            Campagne venue de Proforma : choisissez son lieu et son gestionnaire dans « Modifier ».
+          </p>
+        </div>
+      )}
+
       {/* Bannière proforma manquante — bloque les paiements de lot et le budget par ligne (cf. point 1) */}
       {!campagne.id_proforma && (
         <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/50 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
@@ -648,7 +665,14 @@ export default function DetailCampagne({ id }: { id: string }) {
               <InfoRow icon={<ClipboardList className="w-3.5 h-3.5" />} label="Service" value={campagne.service?.nom ?? "—"} />
               <InfoRow icon={<Info className="w-3.5 h-3.5" />} label="Type" value={campagne.type_campagne ?? "—"} />
               <InfoRow icon={<Target className="w-3.5 h-3.5" />} label="Objectif" value={campagne.objectif ?? "—"} />
-              <InfoRow icon={<User className="w-3.5 h-3.5" />} label="Gestionnaire" value={campagne.gestionnaire ? `${campagne.gestionnaire.nom} ${campagne.gestionnaire.prenom}` : "—"} />
+              <InfoRow icon={<User className="w-3.5 h-3.5" />} label="Gestionnaire" value={campagne.gestionnaire ? `${campagne.gestionnaire.nom} ${campagne.gestionnaire.prenom}` : "À définir"} />
+              {campagne.duree_prevue && campagne.unite_duree && (
+                <InfoRow
+                  icon={<Calendar className="w-3.5 h-3.5" />}
+                  label="Durée prévue"
+                  value={`${libelleDuree(campagne.duree_prevue, campagne.unite_duree)}${campagne.unite_duree === "JOUR" ? " de déploiement" : ""}`}
+                />
+              )}
               {campagne.id_proforma && (
                 <InfoRow icon={<LinkIcon className="w-3.5 h-3.5" />} label="Proforma liée" value={proformaNumero ?? campagne.id_proforma} />
               )}
