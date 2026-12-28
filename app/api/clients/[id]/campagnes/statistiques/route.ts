@@ -99,8 +99,10 @@ export async function GET(
             // Total des affectations de prestataires
             prisma.prestataireCampagne.count({
                 where: {
+                    // Même périmètre que les campagnes (superviseur restreint), sans le filtre de dates
                     campagne: {
-                        id_client: clientId
+                        id_client: clientId,
+                        AND: [filtreCampagnesVisibles(authCheck.user)]
                     }
                 }
             })

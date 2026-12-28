@@ -119,7 +119,8 @@ export async function GET(request: NextRequest) {
             }
           }
         },
-        orderBy: { date_debut: 'desc' },
+        // Identifiant en second critère : ordre stable d'une page à l'autre
+        orderBy: [{ date_debut: 'desc' }, { id_campagne: 'desc' }],
         skip,
         take: limit
       })

@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { incidentCreateSchema, validateData } from '@/lib/validation/schemas';
 import { requireRoles } from '@/lib/middleware/authMiddleware';
 import { ROLES } from '@/lib/permissions';
-import { handleApiError } from '@/lib/utils/errorHandler'; // Import handleApiError
+import { handleApiError, parsePagination } from '@/lib/utils/errorHandler';
+import { motsRecherche } from '@/lib/utils/motsRecherche';
 
 export async function GET(req: Request) {
   try {
@@ -15,17 +17,36 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const prestataireId = searchParams.get('prestataireId');
 
-    const incidents = await prisma.incident.findMany({
-      where: prestataireId ? { id_prestataire: prestataireId } : {},
+    // Chaque mot doit se trouver quelque part dans la ligne
+    const where: Prisma.IncidentWhereInput = {
+      ...(prestataireId ? { id_prestataire: prestataireId } : {}),
+      AND: motsRecherche(searchParams.get('search')).map((mot) => {
+        const contient = { contains: mot, mode: 'insensitive' as const };
+        return { OR: [{ prestataire: { nom: contient } }, { prestataire: { prenom: contient } }, { type_incident: { nom: contient } }] };
+      }),
+    };
+    const requete = {
+      where,
       include: {
         type_incident: true, // Include the related TypeIncident
         photos: true,        // Include the related IncidentPhoto
         prestataire: { select: { id_prestataire: true, nom: true, prenom: true } }, // Prestataire concerné (registre global)
       },
-      orderBy: {
-        date_incident: 'desc', // Order by most recent incident
-      },
-    });
+      // Identifiant en second critère : ordre stable d'une page à l'autre
+        orderBy: [{ date_incident: 'desc' as const }, { id_incident: 'desc' as const }],
+    } satisfies Prisma.IncidentFindManyArgs;
+
+    // Avec `page` : une page et le total. Sans `page` : toute la liste (fiche prestataire), comme avant.
+    if (searchParams.has('page')) {
+      const { page, limit, skip } = parsePagination(searchParams.get('page'), searchParams.get('limit'), 10);
+      const [total, incidents] = await Promise.all([
+        prisma.incident.count({ where }),
+        prisma.incident.findMany({ ...requete, skip, take: limit }),
+      ]);
+      return NextResponse.json({ incidents, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+    }
+
+    const incidents = await prisma.incident.findMany(requete);
 
     return NextResponse.json(incidents, { status: 200 });
   } catch (error) {

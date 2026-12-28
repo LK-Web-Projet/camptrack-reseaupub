@@ -52,6 +52,50 @@ d'une campagne, une prestation groupée n'est pas comptée dans les totaux des p
 
 - Vérifications faites avant la transaction, qui ne contient plus que le numéro suivant et la création (30 s au plus).
 
+## 2026-12-28 — Notification au superviseur quand sa campagne est terminée
+
+**Pourquoi :** le superviseur était prévenu avant la fin d'une campagne, jamais quand elle passait à « Terminée ».
+
+- Nouveau type `CAMPAGNE_TERMINEE` ; `lib/business/notificationFinCampagne.ts` prévient le superviseur, sinon
+  le gestionnaire, sinon les responsables des campagnes, avec un lien vers la campagne.
+- Envoyée par les trois chemins de clôture : automatique, changement de statut, fenêtre « Modifier ».
+- Clôture automatique : seules les campagnes réellement clôturées par l'exécution en cours sont notifiées
+  (pas de doublon si deux exécutions se croisent).
+- Un échec d'envoi est journalisé et ne bloque jamais la clôture.
+- Pas de notification pour les campagnes déjà terminées, ni pour une campagne saisie après coup dans
+  « Désinstallation » (créée directement terminée).
+- Migration `20261228110000_notification_campagne_terminee` (ajout d'une valeur, aucune donnée modifiée).
+
+## 2026-12-28 — Optimisations : listes complètes, photos gardées hors réseau, pagination, index
+
+**Listes incomplètes (O-5).** Les écrans demandaient jusqu'à 500 clients, lieux, services ou campagnes, mais
+les API plafonnent à 200 (et certains écrans à 100 services) : les suivants manquaient sans message.
+- `lib/utils/toutesLesPages.ts` lit toutes les pages ; branché sur les listes de choix concernées. Une page
+  refusée donne une liste vide, jamais une liste incomplète.
+- Tri des quatre API complété par l'identifiant : ordre stable d'une page à l'autre.
+- `GET /api/clients/[id]/campagnes/statistiques` : le total des affectations respecte maintenant le
+  périmètre du superviseur (il comptait toutes les campagnes du client).
+
+**Photos perdues sans réseau (O-4), écran Capture.** Une photo non envoyée était perdue en quittant l'écran.
+- `lib/business/envoiCapture.ts` : photo gardée sur le téléphone (IndexedDB) avant l'envoi, puis renvoyée
+  seule au retour du réseau, au retour sur l'écran, ou toutes les 30 s, écran Capture ouvert. Seul le compte
+  qui l'a prise la renvoie.
+- Le téléphone donne un identifiant à la photo (`id_envoi`, repris comme `id_capture`) : si la réponse
+  s'est perdue, le renvoi est reconnu, sans doublon ni nouvel envoi Cloudinary. Pas de migration.
+- Position GPS figée à la prise (avant : position au moment de l'envoi).
+- Refus définitif (400, 403, 404, 413) : pas de nouvel essai seul ; « Réessayer » ou « Supprimer ».
+- **Limites :** l'application ne s'ouvre pas sans réseau (pas de service worker) ; la vérification du
+  matériel et les autres formulaires ne sont pas couverts.
+
+**Pagination (O-6).** Appels et incidents : une page à la fois, recherche faite par le serveur sur tous les
+enregistrements, mot par mot. Sans `page`, les API renvoient toujours le tableau complet. Arbre des
+campagnes inchangé : son tri dépend de tous les renouvellements, et il ne renvoie déjà qu'une page.
+
+**Index (O-7).** Migration `20261228105550_index_cles_etrangeres` : 15 index, aucune donnée modifiée.
+
+**Reste :** montants en `Decimal` (O-2, sauvegarde de la base d'abord), découpage de DetailCampagne (O-8),
+sauvegarde avant déploiement (O-1, mise de côté).
+
 ## 2026-12-28 — Statistiques des campagnes : plus de cache partagé
 
 **Pourquoi :** `GET /api/campagnes/statistiques` et `GET /api/clients/[id]/campagnes/statistiques`

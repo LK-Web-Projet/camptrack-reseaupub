@@ -12,6 +12,7 @@ import { getProforma } from "@/lib/integrations/proformaClient";
 import { genererNumeroRenouvellement } from "@/lib/business/numeroCampagne";
 import { syncEquitrackEquipementStatus } from "@/lib/business/equitrackSync";
 import { appliquerAnnulationCampagne } from "@/lib/business/annulationCampagne";
+import { notifierCampagnesTerminees } from "@/lib/business/notificationFinCampagne";
 
 // GET /api/campagnes/[id] - Récupérer une campagne spécifique
 export async function GET(
@@ -423,6 +424,11 @@ export async function PUT(
         unite_duree: true
       }
     });
+
+    // Clôture depuis « Modifier » : même notification que la clôture automatique et PUT /status
+    if (donnees.status === "TERMINEE" && existingCampagne.status !== "TERMINEE") {
+      await notifierCampagnesTerminees([campagneId]);
+    }
 
     // Dates changées ou campagne annulée : les paiements superviseur suivent (période, montants,
     // annulation). Un autre changement de statut (ex. → TERMINEE) ne recalcule rien, comme

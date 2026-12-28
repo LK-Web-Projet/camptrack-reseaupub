@@ -1,5 +1,6 @@
 "use client";
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages";
 import { useState, useEffect, useCallback } from "react";
 import { X, Calendar, FileText, Download, Loader2, Layers, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
@@ -50,12 +51,9 @@ export default function RapportJournalierModal({
   // Charger la liste des services disponibles
   useEffect(() => {
     if (!isOpen) return;
-    apiClient("/api/services?limit=100")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((d) => {
-        if (d?.services) {
-          setServices(d.services);
-        }
+    chargerToutesLesPages<any>(apiClient, "/api/services", "services")
+      .then((tous) => {
+        if (tous) setServices(tous);
       })
       .catch(() => {});
   }, [isOpen, apiClient]);

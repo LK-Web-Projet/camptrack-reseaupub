@@ -1,5 +1,6 @@
 "use client"
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages"
 import { useState, useEffect, useCallback } from "react"
 import { Plus, Pencil, Trash2, Search, Filter, AlertTriangle, Eye } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
@@ -109,11 +110,8 @@ export default function DysfonctionnementTable() {
   useEffect(() => {
     const fetchServices = async () => {
       try {
-        const res = await apiClient("/api/services?page=1&limit=100")
-        if (res.ok) {
-          const data = await res.json()
-          setServices(data.services || [])
-        }
+        const tous = await chargerToutesLesPages<any>(apiClient, "/api/services", "services")
+        if (tous) setServices(tous)
       } catch (err) {
         console.error("Erreur services:", err)
       }

@@ -1,5 +1,6 @@
 "use client"
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages"
 import { useCallback, useEffect, useState } from "react"
 import { useFormik } from "formik"
 import * as Yup from "yup"
@@ -70,18 +71,18 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
     setLoading(true)
     try {
       const [cR, lR, sR, pR, suR, gR] = await Promise.all([
-        apiClient("/api/clients?limit=500"),
-        apiClient("/api/lieux?limit=500"),
-        apiClient("/api/services?limit=500"),
+        chargerToutesLesPages<any>(apiClient, "/api/clients", "clients"),
+        chargerToutesLesPages<any>(apiClient, "/api/lieux", "lieux"),
+        chargerToutesLesPages<any>(apiClient, "/api/services", "services"),
         apiClient("/api/proformas"),
         peutSuperviseur ? apiClient("/api/campagnes/superviseurs") : Promise.resolve(null),
         peutInfos ? apiClient("/api/campagnes/gestionnaires") : Promise.resolve(null),
       ])
       if (suR?.ok) setSuperviseurs((await suR.json()).superviseurs || [])
       if (gR?.ok) setGestionnaires((await gR.json()).gestionnaires || [])
-      if (cR.ok) setClients((await cR.json()).clients || [])
-      if (lR.ok) setLieux((await lR.json()).lieux || [])
-      if (sR.ok) setServices((await sR.json()).services || [])
+      if (cR) setClients(cR)
+      if (lR) setLieux(lR)
+      if (sR) setServices(sR)
       if (pR.ok) {
         const pData = await pR.json()
         const list = Array.isArray(pData) ? pData : (pData.proformas || pData.data || [])

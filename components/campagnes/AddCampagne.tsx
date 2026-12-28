@@ -1,5 +1,6 @@
 "use client"
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useFormik } from "formik"
 import * as Yup from "yup"
@@ -82,15 +83,15 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
     setLoading(true)
     try {
       const [cR, lR, sR, suR, pR] = await Promise.all([
-        apiClient("/api/clients?limit=500"),
-        apiClient("/api/lieux?limit=500"),
-        apiClient("/api/services?limit=500"),
+        chargerToutesLesPages<any>(apiClient, "/api/clients", "clients"),
+        chargerToutesLesPages<any>(apiClient, "/api/lieux", "lieux"),
+        chargerToutesLesPages<any>(apiClient, "/api/services", "services"),
         apiClient("/api/campagnes/superviseurs"),
         apiClient("/api/proformas"),
       ])
-      if (cR.ok) setClients((await cR.json()).clients || [])
-      if (lR.ok) setLieux((await lR.json()).lieux || [])
-      if (sR.ok) setServices((await sR.json()).services || [])
+      if (cR) setClients(cR)
+      if (lR) setLieux(lR)
+      if (sR) setServices(sR)
       if (suR.ok) setSuperviseurs((await suR.json()).superviseurs || [])
       if (pR.ok) {
         const pData = await pR.json()

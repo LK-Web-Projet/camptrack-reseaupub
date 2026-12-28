@@ -1,5 +1,6 @@
 "use client";
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
@@ -70,15 +71,8 @@ export default function LotPreparationModal({ isOpen, onClose, idCampagneInitial
     (async () => {
       setChargementCampagnes(true);
       try {
-        const toutes: CampagneOption[] = [];
-        for (let page = 1, totalPages = 1; page <= totalPages; page++) {
-          const r = await apiClient(`/api/campagnes?limit=200&page=${page}`);
-          if (!r.ok) break;
-          const d = await r.json();
-          toutes.push(...((d?.campagnes || []) as CampagneOption[]));
-          totalPages = d?.pagination?.totalPages ?? 1;
-        }
-        if (!annule) setCampagnes(toutes);
+        const toutes = await chargerToutesLesPages<CampagneOption>(apiClient, "/api/campagnes", "campagnes");
+        if (!annule && toutes) setCampagnes(toutes);
       } catch {
         // liste vide : l'utilisateur verra "Aucune campagne trouvée"
       } finally {

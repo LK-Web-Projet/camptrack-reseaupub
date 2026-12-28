@@ -7423,12 +7423,13 @@ const openApi = {
       get: {
         tags: ["Appels"],
         summary: "Lister les appels",
-        description: "Récupère les appels avec filtres (prestataire, période)",
+        description: "Sans `page` : tableau de tous les appels. Avec `page` : { appels, pagination }.",
         security: [{ bearerAuth: [] }],
         parameters: [
-          { name: "id_prestataire", in: "query", schema: { type: "string" } },
-          { name: "date_debut", in: "query", schema: { type: "string", format: "date" } },
-          { name: "date_fin", in: "query", schema: { type: "string", format: "date" } }
+          { name: "prestataireId", in: "query", schema: { type: "string" } },
+          { name: "search", in: "query", schema: { type: "string" } },
+          { name: "page", in: "query", schema: { type: "integer" } },
+          { name: "limit", in: "query", schema: { type: "integer", default: 10, maximum: 200 } }
         ],
         responses: {
           "200": {
@@ -8142,7 +8143,7 @@ const openApi = {
           },
           type: {
             type: "string",
-            enum: ["CAMPAIGN_EXPIRING", "ASSIGNMENT_WEEK_BEFORE", "ASSIGNMENT_2DAYS_BEFORE"],
+            enum: ["CAMPAIGN_EXPIRING", "ASSIGNMENT_WEEK_BEFORE", "ASSIGNMENT_2DAYS_BEFORE", "CAMPAGNE_A_PLANIFIER", "CAMPAGNE_PROFORMA_MODIFIEE", "CAMPAGNE_TERMINEE"],
             description: "Type de notification"
           },
           priority: {

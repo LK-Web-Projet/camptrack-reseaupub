@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { appelCreateSchema, validateData } from '@/lib/validation/schemas';
 import { requireRoles } from '@/lib/middleware/authMiddleware';
-import { handleApiError } from '@/lib/utils/errorHandler';
+import { handleApiError, parsePagination } from '@/lib/utils/errorHandler';
+import { motsRecherche } from '@/lib/utils/motsRecherche';
 import { ROLES } from '@/lib/permissions';
 
 // GET /api/appels — Liste tous les appels (filtrable par prestataireId)
@@ -16,8 +18,16 @@ export async function GET(req: Request) {
         const { searchParams } = new URL(req.url);
         const prestataireId = searchParams.get('prestataireId');
 
-        const appels = await prisma.appel.findMany({
-            where: prestataireId ? { id_prestataire: prestataireId } : {},
+        // Chaque mot doit se trouver quelque part dans la ligne
+        const where: Prisma.AppelWhereInput = {
+          ...(prestataireId ? { id_prestataire: prestataireId } : {}),
+          AND: motsRecherche(searchParams.get('search')).map((mot) => {
+            const contient = { contains: mot, mode: 'insensitive' as const };
+            return { OR: [{ prestataire: { nom: contient } }, { prestataire: { prenom: contient } }, { utilisateur: { nom: contient } }, { utilisateur: { prenom: contient } }, { motif: contient }, { commentaire: contient }] };
+          }),
+        };
+        const requete = {
+            where,
             include: {
                 prestataire: {
                     select: {
@@ -36,10 +46,21 @@ export async function GET(req: Request) {
                     },
                 },
             },
-            orderBy: {
-                date_appel: 'desc',
-            },
-        });
+            // Identifiant en second critère : ordre stable d'une page à l'autre
+            orderBy: [{ date_appel: 'desc' as const }, { id_appel: 'desc' as const }],
+        } satisfies Prisma.AppelFindManyArgs;
+
+        // Avec `page` : une page et le total. Sans `page` : toute la liste (fiche prestataire), comme avant.
+        if (searchParams.has('page')) {
+          const { page, limit, skip } = parsePagination(searchParams.get('page'), searchParams.get('limit'), 10);
+          const [total, appels] = await Promise.all([
+            prisma.appel.count({ where }),
+            prisma.appel.findMany({ ...requete, skip, take: limit }),
+          ]);
+          return NextResponse.json({ appels, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
+        }
+
+        const appels = await prisma.appel.findMany(requete);
 
         return NextResponse.json(appels, { status: 200 });
     } catch (error) {

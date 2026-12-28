@@ -233,6 +233,7 @@ model PrestatairePhoto {
   created_at     DateTime    @default(now())
   prestataire    Prestataire @relation(fields: [id_prestataire], references: [id_prestataire], onDelete: Cascade)
 
+  @@index([id_prestataire])
   @@map("prestataire_photos")
 }
 
@@ -247,6 +248,7 @@ model PrestataireFichier {
   created_at     DateTime    @default(now())
   prestataire    Prestataire @relation(fields: [id_prestataire], references: [id_prestataire], onDelete: Cascade)
 
+  @@index([id_prestataire])
   @@map("prestataire_fichiers")
 }
 
@@ -303,6 +305,11 @@ model Campagne {
   @@index([status])
   @@index([date_fin])
   @@index([status, date_fin])
+  @@index([id_client])
+  @@index([id_service])
+  @@index([id_superviseur])
+  @@index([id_campagne_parent])
+  @@index([id_proforma])
   @@map("campagnes")
 }
 
@@ -422,6 +429,7 @@ model PaiementPrestataire {
   @@index([id_campagne, id_prestataire])
   @@index([statut])
   @@index([id_facture])
+  @@index([id_prestataire])
   @@map("paiements_prestataire")
 }
 
@@ -594,6 +602,8 @@ model MaterielsCase {
   prestataire         Prestataire?       @relation(fields: [id_prestataire], references: [id_prestataire])
   materiel_service     materiels_service? @relation(fields: [id_materiel_service], references: [id_materiel_service])
 
+  @@index([id_campagne, id_prestataire])
+  @@index([id_prestataire])
   @@map("materiels_case")
 }
 
@@ -628,6 +638,7 @@ model FichierCampagne {
   date_creation    DateTime    @default(now())
   campagne         Campagne    @relation(fields: [id_campagne], references: [id_campagne])
 
+  @@index([id_campagne])
   @@map("fichiers_campagne")
 }
 
@@ -671,6 +682,7 @@ model Incident {
   prestataire      Prestataire     @relation(fields: [id_prestataire], references: [id_prestataire], onDelete: Cascade)
   type_incident    TypeIncident    @relation(fields: [id_type_incident], references: [id_type_incident])
 
+  @@index([id_prestataire])
   @@map("incidents")
 }
 
@@ -681,6 +693,7 @@ model IncidentPhoto {
   created_at  DateTime @default(now())
   incident    Incident @relation(fields: [id_incident], references: [id_incident], onDelete: Cascade)
 
+  @@index([id_incident])
   @@map("incident_photos")
 }
 
@@ -736,6 +749,8 @@ model Appel {
   prestataire    Prestataire    @relation(fields: [id_prestataire], references: [id_prestataire], onDelete: Cascade)
   utilisateur    User?          @relation(fields: [id_utilisateur], references: [id_user], onDelete: SetNull)
 
+  @@index([id_prestataire])
+  @@index([date_appel])
   @@map("appels")
 }
 
@@ -1237,6 +1252,7 @@ enum NotificationType {
   ASSIGNMENT_2DAYS_BEFORE
   CAMPAGNE_A_PLANIFIER
   CAMPAGNE_PROFORMA_MODIFIEE
+  CAMPAGNE_TERMINEE
 }
 
 enum TypePaiement {

@@ -1,5 +1,6 @@
 "use client";
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
@@ -49,10 +50,9 @@ export default function AddPaiementTiersSuperviseurModal({ isOpen, onClose, onSu
     if (!isOpen) return;
     (async () => {
       try {
-        const res = await apiClient("/api/campagnes?limit=200");
-        if (!res.ok) throw new Error();
-        const data = await res.json();
-        setCampagnes((data.campagnes || []).filter((c: Campagne) => c.status !== "ANNULEE"));
+        const toutes = await chargerToutesLesPages<any>(apiClient, "/api/campagnes", "campagnes");
+        if (!toutes) throw new Error();
+        setCampagnes(toutes.filter((c: Campagne) => c.status !== "ANNULEE"));
       } catch {
         toast.error("Erreur de chargement des campagnes");
       } finally {

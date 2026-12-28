@@ -1,5 +1,6 @@
 "use client";
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { toast } from "react-toastify";
@@ -56,10 +57,9 @@ export default function AddPaiementTiersModal({
         const fetchCampagnes = async () => {
             setLoadingCampagnes(true);
             try {
-                const res = await apiClient("/api/campagnes?limit=200");
-                if (!res.ok) throw new Error("Erreur de chargement des campagnes");
-                const data = await res.json();
-                setCampagnes(data.campagnes || []);
+                const toutes = await chargerToutesLesPages<any>(apiClient, "/api/campagnes", "campagnes");
+                if (!toutes) throw new Error("Erreur de chargement des campagnes");
+                setCampagnes(toutes);
             } catch (err) {
                 console.error(err);
                 toast.error("Erreur de chargement des campagnes");

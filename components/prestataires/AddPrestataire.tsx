@@ -1,5 +1,6 @@
 "use client"
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages"
 import { useState, useEffect, useRef } from "react"
 import AlerteDoublonPrestataire, { lireAlerteDoublon, type AlerteDoublon } from "@/components/prestataires/AlerteDoublonPrestataire"
 import { useFormik } from "formik"
@@ -101,10 +102,9 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
     const fetchServices = async () => {
       if (services.length > 0) return
       try {
-        const res = await apiClient("/api/services?page=1&limit=100")
-        if (!res.ok) throw new Error("Erreur lors du chargement des services")
-        const data = await res.json()
-        setServices(data.services || [])
+        const tous = await chargerToutesLesPages<any>(apiClient, "/api/services", "services")
+        if (!tous) throw new Error("Erreur lors du chargement des services")
+        setServices(tous)
       } catch (err) {
         console.error("Erreur services:", err)
         toast.error("Impossible de charger les services")

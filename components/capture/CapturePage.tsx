@@ -1,10 +1,12 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AlertCircle, ArrowLeft, Camera, Check, Images, Loader2, MapPin, RotateCcw, UserRound } from "lucide-react"
 import { toast } from "react-toastify"
 import { useAuth } from "@/app/context/AuthContext"
+import { useConfirm } from "@/components/providers/ConfirmProvider"
 import { useTelephone } from "@/hooks/useTelephone"
+import { estRefusDefinitif, garderEnvoi, listerEnvois, oublierEnvoi, type EnvoiGarde } from "@/lib/business/envoiCapture"
 import { compresserPhotos, compressImage, COMPRESSION_PHOTO } from "@/components/shared/PhotoZone"
 import {
   TYPES_AVEC_PRESTATAIRE,
@@ -70,17 +72,19 @@ interface CaptureEnvoyee {
   prestataire: { id_prestataire: string; nom: string; prenom: string } | null
 }
 
-interface Envoi {
-  id: string
+interface Envoi extends EnvoiGarde {
   apercu: string
-  fichier: File
-  datePrise: string
-  idCampagne: string
-  type: CodeTypeCapture
-  idPrestataire: string | null
   etat: "envoi" | "ok" | "echec"
   message?: string
+  /** Écrite dans la mémoire du téléphone : elle survit à la fermeture de l'écran */
+  gardee: boolean
+  /** Refusée par le serveur : pas de nouvel essai automatique */
+  definitif?: boolean
 }
+
+// Photos en cours d'envoi, hors du composant : l'écran quitté puis rouvert ne les envoie pas en double
+const enVol = new Set<string>()
+const DELAI_RELANCE_MS = 30_000
 
 interface Position {
   latitude: number
@@ -176,7 +180,9 @@ function Avatar({ url, taille }: { url: string | null; taille: "petit" | "grand"
 }
 
 export default function CapturePage() {
-  const { apiClient } = useAuth()
+  const { apiClient, user } = useAuth()
+  const idUtilisateur = user?.id_user
+  const confirmer = useConfirm()
   const telephone = useTelephone()
 
   const [campagnes, setCampagnes] = useState<CampagneCapture[] | null>(null)
@@ -307,52 +313,131 @@ export default function CapturePage() {
     }
   }, [apiClient, idCampagne, type, rechargementListe])
 
-  const majEnvoi = (id: string, modif: Partial<Envoi>) =>
-    setEnvois((l) => l.map((e) => (e.id === id ? { ...e, ...modif } : e)))
+  const majEnvoi = useCallback(
+    (id: string, modif: Partial<Envoi>) => setEnvois((l) => l.map((e) => (e.id === id ? { ...e, ...modif } : e))),
+    []
+  )
 
-  const envoyer = async (envoi: Envoi): Promise<boolean> => {
-    majEnvoi(envoi.id, { etat: "envoi", message: undefined })
+  const envoyer = useCallback(async (envoi: Envoi): Promise<"ok" | "attente" | "refus"> => {
+    if (enVol.has(envoi.id)) return "attente"
+    enVol.add(envoi.id)
+    majEnvoi(envoi.id, { etat: "envoi", message: undefined, definitif: false })
     const formData = new FormData()
     formData.append("file", envoi.fichier)
+    formData.append("id_envoi", envoi.id)
     formData.append("id_campagne", envoi.idCampagne)
     formData.append("type", envoi.type)
     if (envoi.idPrestataire) formData.append("id_prestataire", envoi.idPrestataire)
     formData.append("date_prise", envoi.datePrise)
-    const pos = positionRef.current
-    if (pos) {
-      formData.append("latitude", String(pos.latitude))
-      formData.append("longitude", String(pos.longitude))
-      formData.append("precision_gps", String(Math.round(pos.precision)))
+    if (envoi.position) {
+      formData.append("latitude", String(envoi.position.latitude))
+      formData.append("longitude", String(envoi.position.longitude))
+      formData.append("precision_gps", String(Math.round(envoi.position.precision)))
     }
     try {
       const res = await apiClient("/api/captures", { method: "POST", body: formData })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
-        majEnvoi(envoi.id, { etat: "echec", message: data.message || data.error || "Envoi refusé" })
-        return false
+        const definitif = estRefusDefinitif(res.status)
+        majEnvoi(envoi.id, { etat: "echec", definitif, message: data.message || data.error || "Envoi refusé" })
+        return definitif ? "refus" : "attente"
       }
       majEnvoi(envoi.id, { etat: "ok" })
-      const data = await res.json().catch(() => ({}))
-      const idCapture: string | undefined = data.capture?.id_capture
-      if (idCapture) setEnvoyeesCetteVisite((s) => new Set(s).add(idCapture))
+      await oublierEnvoi(envoi.id)
+      setEnvoyeesCetteVisite((s) => new Set(s).add(envoi.id))
       if (envoi.idPrestataire) {
         setFaitsLocaux((f) => ({ ...f, [`${envoi.idCampagne}|${envoi.type}|${envoi.idPrestataire}`]: envoi.apercu }))
       }
-      return true
+      return "ok"
     } catch {
       majEnvoi(envoi.id, { etat: "echec", message: "Pas de connexion" })
-      return false
+      return "attente"
+    } finally {
+      enVol.delete(envoi.id)
     }
+  }, [apiClient, majEnvoi])
+
+  /** Envoie une par une ; s'arrête au premier échec de réseau, les suivantes attendront aussi. */
+  const envoyerSerie = useCallback(async (serie: Envoi[]) => {
+    let reussies = 0
+    for (const [i, envoi] of serie.entries()) {
+      const resultat = await envoyer(envoi)
+      if (resultat === "ok") reussies++
+      if (resultat === "attente") {
+        for (const suivant of serie.slice(i + 1)) majEnvoi(suivant.id, { etat: "echec", message: "En attente du réseau" })
+        break
+      }
+    }
+    if (reussies > 0) {
+      toast.success(reussies === 1 ? "Photo envoyée" : `${reussies} photos envoyées`)
+      setRechargementListe((n) => n + 1)
+    }
+  }, [envoyer, majEnvoi])
+
+  const relanceEnCours = useRef(false)
+  const relancer = useCallback(async (serie: Envoi[]) => {
+    if (relanceEnCours.current || serie.length === 0) return
+    relanceEnCours.current = true
+    try {
+      await envoyerSerie(serie)
+    } finally {
+      relanceEnCours.current = false
+    }
+  }, [envoyerSerie])
+
+  // Photos restées sur le téléphone lors d'une visite précédente : reprises à l'ouverture de l'écran
+  useEffect(() => {
+    if (!idUtilisateur) return
+    let actif = true
+    listerEnvois(idUtilisateur).then((gardes) => {
+      if (!actif || gardes.length === 0) return
+      const repris = gardes.map((g): Envoi => {
+        const apercu = URL.createObjectURL(g.fichier)
+        apercusRef.current.push(apercu)
+        return { ...g, apercu, etat: "echec", gardee: true, message: "En attente du réseau" }
+      })
+      setEnvois((l) => [...repris.filter((r) => !l.some((e) => e.id === r.id)), ...l])
+      void relancer(repris)
+    })
+    return () => {
+      actif = false
+    }
+  }, [idUtilisateur, relancer])
+
+  // Nouvel essai au retour du réseau, au retour sur l'écran, et toutes les 30 s (un réseau faible ne
+  // déclenche pas toujours « online »)
+  useEffect(() => {
+    const aRelancer = envois.filter((e) => e.etat === "echec" && !e.definitif).reverse()
+    if (aRelancer.length === 0) return
+    const essayer = () => {
+      if (document.visibilityState === "visible") void relancer(aRelancer)
+    }
+    const minuterie = setInterval(essayer, DELAI_RELANCE_MS)
+    window.addEventListener("online", essayer)
+    document.addEventListener("visibilitychange", essayer)
+    return () => {
+      clearInterval(minuterie)
+      window.removeEventListener("online", essayer)
+      document.removeEventListener("visibilitychange", essayer)
+    }
+  }, [envois, relancer])
+
+  /** Photo refusée par le serveur : seul l'utilisateur décide de l'abandonner. */
+  const supprimerEnvoi = async (envoi: Envoi) => {
+    if (!(await confirmer({ message: "Supprimer cette photo du téléphone ? Elle n'a pas été envoyée.", libelleConfirmer: "Supprimer", danger: true }))) return
+    await oublierEnvoi(envoi.id)
+    setEnvois((l) => l.filter((e) => e.id !== envoi.id))
   }
 
   const ajouterPhotos = async (fichiers: File[], idPrestataire: string | null) => {
-    if (!idCampagne || !type || fichiers.length === 0) return
-    // Campagne, type et prestataire figés au moment de la prise : revenir en arrière pendant l'envoi
-    // ne déplace rien
+    if (!idCampagne || !type || !idUtilisateur || fichiers.length === 0) return
+    // Campagne, type, prestataire et position figés au moment de la prise : revenir en arrière ou
+    // envoyer plus tard, ailleurs, ne déplace rien
     const campagneChoisie = idCampagne
     const typeChoisi = type
-    let reussies = 0
-    // Une par une : une coupure de réseau ne fait perdre que la photo en cours
+    const positionPrise = positionRef.current
+    // Toutes gardées sur le téléphone d'abord, puis envoyées une par une
+    const nouvelles: Envoi[] = []
     for (const original of fichiers) {
       const datePrise = dateDePrise(original)
       let fichier: File
@@ -362,25 +447,24 @@ export default function CapturePage() {
         toast.error(e instanceof Error ? e.message : `Photo illisible : ${original.name}`)
         continue
       }
-      const apercu = URL.createObjectURL(fichier)
-      apercusRef.current.push(apercu)
-      const envoi: Envoi = {
+      const garde: EnvoiGarde = {
         id: idLocal(),
-        apercu,
+        idUtilisateur,
         fichier,
         datePrise,
         idCampagne: campagneChoisie,
         type: typeChoisi,
         idPrestataire,
-        etat: "envoi",
+        position: positionPrise,
       }
+      const gardee = await garderEnvoi(garde)
+      const apercu = URL.createObjectURL(fichier)
+      apercusRef.current.push(apercu)
+      const envoi: Envoi = { ...garde, apercu, gardee, etat: "envoi" }
+      nouvelles.push(envoi)
       setEnvois((l) => [envoi, ...l])
-      if (await envoyer(envoi)) reussies++
     }
-    if (reussies > 0) {
-      toast.success(reussies === 1 ? "Photo envoyée" : `${reussies} photos envoyées`)
-      setRechargementListe((n) => n + 1)
-    }
+    await envoyerSerie(nouvelles)
   }
 
   /** Vérification directe : la photo reste sur le téléphone jusqu'à « Valider » (écran des constats). */
@@ -440,8 +524,12 @@ export default function CapturePage() {
   const dejaFaits = uneFoisParCampagne ? prestataires?.filter((p) => faitDe(p)) ?? [] : []
   const enCoursPour = (id: string) =>
     envois.some((e) => e.idPrestataire === id && e.idCampagne === idCampagne && e.type === type && e.etat === "envoi")
-  // Envois en cours ou en échec de cette étape (les réussis apparaissent dans les photos envoyées)
-  const envoisEtape = envois.filter((e) => e.idCampagne === idCampagne && e.type === type && e.etat !== "ok")
+  const etape = !campagne ? 1 : !type ? 2 : 3
+  // Envois en cours ou en échec : ceux de l'étape 3, ou tous avant elle (une photo gardée peut concerner
+  // une campagne qui n'est plus proposée). Les réussis apparaissent dans les photos envoyées.
+  const envoisEtape = envois.filter(
+    (e) => e.etat !== "ok" && (etape < 3 || (e.idCampagne === idCampagne && e.type === type))
+  )
   const photosEnvoyees = useMemo(
     () => (envoyees && envoyees.cle === cleListe ? envoyees.captures : []),
     [envoyees, cleListe]
@@ -472,7 +560,62 @@ export default function CapturePage() {
       : c.prestataire
         ? `${c.prestataire.prenom} ${c.prestataire.nom}`
         : "Sans prestataire"
-  const etape = !campagne ? 1 : !type ? 2 : 3
+
+  const blocEnvois = envoisEtape.length > 0 && (
+              <div className={CARTE_CLASS}>
+                <span className={LABEL_CLASS}>Envois en cours</span>
+                <ul className="space-y-2">
+                  {envoisEtape.map((e) => {
+                    const p = e.idPrestataire ? prestataires?.find((x) => x.id_prestataire === e.idPrestataire) : undefined
+                    return (
+                      <li key={e.id} className="flex items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- aperçu local (blob:) */}
+                        <img src={e.apercu} alt="" className="w-14 h-14 rounded-lg object-cover shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm text-gray-900 dark:text-white truncate">
+                            {/* Le prestataire n'est nommé que pour les types qui en ont un (pas la photo terrain) */}
+                            {!avecPrestataires
+                              ? e.etat === "echec" ? "Photo non envoyée" : "Envoi en cours…"
+                              : p ? `${p.prenom} ${p.nom}` : e.idPrestataire ? "Prestataire" : "Sans prestataire"}
+                          </p>
+                          {e.etat === "echec" && <p className="text-xs text-red-600 dark:text-red-400">{e.message}</p>}
+                        </div>
+                        {e.etat === "envoi" && <Loader2 className="w-5 h-5 animate-spin text-gray-400 shrink-0" aria-label="Envoi en cours" />}
+                        {e.etat === "ok" && <Check className="w-5 h-5 text-green-600 shrink-0" aria-label="Envoyée" />}
+                        {e.etat === "echec" && (
+                          <div className="flex flex-col gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => void relancer([e])}
+                              className="min-h-11 px-3 rounded-lg border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-sm flex items-center justify-center gap-1"
+                            >
+                              <RotateCcw className="w-4 h-4" /> Réessayer
+                            </button>
+                            {e.definitif && (
+                              <button
+                                type="button"
+                                onClick={() => void supprimerEnvoi(e)}
+                                className="min-h-11 px-3 text-xs text-gray-500 dark:text-gray-400 underline"
+                              >
+                                Supprimer
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+                {envoisEtape.some((e) => e.etat === "echec" && !e.definitif) && (
+                  <p className="mt-3 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    {envoisEtape.some((e) => e.etat === "echec" && !e.gardee)
+                      ? "Ce téléphone n'a pas pu garder toutes les photos : ne quittez pas cet écran avant leur envoi."
+                      : "Photos gardées sur ce téléphone : elles partiront seules au retour du réseau, écran Capture ouvert."}
+                  </p>
+                )}
+              </div>
+            )
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-3 sm:p-4 lg:p-6">
@@ -572,6 +715,8 @@ export default function CapturePage() {
             </div>
           </div>
         )}
+
+        {etape < 3 && blocEnvois}
 
         {/* Étape 3 : photographier */}
         {etape === 3 && type && (
@@ -723,54 +868,7 @@ export default function CapturePage() {
                   : "Recherche de la position GPS…"}
             </p>
 
-            {/* Envois en cours ou en échec */}
-            {envoisEtape.length > 0 && (
-              <div className={CARTE_CLASS}>
-                <span className={LABEL_CLASS}>Envois en cours</span>
-                <ul className="space-y-2">
-                  {envoisEtape.map((e) => {
-                    const p = e.idPrestataire ? prestataires?.find((x) => x.id_prestataire === e.idPrestataire) : undefined
-                    return (
-                      <li key={e.id} className="flex items-center gap-3">
-                        {/* eslint-disable-next-line @next/next/no-img-element -- aperçu local (blob:) */}
-                        <img src={e.apercu} alt="" className="w-14 h-14 rounded-lg object-cover shrink-0" />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm text-gray-900 dark:text-white truncate">
-                            {/* Le prestataire n'est nommé que pour les types qui en ont un (pas la photo terrain) */}
-                            {!avecPrestataires
-                              ? e.etat === "echec" ? "Photo non envoyée" : "Envoi en cours…"
-                              : p ? `${p.prenom} ${p.nom}` : e.idPrestataire ? "Prestataire" : "Sans prestataire"}
-                          </p>
-                          {e.etat === "echec" && <p className="text-xs text-red-600 dark:text-red-400">{e.message}</p>}
-                        </div>
-                        {e.etat === "envoi" && <Loader2 className="w-5 h-5 animate-spin text-gray-400 shrink-0" aria-label="Envoi en cours" />}
-                        {e.etat === "ok" && <Check className="w-5 h-5 text-green-600 shrink-0" aria-label="Envoyée" />}
-                        {e.etat === "echec" && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (await envoyer(e)) {
-                                toast.success("Photo envoyée")
-                                setRechargementListe((n) => n + 1)
-                              }
-                            }}
-                            className="min-h-11 px-3 rounded-lg border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-sm flex items-center gap-1 shrink-0"
-                          >
-                            <RotateCcw className="w-4 h-4" /> Réessayer
-                          </button>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ul>
-                {envoisEtape.some((e) => e.etat === "echec") && (
-                  <p className="mt-3 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    Les photos non envoyées sont perdues si vous quittez cet écran : réessayez une fois le réseau revenu.
-                  </p>
-                )}
-              </div>
-            )}
+            {blocEnvois}
 
             {/* Déjà faits : section à part, en bas, photo et nom du prestataire */}
             {avecPrestataires && uneFoisParCampagne && dejaFaits.length > 0 && (

@@ -1,5 +1,6 @@
 "use client";
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages";
 import { useEffect, useState } from "react";
 import { useFormik } from "formik";
 import * as Yup from "yup";
@@ -65,24 +66,15 @@ export default function ManualCampaignModal({ isOpen, onClose, onSuccess }: Manu
         setLoading(true);
         try {
             const [clientRes, lieuRes, serviceRes, prestRes] = await Promise.all([
-                apiClient("/api/clients?limit=500"),
-                apiClient("/api/lieux?limit=500"),
-                apiClient("/api/services?limit=500"),
+                chargerToutesLesPages<any>(apiClient, "/api/clients", "clients"),
+                chargerToutesLesPages<any>(apiClient, "/api/lieux", "lieux"),
+                chargerToutesLesPages<any>(apiClient, "/api/services", "services"),
                 apiClient("/api/prestataires?limit=1000"), // Get all prestataires
             ]);
 
-            if (clientRes.ok) {
-                const clientData = await clientRes.json();
-                setClients(clientData.clients || []);
-            }
-            if (lieuRes.ok) {
-                const lieuData = await lieuRes.json();
-                setLieux(lieuData.lieux || []);
-            }
-            if (serviceRes.ok) {
-                const serviceData = await serviceRes.json();
-                setServices(serviceData.services || []);
-            }
+            if (clientRes) setClients(clientRes);
+            if (lieuRes) setLieux(lieuRes);
+            if (serviceRes) setServices(serviceRes);
             if (prestRes.ok) {
                 const prestData = await prestRes.json();
                 setAllPrestataires(prestData.prestataires || []);

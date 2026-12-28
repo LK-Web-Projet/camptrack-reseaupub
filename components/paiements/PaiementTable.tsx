@@ -1,5 +1,6 @@
 "use client";
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages";
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
@@ -145,15 +146,8 @@ export default function PaiementTable() {
         let annule = false;
         (async () => {
             try {
-                const toutes: CampagneOption[] = [];
-                for (let p = 1, totalPages = 1; p <= totalPages; p++) {
-                    const r = await apiClient(`/api/campagnes?limit=200&page=${p}`);
-                    if (!r.ok) break;
-                    const d = await r.json();
-                    toutes.push(...((d?.campagnes || []) as CampagneOption[]));
-                    totalPages = d?.pagination?.totalPages ?? 1;
-                }
-                if (!annule) setCampagnes(toutes);
+                const toutes = await chargerToutesLesPages<CampagneOption>(apiClient, "/api/campagnes", "campagnes");
+                if (!annule && toutes) setCampagnes(toutes);
             } catch {
                 /* filtre indisponible : la liste des paiements reste utilisable */
             } finally {

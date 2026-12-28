@@ -8,6 +8,7 @@ import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { libererPrestataires } from "@/lib/business/uninstallation";
 import { recalculerPaiementsSuperviseur, actualiserCumulSuperviseur } from "@/lib/business/paiementSuperviseur";
 import { appliquerAnnulationCampagne } from "@/lib/business/annulationCampagne";
+import { notifierCampagnesTerminees } from "@/lib/business/notificationFinCampagne";
 
 // PUT /api/campagnes/[id]/status - Changer le statut d'une campagne
 export async function PUT(
@@ -90,6 +91,7 @@ export async function PUT(
       });
       updatedCampagne = txResult.campagne;
       prestatairesLiberes = txResult.count;
+      await notifierCampagnesTerminees([campagneId]);
     } else if (status === 'ANNULEE') {
       // Annulation : garde-fous + confirmation, puis affectations/paiements/prestataires et statut
       // dans la même transaction (lib/business/annulationCampagne.ts)
