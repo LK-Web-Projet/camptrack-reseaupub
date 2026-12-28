@@ -43,6 +43,10 @@ export async function GET(
         image_couverture: true,
         numero_campagne: true,
         id_superviseur: true,
+        id_gestionnaire: true,
+        duree_prevue: true,
+        unite_duree: true,
+        cle_integration: true,
         client: {
           select: {
             id_client: true,
@@ -288,6 +292,9 @@ export async function PUT(
         'nbr_prestataire',
         'type_campagne',
         'id_proforma',
+        'id_gestionnaire',
+        'duree_prevue',
+        'unite_duree',
       ] as const;
 
       const modifiedBaseFields = BASE_FIELDS.filter((field) => {
@@ -330,6 +337,15 @@ export async function PUT(
     // Vérifier que la proforma existe si fournie
     if (validation.data.id_proforma) {
       await getProforma(validation.data.id_proforma);
+    }
+
+    // Gestionnaire choisi (campagne venue de Proforma) : un compte actif.
+    if (validation.data.id_gestionnaire) {
+      const gestionnaire = await prisma.user.findUnique({
+        where: { id_user: validation.data.id_gestionnaire },
+        select: { is_active: true },
+      });
+      if (!gestionnaire?.is_active) throw new AppError("Gestionnaire introuvable ou désactivé", 404);
     }
 
     if (superviseurChange) {
@@ -383,7 +399,16 @@ export async function PUT(
             nom: true,
             prenom: true
           }
-        }
+        },
+        gestionnaire: {
+          select: {
+            id_user: true,
+            nom: true,
+            prenom: true
+          }
+        },
+        duree_prevue: true,
+        unite_duree: true
       }
     });
 

@@ -14,6 +14,14 @@ import {
   MAX_FILE_SIZE,
 } from "@/lib/validation/documentSchemas"
 import { ROLES } from "@/lib/permissions"
+import { formatAccepte, type FormatFichier } from "@/lib/utils/uploadValidation"
+
+// Format réel exigé pour chaque type de document binaire
+const FORMAT_ATTENDU: Partial<Record<string, FormatFichier>> = {
+  PDF: "pdf",
+  DOCX: "office-ooxml",
+  DOC: "office-ancien",
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -94,6 +102,14 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // Le nom et le type MIME viennent du navigateur : le contenu doit correspondre (un HTML renommé
+    // en .pdf est refusé). Les fichiers texte (.txt, .md) n'ont pas de signature à contrôler.
+    const buffer = Buffer.from(await file.arrayBuffer())
+    const formatAttendu = FORMAT_ATTENDU[typeFichier]
+    if (formatAttendu && !formatAccepte(buffer, [formatAttendu])) {
+      throw new AppError(`Le contenu du fichier ne correspond pas à un fichier ${typeFichier}`, 400)
+    }
+
     // Validation métadonnées
     const { value: meta, error: metaError } = validateDocumentData(documentCreateSchema, {
       titre,
@@ -107,7 +123,6 @@ export async function POST(request: NextRequest) {
     const isImage = file.type.startsWith("image/")
     const resourceType = isImage ? "image" : "raw"
     const publicId = uuidv4()
-    const buffer = Buffer.from(await file.arrayBuffer())
     const url = await uploadToCloudinary(buffer, "documentation", publicId, resourceType)
 
     const document = await prisma.documentService.create({

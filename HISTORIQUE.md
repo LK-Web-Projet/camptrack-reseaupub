@@ -5,6 +5,131 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-24 — Nouvelle campagne : service, durée, quantité et prestataires repris de la proforma
+
+**Pourquoi :** choisir la proforma doit pré-remplir tout ce qui peut l'être, comme la fenêtre de validation de Proforma. Quand la proforma prévoit plusieurs campagnes (un service avec deux durées, ou plusieurs services), l'utilisateur choisit laquelle créer.
+
+**Quoi :**
+- Proforma envoie, avec chaque proforma de la liste, ses `campagnesProposees` : une par service et par durée, avec nom, quantité, prestataires, type, durée, dates et la clé de son envoi automatique.
+- `lib/business/propositionsProforma.ts` (nouveau) :
+  - `marquerPropositionsExistantes` marque celles déjà créées (avec leur numéro) ou déjà « À planifier » ;
+  - `cleCoherente` vérifie qu'une clé correspond bien à la proforma et au service.
+- `GET /api/proformas` : renvoie ces marques.
+- Fenêtre « Nouvelle campagne » (`components/campagnes/AddCampagne.tsx`) :
+  - la proforma est maintenant en tête du formulaire (à choisir en premier) ;
+  - une seule campagne proposée : service, nom, type, quantité, prestataires, durée et dates se remplissent ;
+  - plusieurs : liste « Cette proforma prévoit N campagnes : laquelle créer ? ». Celles qui existent déjà sont grisées (« déjà créée (numéro) » ou « déjà dans « À planifier » »). S'il n'en reste qu'une libre, elle est prise d'office ;
+  - un champ changé à la main n'est jamais écrasé ;
+  - le client reste repris comme avant.
+- `POST /api/campagnes` + `campagneCreateSchema` : `cle_integration` facultative.
+  - La clé est gardée si elle correspond à la proforma et au service choisis : un envoi automatique de Proforma pour cette campagne la met à jour au lieu d'en créer une seconde.
+  - Campagne déjà créée ou en attente « À planifier » : refus 409 avec un message clair.
+- Tests : `lib/business/propositionsProforma.test.ts` (3 tests), `lib/validation/campagneSchemas.test.ts` (+1 test).
+- Pas de migration.
+
+**Remarques :**
+- Proforma doit être mis à jour pour que les campagnes proposées arrivent. Sinon, l'ancien comportement reste : nom et service seul repris.
+- Le lieu et le superviseur restent à choisir dans CampTrack.
+
+---
+## 2026-12-24 — Nouvelle campagne : champ « Durée prévue » (jours, semaines, mois)
+
+**Pourquoi :** la durée prévue existait sur les campagnes envoyées par Proforma et dans « Modifier », mais pas à l'ajout d'une campagne dans CampTrack.
+
+**Quoi :**
+- Fenêtre « Nouvelle campagne » (`components/campagnes/AddCampagne.tsx`) : champ « Durée prévue » (nombre + « Sans durée » / jours / semaines / mois).
+  - Semaines et mois : la fin se calcule depuis le début (même règle que « Planifier » : `finSelonDuree`) tant qu'on ne l'a pas changée à la main.
+  - Jours : nombre de jours de déploiement, pas forcément à la suite ; la fin se saisit à la main.
+- `POST /api/campagnes` et `campagneCreateSchema` : `duree_prevue` (1 à 1000) et `unite_duree`, gardés seulement si les deux sont donnés. La liste (`GET /api/campagnes`) les renvoie aussi.
+- Tests : `lib/validation/campagneSchemas.test.ts` (3 tests).
+- Pas de migration : les colonnes existent depuis `20261224100757_campagnes_depuis_proforma`.
+
+**Remarques :**
+- Après la fusion de `develop` (champ `tarif_journalier`), il faut relancer `pnpm exec prisma generate` en local, sinon la vérification des types échoue.
+- `components/paiements/TransactionModal.test.tsx` échoue parfois sur son temps limite de 5 secondes ; relancé, il passe.
+
+---
+## 2026-12-24 — Nouvelle campagne : le client se remplit depuis la proforma choisie
+
+**Pourquoi :** Proforma est la source des clients. À la création d'une campagne, choisir la proforma doit suffire : le client vient d'elle, sans le chercher ni le ressaisir dans CampTrack. On évite ainsi les doublons de fiches.
+
+**Quoi :**
+- Fenêtre « Nouvelle campagne » (`components/campagnes/AddCampagne.tsx`) : en choisissant la proforma, le client est cherché.
+  - Fiche déjà reliée à ce client Proforma : elle est sélectionnée.
+  - Fiches non reliées qui lui ressemblent (même e-mail, ou nom d'entreprise proche) : « Est-ce l'une de ces fiches CampTrack ? ». « Oui » relie la fiche choisie, son nom d'entreprise suit Proforma. « Non, aucune » crée la fiche depuis Proforma et l'associe.
+  - Aucune fiche ressemblante : la fiche est créée depuis Proforma (type externe, e-mail repris s'il est libre) et associée.
+  - Le client reste modifiable à la main. Les fiches sans nom ni prénom s'affichent par leur nom d'entreprise.
+- Entrée `POST /api/clients/depuis-proforma` (actions `CHERCHER`, `RELIER`, `CREER`), avec le droit « Créer une campagne ».
+- Logique dans `lib/business/clientsProforma.ts`. La création y est partagée avec la réception des campagnes envoyées par Proforma (`trouverOuCreerClientProforma`). Tests : `lib/business/clientsProforma.test.ts` (8 tests).
+- Branche `feature/campagnes-depuis-proforma` supprimée (sur le poste et sur GitHub) : son contenu était déjà dans `fix/review_code`.
+
+**À tester :**
+- Nouvelle campagne avec une proforma dont le client est déjà relié, avec un client ressemblant (oui / non), puis avec un client inconnu.
+- Pas de migration.
+
+---
+## 2026-12-24 — Recherche de campagnes pour « Joindre » depuis Proforma (même branche)
+
+**Pourquoi :** depuis une proforma déjà validée, on peut joindre une campagne CampTrack existante. Proforma ne trouvait que les campagnes d’un client déjà relié ; or la plupart des anciennes fiches clients ne le sont pas encore.
+
+**Quoi :** `GET /api/integration/campagnes?recherche=texte` renvoie les campagnes non annulées dont le numéro ou le nom contient le texte (2 caractères au moins, 20 résultats au plus). Deux tests ajoutés ; contrat mis à jour dans `docs/INTEGRATION_CAMPAGNES_PROFORMA.md`. Pas de migration.
+
+---
+## 2026-12-24 — Campagnes envoyées par Proforma (branche `feature/campagnes-depuis-proforma`)
+
+**Pourquoi :** une proforma validée doit créer ses campagnes dans CampTrack sans ressaisie : une par service et par durée. Les clients viennent désormais de Proforma. Plan d'ensemble côté Proforma : `docs/plan-campagnes-camptrack.md`.
+
+**Décisions (23/12/2026) :**
+- Sans date, la campagne attend « à planifier ».
+- Lieu « À définir » et gestionnaire choisis dans CampTrack après l'arrivée.
+- Durée :
+  - en jours = nombre de jours de déploiement, pas forcément à la suite : aucune fin calculée ;
+  - en semaines et en mois : la fin se déduit du début.
+- Type (masse ou proximité) obligatoire.
+
+**Base (migration `20261224100757_campagnes_depuis_proforma`, rien de supprimé) :**
+- `clients.id_client_proforma` (unique) ;
+- `campagnes` : `id_gestionnaire` devient facultatif (suppression d'un compte toujours bloquée), `duree_prevue` + `unite_duree`, `cle_integration` (unique, anti-doublon) ;
+- table `campagnes_a_planifier` ;
+- enum `UniteDureeCampagne` ;
+- notifications `CAMPAGNE_A_PLANIFIER`, `CAMPAGNE_PROFORMA_MODIFIEE` ;
+- lieu fixe `lieu_a_definir` (« À définir »).
+
+**Code :**
+- `lib/business/campagnesProformaRegles.ts` (sans base) : fin selon la durée (heure du Bénin, 31/01 + 1 mois = fin février), schéma de l'envoi, ce qui peut encore changer.
+- `lib/business/campagnesProforma.ts` :
+  - réception (crée, met à planifier, ou met à jour selon la même clé ; jamais les dates, le lieu ni le gestionnaire) ;
+  - annulation (seulement une campagne « Planifiée » sans prestataire, sinon notification) ;
+  - « Planifier » ;
+  - « Joindre » ;
+  - recherche ou création du client relié à Proforma.
+- `lib/business/responsablesCampagnes.ts` : administrateurs et rôles qui ont « Créer une campagne ».
+- `lib/services/notificationService.ts` : les rappels d'une campagne sans superviseur ni gestionnaire vont aux responsables (avant : `user_id` vide).
+- **Entrées pour Proforma** (`docs/INTEGRATION_CAMPAGNES_PROFORMA.md`) :
+  - `POST` / `DELETE` / `GET` `/api/integration/campagnes` (le GET garde ses champs et en ajoute) ;
+  - `POST /api/integration/campagnes/[id]/proforma`.
+- **Routes des écrans** :
+  - `GET /api/campagnes/a-planifier`, `POST …/[id]/planifier`, `DELETE …/[id]` ;
+  - `GET /api/campagnes/gestionnaires` ;
+  - `GET /api/proformas/clients` ; `PUT /api/clients/[id]/proforma` ;
+  - `PUT /api/campagnes/[id]` accepte gestionnaire et durée (droit « informations de base »).
+- **Écrans** :
+  - encadré « À planifier » et fenêtre « Planifier » (page Campagnes) ;
+  - badges « Lieu / Gestionnaire à définir » (liste, fiche) ;
+  - champs Gestionnaire et Durée prévue dans « Modifier » ;
+  - durée sur la fiche ;
+  - badge « Proforma » et « Relier à Proforma » (page Clients).
+- Renouvellement : la durée prévue est reprise (jamais la clé d'envoi).
+
+**Tests :** `campagnesProformaRegles.test.ts` (17), `campagnesProforma.test.ts` (19), `app/api/integration/campagnes/route.test.ts` (6).
+
+**À faire / points d'attention :**
+- Appliquer la migration sur la base de test (`pnpm exec prisma migrate deploy`).
+- Côté DevOps, donner à la clé de Proforma les droits `campagnes.ecriture` et `campagnes.modification` si elle est créée dans l'admin.
+- Mise en ligne : CampTrack avant Proforma.
+- Tant que Proforma n'envoie rien, rien ne change pour les utilisateurs, sauf : le gestionnaire est modifiable dans « Modifier », et les fiches clients montrent « Relier à Proforma ».
+
+---
 ## 2026-12-22 — Résumé de l'activité affiché en entier dans les rapports PDF
 
 **Pourquoi :** le client doit voir tout le commentaire saisi dans le rapport journalier (campagnes
@@ -78,6 +203,29 @@ servait pas à ça. L'utilisateur a demandé de le remplacer entièrement par ce
   testé dans le navigateur sur de vraies données.**
 
 ---
+## 2026-12-21 — Catégorie « Prestation » envoyée avec chaque paiement à Proforma
+
+**Pourquoi :** les sorties de caisse créées dans Proforma par CampTrack arrivaient sans catégorie et
+n'apparaissaient donc pas dans les états de dépenses par catégorie. CampTrack paie des prestataires :
+la catégorie est toujours « Prestation / sous-traitance ».
+
+- **`lib/integrations/proformaClient.ts`** : liste des catégories de Proforma et
+  `CATEGORIE_PAIEMENTS_CAMPTRACK = "PRESTATION"` ; champ `categorie` ajouté aux deux appels
+  (paiement individuel et lot).
+- **Envoyée par les trois chemins de paiement** : lot Mobile Money (`construireLotProforma`,
+  `lib/business/lotPaiement.ts`), superviseur (`lib/business/paiementSuperviseurProforma.ts`), paiement
+  individuel d'un prestataire (`lib/business/tentativePaiement.ts`).
+- **Sans risque pour les paiements en cours** : Proforma met « Prestation » si la catégorie manque et ne
+  refuse jamais pour ce motif ; elle ne fait pas partie de son contrôle anti-doublon, donc une tentative
+  créée avant ce changement puis reprise reste reconnue « déjà payée ». Une ligne de budget qui a sa
+  propre catégorie la garde.
+- **Tests** : catégorie vérifiée dans les trois tests de paiement ; `docs/INTEGRATION_FINANCE_PAIEMENTS_GROUPES.md`
+  complété.
+- **Incident** : une coupure a rempli de zéros des fichiers en cours d'écriture (ce fichier, `package.json`,
+  le document d'intégration, deux tests ; côté Proforma son historique). Le code était intact ; fichiers
+  remis depuis git et ajouts refaits. `package.json` n'apparaissait pas comme modifié dans git (même
+  taille, même date) : seul un contrôle du contenu l'a révélé.
+
 ## 2026-12-17 — Paiements tiers pour les superviseurs
 
 **Pourquoi :** les prestataires avaient déjà des paiements tiers (frais, prime… à montant libre), pas
@@ -107,6 +255,251 @@ par jour l'aurait remis à 0 F, le changement de superviseur ou de dates l'aurai
   (demande de l'utilisateur).
 - Vérifié : tests `paiementSuperviseur` et `paiementSuperviseurProforma` (nouveaux cas pour les tiers), 199 tests des
   paiements au vert, ESLint, types. **Pas encore testé dans le navigateur.**
+
+---
+## 2026-12-15 — Audit général : corrections de sécurité
+
+**Pourquoi :** vérification générale demandée par l'utilisateur avant d'avoir des problèmes en production.
+Constat global sain (typage, ESLint sans erreur, tests verts, les 171 routes API protégées) ; les points
+ci-dessous ont été corrigés.
+
+- **Anti brute-force contournable** (`lib/auth/loginRateLimit.ts`) : l'IP était lue dans la première
+  adresse de `X-Forwarded-For`, que le client écrit lui-même. En la changeant à chaque essai, il n'était
+  jamais bloqué. L'IP est maintenant `X-Real-IP` (posé par nginx), sinon la **dernière** adresse de
+  `X-Forwarded-For`. Ajout d'un troisième compteur **par email seul** (10 échecs / 15 min, quelle que soit
+  l'IP) : un compte attaqué depuis des adresses toutes différentes est quand même bloqué. Contrepartie
+  acceptée : 10 mauvais mots de passe bloquent ce compte 15 minutes, même pour son propriétaire. Une
+  connexion réussie remet ce compteur à zéro. 3 tests ajoutés.
+- **`proxy.ts`** : `/capture` et `/photos-a-traiter` manquaient dans la liste des pages privées (pas de
+  renvoi vers la connexion sans session).
+- **`POST /api/captures`** : campagne inexistante → 404 avant l'envoi sur Cloudinary (avant : image
+  orpheline puis erreur 500).
+- **`lib/auth/jwt.ts`** : la vérification des jetons impose l'algorithme HS256 et l'émetteur
+  `campagne-app`, comme à la signature.
+- **`POST /api/documentation`** : le contenu d'un PDF, .doc ou .docx doit correspondre à son extension
+  (signature du fichier) ; un fichier renommé est refusé.
+
+**Revus sans changement :** alertes `pnpm audit` (xlsx ne sert qu'à écrire des exports, les failles
+concernent la lecture ; deepmerge-ts et effect sont dans le CLI Prisma). Envoi de vidéos : Cloudinary en
+mode vidéo refuse déjà les autres fichiers.
+
+**À vérifier sur le VPS :** que nginx envoie `proxy_set_header X-Real-IP $remote_addr;` à l'app, et
+`client_max_body_size` au moins 12M (photos Capture jusqu'à 10 Mo).
+
+**Reste à faire :** contrôle du contenu des fichiers de campagne (types attendus à préciser) ; purge de
+l'historique git + rotation des secrets JWT ; `Float` → `Decimal` ; CSP ; pagination des API
+appels/incidents/arbre des campagnes.
+
+---
+## 2026-12-15 — Détail campagne sur téléphone : paiement replié dans les cartes prestataires
+
+**Pourquoi :** chaque carte affichait cinq lignes de paiement en plus des autres informations, trop chargé
+sur un petit écran (demande de l'utilisateur).
+- Sur téléphone, À payer / Pénalité / Payé / Date paiement / Reste sont regroupés dans une ligne « Paiement »
+  repliée (élément `details`), avec un résumé : « Reste … » en rouge, « Soldé » en vert, ou « — ».
+- Sur ordinateur, le tableau garde ses colonnes : les cinq cellules portent `data-masque-mobile` et la cellule
+  repliée est masquée au-delà de 768 px.
+- **À retenir :** `data-masque-mobile` ne masquait pas une cellule qui a aussi `data-label` (la règle
+  `display: flex` des lignes de carte, plus bas dans `globals.css`, l'emportait). Règle passée en `!important`.
+
+---
+## 2026-12-15 — Détail campagne : photo de l'affiche et vérification enchaînées après « Assigner »
+
+**Pourquoi :** après l'assignation, la photo de l'affiche et la vérification du matériel étaient souvent
+oubliées ; il fallait retrouver le prestataire dans le tableau et ouvrir deux fenêtres (demande de l'utilisateur).
+- Nouvelle fenêtre `InstallationApresAffectation`, en deux sections encadrées et titrées : « Vérification du
+  matériel » (constats, état calculé, description, photos facultatives) puis « Photo de l'affiche » (caméra
+  automatique sur téléphone). « Enregistrer » fait tout d'un coup par les
+  routes habituelles (PUT `image_affiche`, POST `/api/materiels-cases`) ; la photo de l'affiche sert aussi de
+  preuve à la vérification.
+- Plusieurs prestataires assignés : la fenêtre passe de l'un à l'autre (« 2 sur 3 »). « Plus tard » passe au
+  suivant sans rien enregistrer, la croix arrête tout ; les boutons du tableau restent pour le faire ensuite.
+- Seulement pour les campagnes avec véhicule. Photo de l'affiche obligatoire pour « Enregistrer ». Une partie
+  n'apparaît pas si l'utilisateur n'a pas le droit correspondant (`prestataires.ecriture`,
+  `materiels_cases.ecriture`).
+- Après un échec partiel (photo enregistrée, vérification refusée), « Enregistrer » ne renvoie pas la photo.
+
+---
+## 2026-12-14 — Sur téléphone, la caméra démarre seule (plus de choix caméra / galerie)
+
+**Pourquoi :** sur le terrain, choisir à chaque fois entre caméra et galerie fait perdre du temps (demande
+de l'utilisateur). La galerie reste en petit lien ; rien ne change sur ordinateur.
+- `PhotoZone` : sur téléphone ou tablette, la caméra démarre dès que la zone photo arrive à l'écran, s'éteint
+  quand on la quitte, et revient si on retire la photo pour la refaire. Elle ne redémarre pas si la personne
+  l'a fermée. Une seule caméra à la fois quand un formulaire a plusieurs zones. `cameraAuto={false}` pour
+  l'image de couverture d'un rapport ; pas de démarrage seul non plus quand des photos existent déjà
+  (fiche prestataire, arrêt d'un rapport journalier).
+- Six fenêtres avaient chacune leur copie de la caméra : incident, vérification du matériel, ajout et
+  modification d'un prestataire, photos d'un prestataire, affiche de campagne. Elles utilisent maintenant
+  `PhotoZone` + `hooks/usePhotosFormulaire.ts`.
+- La caméra demande du 1920 × 1440 : sans taille demandée, beaucoup de téléphones donnent 640 × 480.
+- Écran Capture : toucher « Photo terrain » ouvre directement l'appareil photo du téléphone.
+- **À retenir :** un navigateur n'autorise la caméra qu'en HTTPS (ou localhost) ; sinon la zone garde son
+  bouton « Ouvrir la caméra ». La première fois, le téléphone demande l'autorisation.
+
+---
+## 2026-12-14 — Capture, campagnes avec véhicule : affiche et vérification directes, photo terrain relue
+
+**Pourquoi :** accélérer l'ajout des photos sans perdre le contrôle du bureau là où il est utile
+(décisions de l'utilisateur). L'affiche et la vérification ne demandent aucune relecture ; la photo
+terrain, si (lieu, date, photos à écarter). Les campagnes sans véhicule ne changent pas. Aucune migration.
+- Type « Autre » retiré de l'écran Capture pour toutes les campagnes (les anciennes photos « Autre »
+  restent traitables).
+- **Affiche d'un prestataire** : enregistrée sur l'affectation dès l'envoi (POST /api/captures), photo
+  marquée TRAITEE. Sans le droit `prestataires.ecriture`, elle attend dans « Photos à traiter ».
+- **Vérification du matériel** : après la photo, écran `ValidationVerification.tsx` (constats, état
+  calculé, description) ; « Valider » crée directement la vérification par la route classique, donc avec
+  pénalité et paiement. Constats partagés avec le formulaire classique (`constatsMateriel.ts`).
+- **Photo terrain** (remplace le choix du 2026-12-11 d'enregistrer depuis le téléphone) : « Valider » sur
+  le téléphone range le lieu, la ville et l'objet dans `photos_capturees.proposition` avec un `id_serie`.
+  Rien n'est créé (ni photo terrain, ni lieu) avant la validation du bureau.
+- **Photos à traiter** : une carte par série, préremplie. Le bureau corrige lieu, ville, typologie, objet,
+  date et heure, retire une photo (elle reste à traiter) ou en ajoute (ordinateur, ou autre photo terrain
+  en attente de la même campagne). La saisie garde pour auteur la personne qui a pris la série.
+- Le rangement (lieu retrouvé ou créé, position apprise, saisie du jour complétée) est dans
+  `lib/business/rangementPhotoTerrain.ts`, commun aux deux routes, avec tests. Une ville corrigée par le
+  bureau est respectée : un lieu du même nom dans une autre ville n'est plus repris à sa place.
+
+---
+## 2026-12-11 — Capture « Photo terrain » : position GPS des lieux (étape 1, migration)
+
+**Pourquoi :** sur l'écran Capture, la personne prend d'abord ses photos, puis valide un petit écran
+déjà rempli (lieu trouvé par le GPS, objet facultatif, date et heure automatiques). « Valider » crée
+tout de suite la Photo terrain, sans passer par « Photos à traiter » (choix de l'utilisateur). Aucun
+service de carte extérieur (choix de l'utilisateur) : l'app apprend la position d'un lieu à la
+première photo prise dessus, puis le reconnaît seule ; un lieu inconnu se choisit ou s'écrit à la main.
+- Migration `20261211092156_lieux_gps_photo_terrain` (appliquée sur Supabase) : `lieux.latitude/longitude`,
+  `photos_terrain.id_lieu/latitude/longitude` (+ clé étrangère, SET NULL). Colonnes facultatives : le
+  formulaire Photos terrain classique ne change pas.
+- Étape 2 (API) : `lib/business/capturePhotoTerrain.ts` (distance GPS, position d'une série = moyenne
+  des photos précises à 200 m près, tri des lieux : à moins de 150 m, puis ceux de la campagne, puis
+  les autres ; comparaison des noms sans casse ni accents) + tests.
+  `GET /api/captures/lieux` (lieux classés pour l'écran de validation, calcul sur le serveur).
+  `POST /api/captures/photo-terrain` (« Valider » : lieu connu, retrouvé par son nom ou créé ; le lieu
+  apprend la position de la série s'il n'en a pas — on ne déplace jamais un lieu déjà placé ; même
+  campagne + auteur + lieu + jour → les photos rejoignent la saisie existante ; photos marquées
+  TRAITEE, garde 409 contre le double envoi). Droit `captures.ecriture` suffisant : on ne range que
+  ses propres photos. Photos envoyées mais pas validées : déjà listables via
+  `GET /api/captures?type=PHOTO_TERRAIN&statut=EN_ATTENTE&auteur=moi`.
+- Étape 3 (écran) : sur Capture, type « Photo terrain » → boutons appareil photo / galerie, chaque photo
+  part aussitôt ; carte « Photos prises » (photos en attente de lieu) avec « Terminer (n photos) » →
+  `components/capture/ValidationPhotoTerrain.tsx` : lieu le plus proche choisi d'office, « Changer »
+  (recherche, distance, « déjà sur cette campagne »), « Écrire un nouveau lieu » (ville Cotonou par
+  défaut), objet facultatif, date et heure de la première photo, « Valider ». Bandeau si des photos
+  d'une visite précédente attendent leur lieu. En bas, « Photos terrain enregistrées » avec le nom du
+  lieu sur la miniature (`resultat.lieu_nom`, ajouté par la route). 20 photos au plus par validation.
+- Page « Photos à traiter » : photos rangées par catégorie (ordre de l'écran Capture) puis par campagne,
+  chaque section repliable ; dans chaque bloc campagne, « Tout sélectionner » et « Traiter n photos »
+  (les cochées du bloc, sinon tout le bloc : une seule campagne, donc plus d'erreur « même campagne »).
+  Paquet de chargement passé de 48 à 100 photos (maximum de l'API). Demande de l'utilisateur.
+- Types de l'écran Capture (décision de l'utilisateur) : « Incident / problème » retiré pour toutes les
+  campagnes ; « Arrêt du rapport journalier » seulement pour les campagnes sans véhicule (les campagnes
+  avec véhicule n'ont pas d'arrêts). Règle unique `typeCaptureAutorise` / `typesCaptureProposes`
+  (captureRegles.ts), appliquée à l'étape 2 de Capture ET au serveur (POST /api/captures refuse un type
+  non proposé). INCIDENT reste dans TYPES_CAPTURE : les anciennes photos gardent leur libellé.
+
+---
+## 2026-12-11 — Droits Capture visibles dans Rôles & Droits
+
+**Pourquoi :** l'utilisateur ne trouvait pas les droits Capture dans la matrice des rôles, donc ne
+pouvait pas les cocher (pas de bouton Capture dans le menu du superviseur). Deux causes :
+- `page.capture` et `page.photos_a_traiter` étaient rangées par leur nom (`capture`) alors que le
+  module s'appelle `captures` : elles tombaient dans une section « Navigation & Pages » presque vide.
+  Corrigé dans `RoleMatrixEditor.tsx` (SECTION_DES_PAGES) : elles sont dans « Capture photo ».
+- `captures.traitement` et `page.photos_a_traiter` n'étaient pas en base malgré le redémarrage de
+  `pnpm dev` (la synchro du démarrage a échoué sans bruit, elle avale ses erreurs). Créées en lançant
+  `pnpm sync-rbac` à la main. **À retenir :** si un droit nouveau n'apparaît pas, lancer
+  `pnpm sync-rbac`.
+
+---
+## 2026-12-10 — Capture : prestataire touché par le superviseur + page « Photos à traiter »
+
+**Pourquoi :** la campagne est déjà connue par le choix du superviseur sur l'écran Capture ; ce qui
+manque pour ranger une photo, c'est surtout le prestataire. Décisions de l'utilisateur : les
+prestataires sont affectés avant le début de la campagne, le superviseur **peut** toucher le
+prestataire photographié (option B, facultatif), sinon le bureau le choisit. Reconnaissance faciale
+écartée (biométrie, Claude n'identifie pas les visages) : les photos de profil servent seulement d'aide
+visuelle. Affiches de référence par campagne abandonnées (inutiles pour trouver la campagne).
+
+- **Écran Capture** : après le choix de la campagne, cartes des prestataires affectés (photo de profil la
+  plus récente, nom, plaque) ; un toucher rattache les photos suivantes à ce prestataire, un second le
+  retire, changer de campagne le retire. Refusé côté serveur si le prestataire n'est pas affecté à la
+  campagne (affectation annulée comprise).
+- **Écran Capture en étapes** (demande de l'utilisateur, pour la lisibilité) : 1. campagne (cartes),
+  2. type, 3. photographier ; une seule étape visible, « Retour » pour revenir. Pour l'affiche, la
+  vérification et l'incident, l'étape 3 montre les prestataires affectés : **toucher un prestataire ouvre
+  l'appareil photo**. Affiche et vérification (une fois par campagne) : le prestataire passe de « Reste à
+  faire » (avec compteur « 2 / 5 ») à **« Déjà faits », section à part en bas**, avec la miniature et
+  « Reprendre ». Compte comme fait : photo capturée non rejetée (tous superviseurs) ou saisie déjà faite
+  par l'écran habituel (affiche posée, vérification enregistrée) ; une photo rejetée remet le prestataire
+  dans « Reste à faire ». Incident : liste toujours complète. Photo terrain, arrêt, autre : appareil
+  photo directement. Option « Prendre dans la galerie » et bouton « Photo sans prestataire ».
+  **Aucune photo sur l'accueil de Capture** (demande de l'utilisateur) : les photos envoyées
+  s'affichent seulement à l'étape 3, pour la campagne et le type choisis (« Déjà faits » ou « Photos
+  envoyées »), en vignettes avec **le nom du prestataire écrit sur l'image** et le statut de traitement.
+- **Page `/photos-a-traiter`** (`components/captures/PhotosATraiterPage.tsx`) : onglets À traiter /
+  Traitées / Rejetées, filtres campagne et type, sélection multiple. Actions : **Photo terrain** (une
+  saisie regroupant les photos choisies, même campagne ; auteur = le superviseur qui les a prises),
+  **Affiche du prestataire** (une photo, cartes avec photo de profil, avertit si une affiche existe déjà
+  et sera remplacée ; renouvellement = début de l'affectation remis à aujourd'hui, comme la saisie
+  directe), **Déjà saisie ailleurs**, **Rejeter** (motif obligatoire). Les autres types (vérification,
+  arrêt, incident) se saisissent encore depuis leur écran habituel.
+- **API** : `POST /api/captures/traitement` (route que l'agent IA réutilisera), `GET /api/captures/prestataires`,
+  filtre `statut=A_TRAITER`. Le traitement exige `captures.traitement` **et** le droit du processus visé
+  (`photos_terrain.ecriture`, `prestataires.ecriture`), pour ne pas permettre plus que la saisie directe.
+  Garde contre le double traitement (deux personnes, ou une personne et l'agent) : 409.
+- **Migration** `20261210125141_capture_prestataire_traitement` (ajout seul) : `id_prestataire`,
+  `resultat` (où la photo a été rangée), `motif_rejet`. Appliquée sur Supabase.
+- **Droits à cocher** dans Rôles & Droits pour le bureau : « Accès à la page Photos à traiter » et
+  « Traiter les photos capturées », plus les droits des processus visés.
+- Vérifié : `tsc`, ESLint (aucun nouvel avertissement), 363 tests, `next build`, requêtes en lecture sur
+  Supabase. **Pas testé à la main dans le navigateur ni sur téléphone.**
+
+---
+## 2026-12-09 — Écran « Capture » (étape 1 de l'agent IA photos) + faille des photos terrain
+
+**Pourquoi :** la direction veut qu'un agent IA fasse le travail de saisie après les photos. Le
+superviseur ne doit plus que photographier : il choisit la campagne et le type, prend les photos, et
+le reste (ranger la photo dans le bon processus, affectation, vérification) sera fait plus tard par le
+bureau puis par l'agent. Cette étape pose la boîte de réception ; rien n'est encore traité
+automatiquement.
+
+- **Faille corrigée (photos terrain)** : `POST /api/photos-terrain` ne vérifiait que la permission, pas
+  la campagne. Un superviseur pouvait enregistrer des photos sur la campagne d'un autre, et
+  `PATCH /api/photos-terrain/[id]` permettait d'y déplacer une saisie. Les deux appliquent maintenant la
+  règle des autres saisies de terrain (rôle restreint = seulement la campagne qu'il supervise
+  actuellement), via le nouveau `refusEcritureCampagne()` de `lib/rbac/perimetreCampagnes.ts`, pour les
+  routes dont l'id de campagne est dans le corps de la requête.
+- **Table `photos_capturees`** (migration `20261209130042_ajout_photos_capturees`, ajout seul) : une
+  ligne par photo, avec campagne, auteur, type (`TypeCapture` : photo terrain, affiche d'un prestataire,
+  vérification du matériel, arrêt du rapport, incident, autre), URL, date de prise de vue, GPS,
+  statut (`StatutCapture` : EN_ATTENTE, A_VERIFIER, TRAITEE, REJETEE). Les champs `proposition`,
+  `confiance`, `id_traiteur` et `traitee_le` sont prévus pour les étapes suivantes (traitement par le
+  bureau puis par l'agent) et restent vides pour l'instant.
+- **API** : `POST /api/captures` (UNE photo par appel, pour qu'une coupure de réseau ne fasse perdre que
+  la photo en cours ; contenu réel vérifié, HEIC converti en JPEG, campagne annulée refusée),
+  `GET /api/captures` (superviseur = ses campagnes, `auteur=moi` = ses envois) et
+  `GET /api/captures/campagnes`. Campagnes proposées : non annulées, commencées au plus tard aujourd'hui
+  (heure du Bénin) et terminées depuis 7 jours au plus, pour les photos de fin de mission. Une date de
+  prise de vue future ou de plus de 30 jours est remplacée par l'heure du serveur
+  (`lib/business/captureRegles.ts`).
+- **Écran `/capture`** (`components/capture/CapturePage.tsx`) : campagne (liste native du téléphone),
+  type (6 gros boutons), puis « Prendre une photo » ou « Depuis la galerie ». Chaque photo est
+  compressée (1600 px) puis envoyée aussitôt, avec un état par photo (en cours, envoyée, échec +
+  « Réessayer »). La dernière campagne et le dernier type sont retenus sur le téléphone. Le GPS est
+  joint quand le téléphone le donne. Le fil « Mes derniers envois » montre le statut de traitement.
+- **Page d'accueil du superviseur** : `/capture` quand il a le droit de l'ouvrir
+  (`ACCUEIL_PRIORITAIRE` dans `lib/rbac/pagePermissions.ts`), sinon les campagnes comme avant. Lien
+  « Capture » dans le menu et en premier raccourci de la barre mobile.
+- **Droits** : `page.capture`, `captures.lecture`, `captures.ecriture` (module « Capture photo »).
+  La synchro du démarrage crée ces permissions mais n'en donne à aucun rôle existant : sans réglage, le
+  superviseur arrive encore sur Campagnes. Choix de l'utilisateur : **l'admin les coche lui-même** dans
+  Rôles & Droits (sur Supabase et sur la prod), pas de migration de données. Sans `page.capture`, le
+  superviseur garde les campagnes comme page d'accueil.
+- **Pas fait** : le hors-ligne. Une photo non envoyée est perdue si on quitte l'écran ; un message le
+  dit à l'utilisateur.
+- Vérifié : `tsc`, ESLint sur les fichiers touchés (aucun nouvel avertissement), 357 tests,
+  `next build`. **Pas testé sur un vrai téléphone ni contre une base** : migration pas encore appliquée.
 
 ---
 ## 2026-12-08 — Mobile first, chantier 7a : compression des photos avant envoi

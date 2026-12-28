@@ -23,14 +23,19 @@ interface Campagne {
   client: { id_client: string; nom?: string; prenom?: string; entreprise?: string; contact?: string; mail?: string }
   lieu: { id_lieu: string; nom: string; ville?: string }
   service: { id_service: string; nom: string; description?: string }
-  gestionnaire: { id_user: string; nom: string; prenom: string; email: string; type_user: string }
+  gestionnaire?: { id_user: string; nom: string; prenom: string; email?: string; type_user?: string } | null
   id_superviseur?: string | null
+  /** undefined : non chargé ; null : à définir (campagne venue de Proforma). */
+  id_gestionnaire?: string | null
+  duree_prevue?: number | null
+  unite_duree?: "JOUR" | "SEMAINE" | "MOIS" | null
 }
 
 interface Superviseur { id_user: string; nom: string; prenom: string }
 const AUCUN = "__aucun__"
 /** Champs « informations de base » : permission campagnes.modification_infos (contrôlée aussi côté API). */
-const CHAMPS_INFOS = ["nom_campagne", "type_campagne", "id_client", "id_lieu", "id_service", "id_proforma", "date_debut", "date_fin", "quantite_service", "nbr_prestataire"] as const
+const CHAMPS_INFOS = ["nom_campagne", "type_campagne", "id_client", "id_lieu", "id_service", "id_proforma", "date_debut", "date_fin", "quantite_service", "nbr_prestataire", "id_gestionnaire", "duree_prevue", "unite_duree"] as const
+const UNITES_DUREE = [{ v: "JOUR", l: "jour(s) de déploiement" }, { v: "SEMAINE", l: "semaine(s)" }, { v: "MOIS", l: "mois" }] as const
 
 interface EditCampagneModalProps {
   isOpen: boolean; campagne: Campagne; onClose: () => void; onEditCampagne: () => void
@@ -45,6 +50,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
   const peutInfos = hasPermission("campagnes.modification_infos")
   const peutSuperviseur = hasPermission("campagnes.superviseur")
   const [superviseurs, setSuperviseurs] = useState<Superviseur[]>([])
+  const [gestionnaires, setGestionnaires] = useState<Superviseur[]>([])
   const [clients, setClients] = useState<Client[]>([])
   const [lieux, setLieux] = useState<Lieu[]>([])
   const [services, setServices] = useState<Service[]>([])
@@ -63,14 +69,16 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
   const fetchOptions = useCallback(async () => {
     setLoading(true)
     try {
-      const [cR, lR, sR, pR, suR] = await Promise.all([
+      const [cR, lR, sR, pR, suR, gR] = await Promise.all([
         apiClient("/api/clients?limit=500"),
         apiClient("/api/lieux?limit=500"),
         apiClient("/api/services?limit=500"),
         apiClient("/api/proformas"),
         peutSuperviseur ? apiClient("/api/campagnes/superviseurs") : Promise.resolve(null),
+        peutInfos ? apiClient("/api/campagnes/gestionnaires") : Promise.resolve(null),
       ])
       if (suR?.ok) setSuperviseurs((await suR.json()).superviseurs || [])
+      if (gR?.ok) setGestionnaires((await gR.json()).gestionnaires || [])
       if (cR.ok) setClients((await cR.json()).clients || [])
       if (lR.ok) setLieux((await lR.json()).lieux || [])
       if (sR.ok) setServices((await sR.json()).services || [])
@@ -105,7 +113,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
       }
     } catch { /* ignore */ }
     finally { setLoading(false) }
-  }, [apiClient, campagne.id_proforma, peutSuperviseur])
+  }, [apiClient, campagne.id_proforma, peutSuperviseur, peutInfos])
 
   useEffect(() => { if (isOpen) { fetchOptions(); setProformaSearch("") } }, [isOpen, fetchOptions])
 
@@ -135,6 +143,9 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
       quantite_service: campagne.quantite_service?.toString() || "",
       nbr_prestataire: campagne.nbr_prestataire?.toString() || "",
       id_superviseur: campagne.id_superviseur || AUCUN,
+      id_gestionnaire: (campagne.id_gestionnaire ?? campagne.gestionnaire?.id_user) || AUCUN,
+      duree_prevue: campagne.duree_prevue?.toString() || "",
+      unite_duree: campagne.unite_duree || AUCUN,
     },
     validationSchema: Yup.object({
       nom_campagne: Yup.string().required("Champ obligatoire"),
@@ -151,6 +162,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
       id_service: Yup.string().required("Service obligatoire"),
       quantite_service: Yup.number().typeError("Nombre requis").positive("Doit être positif").nullable(),
       nbr_prestataire: Yup.number().typeError("Nombre requis").nullable(),
+      duree_prevue: Yup.number().typeError("Nombre requis").integer("Nombre entier").positive("Doit être positif").nullable(),
     }),
     onSubmit: async (values) => {
       if (values.status === "ANNULEE" && !dejaAnnulee) {
@@ -170,12 +182,23 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
           ...reste,
           quantite_service: v.quantite_service ? parseInt(v.quantite_service) : null,
           nbr_prestataire: v.nbr_prestataire ? parseInt(v.nbr_prestataire) : null,
+          id_gestionnaire: v.id_gestionnaire === AUCUN ? null : v.id_gestionnaire,
+          // Durée : le nombre et l'unité vont ensemble (l'un sans l'autre = pas de durée).
+          duree_prevue: v.duree_prevue && v.unite_duree !== AUCUN ? parseInt(v.duree_prevue) : null,
+          unite_duree: v.duree_prevue && v.unite_duree !== AUCUN ? v.unite_duree : null,
         }
         // Dates : envoyées seulement si elles ont changé (une ancienne date arrondie à la minute serait
         // sinon vue comme modifiée et relancerait le recalcul des paiements superviseur)
         for (const c of ["date_debut", "date_fin"] as const) {
           if (v[c] === datesInitiales[c]) delete corps[c]
           else corps[c] = depuisSaisieBenin(v[c])
+        }
+        // Gestionnaire et durée : envoyés seulement s'ils ont changé (un appelant qui n'aurait pas chargé
+        // le gestionnaire ne doit pas l'effacer).
+        if (v.id_gestionnaire === formik.initialValues.id_gestionnaire) delete corps.id_gestionnaire
+        if (v.duree_prevue === formik.initialValues.duree_prevue && v.unite_duree === formik.initialValues.unite_duree) {
+          delete corps.duree_prevue
+          delete corps.unite_duree
         }
         if (!peutInfos) for (const c of CHAMPS_INFOS) delete corps[c]
         if (peutSuperviseur) corps.id_superviseur = id_superviseur === AUCUN ? null : id_superviseur
@@ -239,7 +262,7 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
             <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
               {!peutInfos && (
                 <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2">
-                  Les champs grisés (nom, client, service, lieu, dates, quantités, proforma) demandent la permission
+                  Les champs grisés (nom, client, service, lieu, dates, quantités, proforma, gestionnaire, durée) demandent la permission
                   « Modifier les informations de base d&apos;une campagne ».
                 </p>
               )}
@@ -398,6 +421,39 @@ export default function EditCampagneModal({ isOpen, campagne, onClose, onEditCam
                   {formik.touched.date_fin && formik.errors.date_fin && <p className={errCls}>{formik.errors.date_fin}</p>}
                 </div>
                 <JoursSuperviseur debut={formik.values.date_debut} fin={formik.values.date_fin} />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className={labelCls}>Gestionnaire</label>
+                  <Select disabled={!peutInfos} value={formik.values.id_gestionnaire} onValueChange={v => formik.setFieldValue("id_gestionnaire", v)}>
+                    <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={AUCUN}>À définir</SelectItem>
+                      {/* Gestionnaire actuel absent de la liste (n'a plus le droit de créer des campagnes) : gardé tel quel. */}
+                      {formik.values.id_gestionnaire !== AUCUN && !gestionnaires.some(g => g.id_user === formik.values.id_gestionnaire) && (
+                        <SelectItem value={formik.values.id_gestionnaire}>
+                          {campagne.gestionnaire && campagne.gestionnaire.id_user === formik.values.id_gestionnaire ? `${campagne.gestionnaire.prenom} ${campagne.gestionnaire.nom}` : "Gestionnaire actuel"}
+                        </SelectItem>
+                      )}
+                      {gestionnaires.map(u => <SelectItem key={u.id_user} value={u.id_user}>{u.prenom} {u.nom}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <label className={labelCls}>Durée prévue</label>
+                  <div className="flex gap-2">
+                    <input type="number" inputMode="numeric" min={1} name="duree_prevue" disabled={!peutInfos} value={formik.values.duree_prevue} onChange={formik.handleChange} onBlur={formik.handleBlur} className={`${inputCls} w-20`} aria-label="Durée prévue" />
+                    <Select disabled={!peutInfos} value={formik.values.unite_duree} onValueChange={v => formik.setFieldValue("unite_duree", v)}>
+                      <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700" aria-label="Unité de durée"><SelectValue placeholder="Unité" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={AUCUN}>Aucune</SelectItem>
+                        {UNITES_DUREE.map(u => <SelectItem key={u.v} value={u.v}>{u.l}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {formik.touched.duree_prevue && formik.errors.duree_prevue && <p className={errCls}>{formik.errors.duree_prevue}</p>}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

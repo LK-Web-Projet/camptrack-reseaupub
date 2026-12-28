@@ -4,6 +4,7 @@ const createCashJournalDepense = vi.fn();
 vi.mock("@/lib/integrations/proformaClient", () => ({
   createCashJournalDepense: (...args: unknown[]) => createCashJournalDepense(...args),
   MODES_PAIEMENT_PROFORMA: ["MOBILE_MONEY", "VIREMENT", "ESPECES", "CHEQUE", "CARTE", "AUTRE"],
+  CATEGORIE_PAIEMENTS_CAMPTRACK: "PRESTATION",
 }));
 
 const { payerPaiementSuperviseurViaProforma } = await import("./paiementSuperviseurProforma");
@@ -85,6 +86,8 @@ describe("payerPaiementSuperviseurViaProforma", () => {
     expect(payload.cashRegisterId).toBe(3);
     expect(payload.libelle).toContain("TOSSOUDAN Sédric");
     expect(payload.libelle).toContain("Campagne X (Jour 1)");
+    // Catégorie de la sortie dans la caisse Proforma : « Prestation / sous-traitance »
+    expect(payload.categorie).toBe("PRESTATION");
   });
 
   it("enregistre : commite localement avec les infos de caisse et le montant déjà calculé", async () => {

@@ -30,6 +30,7 @@ export async function GET(
         fonction_contact: true,
         commentaire: true,
         mail: true,
+        id_client_proforma: true,
         type_client: true,
         created_at: true,
         updated_at: true,
@@ -117,6 +118,7 @@ export async function PUT(
         fonction_contact: true,
         commentaire: true,
         mail: true,
+        id_client_proforma: true,
         type_client: true,
         created_at: true,
         updated_at: true

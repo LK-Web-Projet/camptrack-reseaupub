@@ -5,15 +5,19 @@
  * le VPS). Les compteurs repartent à zéro au redémarrage. Passer à une table ou à Redis si l'app est
  * un jour déployée sur plusieurs instances.
  *
- * Deux compteurs d'échecs, sur une fenêtre glissante :
+ * Trois compteurs d'échecs, sur une fenêtre glissante :
  *  - par IP + email : bloque l'attaque ciblée d'un compte ;
- *  - par IP seule (seuil plus haut) : bloque l'essai d'une liste d'emails depuis une même machine.
- * Une connexion réussie remet à zéro le compteur IP + email.
+ *  - par IP seule (seuil plus haut) : bloque l'essai d'une liste d'emails depuis une même machine ;
+ *  - par email seul (quelle que soit l'IP) : bloque l'attaque d'un compte même si l'attaquant change
+ *    d'adresse à chaque essai. Contrepartie acceptée : 10 mauvais mots de passe bloquent ce compte
+ *    15 minutes, même pour son propriétaire.
+ * Une connexion réussie remet à zéro les compteurs de ce compte.
  */
 
 const FENETRE_MS = 15 * 60 * 1000;
 const MAX_ECHECS_COMPTE = 5;
 const MAX_ECHECS_IP = 20;
+const MAX_ECHECS_EMAIL = 10;
 // Borne la mémoire si quelqu'un fait défiler des milliers d'emails ou d'IP.
 const MAX_ENTREES = 10_000;
 
@@ -21,12 +25,20 @@ type Compteur = { echecs: number; debut: number };
 
 const compteurs = new Map<string, Compteur>();
 
+function normaliserEmail(email: string) {
+  return email.trim().toLowerCase();
+}
+
 function cleCompte(ip: string, email: string) {
-  return `compte:${ip}:${email.trim().toLowerCase()}`;
+  return `compte:${ip}:${normaliserEmail(email)}`;
 }
 
 function cleIp(ip: string) {
   return `ip:${ip}`;
+}
+
+function cleEmail(email: string) {
+  return `email:${normaliserEmail(email)}`;
 }
 
 function lire(cle: string, maintenant: number): Compteur | undefined {
@@ -50,11 +62,21 @@ function nettoyer(maintenant: number) {
   }
 }
 
-/** IP du client : première adresse de x-forwarded-for (posée par le reverse proxy), sinon x-real-ip. */
+/**
+ * IP du client, telle que vue par le reverse proxy (nginx du VPS).
+ * - x-real-ip d'abord : nginx l'écrase avec l'adresse réelle ($remote_addr) ;
+ * - sinon la DERNIÈRE adresse de x-forwarded-for : c'est celle que nginx ajoute. Les premières
+ *   viennent du client, qui peut y écrire n'importe quoi pour échapper au blocage.
+ */
 export function ipDuClient(req: Request): string {
+  const reelle = req.headers.get("x-real-ip")?.trim();
+  if (reelle) return reelle;
   const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim();
-  return req.headers.get("x-real-ip") || "inconnue";
+  if (forwarded) {
+    const adresses = forwarded.split(",").map((a) => a.trim()).filter(Boolean);
+    if (adresses.length > 0) return adresses[adresses.length - 1];
+  }
+  return "inconnue";
 }
 
 /** Secondes avant de pouvoir réessayer, ou null si la tentative est autorisée. */
@@ -62,6 +84,7 @@ export function verifierBlocage(ip: string, email: string, maintenant = Date.now
   const bloquants = [
     { c: lire(cleCompte(ip, email), maintenant), max: MAX_ECHECS_COMPTE },
     { c: lire(cleIp(ip), maintenant), max: MAX_ECHECS_IP },
+    { c: lire(cleEmail(email), maintenant), max: MAX_ECHECS_EMAIL },
   ];
   let attente: number | null = null;
   for (const { c, max } of bloquants) {
@@ -75,7 +98,7 @@ export function verifierBlocage(ip: string, email: string, maintenant = Date.now
 
 export function enregistrerEchec(ip: string, email: string, maintenant = Date.now()) {
   nettoyer(maintenant);
-  for (const cle of [cleCompte(ip, email), cleIp(ip)]) {
+  for (const cle of [cleCompte(ip, email), cleIp(ip), cleEmail(email)]) {
     const c = lire(cle, maintenant);
     if (c) c.echecs++;
     else compteurs.set(cle, { echecs: 1, debut: maintenant });
@@ -84,6 +107,7 @@ export function enregistrerEchec(ip: string, email: string, maintenant = Date.no
 
 export function enregistrerSucces(ip: string, email: string) {
   compteurs.delete(cleCompte(ip, email));
+  compteurs.delete(cleEmail(email));
 }
 
 /** Réservé aux tests. */

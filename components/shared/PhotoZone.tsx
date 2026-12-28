@@ -1,8 +1,9 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
-import { Camera, Upload, X, ImageIcon } from "lucide-react"
+import { useState, useEffect, useRef, useCallback } from "react"
+import { Camera, Check, Upload, X, ImageIcon } from "lucide-react"
 import { toast } from "react-toastify"
+import { useTelephone } from "@/hooks/useTelephone"
 
 export interface PhotoPreview { file: File; preview: string }
 
@@ -111,7 +112,18 @@ export async function compresserPhotos(
 }
 
 // ── Zone photo réutilisable (caméra + galerie + aperçus) ─────────────────────
+// Sur téléphone, la caméra démarre seule dès que la zone est à l'écran (plus de choix « Caméra ou
+// Galerie ») ; la galerie reste en lien discret. Elle s'éteint quand on quitte la zone, et ne redémarre
+// pas si la personne l'a fermée elle-même. Sur ordinateur, les deux boutons restent.
+
+/** Une seule caméra à la fois sur la page (formulaires avec plusieurs zones) : celle qui est ouverte. */
+let cameraOuverte: { zone: object; arreter: () => void } | null = null
+/** Zones prêtes à démarrer leur caméra dès qu'une autre la libère. */
+const zonesAuto = new Set<() => void>()
+
 export interface PhotoZoneProps {
+  /** Démarrage automatique de la caméra sur téléphone (true par défaut). */
+  cameraAuto?: boolean
   label: string
   required?: boolean
   multiple?: boolean
@@ -122,7 +134,12 @@ export interface PhotoZoneProps {
   hint?: string
 }
 
-export default function PhotoZone({ label, required, multiple = true, previews, onAdd, onRemove, onClear, hint }: PhotoZoneProps) {
+export default function PhotoZone({ label, required, multiple = true, previews, onAdd, onRemove, onClear, hint, cameraAuto = true }: PhotoZoneProps) {
+  const telephone     = useTelephone()
+  const zoneRef       = useRef<HTMLDivElement>(null)
+  const visibleRef    = useRef(false)
+  const fermeeRef     = useRef(false) // fermée par la personne, ou refusée par le téléphone
+  const demandeRef    = useRef(0)     // une ouverture annulée entre-temps ne doit pas laisser la caméra allumée
   const videoRef      = useRef<HTMLVideoElement>(null)
   const canvasRef     = useRef<HTMLCanvasElement>(null)
   const streamRef     = useRef<MediaStream | null>(null)
@@ -151,27 +168,79 @@ export default function PhotoZone({ label, required, multiple = true, previews, 
     }
   }, [isCameraActive])
 
-  useEffect(() => () => {
-    streamRef.current?.getTracks().forEach(t => t.stop())
-  }, [])
-
-  const startCamera = async () => {
-    if (!navigator.mediaDevices?.getUserMedia) { cameraFallRef.current?.click(); return }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
-      streamRef.current = stream
-      setIsCameraActive(true)
-    } catch { cameraFallRef.current?.click() }
-  }
-
-  const stopCamera = () => {
+  const stopCamera = useCallback(() => {
+    demandeRef.current++
     streamRef.current?.getTracks().forEach(t => t.stop())
     streamRef.current = null
     setIsCameraActive(false)
+    if (cameraOuverte?.zone === streamRef) cameraOuverte = null
+  }, [])
+
+  useEffect(() => stopCamera, [stopCamera])
+
+  // Démarrage automatique : pas de repli sur l'appareil photo du téléphone, qui ne s'ouvre qu'au toucher
+  // (la zone garde alors son bouton).
+  const startCamera = async (auto = false) => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      if (!auto) cameraFallRef.current?.click()
+      return
+    }
+    cameraOuverte?.arreter()
+    cameraOuverte = { zone: streamRef, arreter: stopCamera }
+    const demande = ++demandeRef.current
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        // Sans taille demandée, beaucoup de téléphones donnent 640 × 480 : trop flou pour les rapports
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1440 } },
+      })
+      if (demande !== demandeRef.current) { stream.getTracks().forEach(t => t.stop()); return }
+      streamRef.current = stream
+      setIsCameraActive(true)
+    } catch {
+      if (demande !== demandeRef.current) return
+      stopCamera()
+      if (auto) fermeeRef.current = true
+      else cameraFallRef.current?.click()
+    }
   }
+
+  const fermerCamera = () => { fermeeRef.current = true; stopCamera() }
+  const ouvrirGalerie = () => { stopCamera(); fileInputRef.current?.click() }
+
+  const sansPhoto = previews.length === 0
+  const demarrerSiPossible = () => {
+    if (!telephone || !cameraAuto || !visibleRef.current || fermeeRef.current) return
+    if (!sansPhoto || ajoutsEnCours > 0 || cameraOuverte) return
+    void startCamera(true)
+  }
+  const demarrerRef = useRef(demarrerSiPossible)
+  useEffect(() => { demarrerRef.current = demarrerSiPossible })
+
+  // Zone à l'écran → caméra ; zone quittée → caméra éteinte, et une autre zone visible peut démarrer
+  useEffect(() => {
+    const zone = zoneRef.current
+    if (!telephone || !cameraAuto || !zone || typeof IntersectionObserver === "undefined") return
+    const tenter = () => demarrerRef.current()
+    zonesAuto.add(tenter)
+    const observateur = new IntersectionObserver((entrees) => {
+      const entree = entrees[entrees.length - 1]
+      visibleRef.current = entree.isIntersecting && entree.intersectionRatio >= 0.6
+      if (visibleRef.current) tenter()
+      else if (!entree.isIntersecting && cameraOuverte?.zone === streamRef) {
+        stopCamera()
+        zonesAuto.forEach(t => t())
+      }
+    }, { threshold: [0, 0.6] })
+    observateur.observe(zone)
+    return () => { observateur.disconnect(); zonesAuto.delete(tenter) }
+  }, [telephone, cameraAuto, stopCamera])
+
+  // Photo retirée pour la refaire : la caméra revient d'elle-même
+  useEffect(() => { if (sansPhoto) demarrerRef.current() }, [sansPhoto])
 
   const capturePhoto = () => {
     if (!videoRef.current || !canvasRef.current) return
+    if (videoRef.current.videoWidth === 0) return // caméra pas encore prête
     const video  = videoRef.current
     const canvas = canvasRef.current
     canvas.width  = video.videoWidth
@@ -216,22 +285,25 @@ export default function PhotoZone({ label, required, multiple = true, previews, 
       </div>
       {hint && <p className="text-xs text-gray-400 -mt-1">{hint}</p>}
 
-      <div className="border-2 border-dashed border-gray-200 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700/30 overflow-hidden flex flex-col relative min-h-[220px]">
+      <div ref={zoneRef} className="border-2 border-dashed border-gray-200 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-700/30 overflow-hidden flex flex-col relative min-h-[220px]">
 
         {/* État initial */}
         {!previews.length && !isCameraActive && (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
             <ImageIcon className="w-10 h-10 text-gray-300 dark:text-gray-500 mb-3" />
             <p className="text-sm text-gray-400 dark:text-gray-500 mb-4">{label}</p>
+            {/* Téléphone : bouton visible seulement si la caméra n'a pas pu démarrer seule ou a été fermée */}
             <div className="flex gap-3 flex-wrap justify-center">
-              <button type="button" onClick={startCamera}
-                className="flex items-center gap-2 px-4 py-2.5 bg-[#d61353] text-white rounded-lg hover:bg-[#b01044] text-sm font-medium transition shadow-sm">
-                <Camera size={15} /> Caméra
+              <button type="button" onClick={() => startCamera()}
+                className="flex items-center gap-2 px-4 py-2.5 pointer-coarse:min-h-12 bg-[#d61353] text-white rounded-lg hover:bg-[#b01044] text-sm font-medium transition shadow-sm">
+                <Camera size={15} /> {telephone ? "Ouvrir la caméra" : "Caméra"}
               </button>
-              <button type="button" onClick={() => fileInputRef.current?.click()}
-                className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-600 text-sm font-medium transition shadow-sm">
-                <Upload size={15} /> Galerie
-              </button>
+              {!telephone && (
+                <button type="button" onClick={() => fileInputRef.current?.click()}
+                  className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-600 text-sm font-medium transition shadow-sm">
+                  <Upload size={15} /> Galerie
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -239,7 +311,7 @@ export default function PhotoZone({ label, required, multiple = true, previews, 
         {/* Vue caméra */}
         <div className={`relative bg-black flex flex-col ${isCameraActive ? "flex-1" : "hidden"}`}>
           <video ref={videoRef} autoPlay playsInline muted
-            className="w-full h-full object-cover flex-1" style={{ minHeight: "180px" }} />
+            className="w-full h-full object-cover flex-1 max-h-[60dvh]" style={{ minHeight: "180px" }} />
           <canvas ref={canvasRef} className="hidden" />
           {previews.length > 0 && (
             <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-sm text-white text-xs px-2.5 py-1 rounded-full">
@@ -247,15 +319,20 @@ export default function PhotoZone({ label, required, multiple = true, previews, 
             </div>
           )}
           <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/70 to-transparent flex justify-center items-center gap-6">
-            <button type="button" onClick={stopCamera}
+            <button type="button" onClick={fermerCamera} aria-label="Fermer la caméra"
               className="p-2.5 bg-white/20 backdrop-blur-md rounded-full text-white hover:bg-white/30 transition">
               <X size={18} />
             </button>
-            <button type="button" onClick={capturePhoto}
+            <button type="button" onClick={capturePhoto} aria-label="Prendre la photo"
               className="w-14 h-14 bg-white rounded-full shadow-xl hover:scale-105 transition flex items-center justify-center border-4 border-gray-200">
               <div className="w-9 h-9 bg-white rounded-full border-2 border-gray-300" />
             </button>
-            <div className="w-10 h-10" />
+            {sansPhoto ? <div className="w-10 h-10" /> : (
+              <button type="button" onClick={stopCamera} aria-label="Terminer et voir les photos"
+                className="p-2.5 bg-green-600 rounded-full text-white hover:bg-green-700 transition">
+                <Check size={18} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -287,7 +364,7 @@ export default function PhotoZone({ label, required, multiple = true, previews, 
               )}
             </div>
             {multiple && (
-              <button type="button" onClick={startCamera}
+              <button type="button" onClick={() => startCamera()}
                 className="mt-3 w-full flex items-center justify-center gap-2 py-2 bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-500 text-sm font-medium transition">
                 <Camera size={14} /> Prendre une autre photo
               </button>
@@ -295,6 +372,13 @@ export default function PhotoZone({ label, required, multiple = true, previews, 
           </div>
         )}
       </div>
+
+      {telephone && (sansPhoto || isCameraActive) && (
+        <button type="button" onClick={ouvrirGalerie}
+          className="self-center min-h-11 px-3 text-xs text-gray-500 dark:text-gray-400 underline">
+          Choisir plutôt dans la galerie
+        </button>
+      )}
 
       <input ref={fileInputRef} type="file" accept="image/*" multiple={multiple} className="sr-only" onChange={handleFileChange} />
       <input ref={cameraFallRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={handleFileChange} />

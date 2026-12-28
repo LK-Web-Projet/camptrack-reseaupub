@@ -52,6 +52,10 @@ export async function GET(request: NextRequest) {
         id_campagne_parent: true,
         id_proforma: true,
         id_superviseur: true,
+        // Campagne venue de Proforma : gestionnaire et lieu « À définir » signalés dans la liste.
+        id_gestionnaire: true,
+        duree_prevue: true,
+        unite_duree: true,
         client: { select: { id_client: true, nom: true, prenom: true, entreprise: true } },
         service: { select: { id_service: true, nom: true } },
         lieu: { select: { id_lieu: true, nom: true, ville: true } },

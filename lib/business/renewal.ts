@@ -201,6 +201,9 @@ export async function renewCampaign(
                 quantite_service: campagneOriginale.quantite_service,
                 nbr_prestataire: prestataireValides.length, // Ajusté au nombre réel
                 type_campagne: campagneOriginale.type_campagne,
+                // Même durée prévue que la campagne d'origine (jamais sa clé d'envoi Proforma, unique).
+                duree_prevue: campagneOriginale.duree_prevue,
+                unite_duree: campagneOriginale.unite_duree,
                 date_debut: new Date(date_debut),
                 date_fin: new Date(date_fin),
                 status: statutSelonDates(date_debut, date_fin, { creation: true }),

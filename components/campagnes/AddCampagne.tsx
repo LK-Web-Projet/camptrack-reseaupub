@@ -4,9 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useFormik } from "formik"
 import * as Yup from "yup"
 import JoursSuperviseur from "./JoursSuperviseur"
-import { depuisSaisieBenin } from "@/lib/utils/dateHeureBenin"
+import { depuisSaisieBenin, versSaisieBenin } from "@/lib/utils/dateHeureBenin"
+import { finSelonDuree, libelleDuree, UNITES_DUREE, type UniteDuree } from "@/lib/business/campagnesProformaRegles"
 import { statutSelonDates, LIBELLE_STATUT_CAMPAGNE } from "@/lib/business/statutCampagne"
-import { PlusCircle, X, Megaphone } from "lucide-react"
+import type { PropositionProforma } from "@/lib/business/propositionsProforma"
+import { PlusCircle, X, Megaphone, UserCheck, Loader2 } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -17,7 +19,36 @@ interface Service { id_service: string; nom: string; description?: string }
 interface User { id_user: string; nom: string; prenom: string }
 // nomCampagne / campagne : nom de campagne donné sur Proforma à la validation (campagne = « Nom (Services) »).
 // servicesCampagne : services choisis sur Proforma (id = id_service de CampTrack, Proforma reprend notre liste).
-interface Proforma { id: string; numero?: string; totalTTC?: number; devise?: string; client?: { nom?: string }; nomCampagne?: string | null; campagne?: string | null; servicesCampagne?: { id: string; nom: string }[] }
+interface ClientDeProforma { id?: string; nom?: string; email?: string | null; telephone?: string | null; adresse?: string | null }
+interface Proforma { id: string; numero?: string; totalTTC?: number; devise?: string; client?: ClientDeProforma; nomCampagne?: string | null; campagne?: string | null; servicesCampagne?: { id: string; nom: string }[]; campagnesProposees?: PropositionProforma[] }
+// Fiche CampTrack renvoyée par /api/clients/depuis-proforma.
+interface FicheClient { id_client: string; nom: string | null; prenom: string | null; entreprise: string; mail: string | null; contact: string | null; type_client: string; id_client_proforma: string | null }
+// Client repris de la proforma choisie : recherche, confirmation d'une fiche qui ressemble, ou fiche reliée / créée.
+type RepriseClient =
+  | { etat: "RECHERCHE"; nomProforma: string }
+  | { etat: "CONFIRMER"; nomProforma: string; client: Required<Pick<ClientDeProforma, "id" | "nom">> & ClientDeProforma; candidats: (FicheClient & { raison: "EMAIL" | "NOM" })[]; envoi?: boolean }
+  | { etat: "FAIT"; nomProforma: string; message: string }
+  | { etat: "ERREUR"; nomProforma: string; message: string }
+
+const libelleClient = (c: { nom?: string | null; prenom?: string | null; entreprise?: string | null }) => {
+  const personne = [c.nom, c.prenom].filter(Boolean).join(" ")
+  return personne ? `${personne}${c.entreprise ? ` (${c.entreprise})` : ""}` : c.entreprise || "—"
+}
+
+const VALEURS_INITIALES = {
+  nom_campagne: "", type_campagne: "", description: "", objectif: "",
+  date_debut: "", date_fin: "", id_client: "", id_lieu: "", id_service: "", id_superviseur: "",
+  id_proforma: "", quantite_service: "", nbr_prestataire: "", duree_prevue: "", unite_duree: "",
+}
+type Champ = keyof typeof VALEURS_INITIALES
+
+// « Tricycle — 1 mois · 10 unités · 10 prestataires · Masse »
+const resumeProposition = (c: PropositionProforma) => [
+  c.service.nom + (c.duree ? ` — ${libelleDuree(c.duree.valeur, c.duree.unite)}` : ""),
+  c.quantite ? `${c.quantite} unité${c.quantite > 1 ? "s" : ""}` : null,
+  c.nbPrestataires ? `${c.nbPrestataires} prestataire${c.nbPrestataires > 1 ? "s" : ""}` : null,
+  c.typeCampagne === "MASSE" ? "Masse" : c.typeCampagne === "PROXIMITE" ? "Proximité" : null,
+].filter(Boolean).join(" · ")
 
 interface AddCampagneModalProps {
   isOpen: boolean; onClose: () => void; onAddCampagne: () => void
@@ -39,6 +70,13 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [isAddClientOpen, setIsAddClientOpen] = useState(false)
+  const [repriseClient, setRepriseClient] = useState<RepriseClient | null>(null)
+  // Proforma pour laquelle la reprise du client est en cours (une réponse arrivée trop tard est ignorée).
+  const repriseCourante = useRef("")
+  // Campagne proposée par la proforma choisie (sa clé évite que Proforma la recrée ensuite).
+  const [propositionChoisie, setPropositionChoisie] = useState<PropositionProforma | null>(null)
+  // Valeurs reprises de la proforma, par champ (voir reprendre).
+  const [repris, setRepris] = useState<Partial<Record<Champ, string>>>({})
 
   const fetchOptions = useCallback(async () => {
     setLoading(true)
@@ -64,7 +102,7 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
     finally { setLoading(false) }
   }, [apiClient])
 
-  useEffect(() => { if (isOpen) { fetchOptions(); setProformaSearch("") } }, [isOpen, fetchOptions])
+  useEffect(() => { if (isOpen) { fetchOptions(); setProformaSearch(""); setRepriseClient(null); repriseCourante.current = ""; setPropositionChoisie(null); setRepris({}) } }, [isOpen, fetchOptions])
 
   const filteredProformas = proformas.filter(p => {
     const q = proformaSearch.trim().toLowerCase()
@@ -72,11 +110,131 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
     return (p.numero ?? "").toLowerCase().includes(q) || (p.client?.nom ?? "").toLowerCase().includes(q) || (p.campagne ?? "").toLowerCase().includes(q)
   })
 
-  // Nom de campagne repris de la proforma choisie (seulement si le champ est vide ou vient d'une autre proforma).
-  const nomRepris = useRef("")
-  // Service repris de la proforma (une proforma = un service en général ; plusieurs = une campagne par service).
-  const serviceRepris = useRef("")
+  // Valeurs reprises de la proforma, par champ : un champ vide ou encore à la valeur reprise est rempli ;
+  // un champ changé à la main est gardé.
+  const reprendre = (champ: Champ, valeur: string | number | null | undefined) => {
+    if (valeur === null || valeur === undefined || valeur === "") return
+    const v = String(valeur)
+    const actuel = String(formik.values[champ] ?? "").trim()
+    if (actuel && actuel !== repris[champ]) return
+    formik.setFieldValue(champ, v)
+    setRepris(r => ({ ...r, [champ]: v }))
+  }
   const servicesDeLaProforma = (idProforma: string) => proformas.find(p => p.id === idProforma)?.servicesCampagne ?? []
+  const propositionsDe = (idProforma: string) => proformas.find(p => p.id === idProforma)?.campagnesProposees ?? []
+
+  // Campagne proposée choisie : service, nom, type, quantité, prestataires, durée et dates repris.
+  const appliquerProposition = (c: PropositionProforma) => {
+    setPropositionChoisie(c)
+    if (services.some(s => s.id_service === c.service.id)) reprendre("id_service", c.service.id)
+    reprendre("nom_campagne", c.nomCampagne)
+    reprendre("type_campagne", c.typeCampagne)
+    reprendre("quantite_service", c.quantite)
+    reprendre("nbr_prestataire", c.nbPrestataires)
+    reprendre("duree_prevue", c.duree?.valeur)
+    reprendre("unite_duree", c.duree?.unite)
+    const debut = c.dateDebut ? `${c.dateDebut}T08:00` : null
+    reprendre("date_debut", debut)
+    if (c.dateFin) reprendre("date_fin", `${c.dateFin}T18:00`)
+    else if (c.duree) majFinAuto(debut ?? formik.values.date_debut, String(c.duree.valeur), c.duree.unite)
+  }
+
+  // Proforma choisie : client, puis campagne proposée (une seule : reprise ; plusieurs : on choisit).
+  const choisirProforma = (v: string) => {
+    formik.setFieldValue("id_proforma", v)
+    setPropositionChoisie(null)
+    const p = proformas.find(x => x.id === v)
+    const libres = (p?.campagnesProposees ?? []).filter(c => !c.existante)
+    if (libres.length === 1) appliquerProposition(libres[0])
+    else if (!p?.campagnesProposees?.length) {
+      // Proforma sans campagnes proposées (ancienne version de Proforma) : nom et service seul repris.
+      reprendre("nom_campagne", p?.nomCampagne?.trim())
+      const duProforma = servicesDeLaProforma(v)
+      if (duProforma.length === 1 && services.some(s => s.id_service === duProforma[0].id)) reprendre("id_service", duProforma[0].id)
+    }
+    // Client repris de la proforma (cherché, confirmé ou créé, puis associé).
+    void reprendreClient(p)
+  }
+
+  // Fiche choisie ou créée : ajoutée à la liste si elle n'y est pas, puis sélectionnée.
+  const choisirFiche = (fiche: FicheClient) => {
+    setClients(prev => prev.some(c => c.id_client === fiche.id_client)
+      ? prev
+      : [...prev, { ...fiche, nom: fiche.nom ?? "", prenom: fiche.prenom ?? "", created_at: "" }])
+    formik.setFieldValue("id_client", fiche.id_client)
+  }
+
+  const appelReprise = async (corps: Record<string, unknown>) => {
+    const res = await apiClient("/api/clients/depuis-proforma", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(typeof data.error === "string" ? data.error : "Client de la proforma : opération impossible.")
+    return data
+  }
+
+  // Client de la proforma choisie : fiche déjà reliée → prise ; fiches qui lui ressemblent → on demande ;
+  // aucune → fiche créée depuis Proforma et reliée.
+  const reprendreClient = async (p: Proforma | undefined) => {
+    const c = p?.client
+    if (!p || !c?.id || !c.nom) { setRepriseClient(null); repriseCourante.current = ""; return }
+    const client = { id: c.id, nom: c.nom, email: c.email ?? null, telephone: c.telephone ?? null, adresse: c.adresse ?? null }
+    repriseCourante.current = p.id
+    setRepriseClient({ etat: "RECHERCHE", nomProforma: c.nom })
+    try {
+      const r = await appelReprise({ action: "CHERCHER", client })
+      if (repriseCourante.current !== p.id) return
+      if (r.relie) {
+        choisirFiche(r.relie)
+        setRepriseClient({ etat: "FAIT", nomProforma: c.nom, message: `Client repris de la proforma : « ${libelleClient(r.relie)} ».` })
+      } else if (Array.isArray(r.candidats) && r.candidats.length > 0) {
+        setRepriseClient({ etat: "CONFIRMER", nomProforma: c.nom, client, candidats: r.candidats })
+      } else {
+        await creerDepuisProforma(p.id, client)
+      }
+    } catch (e) {
+      if (repriseCourante.current === p.id) setRepriseClient({ etat: "ERREUR", nomProforma: c.nom, message: e instanceof Error ? e.message : "Recherche du client impossible." })
+    }
+  }
+
+  const creerDepuisProforma = async (idProforma: string, client: ClientDeProforma & { id: string; nom: string }) => {
+    const r = await appelReprise({ action: "CREER", client })
+    if (repriseCourante.current !== idProforma) return
+    choisirFiche(r.client)
+    setRepriseClient({ etat: "FAIT", nomProforma: client.nom, message: `Client « ${client.nom} » créé depuis la proforma et associé.` })
+    toast.success(`Client « ${client.nom} » créé depuis Proforma.`)
+  }
+
+  // Réponse à « Est-ce bien ce client ? » : une fiche (reliée) ou aucune (fiche créée).
+  const confirmerClient = async (idClient: string | null) => {
+    if (repriseClient?.etat !== "CONFIRMER") return
+    const { client, nomProforma } = repriseClient
+    const idProforma = repriseCourante.current
+    setRepriseClient({ ...repriseClient, envoi: true })
+    try {
+      if (idClient) {
+        const r = await appelReprise({ action: "RELIER", client, id_client: idClient })
+        if (repriseCourante.current !== idProforma) return
+        choisirFiche(r.client)
+        setRepriseClient({ etat: "FAIT", nomProforma, message: `Fiche « ${libelleClient(r.client)} » associée au client de la proforma.` })
+      } else {
+        await creerDepuisProforma(idProforma, client)
+      }
+    } catch (e) {
+      setRepriseClient({ etat: "ERREUR", nomProforma, message: e instanceof Error ? e.message : "Opération impossible." })
+    }
+  }
+
+  // Fin calculée depuis le début et la durée (semaines, mois), tant qu'on ne l'a pas changée à la main.
+  const finAuto = useRef("")
+  const majFinAuto = (debut: string, duree: string, unite: string) => {
+    const iso = depuisSaisieBenin(debut)
+    const fin = iso && duree ? finSelonDuree(new Date(iso), parseInt(duree), (unite || null) as UniteDuree | null) : null
+    const actuelle = formik.values.date_fin
+    if (fin && (!actuelle || actuelle === finAuto.current || actuelle === repris.date_fin)) {
+      const saisie = versSaisieBenin(fin)
+      formik.setFieldValue("date_fin", saisie)
+      finAuto.current = saisie
+    }
+  }
 
   const handleClientAdded = (newClient: Client) => {
     fetchOptions()
@@ -85,11 +243,7 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
   }
 
   const formik = useFormik({
-    initialValues: {
-      nom_campagne: "", type_campagne: "", description: "", objectif: "",
-      date_debut: "", date_fin: "", id_client: "", id_lieu: "", id_service: "", id_superviseur: "",
-      id_proforma: "", quantite_service: "", nbr_prestataire: "",
-    },
+    initialValues: VALEURS_INITIALES,
     validationSchema: Yup.object({
       nom_campagne: Yup.string().required("Champ obligatoire"),
       type_campagne: Yup.string().required("Champ obligatoire"),
@@ -118,6 +272,10 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
             date_fin: depuisSaisieBenin(values.date_fin),
             quantite_service: values.quantite_service ? parseInt(values.quantite_service) : null,
             nbr_prestataire: values.nbr_prestataire ? parseInt(values.nbr_prestataire) : null,
+            duree_prevue: values.duree_prevue && values.unite_duree ? parseInt(values.duree_prevue) : null,
+            unite_duree: values.duree_prevue && values.unite_duree ? values.unite_duree : null,
+            // Campagne proposée par la proforma, toujours pour le même service : clé gardée.
+            cle_integration: propositionChoisie && propositionChoisie.service.id === values.id_service ? propositionChoisie.cle : null,
           }),
         })
         if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b?.error || `Erreur ${res.status}`) }
@@ -163,6 +321,101 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
             <form onSubmit={formik.handleSubmit} className="flex flex-col flex-1 overflow-hidden">
               <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
 
+                <div>
+                  <label className={labelCls}>Proforma liée *</label>
+                  <p className="mb-1 text-[11px] text-gray-400">À choisir en premier : client, service, durée, quantité et prestataires sont repris de la proforma.</p>
+                  <Select value={formik.values.id_proforma} onValueChange={choisirProforma}>
+                    <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder={proformasError ? "Indisponible" : "Sélectionner"} /></SelectTrigger>
+                    <SelectContent>
+                      <div className="sticky top-0 z-10 bg-white dark:bg-gray-800 p-1.5" onKeyDown={e => e.stopPropagation()}>
+                        <input
+                          type="text"
+                          placeholder="Rechercher (numéro, client, campagne)..."
+                          value={proformaSearch}
+                          onChange={e => setProformaSearch(e.target.value)}
+                          onClick={e => e.stopPropagation()}
+                          className="w-full px-2 h-8 text-sm border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#d61353]"
+                        />
+                      </div>
+                      {filteredProformas.length === 0 && (
+                        <div className="px-2 py-2 text-xs text-gray-400">Aucun résultat</div>
+                      )}
+                      {filteredProformas.map(p => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.numero || p.id}{p.client?.nom ? ` — ${p.client.nom}` : ""}
+                          {p.campagne ? <span className="text-fuchsia-700 dark:text-fuchsia-300"> · {p.campagne}</span> : null}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {repriseClient?.etat === "CONFIRMER" && (
+                    <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20 p-3 text-xs">
+                      <p className="font-medium text-amber-900 dark:text-amber-200">
+                        Le client de la proforma est « {repriseClient.nomProforma} ». Est-ce l&apos;une de ces fiches CampTrack ?
+                      </p>
+                      <div className="mt-2 flex flex-col gap-1.5">
+                        {repriseClient.candidats.map(c => (
+                          <button
+                            key={c.id_client}
+                            type="button"
+                            disabled={repriseClient.envoi}
+                            onClick={() => confirmerClient(c.id_client)}
+                            className="text-left rounded-md border border-amber-300 bg-white dark:bg-gray-800 px-2 py-1.5 hover:bg-amber-100 dark:hover:bg-gray-700 disabled:opacity-50"
+                          >
+                            Oui, c&apos;est « {libelleClient(c)} »
+                            <span className="text-gray-500"> · {c.raison === "EMAIL" ? `même e-mail (${c.mail})` : "nom proche"}{c.contact ? ` · ${c.contact}` : ""}</span>
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          disabled={repriseClient.envoi}
+                          onClick={() => confirmerClient(null)}
+                          className="text-left rounded-md border border-gray-300 bg-white dark:bg-gray-800 px-2 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50"
+                        >
+                          Non, aucune : créer « {repriseClient.nomProforma} » depuis Proforma et l&apos;associer
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {(() => {
+                    const proposees = propositionsDe(formik.values.id_proforma)
+                    if (proposees.length === 0) return null
+                    const libres = proposees.filter(c => !c.existante)
+                    if (libres.length === 0) {
+                      return <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">Toutes les campagnes de cette proforma existent déjà dans CampTrack.</p>
+                    }
+                    if (proposees.length === 1) {
+                      return propositionChoisie ? <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-400">Repris de la proforma : {resumeProposition(propositionChoisie)}.</p> : null
+                    }
+                    return (
+                      <div className="mt-2 rounded-lg border border-gray-200 dark:border-gray-600 p-3 text-xs">
+                        <p className="font-medium text-gray-800 dark:text-gray-200">Cette proforma prévoit {proposees.length} campagnes : laquelle créer ?</p>
+                        <div className="mt-2 flex flex-col gap-1.5">
+                          {proposees.map(c => {
+                            const choisie = propositionChoisie?.cle === c.cle
+                            return (
+                              <button
+                                key={c.cle}
+                                type="button"
+                                disabled={!!c.existante}
+                                onClick={() => appliquerProposition(c)}
+                                className={`text-left rounded-md border px-2 py-1.5 disabled:opacity-50 disabled:cursor-not-allowed ${choisie ? "border-[#d61353] bg-[#d61353]/5" : "border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700"}`}
+                              >
+                                <span className="font-medium text-gray-900 dark:text-white">{resumeProposition(c)}</span>
+                                {c.existante?.type === "CAMPAGNE" && <span className="text-gray-500"> · déjà créée ({c.existante.numero})</span>}
+                                {c.existante?.type === "A_PLANIFIER" && <span className="text-gray-500"> · déjà dans « À planifier »</span>}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )
+                  })()}
+                  {proformasError && <p className={errCls}>Impossible de charger les proformas (app proforma indisponible).</p>}
+                  {formik.touched.id_proforma && formik.errors.id_proforma && <p className={errCls}>{formik.errors.id_proforma}</p>}
+                </div>
+
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className={labelCls}>Nom *</label>
@@ -185,13 +438,20 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
                     <div className="flex gap-2">
                       <Select value={formik.values.id_client} onValueChange={v => formik.setFieldValue("id_client", v)}>
                         <SelectTrigger className="flex-1 h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder="Sélectionner" /></SelectTrigger>
-                        <SelectContent>{clients.map(c => <SelectItem key={c.id_client} value={c.id_client}>{c.nom} {c.prenom}{c.entreprise ? ` (${c.entreprise})` : ""}</SelectItem>)}</SelectContent>
+                        <SelectContent>{clients.map(c => <SelectItem key={c.id_client} value={c.id_client}>{libelleClient(c)}</SelectItem>)}</SelectContent>
                       </Select>
                       <button type="button" onClick={() => setIsAddClientOpen(true)} className="w-9 h-9 flex items-center justify-center rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-600 transition shrink-0" title="Nouveau client">
                         <PlusCircle className="w-4 h-4" />
                       </button>
                     </div>
                     {formik.touched.id_client && formik.errors.id_client && <p className={errCls}>{formik.errors.id_client}</p>}
+                    {repriseClient?.etat === "RECHERCHE" && (
+                      <p className="mt-1 flex items-center gap-1 text-xs text-gray-500"><Loader2 className="w-3 h-3 animate-spin" /> Recherche du client « {repriseClient.nomProforma} »…</p>
+                    )}
+                    {repriseClient?.etat === "FAIT" && (
+                      <p className="mt-1 flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400"><UserCheck className="w-3 h-3" /> {repriseClient.message}</p>
+                    )}
+                    {repriseClient?.etat === "ERREUR" && <p className={errCls}>{repriseClient.message} Choisissez le client à la main.</p>}
                   </div>
                   <div>
                     <label className={labelCls}>Statut</label>
@@ -251,51 +511,6 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
                 </div>
 
                 <div>
-                  <label className={labelCls}>Proforma liée</label>
-                  <Select value={formik.values.id_proforma} onValueChange={v => {
-                    formik.setFieldValue("id_proforma", v)
-                    const nom = proformas.find(p => p.id === v)?.nomCampagne?.trim()
-                    const actuel = formik.values.nom_campagne.trim()
-                    if (nom && (!actuel || actuel === nomRepris.current)) {
-                      formik.setFieldValue("nom_campagne", nom)
-                      nomRepris.current = nom
-                    }
-                    // Un seul service sur la proforma : présélectionné (sans écraser un choix fait à la main).
-                    const duProforma = servicesDeLaProforma(v)
-                    const serviceActuel = formik.values.id_service
-                    if (duProforma.length === 1 && services.some(s => s.id_service === duProforma[0].id) && (!serviceActuel || serviceActuel === serviceRepris.current)) {
-                      formik.setFieldValue("id_service", duProforma[0].id)
-                      serviceRepris.current = duProforma[0].id
-                    }
-                  }}>
-                    <SelectTrigger className="h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700"><SelectValue placeholder={proformasError ? "Indisponible" : "Sélectionner"} /></SelectTrigger>
-                    <SelectContent>
-                      <div className="sticky top-0 z-10 bg-white dark:bg-gray-800 p-1.5" onKeyDown={e => e.stopPropagation()}>
-                        <input
-                          type="text"
-                          placeholder="Rechercher (numéro, client, campagne)..."
-                          value={proformaSearch}
-                          onChange={e => setProformaSearch(e.target.value)}
-                          onClick={e => e.stopPropagation()}
-                          className="w-full px-2 h-8 text-sm border border-gray-200 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#d61353]"
-                        />
-                      </div>
-                      {filteredProformas.length === 0 && (
-                        <div className="px-2 py-2 text-xs text-gray-400">Aucun résultat</div>
-                      )}
-                      {filteredProformas.map(p => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.numero || p.id}{p.client?.nom ? ` — ${p.client.nom}` : ""}
-                          {p.campagne ? <span className="text-fuchsia-700 dark:text-fuchsia-300"> · {p.campagne}</span> : null}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {proformasError && <p className={errCls}>Impossible de charger les proformas (app proforma indisponible).</p>}
-                  {formik.touched.id_proforma && formik.errors.id_proforma && <p className={errCls}>{formik.errors.id_proforma}</p>}
-                </div>
-
-                <div>
                   <label className={labelCls}>Description</label>
                   <textarea name="description" value={formik.values.description} onChange={formik.handleChange} rows={2} className={`${inputCls} h-auto py-2 resize-none`} />
                 </div>
@@ -308,13 +523,54 @@ export default function AddCampagneModal({ isOpen, onClose, onAddCampagne }: Add
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className={labelCls}>Début (date et heure) *</label>
-                    <input type="datetime-local" name="date_debut" value={formik.values.date_debut} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
+                    <input type="datetime-local" name="date_debut" value={formik.values.date_debut} onChange={e => { formik.handleChange(e); majFinAuto(e.target.value, formik.values.duree_prevue, formik.values.unite_duree) }} onBlur={formik.handleBlur} className={inputCls} />
                     {formik.touched.date_debut && formik.errors.date_debut && <p className={errCls}>{formik.errors.date_debut}</p>}
                   </div>
                   <div>
                     <label className={labelCls}>Fin (date et heure) *</label>
                     <input type="datetime-local" name="date_fin" value={formik.values.date_fin} onChange={formik.handleChange} onBlur={formik.handleBlur} className={inputCls} />
                     {formik.touched.date_fin && formik.errors.date_fin && <p className={errCls}>{formik.errors.date_fin}</p>}
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className={labelCls}>Durée prévue</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="number" min={1} max={1000} inputMode="numeric" name="duree_prevue" placeholder="—"
+                        value={formik.values.duree_prevue}
+                        onChange={e => {
+                          formik.handleChange(e)
+                          const unite = formik.values.unite_duree || (e.target.value ? "MOIS" : "")
+                          if (unite !== formik.values.unite_duree) formik.setFieldValue("unite_duree", unite)
+                          majFinAuto(formik.values.date_debut, e.target.value, unite)
+                        }}
+                        className={`${inputCls} w-24`}
+                        aria-label="Durée prévue"
+                      />
+                      <Select
+                        value={formik.values.unite_duree || "AUCUNE"}
+                        onValueChange={v => {
+                          const unite = v === "AUCUNE" ? "" : v
+                          formik.setFieldValue("unite_duree", unite)
+                          if (!unite) formik.setFieldValue("duree_prevue", "")
+                          majFinAuto(formik.values.date_debut, unite ? formik.values.duree_prevue || "1" : "", unite)
+                          if (unite && !formik.values.duree_prevue) formik.setFieldValue("duree_prevue", "1")
+                        }}
+                      >
+                        <SelectTrigger className="flex-1 h-9 text-sm border-gray-200 dark:border-gray-600 dark:bg-gray-700" aria-label="Unité de durée"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="AUCUNE">Sans durée</SelectItem>
+                          {UNITES_DUREE.map(u => <SelectItem key={u} value={u}>{u === "JOUR" ? "jour(s)" : u === "SEMAINE" ? "semaine(s)" : "mois"}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {formik.values.unite_duree === "JOUR" && formik.values.duree_prevue && (
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        {libelleDuree(parseInt(formik.values.duree_prevue), "JOUR")} de déploiement, pas forcément à la suite : la fin se saisit à la main.
+                      </p>
+                    )}
+                    {(formik.values.unite_duree === "SEMAINE" || formik.values.unite_duree === "MOIS") && formik.values.duree_prevue && (
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">La fin se calcule avec la durée à partir du début ; elle reste modifiable.</p>
+                    )}
                   </div>
                   <JoursSuperviseur debut={formik.values.date_debut} fin={formik.values.date_fin} />
                 </div>

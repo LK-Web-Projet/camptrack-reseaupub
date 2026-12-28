@@ -8,6 +8,7 @@ import { prisma } from '@/lib/prisma';
 import { renderTemplate } from '@/lib/utils/templateEngine';
 import { addDays } from '@/lib/utils/dateHelpers';
 import { bornesJourBenin, jourBenin, FUSEAU_BENIN } from '@/lib/utils/dateHeureBenin';
+import { destinatairesCampagne, idsResponsablesCampagnes } from '@/lib/business/responsablesCampagnes';
 
 // Journées et dates affichées à l'heure du Bénin. Les versions de dateHelpers suivent le fuseau du
 // serveur (UTC dans le conteneur) : la journée y commençait à 01:00 au Bénin, et une fin de campagne
@@ -23,6 +24,12 @@ function endOfDay(date: Date): Date {
 /** "26 janvier 2026", jour du Bénin (même présentation que dateHelpers.formatDate). */
 function formatDate(date: Date): string {
     return new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'long', year: 'numeric', timeZone: FUSEAU_BENIN }).format(date);
+}
+
+/** Responsables des campagnes, chargés une seule fois par génération et seulement si besoin. */
+function responsablesALaDemande(): () => Promise<string[]> {
+    let charges: Promise<string[]> | null = null;
+    return () => (charges ??= idsResponsablesCampagnes());
 }
 
 export interface GenerationResult {
@@ -189,15 +196,18 @@ export class NotificationService {
         });
 
         // console.log(`🔍 ${campaigns.length} campagnes trouvées expirant le ${formatDate(targetDate)}`);
+        const responsables = responsablesALaDemande();
 
         for (const campaign of campaigns) {
+          // Superviseur, sinon gestionnaire, sinon (campagne venue de Proforma) les responsables.
+          for (const destinataire of await destinatairesCampagne(campaign, responsables)) {
             // Vérifier si la notification existe déjà
             const existing = await prisma.notification.findFirst({
                 where: {
                     entity_type: 'CAMPAGNE',
                     entity_id: campaign.id_campagne,
                     type: rule.type,
-                    user_id: campaign.id_superviseur || campaign.id_gestionnaire
+                    user_id: destinataire
                 }
             });
 
@@ -207,7 +217,7 @@ export class NotificationService {
                     data: {
                         type: rule.type,
                         priority: rule.priority,
-                        user_id: campaign.id_superviseur || campaign.id_gestionnaire,
+                        user_id: destinataire,
                         entity_type: 'CAMPAGNE',
                         entity_id: campaign.id_campagne,
                         title: renderTemplate(rule.title_template, {
@@ -230,6 +240,7 @@ export class NotificationService {
                 });
                 count++;
             }
+          }
         }
 
         return count;
@@ -264,8 +275,10 @@ export class NotificationService {
 
         // console.log(`🔍 ${assignments.length} affectations trouvées expirant le ${formatDate(targetDate)}`);
 
+        const responsables = responsablesALaDemande();
         for (const assignment of assignments) {
             const entityId = `${assignment.id_campagne}:${assignment.id_prestataire}`;
+          for (const destinataire of await destinatairesCampagne(assignment.campagne, responsables)) {
 
             // Vérifier si la notification existe déjà
             const existing = await prisma.notification.findFirst({
@@ -273,7 +286,7 @@ export class NotificationService {
                     entity_type: 'AFFECTATION',
                     entity_id: entityId,
                     type: rule.type,
-                    user_id: assignment.campagne.id_superviseur || assignment.campagne.id_gestionnaire
+                    user_id: destinataire
                 }
             });
 
@@ -283,7 +296,7 @@ export class NotificationService {
                     data: {
                         type: rule.type,
                         priority: (rule.priority as NotificationPriority) ?? 'MEDIUM',
-                        user_id: assignment.campagne.id_superviseur || assignment.campagne.id_gestionnaire,
+                        user_id: destinataire,
                         entity_type: 'AFFECTATION',
                         entity_id: entityId,
                         title: renderTemplate(rule.title_template || 'Affectation se terminant', {
@@ -308,6 +321,7 @@ export class NotificationService {
                 });
                 count++;
             }
+          }
         }
 
         return count;

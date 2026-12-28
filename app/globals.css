@@ -190,8 +190,9 @@
   .tableau-cartes > tbody + tfoot {
     padding-top: 0;
   }
+  /* !important : doit l'emporter sur display: flex des cellules data-label, déclaré plus bas */
   .tableau-cartes > :is(tbody, tfoot) > tr > td[data-masque-mobile] {
-    display: none;
+    display: none !important;
   }
   .tableau-cartes > :is(tbody, tfoot) > tr {
     @apply rounded-2xl border border-gray-100 shadow-sm dark:border-gray-700;

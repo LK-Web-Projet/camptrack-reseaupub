@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Plus, Pencil, Trash2, User, Search, Eye } from "lucide-react";
+import { Plus, Pencil, Trash2, User, Search, Eye, Link2 } from "lucide-react";
+import RelierClientProformaModal, { type ClientARelier } from "@/components/clients/RelierClientProformaModal";
 import AddClientModal from "@/components/clients/AddClient";
 import EditClientModal from "@/components/clients/EditClient";
 import DeleteClientModal from "@/components/clients/DeleteClient";
@@ -22,6 +23,8 @@ type Client = {
   contact?: string | null;
   mail?: string | null;
   type_client?: string | null;
+  // Fiche Proforma reliée (Proforma est la source des clients)
+  id_client_proforma?: string | null;
   created_at: string;
   updated_at?: string | null;
 };
@@ -114,6 +117,7 @@ export default function ClientTable() {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [clientToEdit, setClientToEdit] = useState<Client | null>(null);
+  const [clientARelier, setClientARelier] = useState<ClientARelier | null>(null);
   const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
 
 
@@ -236,7 +240,25 @@ export default function ClientTable() {
                     </td>
                     <td data-label="Entreprise" className="px-4 py-3.5">
                       <div><p className="text-sm text-gray-700 dark:text-gray-300">{c.entreprise || "-"}</p>
-                      {c.adresse && <p className="text-xs text-gray-400">{c.adresse}</p>}</div>
+                      {c.adresse && <p className="text-xs text-gray-400">{c.adresse}</p>}
+                      {c.id_client_proforma ? (
+                        <button
+                          type="button"
+                          onClick={() => peutModifier && setClientARelier(c)}
+                          title="Fiche reliée au client de Proforma"
+                          className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400 dark:ring-emerald-800"
+                        >
+                          <Link2 className="w-3 h-3" /> Proforma
+                        </button>
+                      ) : peutModifier ? (
+                        <button
+                          type="button"
+                          onClick={() => setClientARelier(c)}
+                          className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-[#d61353] hover:underline"
+                        >
+                          <Link2 className="w-3 h-3" /> Relier à Proforma
+                        </button>
+                      ) : null}</div>
                     </td>
                     <td data-label="Contact" className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-300">{c.contact || "-"}</td>
                     <td data-label="Type" className="px-4 py-3.5">
@@ -275,6 +297,11 @@ export default function ClientTable() {
 
       <AddClientModal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} onAddClient={(client) => { handleAddClient(client); setIsAddOpen(false); }} />
       {clientToEdit && <EditClientModal isOpen={isEditOpen} onClose={() => setIsEditOpen(false)} client={clientToEdit as any} onEditClient={(c) => { handleEditClient(c); setIsEditOpen(false); setClientToEdit(null); }} />}
+      <RelierClientProformaModal
+        client={clientARelier}
+        onClose={() => setClientARelier(null)}
+        onRelie={(maj) => setClients((prev) => prev.map((c) => (c.id_client === maj.id_client ? { ...c, entreprise: maj.entreprise, id_client_proforma: maj.id_client_proforma } : c)))}
+      />
       <DeleteClientModal isOpen={isDeleteOpen} onClose={() => { setIsDeleteOpen(false); setClientToDelete(null); }} onConfirm={() => { if (clientToDelete) confirmDeleteClient(clientToDelete); }} />
     </div>
   );

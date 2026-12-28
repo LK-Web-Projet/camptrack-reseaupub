@@ -101,6 +101,7 @@ export default function ReportCustomizationModal({
 
         <PhotoZone
           label="Image de couverture (optionnel)"
+          cameraAuto={false}
           multiple={false}
           previews={preview ? [preview] : []}
           onAdd={handleAddPhoto}

@@ -160,6 +160,16 @@ export const ROLES = {
     modification: [UserRole.ADMIN, UserRole.EQUIPE],   // modifier / supprimer
     rapports:     [UserRole.ADMIN, UserRole.SUPERVISEUR, UserRole.CONTROLEUR, UserRole.EQUIPE],
   },
+
+  // Écran « Capture » : le superviseur photographie sur sa campagne, les photos attendent leur
+  // traitement dans la boîte de réception (photos_capturees).
+  captures: {
+    lecture:  [UserRole.ADMIN, UserRole.SUPERVISEUR],
+    ecriture: [UserRole.ADMIN, UserRole.SUPERVISEUR],
+    // Page « Photos à traiter » (bureau) : ranger une photo dans le bon processus ou la rejeter.
+    // Le droit du processus visé est exigé en plus (ex. photos_terrain.ecriture pour une photo terrain).
+    traitement: [UserRole.ADMIN],
+  },
 } as const;
 
 // Chaque groupe de ROLES correspond à une permission dynamique "module.action" (catalogue lib/rbac).

@@ -22,7 +22,8 @@ const INPUT_CLASS =
 const LABEL_CLASS =
   "block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5"
 
-const TYPOLOGIES = [
+// Exportée : reprise par la page « Photos à traiter » (même liste de lieux)
+export const TYPOLOGIES = [
   "Restaurant", "Salle de gym", "Cinéma", "Hôtel", "Centre commercial",
   "Salon de coiffure", "Boutique", "Pharmacie", "Bureau", "Autre",
 ]
