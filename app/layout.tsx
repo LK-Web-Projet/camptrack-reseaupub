@@ -7,7 +7,6 @@ import { AuthProvider } from "./context/AuthContext";
 import ToastProvider from "@/components/providers/ToastProvider";
 import { ConfirmProvider } from "@/components/providers/ConfirmProvider";
 import { GlobalLinkLoader } from "@/components/ui/GlobalLinkLoader";
-import { SpeedInsights } from "@vercel/speed-insights/next";
 import type { Metadata, Viewport } from "next";
 
 // Application installable sur iPhone : titre sous l'icône, barre d'état claire, icône sans transparence.
@@ -45,7 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <GlobalLinkLoader />
             </Suspense>
             {children}
-            <SpeedInsights />
+            {/* Plus de SpeedInsights (Vercel) : l'app tourne sur le VPS, son script n'y existe pas (404). */}
             </ConfirmProvider>
           </AuthProvider>
         </ThemeProvider>

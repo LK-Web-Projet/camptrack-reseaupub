@@ -418,7 +418,9 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const authCheck = await requireCampagneLecture(request, id, ROLES.campagnes.suppression);
+    // Écriture (et non lecture) : un superviseur restreint ne supprime que les campagnes qu'il
+    // supervise actuellement, pas celles qu'il a supervisées par le passé.
+    const authCheck = await requireCampagneEcriture(request, id, ROLES.campagnes.suppression);
     if (!authCheck.ok) return authCheck.response;
 
     const campagneId = id;
@@ -449,6 +451,55 @@ export async function DELETE(
     if (relatedData && (relatedData._count.affectations > 0 || relatedData._count.fichiers > 0 || relatedData._count.rapports_journaliers > 0)) {
       throw new AppError(
         "Impossible de supprimer cette campagne car elle a des prestataires affectés, des fichiers ou des rapports journaliers associés",
+        400
+      );
+    }
+
+    // Paiements superviseur : supprimés en cascade avec la campagne (schema.prisma). On refuse s'il
+    // y en a un déjà réglé (même en partie), enregistré dans la caisse Proforma ou rattaché à une
+    // facture : sa trace disparaîtrait de CampTrack alors que l'argent est sorti. Un paiement encore
+    // en attente et jamais réglé (créé automatiquement avec la campagne) part avec elle.
+    const paiementsSuperviseurRegles = await prisma.paiementSuperviseur.count({
+      where: {
+        id_campagne: campagneId,
+        OR: [
+          { statut: { in: ["PAYE", "PARTIEL"] } },
+          { cash_journal_entry_id: { not: null } },
+          { id_facture: { not: null } },
+        ],
+      },
+    });
+    if (paiementsSuperviseurRegles > 0) {
+      throw new AppError(
+        "Impossible de supprimer cette campagne car un paiement superviseur a déjà été réglé ou facturé. Annulez la campagne à la place.",
+        400
+      );
+    }
+
+    // Liens sans suppression en cascade : la base refuserait la suppression (erreur 500 « Erreur
+    // interne »). On donne la raison exacte à la place.
+    const liens = await prisma.campagne.findUnique({
+      where: { id_campagne: campagneId },
+      select: {
+        _count: {
+          select: {
+            renouvellements: true,
+            photos_terrain: true,
+            dommages: true,
+            lots_paiement: true,
+          },
+        },
+      },
+    });
+    const motifsBlocage = [
+      liens && liens._count.renouvellements > 0 && "des renouvellements",
+      liens && liens._count.photos_terrain > 0 && "des photos terrain",
+      liens && liens._count.dommages > 0 && "des constats de matériel",
+      liens && liens._count.lots_paiement > 0 && "des paiements groupés",
+    ].filter(Boolean);
+    if (motifsBlocage.length > 0) {
+      throw new AppError(
+        `Impossible de supprimer cette campagne car elle a ${motifsBlocage.join(", ")} associés`,
         400
       );
     }

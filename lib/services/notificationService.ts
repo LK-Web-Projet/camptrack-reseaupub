@@ -6,7 +6,24 @@
 import { NotificationType, NotificationRule, NotificationPriority } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { renderTemplate } from '@/lib/utils/templateEngine';
-import { addDays, startOfDay, endOfDay, formatDate } from '@/lib/utils/dateHelpers';
+import { addDays } from '@/lib/utils/dateHelpers';
+import { bornesJourBenin, jourBenin, FUSEAU_BENIN } from '@/lib/utils/dateHeureBenin';
+
+// Journées et dates affichées à l'heure du Bénin. Les versions de dateHelpers suivent le fuseau du
+// serveur (UTC dans le conteneur) : la journée y commençait à 01:00 au Bénin, et une fin de campagne
+// entre 00:00 et 01:00 était annoncée au jour de la veille.
+function startOfDay(date: Date): Date {
+    return bornesJourBenin(jourBenin(date))!.debut;
+}
+
+function endOfDay(date: Date): Date {
+    return bornesJourBenin(jourBenin(date))!.fin;
+}
+
+/** "26 janvier 2026", jour du Bénin (même présentation que dateHelpers.formatDate). */
+function formatDate(date: Date): string {
+    return new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'long', year: 'numeric', timeZone: FUSEAU_BENIN }).format(date);
+}
 
 export interface GenerationResult {
     success: boolean;
@@ -202,7 +219,8 @@ export class NotificationService {
                             date_fin: formatDate(campaign.date_fin),
                             jours: rule.days_before
                         }),
-                        action_url: `/campagnes/${campaign.id_campagne}`,
+                        // Page de détail de la campagne (l'ancien lien /campagnes/... menait à une page introuvable)
+                        action_url: `/dashboard/campagnes/${campaign.id_campagne}`,
                         metadata: {
                             campaign_name: campaign.nom_campagne,
                             campaign_end: campaign.date_fin.toISOString(),
@@ -278,7 +296,8 @@ export class NotificationService {
                             date_fin: assignment.date_fin ? formatDate(assignment.date_fin) : 'N/A',
                             jours: rule.days_before
                         }),
-                        action_url: `/campagnes/${assignment.id_campagne}/prestataires`,
+                        // Les prestataires affectés s'affichent sur la page de détail de la campagne
+                        action_url: `/dashboard/campagnes/${assignment.id_campagne}`,
                         metadata: {
                             provider_name: `${assignment.prestataire.prenom} ${assignment.prestataire.nom}`,
                             campaign_name: assignment.campagne.nom_campagne,
