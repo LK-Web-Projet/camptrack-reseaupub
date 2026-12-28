@@ -23,6 +23,7 @@ interface User {
   created_at: string
   is_active?: boolean
   est_agent_ia?: boolean
+  fiche_prestataire?: { id_prestataire: string; nom: string; prenom: string } | null
 }
 
 const ROLE_CONFIG: Record<string, { label: string; className: string }> = {
@@ -291,6 +292,9 @@ export default function TableUser() {
                               {u.nom} {u.prenom}
                               {u.est_agent_ia && (
                                 <span title="Compte utilisé par un agent IA" className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">🤖 Agent IA</span>
+                              )}
+                              {u.fiche_prestataire && (
+                                <span title={`Relié à la fiche prestataire de ${u.fiche_prestataire.nom} ${u.fiche_prestataire.prenom}`} className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">Aussi prestataire</span>
                               )}
                               {u.is_active === false && (
                                 <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300">Désactivé</span>

@@ -4,6 +4,7 @@ import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { renewCampaign } from "@/lib/business/renewal";
 import { prisma } from "@/lib/prisma";
+import { reconcilierSansBloquer } from "@/lib/business/cumulRoles";
 import { genererPaiementSuperviseurCampagne, actualiserCumulSuperviseur, tarifJournalierEffectif } from "@/lib/business/paiementSuperviseur";
 import { z } from "zod";
 
@@ -75,6 +76,7 @@ export async function POST(
             } catch (err) {
                 console.error("Erreur génération paiement superviseur renouvellement:", err);
             }
+            await reconcilierSansBloquer(prisma, result.nouvelle_campagne.id_campagne);
         }
 
         return NextResponse.json({

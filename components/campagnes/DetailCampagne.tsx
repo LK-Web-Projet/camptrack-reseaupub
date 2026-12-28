@@ -44,8 +44,10 @@ interface Lieu { id_lieu?: string; nom?: string; ville?: string; }
 interface Service { id_service?: string; nom?: string; description?: string | null; mode_rapport?: string | null; image_couverture?: string | null; necessite_vehicule?: boolean | null; }
 interface Gestionnaire { id_user?: string; nom?: string; prenom?: string; email?: string; }
 interface Affectation {
-  prestataire: { id_prestataire: string; nom?: string; prenom?: string; contact?: string; service?: { nom?: string } | null; };
+  prestataire: { id_prestataire: string; id_utilisateur?: string | null; nom?: string; prenom?: string; contact?: string; service?: { nom?: string } | null; };
   paiement?: Array<{ id_paiement?: string; paiement_base?: number; sanction_montant?: number; paiement_final?: number; date_paiement?: string | null; statut_paiement?: boolean; type?: string; transactions?: Array<{ montant: number; date_transaction?: string; created_at?: string }>; }> | null;
+  /** Superviseur qui participe aussi : prestation payée avec sa supervision */
+  prestation_groupee?: { montant_prestation: number; sanction_montant: number; statut: string } | null;
   date_creation?: string;
   date_fin?: string;
   status?: string;
@@ -912,7 +914,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                   const reste = Math.max(0, paiementFinal - totalPaye);
                   const hasPaiement = (a.paiement?.length ?? 0) > 0;
                   // Paiement créé par la vérification matérielle (le paiement de désinstallation ne compte pas)
-                  const hasPaiementVerification = (a.paiement ?? []).some((p) => p.type === "INSTALLATION" || p.type === "RENOUVELLEMENT");
+                  const hasPaiementVerification = !!a.prestation_groupee || (a.paiement ?? []).some((p) => p.type === "INSTALLATION" || p.type === "RENOUVELLEMENT");
 
                   // Déterminer la date de paiement pour l'affectation : privilégier date_paiement sinon dernière transaction
                   let paiementDate: string | null = null;
@@ -948,6 +950,19 @@ export default function DetailCampagne({ id }: { id: string }) {
                             </p>
                             {a.prestataire?.service?.nom && (
                               <p className="text-xs text-gray-400">{a.prestataire.service.nom}</p>
+                            )}
+                            {!!a.prestataire?.id_utilisateur && a.prestataire.id_utilisateur === campagne.id_superviseur && (
+                              <span title="Supervise aussi cette campagne" className="inline-flex items-center px-1.5 py-0.5 mr-1 rounded text-[10px] font-semibold bg-[#d61353]/10 text-[#d61353] mt-0.5">
+                                Superviseur
+                              </span>
+                            )}
+                            {a.prestation_groupee && (
+                              <span
+                                title={`Prestation ${fmt(a.prestation_groupee.montant_prestation)}, pénalités ${fmt(a.prestation_groupee.sanction_montant)}`}
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 mt-0.5"
+                              >
+                                Prestation payée avec la supervision
+                              </span>
                             )}
                             {a.status === "INACTIF" && (
                               <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400 mt-0.5">

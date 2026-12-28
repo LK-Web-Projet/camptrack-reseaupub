@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { reconcilierSansBloquer } from "@/lib/business/cumulRoles";
 import { getUserPermissionContext } from "@/lib/rbac/service";
 import { changerSuperviseurCampagne } from "@/lib/business/changementSuperviseur";
 import { recalculerPaiementsSuperviseur, actualiserCumulSuperviseur } from "@/lib/business/paiementSuperviseur";
@@ -105,6 +106,7 @@ export async function GET(
             prestataire: {
               select: {
                 id_prestataire: true,
+                id_utilisateur: true,
                 nom: true,
                 prenom: true,
                 contact: true,
@@ -216,8 +218,18 @@ export async function GET(
       ? await syncEquitrackEquipementStatus(allEquipements)
       : allEquipements;
     const syncedById = new Map(syncedEquipements.map((eq) => [eq.id_equipement, eq]));
+    // Superviseurs qui participent aussi : leur prestation est dans leur paiement de supervision
+    const idsRelies = campagne.affectations.flatMap((a) => a.prestataire.id_utilisateur ?? []);
+    const groupees = idsRelies.length > 0
+      ? await prisma.paiementSuperviseur.findMany({
+          where: { id_campagne: campagne.id_campagne, id_superviseur: { in: idsRelies }, montant_prestation: { gt: 0 }, statut: { not: "ANNULE" } },
+          select: { id_superviseur: true, montant_prestation: true, sanction_montant: true, statut: true },
+        })
+      : [];
+
     const affectations = campagne.affectations.map((a) => ({
       ...a,
+      prestation_groupee: groupees.find((g) => g.id_superviseur === a.prestataire.id_utilisateur) ?? null,
       equipements: a.equipements.map((eq) => syncedById.get(eq.id_equipement) ?? eq),
     }));
 
@@ -425,6 +437,8 @@ export async function PUT(
       // Montant au niveau des jours acquis (la période prévue reste sur le paiement)
       await actualiserCumulSuperviseur(prisma, { idCampagne: campagneId });
     }
+    // Service changé : la prestation d'un superviseur qui participe est regroupée ou séparée
+    await reconcilierSansBloquer(prisma, campagneId);
 
     return NextResponse.json({
       message: "Campagne modifiée avec succès",

@@ -12,6 +12,7 @@ import { useServiceChampsPrestataire } from "@/hooks/useServiceChampsPrestataire
 import { useDonneesPrestataire } from "@/hooks/useDonneesPrestataire"
 import { reponsesDifferentes } from "@/lib/business/reglesServicesPrestataire"
 import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
+import SuperviseurLieField, { type UtilisateurLie } from "@/components/prestataires/SuperviseurLieField"
 import ServicesSecondairesField, { servicesCompatibles } from "@/components/prestataires/ServicesSecondairesField"
 import BadgeExpiration, { jourExpiration } from "@/components/prestataires/BadgeExpiration"
 import AlerteDoublonPrestataire, { lireAlerteDoublon, type AlerteDoublon } from "@/components/prestataires/AlerteDoublonPrestataire"
@@ -60,6 +61,7 @@ interface Prestataire {
   numero_momo?: string
   nom_compte_momo?: string
   donnees?: Record<string, unknown> | null
+  utilisateur?: UtilisateurLie | null
 }
 
 interface EditPrestaireModalProps {
@@ -123,6 +125,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
   // Champs personnalisés dynamiques du service sélectionné (voir DetailService > Champs personnalisés du prestataire)
   const [selectedServiceId, setSelectedServiceId] = useState("")
   const [servicesSecondaires, setServicesSecondaires] = useState<string[]>([])
+  const [idUtilisateur, setIdUtilisateur] = useState("")
   const { necessiteVehicule, champsActifs } = useServiceChampsPrestataire(selectedServiceId, servicesSecondaires)
   const { donneesValues, setDonneesValues, setDonnee } = useDonneesPrestataire(champsActifs)
 
@@ -164,6 +167,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
   useEffect(() => {
     setSelectedServiceId(initialServiceId)
     setServicesSecondaires((prestataire?.services_secondaires ?? []).map((s) => s.service.id_service))
+    setIdUtilisateur(prestataire?.utilisateur?.id_user ?? "")
     setDonneesValues((prestataire?.donnees as Record<string, string | boolean> | null) ?? {})
   }, [initialServiceId, prestataire, setDonneesValues])
 
@@ -289,6 +293,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
         const body = {
           id_service: values.id_service,
           services_secondaires: servicesSecondaires,
+          id_utilisateur: idUtilisateur || null,
           nom: values.nom,
           prenom: values.prenom,
           contact: values.contact,
@@ -341,6 +346,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
         const updated: Prestataire = data.prestataire
         setAlerteDoublon(null)
         toast.success(data.message || "Prestataire mis à jour")
+        for (const avertissement of (data.avertissements ?? []) as string[]) toast.warning(avertissement, { autoClose: 10000 })
         onEditPrestataire(updated)
         onClose()
       } catch (err: unknown) {
@@ -461,6 +467,10 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
               value={servicesSecondaires}
               onChange={setServicesSecondaires}
             />
+          </div>
+
+          <div className="mb-6">
+            <SuperviseurLieField value={idUtilisateur} onChange={setIdUtilisateur} actuel={prestataire.utilisateur} idPrestataire={prestataire.id_prestataire} />
           </div>
 
           {/* === VÉHICULE === (uniquement si le service sélectionné en a besoin) */}

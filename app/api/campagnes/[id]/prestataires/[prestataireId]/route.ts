@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { trouverPrestationGroupee } from "@/lib/business/prestationGroupee";
 import { requireCampagneEcriture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
@@ -55,6 +56,13 @@ export async function DELETE(
     if (affectation.paiement && affectation.paiement.length > 0) {
       throw new AppError(
         "Impossible de désassigner ce prestataire : un paiement est associé à cette affectation. Veuillez d'abord supprimer le paiement.",
+        400
+      );
+    }
+
+    if ((await trouverPrestationGroupee(prisma, id, prestataireId)).incluse) {
+      throw new AppError(
+        "Impossible de désassigner ce prestataire : sa prestation est dans son paiement de supervision. Supprimez d'abord sa vérification matériel.",
         400
       );
     }

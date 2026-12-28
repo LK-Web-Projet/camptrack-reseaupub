@@ -39,6 +39,8 @@ model User {
   photos_capturees_traitees   PhotoCapturee[]        @relation("CaptureTraiteur")
   rapports_journaliers        rapports_journaliers[]
   paiements_superviseur       PaiementSuperviseur[]  @relation("UserPaiementsSuperviseur")
+  // Fiche prestataire de la même personne (chef d'équipe : supervise et participe)
+  fiche_prestataire           Prestataire?
   role_id                     String?
   role                        Role?                  @relation(fields: [role_id], references: [id_role])
   refreshTokens               RefreshToken[]
@@ -205,6 +207,10 @@ model Prestataire {
   // Valeurs des champs personnalisés du service (champs_prestataire), keyed par `cle`. Même principe que
   // rapports_journaliers.donnees.
   donnees         Json?
+  // Compte superviseur de la même personne (chef d'équipe). Sert à ne payer qu'une fois quelqu'un qui
+  // supervise une campagne sans véhicule et y participe aussi. Vide : prestataire ordinaire.
+  id_utilisateur  String?               @unique
+  utilisateur     User?                 @relation(fields: [id_utilisateur], references: [id_user], onDelete: SetNull)
   appels          Appel[]
   incidents       Incident[]
   dommages        MaterielsCase[]
@@ -538,6 +544,10 @@ model PaiementSuperviseur {
   tarif_journalier        Float          @default(0)
   nb_jours                Int            @default(0)
   montant_total           Float          @default(0)
+  // Superviseur qui participe aussi à la campagne : sa prestation est payée avec sa supervision.
+  // montant_total = nb_jours × tarif_journalier + (montant_prestation − sanction_montant)
+  montant_prestation      Float          @default(0)
+  sanction_montant        Float          @default(0)
   date_debut              DateTime
   date_fin                DateTime
   statut                  StatutPaiement @default(EN_ATTENTE)

@@ -37,6 +37,9 @@ interface PaiementSuperviseurItem {
   /** Jours de la période prévue (nb_jours = jours déjà acquis, un de plus à chaque minuit) */
   nb_jours_prevus?: number;
   montant_total: number;
+  /** Prestation payée avec la supervision (superviseur qui participe aussi), et pénalités retirées */
+  montant_prestation?: number;
+  sanction_montant?: number;
   /** JOURNALIER : jours × tarif cumulés ; TIERS : montant fixe saisi à la main */
   type?: "JOURNALIER" | "TIERS";
   date_debut: string;
@@ -365,7 +368,16 @@ export default function PaiementSuperviseurTable() {
                       )}
                     </td>
                     <td data-label="Total" className="px-4 py-3.5 text-sm text-right font-bold text-gray-900 dark:text-white whitespace-nowrap">
-                      {formatMoney(p.montant_total)}
+                      <div>
+                        {formatMoney(p.montant_total)}
+                        {(p.montant_prestation ?? 0) > 0 && (
+                          <p className="text-xs font-normal text-gray-500 dark:text-gray-400">
+                            Supervision {formatMoney(p.nb_jours * p.tarif_journalier)}
+                            <br />+ Prestation {formatMoney(p.montant_prestation ?? 0)}
+                            {(p.sanction_montant ?? 0) > 0 && <><br />− Pénalités {formatMoney(p.sanction_montant ?? 0)}</>}
+                          </p>
+                        )}
+                      </div>
                     </td>
                     <td data-label="Facture" className="px-4 py-3.5 text-center">
                       {p.facture ? (

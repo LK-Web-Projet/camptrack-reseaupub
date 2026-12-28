@@ -60,6 +60,39 @@ describe("champs additionnels du prestataire", () => {
     expect(envoi("PUT").donnees).toEqual({ lieu_de_residence: "Cotonou", niveaux_d_etude: "BAC", age: 25 })
   })
 
+  it("le lien superviseur est affiché, gardé à l'enregistrement et peut être retiré", async () => {
+    apiClient.mockImplementation(async (url: string, options?: { method?: string }) => {
+      if (options?.method) return reponse({ message: "OK", prestataire: {} })
+      if (url.endsWith("/champs-prestataire")) return reponse({ champs: [] })
+      if (url === "/api/campagnes/superviseurs") return reponse({ superviseurs: [
+        { id_user: "u2", nom: "AUTRE", prenom: "Chef", fiche_prestataire: { id_prestataire: "p9", nom: "X", prenom: "Y" } },
+      ] })
+      return reponse({ service: { necessite_vehicule: false } })
+    })
+    // u1 n'est plus dans la liste (compte désactivé) : son lien reste affiché
+    const prestataire = {
+      id_prestataire: "p1", nom: "TEST", prenom: "Fiche", contact: "0100000000", disponible: true,
+      service: { id_service: "velos", nom: "Vélos" }, utilisateur: { id_user: "u1", nom: "CHEF", prenom: "Equipe" },
+    }
+    const { container } = render(
+      <EditPrestaireModal isOpen prestataire={prestataire} services={[{ id_service: "velos", nom: "Vélos", famille: "POLYVALENT" }]}
+        onClose={vi.fn()} onEditPrestataire={vi.fn()} />
+    )
+    const option = await screen.findByText(/déjà relié à X Y/) as HTMLOptionElement
+    expect(option.disabled).toBe(true)
+    const champ = screen.getByLabelText("Cette personne est aussi le superviseur") as HTMLSelectElement
+    expect(champ.value).toBe("u1")
+
+    fireEvent.submit(container.querySelector("form")!)
+    await waitFor(() => expect(envoi("PUT")?.id_utilisateur).toBe("u1"))
+
+    apiClient.mock.calls.length = 0
+    fireEvent.change(champ, { target: { value: "" } })
+    fireEvent.submit(container.querySelector("form")!)
+    await waitFor(() => expect(envoi("PUT")).not.toBeNull())
+    expect(envoi("PUT").id_utilisateur).toBeNull()
+  })
+
   it("une information commune à deux services n'est affichée et saisie qu'une fois, même si on retire un service", async () => {
     const niveau = { ...base, type_champ: "LISTE_CHOIX" as const, options: ["BEPC", "BAC"], obligatoire: true, ordre: 0 }
     const champsParService: Record<string, ServiceChampPrestataire[]> = {

@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/middleware/authMiddleware";
 import { userUpdateSchema, validateData } from "@/lib/validation/schemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { invalidatePermissionsCache } from "@/lib/rbac/service";
+import { relierFiche, verifierFicheLibre } from "@/lib/business/ficheSuperviseur";
 import { appliquerTarifUtilisateurAuxPaiementsEnAttente } from "@/lib/business/paiementSuperviseur";
 
 // GET /api/users/[id] - Récupérer un utilisateur spécifique (ADMIN seulement)
@@ -40,6 +41,7 @@ export async function GET(
         is_active: true,
         est_agent_ia: true,
         tarif_journalier: true,
+        fiche_prestataire: { select: { id_prestataire: true, nom: true, prenom: true } },
         created_at: true,
         updated_at: true
       }
@@ -92,7 +94,8 @@ export async function PUT(
     }
 
     // Préparer les données de mise à jour
-    const updateData: any = { ...validation.data };
+    const { id_prestataire, ...champs } = validation.data as Record<string, unknown> & { id_prestataire?: string | null };
+    const updateData: any = champs;
     
     // Si l'email est modifié, vérifier qu'aucun AUTRE utilisateur ne l'a (sans tenir compte des majuscules)
     if (updateData.email && updateData.email !== existingUser.email) {
@@ -164,6 +167,9 @@ export async function PUT(
     if (profilFinal !== "SUPERVISEUR_CAMPAGNE") {
       updateData.tarif_journalier = null;
     }
+    // Lien avec une fiche prestataire : réservé aussi aux superviseurs (undefined = inchangé)
+    const nouvelleFiche = profilFinal !== "SUPERVISEUR_CAMPAGNE" ? null : id_prestataire === undefined ? undefined : id_prestataire || null;
+    if (nouvelleFiche) await verifierFicheLibre(prisma, nouvelleFiche, userId);
 
     // Mettre à jour l'utilisateur
     const updatedUser = await prisma.user.update({
@@ -189,6 +195,7 @@ export async function PUT(
         is_active: true,
         est_agent_ia: true,
         tarif_journalier: true,
+        fiche_prestataire: { select: { id_prestataire: true, nom: true, prenom: true } },
         updated_at: true
       }
     });
@@ -202,6 +209,16 @@ export async function PUT(
         userId,
         updatedUser.tarif_journalier
       );
+    }
+
+    let avertissements: string[] = [];
+    let fichePrestataire = updatedUser.fiche_prestataire;
+    if (nouvelleFiche !== undefined && nouvelleFiche !== (fichePrestataire?.id_prestataire ?? null)) {
+      avertissements = await relierFiche(prisma, userId, nouvelleFiche, authCheck.user.id_user);
+      fichePrestataire = await prisma.prestataire.findUnique({
+        where: { id_utilisateur: userId },
+        select: { id_prestataire: true, nom: true, prenom: true },
+      });
     }
 
     // Compte désactivé : révoquer aussi les sessions, comme DELETE
@@ -219,10 +236,12 @@ export async function PUT(
       message: "Utilisateur modifié avec succès",
       user: {
         ...updatedUser,
+        fiche_prestataire: fichePrestataire,
         type_user: updatedUser.role?.code || updatedUser.type_user,
         role_nom: updatedUser.role?.nom,
       },
       paiementsSuperviseur,
+      ...(avertissements.length > 0 && { avertissements }),
     });
 
   } catch (error) {

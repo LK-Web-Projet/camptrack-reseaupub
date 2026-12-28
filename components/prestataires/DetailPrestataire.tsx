@@ -50,6 +50,7 @@ interface Prestataire {
   donnees?: Record<string, unknown> | null;
   service?: Service; created_at?: string; updated_at?: string;
   services_secondaires?: { service: Service }[];
+  utilisateur?: { id_user: string; nom: string; prenom: string } | null;
   affectations?: Affectation[]; dommages?: Dommage[]; incidents?: Incident[];
   photos?: PrestatairePhoto[]; fichiers?: PrestataireFichier[];
   _count?: { affectations: number; dommages: number; incidents: number }
@@ -227,6 +228,9 @@ export default function DetailPrestataire({ id }: { id: string }) {
             <InfoRow icon={<Phone className="w-3.5 h-3.5" />} label="Contact" value={prestataire.contact} />
             <InfoRow icon={<Briefcase className="w-3.5 h-3.5" />} label="Service principal" value={prestataire.service?.nom} />
             <InfoRow icon={<Briefcase className="w-3.5 h-3.5" />} label="Services secondaires" value={(prestataire.services_secondaires ?? []).map((s) => s.service.nom).join(", ") || null} />
+            {prestataire.utilisateur && (
+              <InfoRow icon={<User className="w-3.5 h-3.5" />} label="Aussi superviseur" value={`${prestataire.utilisateur.nom} ${prestataire.utilisateur.prenom}`} />
+            )}
             {necessiteVehicule && (
               <>
                 <InfoRow icon={<Car className="w-3.5 h-3.5" />} label="Véhicule" value={`${prestataire.marque ?? ""} ${prestataire.modele ?? ""}`.trim() || null} />

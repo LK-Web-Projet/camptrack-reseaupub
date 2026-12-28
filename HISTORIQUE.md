@@ -5,6 +5,53 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-28 — Superviseur aussi prestataire : un seul paiement (supervision + prestation)
+
+**Pourquoi :** certains superviseurs participent aussi à la campagne comme prestataires. Ils ont un compte
+utilisateur et une fiche prestataire, sans lien entre les deux : l'application créait deux paiements pour la
+même personne. Il faut une seule facture et un seul règlement, sans rien lui retirer.
+
+**Règle :** paiement unique = jours terminés × tarif journalier + (prestation du service − pénalités de matériel).
+- Supervision seule : ses jours. Prestation seule : sa prestation. Rien ne change pour eux.
+- Seulement pour les services « sans véhicule ».
+- La prestation entre une seule fois, à la vérification du matériel, dans son paiement superviseur en attente
+  (`montant_prestation`, `sanction_montant`). Payé en cours de campagne : la suite ne la reprend pas.
+- Remplacé en cours de campagne : ses jours faits + sa prestation, dans le même paiement ; si ses jours sont
+  déjà réglés, prestation payée à part.
+- Un paiement réglé, facturé, dans un lot ou en cours de vérification n'est jamais modifié.
+
+**Lien entre les deux fiches :** réglé une fois, à la main, et retirable. Il se règle dans la fiche prestataire
+(« Cette personne est aussi le superviseur ») ou dans Utilisateurs (« … aussi le prestataire »). C'est le même
+lien : `prestataires.id_utilisateur`, unique. Pas de rapprochement automatique par téléphone (choix de
+l'utilisateur). Le lien ajouté ou retiré regroupe ou sépare les paiements en attente des campagnes non
+terminées ; chaque changement est gardé dans l'audit. Il est retiré si le compte n'est plus superviseur, et
+conservé lors d'une fusion de doublons.
+
+**Code :** `prestationGroupee.ts` (où va la prestation), `cumulRoles.ts` (regrouper ou séparer), `lienSuperviseur.ts`
+et `ficheSuperviseur.ts` (le lien), `montantSuperviseur` dans `paiementSuperviseur.ts` (le calcul).
+
+**Écrans :** détail supervision / prestation / pénalités dans les paiements superviseur et leur règlement ; badge
+« Superviseur » et mention « Prestation payée avec la supervision » dans la campagne ; « Aussi prestataire »
+dans Utilisateurs.
+
+**Migrations :** `20261228120000_cumul_superviseur_prestataire`, puis `20261228170000_prestation_groupee_superviseur`,
+qui ajoute `montant_prestation` et retire la colonne `regime_paiement` créée par la première (idée abandonnée le
+jour même : choisir un seul des deux montants).
+
+**Bouton « Regrouper avec la supervision »** (onglet Paiements) : pour les paiements créés avant le lien, surtout
+sur les campagnes terminées, que rien ne regroupe automatiquement. Visible seulement si les deux paiements sont en
+attente et libres. Droit `paiements.ecriture`, gardé dans l'audit.
+
+**Limites :** campagnes déjà terminées regroupées seulement avec ce bouton ; dans la page
+d'une campagne, une prestation groupée n'est pas comptée dans les totaux des prestataires.
+
+## 2026-12-28 — Création d'un prestataire : erreur P2028 avec une base lente
+
+**Pourquoi :** toutes les vérifications (services, doublons, plaque) se faisaient dans une transaction limitée à
+5 secondes. Avec une connexion lente à Supabase, elle expirait et rien n'était enregistré (« Erreur interne »).
+
+- Vérifications faites avant la transaction, qui ne contient plus que le numéro suivant et la création (30 s au plus).
+
 ## 2026-12-28 — Statistiques des campagnes : plus de cache partagé
 
 **Pourquoi :** `GET /api/campagnes/statistiques` et `GET /api/clients/[id]/campagnes/statistiques`

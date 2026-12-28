@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { reconcilierSansBloquer } from "@/lib/business/cumulRoles";
 import { requireCampagneEcriture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { campagneStatusSchema, validateData } from "@/lib/validation/campagneSchemas";
@@ -129,6 +130,8 @@ export async function PUT(
     if (status === 'ANNULEE') {
       await recalculerPaiementsSuperviseur(prisma, campagneId);
       await actualiserCumulSuperviseur(prisma, { idCampagne: campagneId });
+    } else {
+      await reconcilierSansBloquer(prisma, campagneId);
     }
 
     return NextResponse.json({
