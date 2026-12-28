@@ -5,6 +5,17 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-28 — Statistiques des campagnes : plus de cache partagé
+
+**Pourquoi :** `GET /api/campagnes/statistiques` et `GET /api/clients/[id]/campagnes/statistiques`
+renvoient des chiffres propres à l'utilisateur connecté (un superviseur ne voit que ses campagnes), mais
+leur en-tête autorisait un cache public de 5 minutes. Un cache placé devant l'application aurait pu
+servir les chiffres d'une personne à une autre. Aucune fuite constatée : correction préventive.
+
+- En-tête `Cache-Control: private, no-store` sur les deux routes ; droits et calculs inchangés.
+- Documentation de l'API mise en accord ; un test par route.
+- Pas de migration, aucun changement visible à l'écran.
+
 ## 2026-12-24 — Nouvelle campagne : service, durée, quantité et prestataires repris de la proforma
 
 **Pourquoi :** choisir la proforma doit pré-remplir tout ce qui peut l'être, comme la fenêtre de validation de Proforma. Quand la proforma prévoit plusieurs campagnes (un service avec deux durées, ou plusieurs services), l'utilisateur choisit laquelle créer.

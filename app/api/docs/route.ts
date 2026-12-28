@@ -7139,8 +7139,8 @@ const openApi = {
             description: "Statistiques des campagnes récupérées avec succès",
             headers: {
               "Cache-Control": {
-                description: "Cache public pendant 5 minutes avec stale-while-revalidate de 10 minutes",
-                schema: { type: "string", example: "public, s-maxage=300, stale-while-revalidate=600" }
+                description: "Aucune mise en cache : les chiffres dépendent de l'utilisateur connecté",
+                schema: { type: "string", example: "private, no-store" }
               }
             },
             content: {
@@ -7250,8 +7250,8 @@ const openApi = {
             description: "Statistiques du client récupérées avec succès",
             headers: {
               "Cache-Control": {
-                description: "Cache public pendant 5 minutes avec stale-while-revalidate de 10 minutes",
-                schema: { type: "string", example: "public, s-maxage=300, stale-while-revalidate=600" }
+                description: "Aucune mise en cache : les chiffres dépendent de l'utilisateur connecté",
+                schema: { type: "string", example: "private, no-store" }
               }
             },
             content: {
