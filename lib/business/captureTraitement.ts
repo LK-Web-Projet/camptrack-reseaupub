@@ -10,6 +10,9 @@ export type ActionTraitement = (typeof ACTIONS_TRAITEMENT)[number];
 /** Statuts d'une photo qui attend encore une décision. */
 export const STATUTS_A_TRAITER = ["EN_ATTENTE", "A_VERIFIER"] as const;
 
+/** Motif d'une photo terrain retirée par la personne avant « Terminer » (écran Capture). */
+export const MOTIF_RETRAIT_AUTEUR = "Retirée par l'auteur";
+
 /** Une seule saisie de photo terrain regroupe au plus ce nombre de photos. */
 export const MAX_PHOTOS_PAR_TRAITEMENT = 20;
 

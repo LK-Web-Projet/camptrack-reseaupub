@@ -28,15 +28,21 @@ export interface EnvoiGarde {
 const BASE = "camptrack-capture";
 const TABLE = "envois";
 
-function operation<T>(mode: IDBTransactionMode, action: (table: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+/** Une opération sur la mémoire du téléphone (par défaut, la table des envois). */
+export function operation<T>(
+  mode: IDBTransactionMode,
+  action: (table: IDBObjectStore) => IDBRequest<T>,
+  nomBase = BASE,
+  nomTable = TABLE
+): Promise<T> {
   return new Promise((resolve, reject) => {
-    const ouverture = indexedDB.open(BASE, 1);
-    ouverture.onupgradeneeded = () => ouverture.result.createObjectStore(TABLE, { keyPath: "id" });
+    const ouverture = indexedDB.open(nomBase, 1);
+    ouverture.onupgradeneeded = () => ouverture.result.createObjectStore(nomTable, { keyPath: "id" });
     ouverture.onerror = () => reject(ouverture.error);
     ouverture.onsuccess = () => {
       const base = ouverture.result;
-      const transaction = base.transaction(TABLE, mode);
-      const requete = action(transaction.objectStore(TABLE));
+      const transaction = base.transaction(nomTable, mode);
+      const requete = action(transaction.objectStore(nomTable));
       // Fin de la transaction, et non de la requête : la photo est alors réellement écrite
       transaction.oncomplete = () => { base.close(); resolve(requete.result); };
       transaction.onabort = () => { base.close(); reject(transaction.error); };

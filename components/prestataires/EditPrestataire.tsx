@@ -12,6 +12,7 @@ import { useServiceChampsPrestataire } from "@/hooks/useServiceChampsPrestataire
 import { useDonneesPrestataire } from "@/hooks/useDonneesPrestataire"
 import { reponsesDifferentes } from "@/lib/business/reglesServicesPrestataire"
 import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
+import ToutRegrouperModal from "@/components/paiements/ToutRegrouperModal"
 import SuperviseurLieField, { type UtilisateurLie } from "@/components/prestataires/SuperviseurLieField"
 import ServicesSecondairesField, { servicesCompatibles } from "@/components/prestataires/ServicesSecondairesField"
 import BadgeExpiration, { jourExpiration } from "@/components/prestataires/BadgeExpiration"
@@ -126,6 +127,8 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
   const [selectedServiceId, setSelectedServiceId] = useState("")
   const [servicesSecondaires, setServicesSecondaires] = useState<string[]>([])
   const [idUtilisateur, setIdUtilisateur] = useState("")
+  // Fiche qui vient d'être reliée : proposer de regrouper ses paiements déjà créés
+  const [aRegrouper, setARegrouper] = useState<string | null>(null)
   const { necessiteVehicule, champsActifs } = useServiceChampsPrestataire(selectedServiceId, servicesSecondaires)
   const { donneesValues, setDonneesValues, setDonnee } = useDonneesPrestataire(champsActifs)
 
@@ -347,6 +350,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
         setAlerteDoublon(null)
         toast.success(data.message || "Prestataire mis à jour")
         for (const avertissement of (data.avertissements ?? []) as string[]) toast.warning(avertissement, { autoClose: 10000 })
+        if (idUtilisateur && idUtilisateur !== prestataire.utilisateur?.id_user && hasPermission("paiements.ecriture")) setARegrouper(prestataire.id_prestataire)
         onEditPrestataire(updated)
         onClose()
       } catch (err: unknown) {
@@ -359,6 +363,7 @@ export default function EditPrestaireModal({ isOpen, onClose, prestataire, servi
     },
   })
 
+  if (aRegrouper) return <ToutRegrouperModal apresLien idPrestataire={aRegrouper} onClose={() => setARegrouper(null)} />
   if (!isOpen || !prestataire) return null
 
   return (

@@ -1,13 +1,12 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { AlertTriangle, Camera, Check, Loader2, X } from "lucide-react"
 import { toast } from "react-toastify"
 import { useAuth } from "@/app/context/AuthContext"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
   basculerConstat,
-  CONSTAT_TOUT_BON,
   CONSTATS_MATERIEL,
   descriptionConstats,
   etatSelonConstats,
@@ -19,12 +18,22 @@ import {
  * Constats à cocher, état calculé, description ; « Valider » enregistre directement la vérification,
  * par la même route que le formulaire classique (POST /api/materiels-cases) : mêmes contrôles, même
  * pénalité, même paiement. Rien ne passe par « Photos à traiter ».
+ * La saisie est gardée sur le téléphone par CapturePage jusqu'à son enregistrement.
  */
 
 export interface PhotoVerification {
   fichier: File
   apercu: string
+  /** Déjà envoyée : « Valider » après un échec ne la renvoie pas */
+  url?: string
 }
+
+export interface SaisieVerification {
+  constats: string[]
+  observations: string
+}
+
+const DELAI_SAUVEGARDE_MS = 400
 
 const LABEL_CLASS = "block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5"
 
@@ -38,25 +47,49 @@ export default function ValidationVerification({
   idCampagne,
   prestataire,
   photos,
+  saisie,
+  gardee,
+  onSaisie,
+  onPhotoEnvoyee,
   onAjouterPhoto,
   onRetirerPhoto,
   onFermer,
   onValide,
+  onConflit,
 }: {
   idCampagne: string
   prestataire: { id_prestataire: string; nom: string; prenom: string; plaque: string | null }
   photos: PhotoVerification[]
+  /** Dernière saisie gardée */
+  saisie: SaisieVerification
+  /** false : le téléphone n'a pas pu garder la vérification */
+  gardee: boolean
+  onSaisie: (saisie: SaisieVerification) => void
+  onPhotoEnvoyee: (photo: PhotoVerification, url: string) => void
   onAjouterPhoto: () => void
   onRetirerPhoto: (photo: PhotoVerification) => void
   onFermer: () => void
   onValide: () => void
+  /** Refus 409 : déjà vérifié, ou paiement déjà engagé (rien n'est alors enregistré) */
+  onConflit: () => Promise<void>
 }) {
   const { apiClient } = useAuth()
-  const [constats, setConstats] = useState<string[]>([CONSTAT_TOUT_BON])
-  const [observations, setObservations] = useState("")
+  const [constats, setConstats] = useState<string[]>(saisie.constats)
+  const [observations, setObservations] = useState(saisie.observations)
   const [envoi, setEnvoi] = useState(false)
-  // Photos déjà envoyées : « Valider » après un échec ne les renvoie pas
-  const urlsEnvoyees = useRef(new Map<File, string>())
+
+  // Gardée peu après la dernière frappe, et tout de suite en fermant
+  const modifiee = constats !== saisie.constats || observations !== saisie.observations
+  useEffect(() => {
+    if (!modifiee) return
+    const minuterie = setTimeout(() => onSaisie({ constats, observations }), DELAI_SAUVEGARDE_MS)
+    return () => clearTimeout(minuterie)
+  }, [modifiee, constats, observations, onSaisie])
+  const fermer = () => {
+    if (envoi) return
+    if (modifiee) onSaisie({ constats, observations })
+    onFermer()
+  }
 
   const etat = etatSelonConstats(constats)
 
@@ -65,11 +98,11 @@ export default function ValidationVerification({
     setEnvoi(true)
     try {
       const urls: string[] = []
-      for (const { fichier } of photos) {
-        let url = urlsEnvoyees.current.get(fichier)
+      for (const photo of photos) {
+        let url = photo.url
         if (!url) {
           const formData = new FormData()
-          formData.append("file", fichier)
+          formData.append("file", photo.fichier)
           const res = await apiClient("/api/materiels-cases/upload", { method: "POST", body: formData })
           const data = await res.json().catch(() => ({}))
           if (!res.ok || !data.url) {
@@ -77,7 +110,7 @@ export default function ValidationVerification({
             return
           }
           url = data.url as string
-          urlsEnvoyees.current.set(fichier, url)
+          onPhotoEnvoyee(photo, url)
         }
         urls.push(url)
       }
@@ -98,22 +131,25 @@ export default function ValidationVerification({
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
         toast.error(data.message || data.error || "Enregistrement refusé")
-        // Déjà vérifié (par un collègue ou l'écran classique) : la liste doit être rechargée
-        if (res.status === 409) onValide()
+        if (res.status === 409) await onConflit()
         return
       }
       toast.success(`Vérification enregistrée — ${prestataire.prenom} ${prestataire.nom}`)
       onValide()
     } catch {
-      toast.error("Pas de connexion : réessayez une fois le réseau revenu")
+      toast.error(
+        gardee
+          ? "Pas de connexion : vérification gardée sur ce téléphone, validez-la une fois le réseau revenu"
+          : "Pas de connexion : réessayez une fois le réseau revenu"
+      )
     } finally {
       setEnvoi(false)
     }
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && !envoi && onFermer()}>
-      {/* Toucher à côté ne ferme pas : la photo et les constats seraient perdus */}
+    <Dialog open onOpenChange={(o) => !o && fermer()}>
+      {/* Toucher à côté ne ferme pas : la saisie serait interrompue par erreur */}
       <DialogContent className="sm:max-w-lg max-h-[92dvh] overflow-y-auto" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>Vérification du matériel</DialogTitle>
@@ -122,6 +158,13 @@ export default function ValidationVerification({
             {prestataire.plaque ? ` · ${prestataire.plaque}` : ""}
           </DialogDescription>
         </DialogHeader>
+
+        {!gardee && (
+          <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            Ce téléphone n&apos;a pas pu garder cette vérification : validez-la avant de quitter l&apos;écran Capture.
+          </p>
+        )}
 
         {/* Photos */}
         <ul className="grid grid-cols-3 gap-2">

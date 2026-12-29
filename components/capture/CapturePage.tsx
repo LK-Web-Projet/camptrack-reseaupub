@@ -1,28 +1,44 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AlertCircle, ArrowLeft, Camera, Check, Images, Loader2, MapPin, RotateCcw, UserRound } from "lucide-react"
+import { AlertCircle, ArrowLeft, Camera, Check, Images, Loader2, MapPin, RotateCcw, UserRound, X } from "lucide-react"
 import { toast } from "react-toastify"
 import { useAuth } from "@/app/context/AuthContext"
 import { useConfirm } from "@/components/providers/ConfirmProvider"
 import { useTelephone } from "@/hooks/useTelephone"
 import { estRefusDefinitif, garderEnvoi, listerEnvois, oublierEnvoi, type EnvoiGarde } from "@/lib/business/envoiCapture"
+import {
+  chargerListe,
+  nomListePrestataires,
+  oublierAutresCampagnes,
+  RefusListe,
+} from "@/lib/business/listesCapture"
+import { formaterDateHeureBenin } from "@/lib/utils/dateHeureBenin"
 import { compresserPhotos, compressImage, COMPRESSION_PHOTO } from "@/components/shared/PhotoZone"
 import {
+  fenetreCapture,
   TYPES_AVEC_PRESTATAIRE,
   TYPES_CAPTURE,
   TYPES_UNE_FOIS_PAR_CAMPAGNE,
   typesCaptureProposes,
   type CodeTypeCapture,
 } from "@/lib/business/captureRegles"
-import { lirePropositionPhotoTerrain, MAX_PHOTOS_PAR_TRAITEMENT } from "@/lib/business/captureTraitement"
+import { lirePropositionPhotoTerrain, MAX_PHOTOS_PAR_TRAITEMENT, MOTIF_RETRAIT_AUTEUR } from "@/lib/business/captureTraitement"
 import ValidationPhotoTerrain from "./ValidationPhotoTerrain"
-import ValidationVerification, { type PhotoVerification } from "./ValidationVerification"
+import ValidationVerification, { type PhotoVerification, type SaisieVerification } from "./ValidationVerification"
+import { CONSTAT_TOUT_BON } from "@/lib/business/constatsMateriel"
+import {
+  garderVerification,
+  idVerification,
+  listerVerifications,
+  oublierVerification,
+  type VerificationGardee,
+} from "@/lib/business/verificationGardee"
 
 /**
  * Campagnes avec véhicule (décision du 2026-12-14) : l'affiche d'un prestataire est enregistrée dès
  * l'envoi ; la vérification du matériel ouvre un écran (constats, état, description) dont « Valider »
- * enregistre directement la vérification. Ni l'une ni l'autre ne passe par « Photos à traiter ».
+ * enregistre directement la vérification ; fermée avant, elle reste dans « Vérifications à terminer ». Ni l'une ni l'autre ne passe par « Photos à traiter ».
  *
  * Écran « Capture » : page d'accueil du superviseur, en étapes (une à la fois, « Retour » pour revenir) :
  *  1. la campagne ;
@@ -66,6 +82,7 @@ interface CaptureEnvoyee {
   latitude: number | null
   longitude: number | null
   precision_gps: number | null
+  motif_rejet: string | null
   resultat: { lieu_nom?: string } | null
   /** Lieu confirmé sur le téléphone, en attente du bureau (lirePropositionPhotoTerrain). */
   proposition: unknown
@@ -80,6 +97,13 @@ interface Envoi extends EnvoiGarde {
   gardee: boolean
   /** Refusée par le serveur : pas de nouvel essai automatique */
   definitif?: boolean
+}
+
+/** Vérification du matériel commencée, pas encore enregistrée. */
+interface Verification extends Omit<VerificationGardee, "photos"> {
+  photos: PhotoVerification[]
+  /** Écrite dans la mémoire du téléphone */
+  gardee: boolean
 }
 
 // Photos en cours d'envoi, hors du composant : l'écran quitté puis rouvert ne les envoie pas en double
@@ -179,6 +203,39 @@ function Avatar({ url, taille }: { url: string | null; taille: "petit" | "grand"
   )
 }
 
+/** Liste non chargée (rien à afficher), ou liste gardée sur le téléphone faute de réseau. */
+function AvisListe({ erreur, gardeeLe, enCours, onReessayer }: {
+  erreur: string | null
+  gardeeLe: string | null
+  enCours: boolean
+  onReessayer: () => void
+}) {
+  if (!erreur && !gardeeLe) return null
+  return (
+    <div
+      role="status"
+      className={`mb-3 flex items-center gap-2 rounded-lg p-2 text-xs ${
+        erreur
+          ? "bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300"
+          : "bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200"
+      }`}
+    >
+      <AlertCircle className="w-4 h-4 shrink-0" />
+      <span className="min-w-0 flex-1">
+        {erreur ?? `Pas de connexion : liste du ${formaterDateHeureBenin(gardeeLe)}, peut-être incomplète.`}
+      </span>
+      <button
+        type="button"
+        onClick={onReessayer}
+        disabled={enCours}
+        className="min-h-11 px-3 shrink-0 rounded-lg border border-current text-sm flex items-center gap-1 disabled:opacity-50"
+      >
+        {enCours ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />} Réessayer
+      </button>
+    </div>
+  )
+}
+
 export default function CapturePage() {
   const { apiClient, user } = useAuth()
   const idUtilisateur = user?.id_user
@@ -186,12 +243,21 @@ export default function CapturePage() {
   const telephone = useTelephone()
 
   const [campagnes, setCampagnes] = useState<CampagneCapture[] | null>(null)
-  const [erreurCampagnes, setErreurCampagnes] = useState(false)
+  const [erreurCampagnes, setErreurCampagnes] = useState<string | null>(null)
+  const [campagnesGardeesLe, setCampagnesGardeesLe] = useState<string | null>(null)
+  const [rechargementCampagnes, setRechargementCampagnes] = useState(0)
+  // « Réessayer » touché, réponse attendue
+  const [nouvelEssai, setNouvelEssai] = useState(false)
   const [idCampagne, setIdCampagne] = useState("")
   const [type, setType] = useState<CodeTypeCapture | null>(null)
   // Prestataires de l'étape 3, gardés avec leur clé « campagne|type » pour ne jamais afficher ceux
   // d'une autre étape pendant un rechargement
-  const [liste, setListe] = useState<{ cle: string; prestataires: PrestataireAffecte[] } | null>(null)
+  const [liste, setListe] = useState<{
+    cle: string
+    prestataires: PrestataireAffecte[]
+    gardeeLe: string | null
+    erreur: string | null
+  } | null>(null)
   const [rechargementListe, setRechargementListe] = useState(0)
   // Photos envoyées pendant cette visite, affichées dans « Déjà faits » sans attendre le serveur
   const [faitsLocaux, setFaitsLocaux] = useState<Record<string, string>>({})
@@ -204,6 +270,7 @@ export default function CapturePage() {
   // Photo terrain : écran de validation ouvert, et photos envoyées pendant cette visite (les autres
   // photos en attente viennent d'une visite précédente : bandeau pour les compléter)
   const [validationOuverte, setValidationOuverte] = useState(false)
+  const [retraitEnCours, setRetraitEnCours] = useState<string | null>(null)
   const [envoyeesCetteVisite, setEnvoyeesCetteVisite] = useState<ReadonlySet<string>>(new Set())
 
   const inputCameraRef = useRef<HTMLInputElement>(null)
@@ -212,30 +279,49 @@ export default function CapturePage() {
   const prestataireCibleRef = useRef<string | null>(null)
   const positionRef = useRef<Position | null>(null)
   const apercusRef = useRef<string[]>([])
+  // Campagne mémorisée reprise une seule fois : un rechargement ne doit pas changer d'étape
+  const campagneReprise = useRef(false)
 
   // Campagnes proposées + dernière campagne mémorisée
   useEffect(() => {
+    if (!idUtilisateur) return
     let actif = true
-    apiClient("/api/captures/campagnes")
-      .then(async (res) => {
-        if (!res.ok) throw new Error()
-        const data = await res.json()
+    chargerListe<CampagneCapture>(
+      idUtilisateur,
+      "campagnes",
+      () => apiClient("/api/captures/campagnes"),
+      (d) => d.campagnes as CampagneCapture[] | undefined
+    )
+      .then(({ valeurs, gardeeLe }) => {
         if (!actif) return
-        const listeCampagnes: CampagneCapture[] = data.campagnes ?? []
+        // Liste gardée depuis longtemps : mêmes campagnes écartées que sur le serveur
+        const { finAuPlusTot } = fenetreCapture()
+        const listeCampagnes = gardeeLe ? valeurs.filter((c) => new Date(c.date_fin) >= finAuPlusTot) : valeurs
+        if (!gardeeLe) oublierAutresCampagnes(idUtilisateur, valeurs.map((c) => c.id_campagne))
         setCampagnes(listeCampagnes)
+        setCampagnesGardeesLe(gardeeLe)
+        setErreurCampagnes(null)
+        if (campagneReprise.current) return
+        campagneReprise.current = true
         const memoire = lireMemoire(CLE_CAMPAGNE)
         const choix =
           listeCampagnes.find((c) => c.id_campagne === memoire) ??
           (listeCampagnes.length === 1 ? listeCampagnes[0] : undefined)
         if (choix) setIdCampagne(choix.id_campagne)
       })
-      .catch(() => {
-        if (actif) setErreurCampagnes(true)
+      .catch((e) => {
+        if (!actif) return
+        setCampagnes(null)
+        setCampagnesGardeesLe(null)
+        setErreurCampagnes(e instanceof RefusListe ? e.message : "Impossible de charger vos campagnes. Vérifiez la connexion.")
+      })
+      .finally(() => {
+        if (actif) setNouvelEssai(false)
       })
     return () => {
       actif = false
     }
-  }, [apiClient])
+  }, [apiClient, idUtilisateur, rechargementCampagnes])
 
   const avecPrestataires = type !== null && TYPES_AVEC_PRESTATAIRE.includes(type)
   const uneFoisParCampagne = type !== null && TYPES_UNE_FOIS_PAR_CAMPAGNE.includes(type)
@@ -244,30 +330,60 @@ export default function CapturePage() {
   const verificationDirecte =
     type === "VERIFICATION_MATERIEL" &&
     campagnes?.find((c) => c.id_campagne === idCampagne)?.service?.necessite_vehicule !== false
-  const [verification, setVerification] = useState<{
-    prestataire: PrestataireAffecte
-    photos: PhotoVerification[]
-  } | null>(null)
+  // Vérifications commencées ; la ref porte la version à jour pour les réponses arrivées plus tard
+  const [verifications, setVerifications] = useState<Verification[]>([])
+  const verificationsRef = useRef<Verification[]>([])
+  const [idVerificationOuverte, setIdVerificationOuverte] = useState<string | null>(null)
+  const verification = verifications.find((v) => v.id === idVerificationOuverte)
 
   // Prestataires de l'étape 3 (rechargés après chaque photo envoyée, pour suivre aussi les collègues)
   useEffect(() => {
-    if (!idCampagne || !type || !TYPES_AVEC_PRESTATAIRE.includes(type)) return
+    if (!idUtilisateur || !idCampagne || !type || !TYPES_AVEC_PRESTATAIRE.includes(type)) return
     let actif = true
     const cle = `${idCampagne}|${type}`
     const params = new URLSearchParams({ id_campagne: idCampagne, type })
-    apiClient(`/api/captures/prestataires?${params}`)
-      .then(async (res) => {
-        if (!res.ok) throw new Error()
-        const data = await res.json()
-        if (actif) setListe({ cle, prestataires: data.prestataires ?? [] })
+    chargerListe<PrestataireAffecte>(
+      idUtilisateur,
+      nomListePrestataires(idCampagne, type),
+      () => apiClient(`/api/captures/prestataires?${params}`),
+      // Seulement ce que l'écran affiche : le reste n'a pas à rester sur le téléphone
+      (d) =>
+        (d.prestataires as PrestataireAffecte[] | undefined)?.map(
+          ({ id_prestataire, nom, prenom, plaque, photo, fait }) => ({ id_prestataire, nom, prenom, plaque, photo, fait })
+        )
+    )
+      .then(({ valeurs, gardeeLe }) => {
+        if (actif) setListe({ cle, prestataires: valeurs, gardeeLe, erreur: null })
       })
-      .catch(() => {
-        if (actif) setListe({ cle, prestataires: [] })
+      .catch((e) => {
+        if (!actif) return
+        const erreur = e instanceof RefusListe ? e.message : "Impossible de charger les prestataires. Vérifiez la connexion."
+        setListe({ cle, prestataires: [], gardeeLe: null, erreur })
+      })
+      .finally(() => {
+        if (actif) setNouvelEssai(false)
       })
     return () => {
       actif = false
     }
-  }, [apiClient, idCampagne, type, rechargementListe])
+  }, [apiClient, idUtilisateur, idCampagne, type, rechargementListe])
+
+  const recharger = useCallback(() => {
+    setRechargementCampagnes((n) => n + 1)
+    setRechargementListe((n) => n + 1)
+  }, [])
+  const reessayer = () => {
+    setNouvelEssai(true)
+    recharger()
+  }
+
+  // Liste ancienne ou absente : rechargée seule au retour du réseau
+  const listesARecharger = Boolean(erreurCampagnes || campagnesGardeesLe || liste?.erreur || liste?.gardeeLe)
+  useEffect(() => {
+    if (!listesARecharger) return
+    window.addEventListener("online", recharger)
+    return () => window.removeEventListener("online", recharger)
+  }, [listesARecharger, recharger])
 
   // Position GPS suivie tant que l'écran est ouvert : jointe à chaque photo si le téléphone la donne
   useEffect(() => {
@@ -429,13 +545,36 @@ export default function CapturePage() {
     setEnvois((l) => l.filter((e) => e.id !== envoi.id))
   }
 
-  const ajouterPhotos = async (fichiers: File[], idPrestataire: string | null) => {
+  /** Photo terrain ratée, déjà envoyée mais pas encore validée. */
+  const retirerPhoto = async (c: CaptureEnvoyee) => {
+    if (!(await confirmer({ message: "Retirer cette photo ? Elle ne sera pas enregistrée avec les autres.", libelleConfirmer: "Retirer", danger: true }))) return
+    setRetraitEnCours(c.id_capture)
+    try {
+      const res = await apiClient(`/api/captures/${encodeURIComponent(c.id_capture)}`, { method: "DELETE" })
+      if (res.ok) {
+        setEnvoyees((e) => e && { ...e, captures: e.captures.filter((x) => x.id_capture !== c.id_capture) })
+        toast.success("Photo retirée")
+        return
+      }
+      const data = await res.json().catch(() => ({}))
+      toast.error(data.message || data.error || "Retrait refusé")
+      // Validée ou traitée entre-temps : la liste affichée n'est plus à jour
+      if (res.status === 404 || res.status === 409) setRechargementListe((n) => n + 1)
+    } catch {
+      toast.error("Pas de connexion : la photo n'a pas été retirée")
+    } finally {
+      setRetraitEnCours(null)
+    }
+  }
+
+  const ajouterPhotos = async (fichiers: File[], idPrestataire: string | null, depuisGalerie: boolean) => {
     if (!idCampagne || !type || !idUtilisateur || fichiers.length === 0) return
     // Campagne, type, prestataire et position figés au moment de la prise : revenir en arrière ou
     // envoyer plus tard, ailleurs, ne déplace rien
     const campagneChoisie = idCampagne
     const typeChoisi = type
-    const positionPrise = positionRef.current
+    // Photo de la galerie : prise ailleurs, peut-être. La position actuelle ferait proposer un lieu faux
+    const positionPrise = depuisGalerie ? null : positionRef.current
     // Toutes gardées sur le téléphone d'abord, puis envoyées une par une
     const nouvelles: Envoi[] = []
     for (const original of fichiers) {
@@ -467,33 +606,141 @@ export default function CapturePage() {
     await envoyerSerie(nouvelles)
   }
 
-  /** Vérification directe : la photo reste sur le téléphone jusqu'à « Valider » (écran des constats). */
-  const preparerVerification = async (fichiers: File[], prestataire: PrestataireAffecte) => {
+  const remplacerVerifications = useCallback((l: Verification[]) => {
+    verificationsRef.current = l
+    setVerifications(l)
+  }, [])
+
+  /** Modifie une vérification en cours et la garde ; sans effet si elle vient d'être enregistrée. */
+  const majVerification = useCallback((id: string, modif: (v: Verification) => Partial<Verification>) => {
+    const actuelle = verificationsRef.current.find((v) => v.id === id)
+    if (!actuelle) return
+    const nouvelle = { ...actuelle, ...modif(actuelle) }
+    remplacerVerifications(verificationsRef.current.map((v) => (v.id === id ? nouvelle : v)))
+    // Sans les aperçus : ces adresses ne valent que pour la page ouverte
+    const photos = nouvelle.photos.map(({ fichier, url }) => ({ fichier, url }))
+    void garderVerification({ ...nouvelle, photos }).then((gardee) =>
+      remplacerVerifications(verificationsRef.current.map((v) => (v.id === id ? { ...v, gardee } : v)))
+    )
+  }, [remplacerVerifications])
+
+  const retirerVerification = (id: string) => {
+    remplacerVerifications(verificationsRef.current.filter((v) => v.id !== id))
+    setIdVerificationOuverte((o) => (o === id ? null : o))
+    void oublierVerification(id)
+  }
+
+  // Vérifications restées sur le téléphone : reproposées, jamais envoyées sans « Valider »
+  useEffect(() => {
+    if (!idUtilisateur) return
+    let actif = true
+    listerVerifications(idUtilisateur).then((gardees) => {
+      if (!actif) return
+      const reprises = gardees
+        .filter((g) => !verificationsRef.current.some((v) => v.id === g.id))
+        .map((g): Verification => ({
+          ...g,
+          gardee: true,
+          photos: g.photos.map((p) => {
+            const apercu = URL.createObjectURL(p.fichier)
+            apercusRef.current.push(apercu)
+            return { ...p, apercu }
+          }),
+        }))
+      if (reprises.length > 0) remplacerVerifications([...reprises, ...verificationsRef.current])
+    })
+    return () => {
+      actif = false
+    }
+  }, [idUtilisateur, remplacerVerifications])
+
+  const garderSaisie = useCallback(
+    (saisie: SaisieVerification) => {
+      if (idVerificationOuverte) majVerification(idVerificationOuverte, () => saisie)
+    },
+    [idVerificationOuverte, majVerification]
+  )
+
+  const supprimerVerification = async (v: Verification) => {
+    if (!(await confirmer({ message: `Supprimer la vérification de ${v.prestataire.prenom} ${v.prestataire.nom} ? Elle n'a pas été enregistrée.`, libelleConfirmer: "Supprimer", danger: true }))) return
+    retirerVerification(v.id)
+  }
+
+  /**
+   * Refus 409 : effacée seulement si une vérification est bien enregistrée. Sinon (paiement déjà engagé,
+   * ou réponse impossible à obtenir), elle reste à terminer.
+   */
+  const verifierConflit = async (v: Verification) => {
+    const params = new URLSearchParams({ id_campagne: v.idCampagne, type: "VERIFICATION_MATERIEL" })
+    try {
+      const res = await apiClient(`/api/captures/prestataires?${params}`)
+      if (!res.ok) return
+      const data = await res.json()
+      const p = (data.prestataires as PrestataireAffecte[]).find((x) => x.id_prestataire === v.prestataire.id_prestataire)
+      if (p?.fait?.statut !== "SAISIE") return
+      retirerVerification(v.id)
+      setRechargementListe((n) => n + 1)
+    } catch {
+      // Gardée : la personne pourra réessayer
+    }
+  }
+
+  /** Vérification directe : gardée sur le téléphone jusqu'à « Valider » (écran des constats). */
+  const preparerVerification = async (
+    fichiers: File[],
+    { id_prestataire, nom, prenom, plaque }: VerificationGardee["prestataire"],
+    campagneVisee: { id: string; nom: string }
+  ) => {
+    if (!idUtilisateur) return
     const nouvelles = (await compresserPhotos(fichiers)).map((fichier) => ({
       fichier,
       apercu: URL.createObjectURL(fichier),
     }))
     if (nouvelles.length === 0) return
     apercusRef.current.push(...nouvelles.map((p) => p.apercu))
-    setVerification((v) =>
-      v && v.prestataire.id_prestataire === prestataire.id_prestataire
-        ? { ...v, photos: [...v.photos, ...nouvelles] }
-        : { prestataire, photos: nouvelles }
-    )
+    const id = idVerification(idUtilisateur, campagneVisee.id, id_prestataire)
+    if (!verificationsRef.current.some((v) => v.id === id)) {
+      remplacerVerifications([
+        ...verificationsRef.current,
+        {
+          id,
+          idUtilisateur,
+          idCampagne: campagneVisee.id,
+          nomCampagne: campagneVisee.nom,
+          prestataire: { id_prestataire, nom, prenom, plaque },
+          photos: [],
+          constats: [CONSTAT_TOUT_BON],
+          observations: "",
+          commenceeLe: new Date().toISOString(),
+          gardee: true,
+        },
+      ])
+    }
+    majVerification(id, (v) => ({ photos: [...v.photos, ...nouvelles] }))
+    setIdVerificationOuverte(id)
   }
 
   const surChoixFichiers = (e: React.ChangeEvent<HTMLInputElement>) => {
     const fichiers = Array.from(e.target.files ?? [])
+    const depuisGalerie = e.target === inputGalerieRef.current
     // Remis à zéro pour pouvoir reprendre la même photo
     e.target.value = ""
     const cible = prestataireCibleRef.current
     const prestataire = verificationDirecte ? liste?.prestataires.find((p) => p.id_prestataire === cible) : undefined
-    if (prestataire) void preparerVerification(fichiers, prestataire)
-    else ajouterPhotos(fichiers, cible)
+    if (verification) {
+      void preparerVerification(fichiers, verification.prestataire, { id: verification.idCampagne, nom: verification.nomCampagne })
+    } else if (prestataire) void preparerVerification(fichiers, prestataire, { id: idCampagne, nom: campagne?.nom_campagne ?? "" })
+    else void ajouterPhotos(fichiers, cible, depuisGalerie)
   }
 
   /** Ouvre l'appareil photo (ou la galerie) pour ce prestataire, ou sans prestataire. */
   const photographier = (idPrestataire: string | null, galerie = utiliserGalerie) => {
+    // Vérification déjà commencée pour ce prestataire : reprise, au lieu d'une nouvelle photo
+    const commencee =
+      verificationDirecte && !verification && idUtilisateur && idPrestataire
+        ? verificationsRef.current.find((v) => v.id === idVerification(idUtilisateur, idCampagne, idPrestataire))
+        : undefined
+    if (commencee) return setIdVerificationOuverte(commencee.id)
     prestataireCibleRef.current = idPrestataire
     ;(galerie ? inputGalerieRef : inputCameraRef).current?.click()
   }
@@ -514,7 +761,8 @@ export default function CapturePage() {
   }
 
   const campagne = campagnes?.find((c) => c.id_campagne === idCampagne)
-  const prestataires = liste && liste.cle === cleListe ? liste.prestataires : null
+  const listeEtape = liste && liste.cle === cleListe ? liste : null
+  const prestataires = listeEtape?.prestataires ?? null
   const faitDe = (p: PrestataireAffecte): { url: string | null; statut: string } | null => {
     const local = faitsLocaux[`${cleListe}|${p.id_prestataire}`]
     if (p.fait) return p.fait
@@ -550,7 +798,7 @@ export default function CapturePage() {
   // Affiche / vérification : les photos rattachées à un prestataire sont déjà dans « Déjà faits » ;
   // photo terrain : la série en attente est affichée à part
   const autresPhotos = estPhotoTerrain
-    ? photosEnvoyees.filter((c) => !attendSonLieu(c))
+    ? photosEnvoyees.filter((c) => !attendSonLieu(c) && c.motif_rejet !== MOTIF_RETRAIT_AUTEUR)
     : uneFoisParCampagne
       ? photosEnvoyees.filter((c) => !c.prestataire)
       : photosEnvoyees
@@ -617,6 +865,49 @@ export default function CapturePage() {
               </div>
             )
 
+  const blocVerifications = verifications.length > 0 && (
+    <div className={`${CARTE_CLASS} border-amber-200 dark:border-amber-900/50`}>
+      <span className={LABEL_CLASS}>Vérifications à terminer</span>
+      <ul className="space-y-2">
+        {verifications.map((v) => (
+          <li key={v.id} className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element -- aperçu local (blob:) */}
+            <img src={v.photos[0]?.apercu} alt="" className="w-14 h-14 rounded-lg object-cover shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
+                {v.prestataire.prenom} {v.prestataire.nom}
+              </p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{v.nomCampagne}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{formaterDateHeureBenin(v.commenceeLe)}</p>
+            </div>
+            <div className="flex flex-col gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIdVerificationOuverte(v.id)}
+                className="min-h-11 px-3 rounded-lg bg-[#d61353] text-white text-sm font-semibold"
+              >
+                Reprendre
+              </button>
+              <button
+                type="button"
+                onClick={() => void supprimerVerification(v)}
+                className="min-h-11 px-3 text-xs text-gray-500 dark:text-gray-400 underline"
+              >
+                Supprimer
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300">
+        <AlertCircle className="w-4 h-4 shrink-0" />
+        {verifications.every((v) => v.gardee)
+          ? "Gardées sur ce téléphone, pas encore enregistrées : reprenez-les puis « Valider »."
+          : "Ce téléphone n'a pas pu tout garder : validez avant de quitter cet écran."}
+      </p>
+    </div>
+  )
+
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-3 sm:p-4 lg:p-6">
       <div className="max-w-xl mx-auto space-y-4">
@@ -640,15 +931,14 @@ export default function CapturePage() {
           </div>
         </div>
 
+        {blocVerifications}
+
         {/* Étape 1 : campagne */}
         {etape === 1 && (
           <div className={CARTE_CLASS}>
             <span className={LABEL_CLASS}>Campagne</span>
-            {erreurCampagnes ? (
-              <p className="text-sm text-red-600 dark:text-red-400">
-                Impossible de charger vos campagnes. Vérifiez la connexion puis rouvrez l&apos;écran.
-              </p>
-            ) : campagnes === null ? (
+            <AvisListe erreur={erreurCampagnes} gardeeLe={campagnesGardeesLe} enCours={nouvelEssai} onReessayer={reessayer} />
+            {erreurCampagnes ? null : campagnes === null ? (
               <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Chargement…</p>
             ) : campagnes.length === 0 ? (
               <p className="text-sm text-gray-600 dark:text-gray-300">Aucune campagne en cours ne vous est attribuée.</p>
@@ -727,13 +1017,19 @@ export default function CapturePage() {
                 <div className={CARTE_CLASS}>
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <span className={`${LABEL_CLASS} mb-0`}>{uneFoisParCampagne ? "Reste à faire" : "Prestataires"}</span>
-                    {prestataires && uneFoisParCampagne && (
+                    {prestataires && !listeEtape?.erreur && uneFoisParCampagne && (
                       <span className="text-sm font-semibold text-gray-900 dark:text-white">
                         {resteAFaire.length} / {prestataires.length}
                       </span>
                     )}
                   </div>
-                  {prestataires === null ? (
+                  <AvisListe
+                    erreur={listeEtape?.erreur ?? null}
+                    gardeeLe={listeEtape?.gardeeLe ?? null}
+                    enCours={nouvelEssai}
+                    onReessayer={reessayer}
+                  />
+                  {listeEtape?.erreur ? null : prestataires === null ? (
                     <p className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="w-4 h-4 animate-spin" /> Chargement…</p>
                   ) : prestataires.length === 0 ? (
                     <p className="text-sm text-gray-500 dark:text-gray-400">Aucun prestataire affecté à cette campagne.</p>
@@ -834,18 +1130,32 @@ export default function CapturePage() {
                   <span className={`${LABEL_CLASS} mb-0`}>Photos prises</span>
                   <span className="text-sm font-semibold text-gray-900 dark:text-white">{enAttente.length}</span>
                 </div>
-                <ul className="grid grid-cols-4 gap-2">
+                {/* Toucher la photo l'ouvre en grand, pour voir si elle est nette */}
+                <ul className="grid grid-cols-3 gap-2">
                   {enAttente.map((c) => (
-                    <li key={c.id_capture}>
-                      {/* eslint-disable-next-line @next/next/no-img-element -- photo Cloudinary */}
-                      <img src={c.url} alt="" loading="lazy" className="w-full aspect-square rounded-lg object-cover" />
+                    <li key={c.id_capture} className="relative">
+                      <a href={c.url} target="_blank" rel="noopener noreferrer" aria-label="Voir la photo en grand" className="block">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- photo Cloudinary */}
+                        <img src={c.url} alt="" loading="lazy" className="w-full aspect-square rounded-lg object-cover" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => void retirerPhoto(c)}
+                        disabled={retraitEnCours !== null}
+                        aria-label="Retirer cette photo"
+                        className="absolute top-0 right-0 size-11 flex items-center justify-center"
+                      >
+                        <span className="size-7 rounded-full bg-black/60 text-white flex items-center justify-center">
+                          {retraitEnCours === c.id_capture ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />}
+                        </span>
+                      </button>
                     </li>
                   ))}
                 </ul>
                 <button
                   type="button"
                   onClick={() => setValidationOuverte(true)}
-                  disabled={envoisEtape.some((e) => e.etat === "envoi")}
+                  disabled={retraitEnCours !== null || envoisEtape.some((e) => e.etat === "envoi")}
                   className="mt-3 w-full min-h-14 rounded-xl bg-[#d61353] hover:bg-[#b01044] disabled:opacity-50 text-white font-semibold flex items-center justify-center gap-2"
                 >
                   <Check className="w-5 h-5" />
@@ -862,7 +1172,7 @@ export default function CapturePage() {
             <p className="flex items-center gap-1.5 px-1 text-xs text-gray-500 dark:text-gray-400">
               <MapPin className="w-3.5 h-3.5 shrink-0" />
               {position
-                ? `Position GPS jointe aux photos (à ${Math.round(position.precision)} m près)`
+                ? `Position GPS jointe aux photos prises ici (à ${Math.round(position.precision)} m près), pas à celles de la galerie`
                 : gpsRefuse
                   ? "Position refusée : les photos partent sans position GPS"
                   : "Recherche de la position GPS…"}
@@ -944,21 +1254,30 @@ export default function CapturePage() {
           />
         )}
 
-        {verification && verificationDirecte && (
+        {verification && (
           <ValidationVerification
-            key={verification.prestataire.id_prestataire}
-            idCampagne={idCampagne}
+            key={verification.id}
+            idCampagne={verification.idCampagne}
             prestataire={verification.prestataire}
             photos={verification.photos}
+            saisie={verification}
+            gardee={verification.gardee}
+            onSaisie={garderSaisie}
+            onPhotoEnvoyee={(photo, url) =>
+              majVerification(verification.id, (v) => ({
+                photos: v.photos.map((p) => (p.apercu === photo.apercu ? { ...p, url } : p)),
+              }))
+            }
             onAjouterPhoto={() => photographier(verification.prestataire.id_prestataire)}
             onRetirerPhoto={(photo) =>
-              setVerification((v) => v && { ...v, photos: v.photos.filter((p) => p !== photo) })
+              majVerification(verification.id, (v) => ({ photos: v.photos.filter((p) => p.apercu !== photo.apercu) }))
             }
-            onFermer={() => setVerification(null)}
+            onFermer={() => setIdVerificationOuverte(null)}
             onValide={() => {
-              setVerification(null)
+              retirerVerification(verification.id)
               setRechargementListe((n) => n + 1)
             }}
+            onConflit={() => verifierConflit(verification)}
           />
         )}
 

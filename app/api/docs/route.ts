@@ -7763,6 +7763,19 @@ const openApi = {
         }
       }
     },
+    "/prestataires/{id}/regroupements": {
+      get: {
+        tags: ["Paiements"],
+        summary: "Campagnes où regrouper prestation et supervision",
+        description: "Prestataire relié à un superviseur. `regroupables` : id_paiement, campagne, supervision, prestation, penalite, total (chacun se regroupe avec POST /paiements/detail/{id}/regrouper). `impossibles` : campagne et raison. Campagnes terminées comprises. Droit : paiements.ecriture",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        responses: {
+          "200": { description: "{ regroupables, impossibles }", content: { "application/json": { schema: { type: "object" } } } },
+          "403": { $ref: "#/components/responses/Forbidden" }
+        }
+      }
+    },
     "/paiements/detail/{id}/regrouper": {
       post: {
         tags: ["Paiements"],

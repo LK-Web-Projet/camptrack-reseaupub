@@ -6,6 +6,7 @@ import * as Yup from "yup"
 import { X, Pencil } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
+import ToutRegrouperModal from "@/components/paiements/ToutRegrouperModal"
 import PrestataireLieField, { type PrestataireLie } from "@/components/user/PrestataireLieField"
 
 interface User {
@@ -55,10 +56,12 @@ const tarifSaisi = (v: string | number | null | undefined) => {
 }
 
 export default function EditUserModal({ isOpen, onClose, onUpdateUser, user }: EditUserModalProps) {
-  const { apiClient } = useAuth()
+  const { apiClient, hasPermission } = useAuth()
   const [availableRoles, setAvailableRoles] = useState<{ id_role?: string; code: string; nom: string; profil?: string }[]>(DEFAULT_ROLE_OPTIONS)
 
   const [prestataireLie, setPrestataireLie] = useState<PrestataireLie | null>(null)
+  // Fiche qui vient d'être reliée : proposer de regrouper ses paiements déjà créés
+  const [aRegrouper, setARegrouper] = useState<string | null>(null)
   useEffect(() => { setPrestataireLie(user?.fiche_prestataire ?? null) }, [user, isOpen])
 
   useEffect(() => {
@@ -128,6 +131,8 @@ export default function EditUserModal({ isOpen, onClose, onUpdateUser, user }: E
               (ps.factures_ignores > 0 ? ` — ${ps.factures_ignores} rattaché(s) à une facture, à régulariser à la main` : "")
           )
         }
+        const fiche = payload.id_prestataire
+        if (fiche && estRoleSuperviseur(selectedRole) && hasPermission("paiements.ecriture")) setARegrouper(fiche)
         onClose()
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Erreur")
@@ -137,6 +142,7 @@ export default function EditUserModal({ isOpen, onClose, onUpdateUser, user }: E
     },
   })
 
+  if (aRegrouper) return <ToutRegrouperModal apresLien idPrestataire={aRegrouper} onClose={() => setARegrouper(null)} />
   if (!isOpen || !user) return null
 
   return (

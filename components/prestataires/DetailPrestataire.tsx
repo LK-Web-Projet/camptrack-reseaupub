@@ -3,7 +3,7 @@
 import {
   ArrowLeft, Users, User, Phone, Briefcase, Car, Palette, Fingerprint,
   ShieldCheck, Wrench, Calendar, Hash, AlertTriangle, FileText, Star,
-  TrendingUp, Camera, Image as ImageIcon, CheckCircle, XCircle, X, Eye, Plus,
+  TrendingUp, Camera, Image as ImageIcon, CheckCircle, XCircle, X, Eye, Plus, Merge,
 } from "lucide-react"
 import Link from "next/link"
 import SectionRepliable from "@/components/common/SectionRepliable"
@@ -16,6 +16,7 @@ import AddIncidentModal from "./AddIncidentModal"
 import DeletePhotoModal from "./DeletePhotoModal"
 import QuickAddPhotoModal from "./QuickAddPhotoModal"
 import QuickAddFileModal from "./QuickAddFileModal"
+import ToutRegrouperModal from "@/components/paiements/ToutRegrouperModal"
 import DownloadHistoryButton from "./DownloadHistoryButton"
 import PrestatairesBreadcrumb from "./PrestatairesBreadcrumb"
 import GraviteBadge, { type GraviteIncident } from "./GraviteBadge"
@@ -100,6 +101,7 @@ export default function DetailPrestataire({ id }: { id: string }) {
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
   const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false)
   const [isFileModalOpen, setIsFileModalOpen] = useState(false)
+  const [regroupementOuvert, setRegroupementOuvert] = useState(false)
 
   const fetchPrestataire = useCallback(async () => {
     if (!id) return;
@@ -207,7 +209,17 @@ export default function DetailPrestataire({ id }: { id: string }) {
               </div>
             </div>
           </div>
-          <div className="shrink-0 sm:ml-auto">
+          <div className="shrink-0 sm:ml-auto flex flex-col sm:flex-row gap-2">
+            {prestataire.utilisateur && hasPermission("paiements.ecriture") && (
+              <button
+                type="button"
+                onClick={() => setRegroupementOuvert(true)}
+                title="Regrouper sa prestation et sa supervision en un seul paiement par campagne"
+                className="min-h-9 max-sm:min-h-11 px-3 inline-flex items-center justify-center gap-2 text-sm font-medium rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-300 transition"
+              >
+                <Merge className="w-4 h-4" /> Tout regrouper
+              </button>
+            )}
             <DownloadHistoryButton
               prestataireId={id}
               prestataireNom={prestataire.nom}
@@ -218,6 +230,8 @@ export default function DetailPrestataire({ id }: { id: string }) {
           </div>
         </div>
       </div>
+
+      {regroupementOuvert && <ToutRegrouperModal idPrestataire={id} onClose={() => setRegroupementOuvert(false)} />}
 
       {/* Infos + Stats */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">

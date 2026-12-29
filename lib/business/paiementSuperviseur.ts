@@ -503,7 +503,7 @@ export const joursPrevus = (p: Pick<PaiementSuperviseur, 'date_debut' | 'date_fi
  */
 export async function actualiserCumulSuperviseur(
   prisma: PrismaClient,
-  filtre: { idCampagne?: string; idPaiement?: string } = {},
+  filtre: { idCampagne?: string; idPaiement?: string; idSuperviseur?: string } = {},
   maintenant: Date = new Date()
 ): Promise<number> {
   const paiements = await prisma.paiementSuperviseur.findMany({
@@ -512,6 +512,7 @@ export async function actualiserCumulSuperviseur(
       ...JOURNALIER,
       ...(filtre.idCampagne ? { id_campagne: filtre.idCampagne } : {}),
       ...(filtre.idPaiement ? { id_paiement_superviseur: filtre.idPaiement } : {}),
+      ...(filtre.idSuperviseur ? { id_superviseur: filtre.idSuperviseur } : {}),
     },
     select: {
       id_paiement_superviseur: true, date_debut: true, date_fin: true, tarif_journalier: true,

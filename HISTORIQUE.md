@@ -5,6 +5,50 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-29 — Capture : retirer une photo terrain ratée avant « Terminer »
+
+**Pourquoi :** une photo floue partait au bureau avec la série, qui devait la retirer à la main.
+
+- Croix sur chaque miniature, avec confirmation ; toucher la photo l'ouvre en grand.
+- `DELETE /api/captures/[id]` : seulement sa propre photo terrain, pas encore validée. Elle n'est pas supprimée :
+  elle passe dans « Rejetées » au bureau, motif « Retirée par l'auteur ».
+
+**Limites :** il faut du réseau ; pas de bouton pour remettre à traiter une photo rejetée.
+
+## 2026-12-29 — Capture : vérification du matériel gardée jusqu'à son enregistrement
+
+**Pourquoi :** photos, constats et description n'existaient que dans l'écran ouvert. Fermer l'écran, ou une coupure
+suivie d'un rechargement, faisait tout perdre.
+
+- `verificationGardee.ts` : vérification gardée sur le téléphone, par compte, campagne et prestataire. Elle apparaît
+  dans « Vérifications à terminer » (Reprendre / Supprimer) à toutes les étapes.
+- Jamais d'envoi automatique : « Valider » peut entraîner une pénalité, la personne le touche toujours elle-même.
+- Refus 409 : effacée seulement si une vérification est bien enregistrée. Avant, un refus dû à un paiement déjà
+  engagé faisait aussi perdre la photo.
+
+**Limite :** la date enregistrée est celle de « Valider », pas celle de la photo.
+
+## 2026-12-29 — Capture : listes gardées hors réseau et bouton « Réessayer »
+
+**Pourquoi :** sans réseau, l'écran affichait « Aucun prestataire affecté à cette campagne », ce qui était faux, et
+le superviseur ne pouvait plus photographier personne.
+
+- `listesCapture.ts` : dernière liste des campagnes et des prestataires gardée sur le téléphone, par compte. Elle
+  s'affiche avec sa date si le réseau ou le serveur ne répond pas, et se recharge au retour du réseau.
+- Refus du serveur (droit retiré, campagne plus à soi) : liste effacée, jamais affichée.
+- Sans liste gardée : message d'erreur et « Réessayer ».
+
+**Limites :** l'application doit déjà être ouverte, et la liste avoir été affichée une fois avec du réseau.
+
+## 2026-12-29 — Capture : plus de position GPS sur les photos de la galerie
+
+**Pourquoi :** une photo choisie dans la galerie recevait la position du téléphone au moment du choix, pas celle
+de la prise de vue. Le lieu proposé pouvait être faux, et cette position pouvait être retenue pour un nouveau lieu.
+
+- `CapturePage.tsx` : position jointe seulement aux photos prises avec l'appareil photo. Une série venant
+  uniquement de la galerie demande le lieu ; dans une série mixte, seules les photos prises sur place servent.
+- Les photos déjà envoyées et les positions de lieux déjà enregistrées ne sont pas corrigées.
+
 ## 2026-12-28 — Superviseur aussi prestataire : un seul paiement (supervision + prestation)
 
 **Pourquoi :** certains superviseurs participent aussi à la campagne comme prestataires. Ils ont un compte
@@ -47,7 +91,13 @@ attente et libres. Droit `paiements.ecriture`, gardé dans l'audit.
 sur téléphone et dans les totaux (`resumerPaiementGroupe`). Payé en cours de campagne : les jours suivants
 apparaissent dans le reste. Bouton « Désassigner » masqué, comme pour les autres.
 
-**Limites :** campagnes déjà terminées regroupées seulement avec ce bouton.
+**« Tout regrouper » (2026-12-29) :** pour les campagnes terminées, sans cliquer ligne par ligne. La fenêtre
+s'ouvre seule après avoir relié une personne (Prestataires ou Utilisateurs) s'il y a quelque chose à montrer, et
+par un bouton dans la fiche d'un prestataire relié. Elle liste les campagnes et montants, et celles qu'on ne peut
+pas regrouper avec la raison ; rien ne change sans confirmation. `regroupementPrestataire.ts` (la liste),
+`ToutRegrouperModal.tsx` (un appel par campagne : un échec n'arrête pas les autres).
+
+**Limites :** campagnes déjà terminées regroupées seulement avec ces boutons.
 
 ## 2026-12-28 — Création d'un prestataire : erreur P2028 avec une base lente
 
