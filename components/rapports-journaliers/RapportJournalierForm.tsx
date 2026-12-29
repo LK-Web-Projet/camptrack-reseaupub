@@ -1,5 +1,6 @@
 "use client"
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages"
 import { useState, useEffect } from "react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
@@ -159,11 +160,10 @@ export default function RapportJournalierForm({ campagneId, champsRapport, rappo
 
   useEffect(() => {
     let annule = false
-    apiClient("/api/lieux?limit=500")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!annule && data?.lieux) {
-          setTousLesLieux(data.lieux.map((l: LieuOption) => ({ id_lieu: l.id_lieu, nom: l.nom, ville: l.ville })))
+    chargerToutesLesPages<any>(apiClient, "/api/lieux", "lieux")
+      .then((tous) => {
+        if (!annule && tous) {
+          setTousLesLieux(tous.map((l: LieuOption) => ({ id_lieu: l.id_lieu, nom: l.nom, ville: l.ville })))
         }
       })
       .catch(() => {})

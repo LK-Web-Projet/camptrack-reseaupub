@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { reconcilierCumulsDuService } from "@/lib/business/cumulRoles";
 import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions"; 
 import { serviceUpdateSchema, validateData } from "@/lib/validation/serviceSchemas";
@@ -216,6 +217,10 @@ export async function PUT(
         serviceId,
         updatedService.tarif_journalier_superviseur
       );
+    }
+    // Le paiement unique d'un superviseur qui participe ne concerne que les services sans véhicule
+    if (updatedService.necessite_vehicule !== existingService.necessite_vehicule) {
+      await reconcilierCumulsDuService(prisma, serviceId);
     }
 
     return NextResponse.json({

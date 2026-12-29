@@ -6,6 +6,7 @@ import { validateDonnees } from "@/lib/validation/champsDynamiquesSchemas";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { verifierAbsenceDoublon } from "@/lib/business/doublonsPrestataires";
+import { verifierLienSuperviseur } from "@/lib/business/lienSuperviseur";
 import { Prisma, TypePanneau } from "@prisma/client";
 import { conditionPrestataireActif, conditionPrestatairePassif, enrichirStatutActivite } from "@/lib/business/statutActivite";
 import { preparerServicesPrestataire, regrouperDonnees, repartirDonnees, conditionPrestataireDuService } from "@/lib/business/servicesPrestataire";
@@ -44,6 +45,8 @@ interface PrestataireCreateInput {
   // PAIEMENT MOMO
   numero_momo?: string | null;
   nom_compte_momo?: string | null;
+  // Compte superviseur de la même personne
+  id_utilisateur?: string | null;
   // Champs personnalisés du service (champs_prestataire), validés dynamiquement — voir POST.
   donnees?: Record<string, unknown> | null;
   services_secondaires?: string[];
@@ -314,38 +317,42 @@ export async function POST(request: NextRequest) {
     } = data;
 
 
-    // Utilisation d'une transaction pour garantir l'unicité et la cohérence
+    // Vérifications avant la transaction : avec une base lente, elles dépassaient sa durée maximale
+    // (P2028) et rien n'était enregistré.
+    // Service principal + services secondaires (même famille), et champs personnalisés actifs de
+    // l'ensemble pour valider `donnees`.
+    const idsSecondaires = data.services_secondaires ?? [];
+    const { principal: service, champs } = await preparerServicesPrestataire(prisma, id_service, idsSecondaires);
+
+    // Champs véhicule ignorés silencieusement (pas rejetés) si le service n'en a pas besoin —
+    // évite de casser les formulaires qui enverraient encore ces champs par erreur/habitude.
+    // Seul le service principal compte : un service secondaire n'exige jamais de véhicule.
+    const necessiteVehicule = service.necessite_vehicule;
+
+    // Champs personnalisés : validés/coercés dynamiquement à partir des champs actifs.
+    const donneesSaisies = regrouperDonnees(champs, data.donnees);
+    const donneesValidation = validateDonnees(champs, donneesSaisies);
+    if (!donneesValidation.success) {
+      throw new AppError(donneesValidation.error, 400);
+    }
+
+    // Pas de deuxième fiche pour la même personne (même téléphone, ou même nom sans confirmation).
+    await verifierAbsenceDoublon(prisma, { contact, nom, prenom, famille: service.famille }, data.confirmer_doublon === true);
+
+    // Vérifier l'unicité de la plaque si fournie (uniquement pertinent si véhicule requis)
+    if (necessiteVehicule && plaque) {
+      const plaqueExistante = await prisma.prestataire.findFirst({
+        where: { plaque }
+      });
+      if (plaqueExistante) {
+        throw new AppError("Un prestataire avec cette plaque existe déjà", 409);
+      }
+    }
+
+    if (data.id_utilisateur) await verifierLienSuperviseur(prisma, data.id_utilisateur);
+
+    // Transaction : seulement le numéro suivant et la création (le couple service + numéro est unique en base)
     const prestataire = await prisma.$transaction(async (tx) => {
-      // Service principal + services secondaires (même famille), et champs personnalisés actifs de
-      // l'ensemble pour valider `donnees`.
-      const idsSecondaires = data.services_secondaires ?? [];
-      const { principal: service, champs } = await preparerServicesPrestataire(tx, id_service, idsSecondaires);
-
-      // Champs véhicule ignorés silencieusement (pas rejetés) si le service n'en a pas besoin —
-      // évite de casser les formulaires qui enverraient encore ces champs par erreur/habitude.
-      // Seul le service principal compte : un service secondaire n'exige jamais de véhicule.
-      const necessiteVehicule = service.necessite_vehicule;
-
-      // Champs personnalisés : validés/coercés dynamiquement à partir des champs actifs.
-      const donneesSaisies = regrouperDonnees(champs, data.donnees);
-      const donneesValidation = validateDonnees(champs, donneesSaisies);
-      if (!donneesValidation.success) {
-        throw new AppError(donneesValidation.error, 400);
-      }
-
-      // Pas de deuxième fiche pour la même personne (même téléphone, ou même nom sans confirmation).
-      await verifierAbsenceDoublon(tx, { contact, nom, prenom, famille: service.famille }, data.confirmer_doublon === true);
-
-      // Vérifier l'unicité de la plaque si fournie (uniquement pertinent si véhicule requis)
-      if (necessiteVehicule && plaque) {
-        const plaqueExistante = await tx.prestataire.findFirst({
-          where: { plaque }
-        });
-        if (plaqueExistante) {
-          throw new AppError("Un prestataire avec cette plaque existe déjà", 409);
-        }
-      }
-
       // Générer l'ID de vérification
       const id_verification = await generateNextIdOp(id_service, tx);
 
@@ -371,6 +378,7 @@ export async function POST(request: NextRequest) {
           // CHAMPS PAIEMENT MOMO
           numero_momo: data.numero_momo || null,
           nom_compte_momo: data.nom_compte_momo || null,
+          ...(data.id_utilisateur ? { utilisateur: { connect: { id_user: data.id_utilisateur } } } : {}),
           // Champs personnalisés du service
           donnees: repartirDonnees(champs, null, donneesValidation.data, Object.keys(donneesSaisies)) as Prisma.InputJsonValue,
           ...(idsSecondaires.length > 0 ? {
@@ -413,6 +421,7 @@ export async function POST(request: NextRequest) {
           numero_momo: true,
           nom_compte_momo: true,
           donnees: true,
+          utilisateur: { select: { id_user: true, nom: true, prenom: true } },
           created_at: true,
           service: {
             select: {
@@ -424,7 +433,7 @@ export async function POST(request: NextRequest) {
           }
         }
       });
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     return NextResponse.json({
       message: "Prestataire créé avec succès",

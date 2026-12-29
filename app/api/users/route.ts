@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { relierFiche, verifierFicheLibre } from "@/lib/business/ficheSuperviseur";
 import { requireAdmin } from "@/lib/middleware/authMiddleware";
 import { userCreateSchema, validateData } from "@/lib/validation/schemas";
 import { handleApiError, parsePagination, AppError } from "@/lib/utils/errorHandler";
@@ -15,6 +16,8 @@ type RegisterData = {
   contact?: string;
   nom_utilisateur?: string;
   est_agent_ia?: boolean;
+  tarif_journalier?: number | null;
+  id_prestataire?: string | null;
 };
 
 // Préfixe de l'email, suffixé (2, 3, …) si un autre utilisateur porte déjà ce nom.
@@ -81,6 +84,8 @@ export async function GET(request: NextRequest) {
           nom_utilisateur: true,
           is_active: true,
           est_agent_ia: true,
+          tarif_journalier: true,
+          fiche_prestataire: { select: { id_prestataire: true, nom: true, prenom: true } },
           created_at: true,
           updated_at: true,
         },
@@ -123,7 +128,7 @@ export async function POST(request: NextRequest) {
       throw new AppError(validation.error, 400);
     }
 
-    const { email, password, nom, prenom, type_user, role_id, contact, est_agent_ia } = validation.data;
+    const { email, password, nom, prenom, type_user, role_id, contact, est_agent_ia, tarif_journalier, id_prestataire } = validation.data;
 
     // Vérifier si l'email existe déjà (sans tenir compte des majuscules). Un utilisateur
     // "supprimé" est seulement désactivé : son email reste pris, on le dit clairement.
@@ -159,6 +164,10 @@ export async function POST(request: NextRequest) {
       throw new AppError("Un compte agent IA ne peut pas avoir le rôle Administrateur", 400);
     }
 
+    // Fiche prestataire de la même personne : superviseurs seulement
+    const ficheARelier = resolvedRole.profil === "SUPERVISEUR_CAMPAGNE" ? id_prestataire || null : null;
+    if (ficheARelier) await verifierFicheLibre(prisma, ficheARelier);
+
     // Hasher le mot de passe
     const { hashPassword } = await import('@/lib/auth/hash');
     const hashedPassword = await hashPassword(password);
@@ -178,6 +187,8 @@ export async function POST(request: NextRequest) {
         contact: contact || "",
         est_agent_ia: est_agent_ia === true,
         nom_utilisateur: await genererNomUtilisateurUnique(email),
+        // Tarif journalier personnel : réservé aux superviseurs (vide = tarif du service)
+        tarif_journalier: resolvedRole.profil === "SUPERVISEUR_CAMPAGNE" ? (tarif_journalier ?? null) : null,
       },
       select: {
         id_user: true,
@@ -198,6 +209,7 @@ export async function POST(request: NextRequest) {
         nom_utilisateur: true,
         is_active: true,
         est_agent_ia: true,
+        tarif_journalier: true,
         created_at: true,
         updated_at: true,
       },
@@ -217,11 +229,20 @@ export async function POST(request: NextRequest) {
 
     invalidatePermissionsCache(user.id_user);
 
+    if (ficheARelier) await relierFiche(prisma, user.id_user, ficheARelier, authCheck.user.id_user);
+    const fichePrestataire = ficheARelier
+      ? await prisma.prestataire.findUnique({
+          where: { id_prestataire: ficheARelier },
+          select: { id_prestataire: true, nom: true, prenom: true },
+        })
+      : null;
+
     return NextResponse.json(
       {
         message: "Utilisateur créé avec succès",
         user: {
           ...user,
+          fiche_prestataire: fichePrestataire,
           type_user: user.role?.code || user.type_user,
           role_nom: user.role?.nom,
         },

@@ -114,8 +114,9 @@ export async function GET(request: NextRequest) {
 
         return NextResponse.json(statistiques, {
             headers: {
-                // Cache public pendant 5 minutes, stale-while-revalidate pendant 10 minutes
-                'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600'
+                // Chiffres propres à l'utilisateur connecté (un superviseur ne voit que ses
+                // campagnes) : aucun cache ne doit les garder ni les servir à un autre.
+                'Cache-Control': 'private, no-store'
             }
         });
 

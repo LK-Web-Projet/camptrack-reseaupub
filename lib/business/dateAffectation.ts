@@ -1,3 +1,5 @@
+import { nbJoursTravailles } from "@/lib/utils/dateHeureBenin";
+
 /**
  * Date de début de travail d'une affectation (PrestataireCampagne.date_creation), règle validée avec
  * l'utilisateur le 2026-12-04 : un prestataire ne peut pas travailler avant le début de la campagne.
@@ -28,15 +30,14 @@ export function computeAssignmentEndDate(campagneDateDebut?: Date | string | nul
     const msPerDay = 24 * 60 * 60 * 1000;
     const start = new Date(campagneDateDebut);
     const end = new Date(campagneDateFin);
-    // Normaliser à minuit pour éviter problèmes d'heures
-    start.setHours(0, 0, 0, 0);
-    end.setHours(0, 0, 0, 0);
-    const diffDays = Math.round((end.getTime() - start.getTime()) / msPerDay) + 1; // inclusif
-    if (!isNaN(diffDays) && diffDays > 0) {
-        const calculatedEnd = new Date(now);
-        calculatedEnd.setDate(calculatedEnd.getDate() + diffDays);
-        return calculatedEnd.toISOString();
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end.getTime() < start.getTime()) {
+        return Number.isNaN(end.getTime()) ? null : end.toISOString();
     }
 
-    return new Date(campagneDateFin).toISOString();
+    // Jours du calendrier du Bénin touchés par la campagne, bornes incluses (même règle que les jours
+    // payés au superviseur : une fin pile à minuit ne compte pas le jour qui commence). Avant :
+    // setHours(0) à l'heure du serveur, qui donnait un résultat différent en prod (UTC) et en dev (UTC+1).
+    const diffDays = nbJoursTravailles(start, end);
+    // Le Bénin n'a pas d'heure d'été : un jour = 24 h exactement
+    return new Date(now.getTime() + diffDays * msPerDay).toISOString();
 }

@@ -56,7 +56,7 @@ export async function payerPaiementSuperviseurViaProforma(
   const periode = `du ${formaterDateHeureBenin(paiement.date_debut, false)} au ${formaterDateHeureBenin(paiement.date_fin, false)}`;
   const libelle = paiement.type === "TIERS"
     ? `Paiement tiers superviseur ${details.superviseur.nom} ${details.superviseur.prenom} — campagne ${details.campagne.nom_campagne}${paiement.description ? ` : ${paiement.description}` : ""}`
-    : `Paiement superviseur ${details.superviseur.nom} ${details.superviseur.prenom} — campagne ${details.campagne.nom_campagne} (${periode})`;
+    : `Paiement superviseur ${details.superviseur.nom} ${details.superviseur.prenom} — campagne ${details.campagne.nom_campagne} (${periode}${paiement.montant_prestation > 0 ? ", prestation comprise" : ""})`;
   const referencePaiement = `CT-SUP-${input.idPaiement}`;
   const modePaiement: ModePaiementProforma = versModePaiementProforma(input.moyenPaiement);
 

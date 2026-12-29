@@ -1,5 +1,6 @@
 "use client"
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages"
 import { useState, useEffect, useCallback } from "react"
 import { Plus, Trash2, Search, Filter, BookOpen, Eye, FileText, FileType, Download } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
@@ -77,8 +78,8 @@ export default function DocumentationTable() {
   }, [searchInput, searchFromUrl, searchParams, pathname, router])
 
   useEffect(() => {
-    apiClient("/api/services?page=1&limit=100").then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) setServices(d.services || []) })
+    chargerToutesLesPages<any>(apiClient, "/api/services", "services")
+      .then(tous => { if (tous) setServices(tous) })
       .catch(() => {})
   }, [apiClient])
 

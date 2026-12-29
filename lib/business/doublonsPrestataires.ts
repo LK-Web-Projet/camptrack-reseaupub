@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/utils/errorHandler";
 import { famillesCompatibles } from "@/lib/business/familleService";
+import { lienApresFusion } from "@/lib/business/lienSuperviseur";
 import { normaliserTelephone, normaliserNomComplet, CHAMPS_COMPLETABLES } from "@/lib/business/reglesDoublons";
 
 export { normaliserTelephone } from "@/lib/business/reglesDoublons";
@@ -188,6 +189,8 @@ export async function planifierFusion(client: Tx | typeof prisma, idGarde: strin
     );
   }
 
+  const idUtilisateur = lienApresFusion(garde.id_utilisateur, doublon.id_utilisateur);
+
   // Services : ceux du doublon (principal + secondaires) deviennent secondaires de la fiche gardée.
   const dejaCouverts = new Set([garde.id_service, ...garde.services_secondaires.map((s) => s.id_service)]);
   const servicesAjoutes = [doublon.service, ...doublon.services_secondaires.map((s) => s.service)]
@@ -211,6 +214,7 @@ export async function planifierFusion(client: Tx | typeof prisma, idGarde: strin
     doublon,
     servicesAjoutes,
     champsCompletes,
+    idUtilisateur,
     donnees: { ...donneesDoublon, ...Object.fromEntries(Object.entries(donneesGarde).filter(([, v]) => v !== null && v !== "")) },
     donneesAjoutees,
     // Indisponible si l'une des deux fiches l'était (ex. le doublon est en campagne).
@@ -267,10 +271,15 @@ export async function fusionnerDansTransaction(tx: Tx, idGarde: string, idDoublo
       });
     }
 
+    // Le lien superviseur est unique : le retirer du doublon avant de le poser sur la fiche gardée
+    const lienRepris = plan.idUtilisateur !== null && plan.idUtilisateur !== plan.garde.id_utilisateur;
+    if (lienRepris) await tx.prestataire.update({ where: de, data: { utilisateur: { disconnect: true } } });
+
     await tx.prestataire.update({
       where: vers,
       data: {
         ...(plan.champsCompletes as Prisma.PrestataireUpdateInput),
+        ...(lienRepris && { utilisateur: { connect: { id_user: plan.idUtilisateur! } } }),
         disponible: plan.disponible,
         donnees: plan.donnees as Prisma.InputJsonValue,
       },

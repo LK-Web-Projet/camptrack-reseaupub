@@ -1,9 +1,10 @@
+import { Suspense } from "react"
 import IncidentsRegistre from "@/components/prestataires/IncidentsRegistre"
 
 export default function PrestatairesIncidentsPage() {
   return (
-    <div>
+    <Suspense fallback={<div className="p-6 text-gray-500">Chargement...</div>}>
       <IncidentsRegistre />
-    </div>
+    </Suspense>
   )
 }

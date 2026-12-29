@@ -1,5 +1,6 @@
 "use client"
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages"
 import { useState, useEffect, useCallback, useRef } from "react"
 import { Pencil, Trash2, Plus, Users, Eye, Search, Filter, Camera, FileText, ChevronLeft, ChevronRight, Clock, LayoutGrid, AlertTriangle, Download, Copy } from "lucide-react"
 import AddPrestaireModal from "@/components/prestataires/AddPrestataire"
@@ -105,11 +106,8 @@ export default function PrestataireTable() {
   useEffect(() => {
     const fetchCampagnes = async () => {
       try {
-        const res = await apiClient(`/api/campagnes?limit=500`)
-        if (res.ok) {
-          const data = await res.json()
-          setCampagnes(data.campagnes || [])
-        }
+        const toutes = await chargerToutesLesPages<any>(apiClient, "/api/campagnes", "campagnes")
+        if (toutes) setCampagnes(toutes)
       } catch (err) {
         console.error("Erreur campagnes:", err)
       }
@@ -117,10 +115,9 @@ export default function PrestataireTable() {
 
     const fetchServices = async () => {
       try {
-        const res = await apiClient("/api/services?page=1&limit=100")
-        if (res.ok) {
-          const data = await res.json()
-          const sorted = [...(data.services || [])].sort(
+        const tous = await chargerToutesLesPages<any>(apiClient, "/api/services", "services")
+        if (tous) {
+          const sorted = [...tous].sort(
             (a, b) => (b._count?.prestataires || 0) - (a._count?.prestataires || 0)
           )
           setServices(sorted)

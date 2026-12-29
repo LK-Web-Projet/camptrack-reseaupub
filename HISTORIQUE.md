@@ -5,6 +5,112 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-28 — Superviseur aussi prestataire : un seul paiement (supervision + prestation)
+
+**Pourquoi :** certains superviseurs participent aussi à la campagne comme prestataires. Ils ont un compte
+utilisateur et une fiche prestataire, sans lien entre les deux : l'application créait deux paiements pour la
+même personne. Il faut une seule facture et un seul règlement, sans rien lui retirer.
+
+**Règle :** paiement unique = jours terminés × tarif journalier + (prestation du service − pénalités de matériel).
+- Supervision seule : ses jours. Prestation seule : sa prestation. Rien ne change pour eux.
+- Seulement pour les services « sans véhicule ».
+- La prestation entre une seule fois, à la vérification du matériel, dans son paiement superviseur en attente
+  (`montant_prestation`, `sanction_montant`). Payé en cours de campagne : la suite ne la reprend pas.
+- Remplacé en cours de campagne : ses jours faits + sa prestation, dans le même paiement ; si ses jours sont
+  déjà réglés, prestation payée à part.
+- Un paiement réglé, facturé, dans un lot ou en cours de vérification n'est jamais modifié.
+
+**Lien entre les deux fiches :** réglé une fois, à la main, et retirable. Il se règle dans la fiche prestataire
+(« Cette personne est aussi le superviseur ») ou dans Utilisateurs (« … aussi le prestataire »). C'est le même
+lien : `prestataires.id_utilisateur`, unique. Pas de rapprochement automatique par téléphone (choix de
+l'utilisateur). Le lien ajouté ou retiré regroupe ou sépare les paiements en attente des campagnes non
+terminées ; chaque changement est gardé dans l'audit. Il est retiré si le compte n'est plus superviseur, et
+conservé lors d'une fusion de doublons.
+
+**Code :** `prestationGroupee.ts` (où va la prestation), `cumulRoles.ts` (regrouper ou séparer), `lienSuperviseur.ts`
+et `ficheSuperviseur.ts` (le lien), `montantSuperviseur` dans `paiementSuperviseur.ts` (le calcul).
+
+**Écrans :** détail supervision / prestation / pénalités dans les paiements superviseur et leur règlement ; badge
+« Superviseur » et mention « Prestation payée avec la supervision » dans la campagne ; « Aussi prestataire »
+dans Utilisateurs.
+
+**Migrations :** `20261228120000_cumul_superviseur_prestataire`, puis `20261228170000_prestation_groupee_superviseur`,
+qui ajoute `montant_prestation` et retire la colonne `regime_paiement` créée par la première (idée abandonnée le
+jour même : choisir un seul des deux montants).
+
+**Bouton « Regrouper avec la supervision »** (onglet Paiements) : pour les paiements créés avant le lien, surtout
+sur les campagnes terminées, que rien ne regroupe automatiquement. Visible seulement si les deux paiements sont en
+attente et libres. Droit `paiements.ecriture`, gardé dans l'audit.
+
+**Détail de la campagne (2026-12-29) :** après la vérification du matériel, la ligne de cette personne restait à
+« — ». Elle affiche maintenant son paiement unique (supervision + prestation, pénalités, payé, date, reste), aussi
+sur téléphone et dans les totaux (`resumerPaiementGroupe`). Payé en cours de campagne : les jours suivants
+apparaissent dans le reste. Bouton « Désassigner » masqué, comme pour les autres.
+
+**Limites :** campagnes déjà terminées regroupées seulement avec ce bouton.
+
+## 2026-12-28 — Création d'un prestataire : erreur P2028 avec une base lente
+
+**Pourquoi :** toutes les vérifications (services, doublons, plaque) se faisaient dans une transaction limitée à
+5 secondes. Avec une connexion lente à Supabase, elle expirait et rien n'était enregistré (« Erreur interne »).
+
+- Vérifications faites avant la transaction, qui ne contient plus que le numéro suivant et la création (30 s au plus).
+
+## 2026-12-28 — Notification au superviseur quand sa campagne est terminée
+
+**Pourquoi :** le superviseur était prévenu avant la fin d'une campagne, jamais quand elle passait à « Terminée ».
+
+- Nouveau type `CAMPAGNE_TERMINEE` ; `lib/business/notificationFinCampagne.ts` prévient le superviseur, sinon
+  le gestionnaire, sinon les responsables des campagnes, avec un lien vers la campagne.
+- Envoyée par les trois chemins de clôture : automatique, changement de statut, fenêtre « Modifier ».
+- Clôture automatique : seules les campagnes réellement clôturées par l'exécution en cours sont notifiées
+  (pas de doublon si deux exécutions se croisent).
+- Un échec d'envoi est journalisé et ne bloque jamais la clôture.
+- Pas de notification pour les campagnes déjà terminées, ni pour une campagne saisie après coup dans
+  « Désinstallation » (créée directement terminée).
+- Migration `20261228110000_notification_campagne_terminee` (ajout d'une valeur, aucune donnée modifiée).
+
+## 2026-12-28 — Optimisations : listes complètes, photos gardées hors réseau, pagination, index
+
+**Listes incomplètes (O-5).** Les écrans demandaient jusqu'à 500 clients, lieux, services ou campagnes, mais
+les API plafonnent à 200 (et certains écrans à 100 services) : les suivants manquaient sans message.
+- `lib/utils/toutesLesPages.ts` lit toutes les pages ; branché sur les listes de choix concernées. Une page
+  refusée donne une liste vide, jamais une liste incomplète.
+- Tri des quatre API complété par l'identifiant : ordre stable d'une page à l'autre.
+- `GET /api/clients/[id]/campagnes/statistiques` : le total des affectations respecte maintenant le
+  périmètre du superviseur (il comptait toutes les campagnes du client).
+
+**Photos perdues sans réseau (O-4), écran Capture.** Une photo non envoyée était perdue en quittant l'écran.
+- `lib/business/envoiCapture.ts` : photo gardée sur le téléphone (IndexedDB) avant l'envoi, puis renvoyée
+  seule au retour du réseau, au retour sur l'écran, ou toutes les 30 s, écran Capture ouvert. Seul le compte
+  qui l'a prise la renvoie.
+- Le téléphone donne un identifiant à la photo (`id_envoi`, repris comme `id_capture`) : si la réponse
+  s'est perdue, le renvoi est reconnu, sans doublon ni nouvel envoi Cloudinary. Pas de migration.
+- Position GPS figée à la prise (avant : position au moment de l'envoi).
+- Refus définitif (400, 403, 404, 413) : pas de nouvel essai seul ; « Réessayer » ou « Supprimer ».
+- **Limites :** l'application ne s'ouvre pas sans réseau (pas de service worker) ; la vérification du
+  matériel et les autres formulaires ne sont pas couverts.
+
+**Pagination (O-6).** Appels et incidents : une page à la fois, recherche faite par le serveur sur tous les
+enregistrements, mot par mot. Sans `page`, les API renvoient toujours le tableau complet. Arbre des
+campagnes inchangé : son tri dépend de tous les renouvellements, et il ne renvoie déjà qu'une page.
+
+**Index (O-7).** Migration `20261228105550_index_cles_etrangeres` : 15 index, aucune donnée modifiée.
+
+**Reste :** montants en `Decimal` (O-2, sauvegarde de la base d'abord), découpage de DetailCampagne (O-8),
+sauvegarde avant déploiement (O-1, mise de côté).
+
+## 2026-12-28 — Statistiques des campagnes : plus de cache partagé
+
+**Pourquoi :** `GET /api/campagnes/statistiques` et `GET /api/clients/[id]/campagnes/statistiques`
+renvoient des chiffres propres à l'utilisateur connecté (un superviseur ne voit que ses campagnes), mais
+leur en-tête autorisait un cache public de 5 minutes. Un cache placé devant l'application aurait pu
+servir les chiffres d'une personne à une autre. Aucune fuite constatée : correction préventive.
+
+- En-tête `Cache-Control: private, no-store` sur les deux routes ; droits et calculs inchangés.
+- Documentation de l'API mise en accord ; un test par route.
+- Pas de migration, aucun changement visible à l'écran.
+
 ## 2026-12-24 — Nouvelle campagne : service, durée, quantité et prestataires repris de la proforma
 
 **Pourquoi :** choisir la proforma doit pré-remplir tout ce qui peut l'être, comme la fenêtre de validation de Proforma. Quand la proforma prévoit plusieurs campagnes (un service avec deux durées, ou plusieurs services), l'utilisateur choisit laquelle créer.
@@ -128,6 +234,79 @@ pas seulement du quoi (le code/git donne déjà le quoi).
 - Côté DevOps, donner à la clé de Proforma les droits `campagnes.ecriture` et `campagnes.modification` si elle est créée dans l'admin.
 - Mise en ligne : CampTrack avant Proforma.
 - Tant que Proforma n'envoie rien, rien ne change pour les utilisateurs, sauf : le gestionnaire est modifiable dans « Modifier », et les fiches clients montrent « Relier à Proforma ».
+
+---
+## 2026-12-22 — Résumé de l'activité affiché en entier dans les rapports PDF
+
+**Pourquoi :** le client doit voir tout le commentaire saisi dans le rapport journalier (campagnes
+sans véhicule), mais la page « Résumé de l'activité — Jour N » le coupait à 600 caractères
+(`truncateResume`) avec la mention « Résumé tronqué… ». Cette limite existait parce que la page centre
+le texte sur les deux axes, et un bloc centré plus haut qu'une page produit des pages blanches en série
+avec react-pdf (voir les entrées du 2026-08-05).
+
+**Ce qui a changé** (`components/rapports-journaliers/RapportFinalPDF.tsx`, `JourResumePage`, utilisé
+par le rapport global et le rapport d'un seul jour) :
+- Commentaire de 600 caractères ou moins (`RESUME_MAX_CENTRE`) : page centrée, inchangée.
+- Commentaire plus long : même en-tête de section (icône + titre), mais texte aligné en haut, justifié,
+  police 11 au lieu de 13, qui continue sur autant de pages que nécessaire. En-tête et pied de page se
+  répètent ; `paddingBottom` sur la page réserve la place du pied de page (absolu), et un espace `fixed`
+  sous l'en-tête évite que le texte le colle sur les pages de suite.
+- `truncateResume` et la mention « tronqué » supprimées : plus aucune coupure.
+- Vérifié en générant un PDF avec un commentaire de 8 590 caractères : affiché en entier sur 3 pages,
+  aucune page blanche.
+
+## 2026-12-21 — Tarif journalier personnel des superviseurs
+
+**Pourquoi :** tous les superviseurs d'un même service étaient payés au même tarif journalier (celui du
+service). L'utilisateur veut pouvoir fixer un tarif propre à une personne. Décisions de l'utilisateur :
+réservé aux superviseurs, un seul tarif par personne quel que soit le service, 0 permis, et **quand le
+champ est vide on applique le tarif du service** (comme avant).
+
+- **Migration `20261221150211_ajout_tarif_journalier_utilisateur`** : `users.tarif_journalier`, facultatif
+  (aucune donnée touchée, tout le monde reste au tarif du service).
+- **Règle unique** `tarifJournalierEffectif` (`lib/business/paiementSuperviseur.ts`) : tarif personnel s'il
+  existe (0 compris), sinon tarif du service. Utilisée à la création de campagne, au renouvellement et au
+  changement de superviseur.
+- **Changement de superviseur** : chacun est payé à son tarif (avant, le même tarif pour les deux). Après la
+  fin de campagne, le nouveau reprend la période de l'ancien à **son** tarif (avant : celui de l'ancien).
+- **Modification du tarif d'un utilisateur** (choix (a) de l'utilisateur) : ses paiements EN_ATTENTE
+  passent au nouveau tarif, ou au tarif du service de chaque campagne si le champ est vidé
+  (`appliquerTarifUtilisateurAuxPaiementsEnAttente`). Payés, partiels, annulés, facturés : jamais touchés.
+- **Tarif d'un service modifié** : ne touche plus les paiements des superviseurs qui ont leur propre tarif.
+- **Formulaires utilisateur** : champ « Tarif journalier (FCFA) » visible seulement pour un rôle de profil
+  superviseur (système ou personnalisé) ; le serveur l'efface pour tout autre rôle. Après modification, un
+  message indique combien de paiements en attente ont été recalculés.
+- Les paiements déjà créés gardent le tarif enregistré dessus.
+- Vérifié : types, ESLint, 211 tests `lib/business` (nouveaux cas : règle, changement de superviseur à
+  deux tarifs, report sur les paiements en attente). **Pas encore testé dans le navigateur.**
+
+---
+## 2026-12-21 — « Rapport du jour » remplacé par le décompte à payer
+
+**Pourquoi :** chaque soir, la Régie fait signer au comptable, à la contrôleuse et à la directrice un
+« Point des opérations terrain et décompte à payer » (conducteurs du jour, payés le lendemain). Il était
+rédigé à la main hors de CampTrack ; l'ancien rapport du jour (couverture, chiffres clés, photos) ne
+servait pas à ça. L'utilisateur a demandé de le remplacer entièrement par ce document.
+
+- **PDF** (`components/reports/RapportJournalierCampagnesPDF.tsx`), une page : en-tête (passage terrain,
+  paiement prévu le lendemain, responsable Régie = la personne connectée), 1. bilan par campagne et
+  modalité de règlement, 2. liste nominative (N°, nom, campagne, statut/échéance, montant) avec ligne
+  TOTAL, somme arrêtée en lettres, 3. cases de signature (nom de la directrice écrit en dur :
+  `NOM_DIRECTRICE`).
+- **Avancement = cumul** (avant + jour) : sur le papier signé du 15/12, la ligne TOTAL portait « 04/40 »
+  corrigé à la main en « 06/40 ».
+- **Montant** (`GET /api/rapports/journalier-campagnes`, réécrite) : conducteurs affectés le jour choisi
+  (affectations annulées et campagnes annulées exclues), paiement d'installation ou de renouvellement
+  non annulé, montant final moins ce qui est déjà versé. Paiement soldé → « Déjà payé », pas de paiement
+  (vérification du matériel pas faite) → « Paiement non généré » ; aucun des deux n'entre dans le total,
+  la fenêtre prévient.
+- **Montant en lettres** : `lib/utils/montantEnLettres.ts` + tests (orthographe traditionnelle,
+  « quatre-vingts », « deux cents millions », « un million de francs CFA »).
+- **Fenêtre** (`RapportJournalierModal.tsx`) : aperçu des conducteurs et du total, téléchargement direct
+  `decompte-a-payer-AAAA-MM-JJ.pdf` (plus d'étape de personnalisation couverture/couleur). La fonction
+  de préchargement des photos de l'ancien rapport est supprimée.
+- Vérifié : types, ESLint, tests, PDF d'essai rendu avec les données du papier du 15/12. **Pas encore
+  testé dans le navigateur sur de vraies données.**
 
 ---
 ## 2026-12-21 — Catégorie « Prestation » envoyée avec chaque paiement à Proforma

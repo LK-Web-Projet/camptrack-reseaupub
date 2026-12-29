@@ -1,5 +1,6 @@
 "use client"
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages"
 import { useState, useEffect, useRef } from "react"
 import AlerteDoublonPrestataire, { lireAlerteDoublon, type AlerteDoublon } from "@/components/prestataires/AlerteDoublonPrestataire"
 import { useFormik } from "formik"
@@ -11,6 +12,7 @@ import { Button } from "@/components/ui/button"
 import { useServiceChampsPrestataire } from "@/hooks/useServiceChampsPrestataire"
 import { useDonneesPrestataire } from "@/hooks/useDonneesPrestataire"
 import { buildDonneesPayload } from "@/lib/prestataires/donneesPayload"
+import SuperviseurLieField from "@/components/prestataires/SuperviseurLieField"
 import ServicesSecondairesField from "@/components/prestataires/ServicesSecondairesField"
 import PhotoZone from "@/components/shared/PhotoZone"
 import { usePhotosFormulaire } from "@/hooks/usePhotosFormulaire"
@@ -91,6 +93,7 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
   // Champs personnalisés dynamiques du service sélectionné (voir DetailService > Champs personnalisés du prestataire)
   const [selectedServiceId, setSelectedServiceId] = useState("")
   const [servicesSecondaires, setServicesSecondaires] = useState<string[]>([])
+  const [idUtilisateur, setIdUtilisateur] = useState("")
   const { necessiteVehicule, champsActifs } = useServiceChampsPrestataire(selectedServiceId, servicesSecondaires)
   const { donneesValues, setDonneesValues, setDonnee } = useDonneesPrestataire(champsActifs)
 
@@ -99,10 +102,9 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
     const fetchServices = async () => {
       if (services.length > 0) return
       try {
-        const res = await apiClient("/api/services?page=1&limit=100")
-        if (!res.ok) throw new Error("Erreur lors du chargement des services")
-        const data = await res.json()
-        setServices(data.services || [])
+        const tous = await chargerToutesLesPages<any>(apiClient, "/api/services", "services")
+        if (!tous) throw new Error("Erreur lors du chargement des services")
+        setServices(tous)
       } catch (err) {
         console.error("Erreur services:", err)
         toast.error("Impossible de charger les services")
@@ -115,6 +117,7 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
       viderPhotos()
       setSelectedServiceId("")
       setServicesSecondaires([])
+      setIdUtilisateur("")
       setDonneesValues({})
     }
   }, [isOpen, apiClient, services.length, setDonneesValues, viderPhotos])
@@ -170,6 +173,7 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
         const body = {
           id_service: values.id_service,
           services_secondaires: servicesSecondaires,
+          id_utilisateur: idUtilisateur || null,
           nom: values.nom,
           prenom: values.prenom,
           contact: values.contact,
@@ -338,6 +342,10 @@ export default function AddPrestaireModal({ isOpen, onClose, onAddPrestataire }:
               value={servicesSecondaires}
               onChange={setServicesSecondaires}
             />
+          </div>
+
+          <div className="mb-6">
+            <SuperviseurLieField value={idUtilisateur} onChange={setIdUtilisateur} />
           </div>
 
           {/* === VÉHICULE === (uniquement si le service sélectionné en a besoin) */}

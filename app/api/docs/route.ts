@@ -427,6 +427,12 @@ const openApi = {
                     enum: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE", "COMPTABLE"],
                     example: "EQUIPE"
                   },
+                  id_prestataire: {
+                    type: "string",
+                    nullable: true,
+                    description: "Fiche prestataire de la même personne (superviseurs seulement). Null ou vide : aucun lien. 409 si la fiche est déjà reliée à un autre superviseur.",
+                    example: "cmpresta001"
+                  },
                   contact: {
                     type: "string",
                     example: "+225 07 12 34 56 78"
@@ -621,6 +627,12 @@ const openApi = {
                     type: "string",
                     enum: ["ADMIN", "SUPERVISEUR_CAMPAGNE", "CONTROLEUR", "OPERATIONNEL", "EQUIPE", "COMPTABLE"],
                     example: "SUPERVISEUR_CAMPAGNE"
+                  },
+                  id_prestataire: {
+                    type: "string",
+                    nullable: true,
+                    description: "Fiche prestataire de la même personne (superviseurs seulement). Null ou vide : aucun lien. 409 si la fiche est déjà reliée à un autre superviseur.",
+                    example: "cmpresta001"
                   },
                   contact: {
                     type: "string",
@@ -3093,7 +3105,7 @@ const openApi = {
       get: {
         tags: ["Campagnes"],
         summary: "Récupérer une campagne spécifique",
-        description: "Obtenir tous les détails d'une campagne incluant client, lieu, service, prestataires affectés, fichiers et statistiques",
+        description: "Obtenir tous les détails d'une campagne incluant client, lieu, service, prestataires affectés, fichiers et statistiques. Chaque affectation porte `prestation_groupee` (paiement unique : supervision, montant_prestation, sanction_montant, total, paye, date_paiement) quand la prestation est payée avec la supervision, sinon null.",
         security: [{ bearerAuth: [] }],
         parameters: [
           {
@@ -3757,6 +3769,12 @@ const openApi = {
                     description: "Statut de disponibilité",
                     example: true
                   },
+                  id_utilisateur: {
+                    type: "string",
+                    nullable: true,
+                    description: "Compte superviseur de la même personne. Null ou vide : aucun lien (en modification, retire le lien). Refusé si le compte n'est pas un superviseur actif, ou est déjà relié à une autre fiche (409).",
+                    example: "cmuser001"
+                  },
                   // CHAMPS VÉHICULE INTÉGRÉS
                   type_panneau: {
                     type: "string",
@@ -4054,6 +4072,12 @@ const openApi = {
                   id_service: {
                     type: "string",
                     example: "cmservice002"
+                  },
+                  id_utilisateur: {
+                    type: "string",
+                    nullable: true,
+                    description: "Compte superviseur de la même personne. Null ou vide : aucun lien (en modification, retire le lien). Refusé si le compte n'est pas un superviseur actif, ou est déjà relié à une autre fiche (409).",
+                    example: "cmuser001"
                   },
                   // CHAMPS VÉHICULE INTÉGRÉS
                   type_panneau: {
@@ -4960,7 +4984,7 @@ const openApi = {
       delete: {
         tags: ["Prestataires Campagnes"],
         summary: "Retirer un prestataire d'une campagne (Soft Delete)",
-        description: "Retire un prestataire spécifique d'une campagne en utilisant un soft delete (mise à jour de date_fin et statut INACTIF). Impossible si un paiement est déjà finalisé ou si des dommages non résolus sont associés.",
+        description: "Retire un prestataire spécifique d'une campagne en utilisant un soft delete (mise à jour de date_fin et statut INACTIF). Impossible si sa prestation est dans son paiement de supervision, si un paiement est déjà finalisé ou si des dommages non résolus sont associés.",
         security: [{ bearerAuth: [] }],
         parameters: [
           {
@@ -5786,7 +5810,7 @@ const openApi = {
       "post": {
         "tags": ["Materiels Cases"],
         "summary": "Créer un nouvel enregistrement d'état de matériel",
-        "description": "Enregistre l'état du matériel avant ou après une campagne. Permet de documenter les dommages et d'appliquer des pénalités si nécessaire. **Pénalité automatique:** Si l'état est MAUVAIS et une campagne est associée, la pénalité est calculée automatiquement: Client EXTERNE = 2000 F CFA, Client INTERNE = 1000 F CFA. **Validation :** Au moins une relation (campagne ou prestataire) est requise. **Accès : Admin uniquement**",
+        "description": "Enregistre l'état du matériel avant ou après une campagne. Permet de documenter les dommages et d'appliquer des pénalités si nécessaire. **Pénalité automatique:** Si l'état est MAUVAIS et une campagne est associée, la pénalité est calculée automatiquement: Client EXTERNE = 2000 F CFA, Client INTERNE = 1000 F CFA. **Superviseur aussi prestataire :** sur une campagne sans véhicule qu'il supervise, la prestation s'ajoute à son paiement de supervision au lieu de créer un paiement séparé. 409 si ce paiement est déjà réglé ou facturé. **Validation :** Au moins une relation (campagne ou prestataire) est requise. **Accès : Admin uniquement**",
         "security": [{ "bearerAuth": [] }],
         "requestBody": {
           "required": true,
@@ -6639,7 +6663,7 @@ const openApi = {
       "post": {
         "tags": ["Paiements"],
         "summary": "Créer un nouveau paiement",
-        "description": "Crée un paiement pour un prestataire sur une campagne. Le paiement de base est calculé automatiquement selon le type de client (EXTERNE=5000, INTERNE=3000). Les pénalités sont agrégées depuis MaterielsCase. **Pénalité automatique :** Si état=MAUVAIS, les pénalités sont déduites du paiement. **Accès : Admin uniquement**",
+        "description": "Crée un paiement pour un prestataire sur une campagne. Le paiement de base est calculé automatiquement selon le type de client (EXTERNE=5000, INTERNE=3000). Les pénalités sont agrégées depuis MaterielsCase. **Pénalité automatique :** Si état=MAUVAIS, les pénalités sont déduites du paiement. **Superviseur aussi prestataire :** installation et renouvellement refusés (409) quand la prestation est, ou sera, dans son paiement de supervision. **Accès : Admin uniquement**",
         "security": [{ "bearerAuth": [] }],
         "requestBody": {
           "required": true,
@@ -7139,8 +7163,8 @@ const openApi = {
             description: "Statistiques des campagnes récupérées avec succès",
             headers: {
               "Cache-Control": {
-                description: "Cache public pendant 5 minutes avec stale-while-revalidate de 10 minutes",
-                schema: { type: "string", example: "public, s-maxage=300, stale-while-revalidate=600" }
+                description: "Aucune mise en cache : les chiffres dépendent de l'utilisateur connecté",
+                schema: { type: "string", example: "private, no-store" }
               }
             },
             content: {
@@ -7250,8 +7274,8 @@ const openApi = {
             description: "Statistiques du client récupérées avec succès",
             headers: {
               "Cache-Control": {
-                description: "Cache public pendant 5 minutes avec stale-while-revalidate de 10 minutes",
-                schema: { type: "string", example: "public, s-maxage=300, stale-while-revalidate=600" }
+                description: "Aucune mise en cache : les chiffres dépendent de l'utilisateur connecté",
+                schema: { type: "string", example: "private, no-store" }
               }
             },
             content: {
@@ -7399,12 +7423,13 @@ const openApi = {
       get: {
         tags: ["Appels"],
         summary: "Lister les appels",
-        description: "Récupère les appels avec filtres (prestataire, période)",
+        description: "Sans `page` : tableau de tous les appels. Avec `page` : { appels, pagination }.",
         security: [{ bearerAuth: [] }],
         parameters: [
-          { name: "id_prestataire", in: "query", schema: { type: "string" } },
-          { name: "date_debut", in: "query", schema: { type: "string", format: "date" } },
-          { name: "date_fin", in: "query", schema: { type: "string", format: "date" } }
+          { name: "prestataireId", in: "query", schema: { type: "string" } },
+          { name: "search", in: "query", schema: { type: "string" } },
+          { name: "page", in: "query", schema: { type: "integer" } },
+          { name: "limit", in: "query", schema: { type: "integer", default: 10, maximum: 200 } }
         ],
         responses: {
           "200": {
@@ -7557,6 +7582,7 @@ const openApi = {
       patch: {
         tags: ["Campagnes"],
         summary: "Assigner ou modifier le superviseur d'une campagne",
+        description: "En cours de campagne, l'ancien superviseur est payé jusqu'à la veille. S'il participe aussi à la campagne (sans véhicule), sa prestation reste dans ce même paiement s'il n'est pas encore réglé.",
         security: [{ bearerAuth: [] }],
         parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
         requestBody: {
@@ -7737,6 +7763,20 @@ const openApi = {
         }
       }
     },
+    "/paiements/detail/{id}/regrouper": {
+      post: {
+        tags: ["Paiements"],
+        summary: "Regrouper une prestation avec la supervision",
+        description: "Superviseur aussi prestataire : ajoute la prestation à son paiement de supervision en attente et supprime ce paiement séparé, y compris sur une campagne terminée. 409 si un des deux est déjà réglé, facturé ou dans un lot. Droit : paiements.ecriture",
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        responses: {
+          "200": { description: "Regroupé ; montant_total = nouveau total du paiement de supervision", content: { "application/json": { schema: { type: "object" } } } },
+          "404": { $ref: "#/components/responses/NotFound" },
+          "409": { $ref: "#/components/responses/Conflict" }
+        }
+      }
+    },
     "/paiements/detail/{id}/transactions": {
       post: {
         tags: ["Paiements", "Transactions"],
@@ -7780,6 +7820,54 @@ const openApi = {
           "400": { description: "Tentative refusée" },
           "404": { $ref: "#/components/responses/NotFound" },
           "409": { description: "Tentative annulée ou toujours non sûre" }
+        }
+      }
+    },
+
+    // ==================== PAIEMENTS SUPERVISEUR ====================
+    "/paiements-superviseur": {
+      get: {
+        tags: ["Paiements"],
+        summary: "Lister les paiements superviseur",
+        description: "Paiement à la journée : montant_total = nb_jours × tarif_journalier + (montant_prestation − sanction_montant, jamais sous 0). montant_prestation vaut 0 sauf pour un superviseur qui participe aussi à la campagne (sans véhicule) : supervision et prestation sont alors payées ensemble. Paiement TIERS : montant fixe.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "page", in: "query", schema: { type: "integer", default: 1 } },
+          { name: "limit", in: "query", schema: { type: "integer" } },
+          { name: "statut", in: "query", schema: { type: "string", enum: ["EN_ATTENTE", "PARTIEL", "PAYE", "ANNULE"] } },
+          { name: "search", in: "query", description: "Nom du superviseur ou de la campagne", schema: { type: "string" } }
+        ],
+        responses: {
+          "200": {
+            description: "Liste paginée et totaux",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    paiements: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          id_paiement_superviseur: { type: "string" },
+                          type: { type: "string", enum: ["JOURNALIER", "TIERS"] },
+                          nb_jours: { type: "integer", description: "Jours terminés" },
+                          tarif_journalier: { type: "number", example: 2000 },
+                          montant_prestation: { type: "number", description: "Prestation payée avec la supervision", example: 15000 },
+                          sanction_montant: { type: "number", description: "Pénalités de matériel retirées de la prestation", example: 1000 },
+                          montant_total: { type: "number" },
+                          statut: { type: "string", enum: ["EN_ATTENTE", "PARTIEL", "PAYE", "ANNULE"] }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" }
         }
       }
     },
@@ -8055,7 +8143,7 @@ const openApi = {
           },
           type: {
             type: "string",
-            enum: ["CAMPAIGN_EXPIRING", "ASSIGNMENT_WEEK_BEFORE", "ASSIGNMENT_2DAYS_BEFORE"],
+            enum: ["CAMPAIGN_EXPIRING", "ASSIGNMENT_WEEK_BEFORE", "ASSIGNMENT_2DAYS_BEFORE", "CAMPAGNE_A_PLANIFIER", "CAMPAGNE_PROFORMA_MODIFIEE", "CAMPAGNE_TERMINEE"],
             description: "Type de notification"
           },
           priority: {

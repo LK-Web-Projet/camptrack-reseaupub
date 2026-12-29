@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { reconcilierApresLien } from "@/lib/business/cumulRoles";
 import { planifierFusion, resumerPlan, fusionnerPrestataires } from "@/lib/business/doublonsPrestataires";
 
 // POST /api/prestataires/doublons/fusion — { id_garde, id_doublon, simulation? }
@@ -24,6 +25,8 @@ export async function POST(request: NextRequest) {
     }
 
     const resultat = await fusionnerPrestataires(idGarde, idDoublon, authCheck.user.id_user);
+    // La fiche gardée peut être celle d'un superviseur : ses paiements sont regroupés s'il y a lieu
+    await reconcilierApresLien(prisma, idGarde, null);
     return NextResponse.json({
       simulation: false,
       message: `${resultat.supprime.nom} fusionné dans ${resultat.garde.nom}`,

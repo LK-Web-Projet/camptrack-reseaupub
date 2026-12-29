@@ -1,5 +1,6 @@
 "use client";
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages";
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
@@ -24,6 +25,7 @@ import {
     FileCheck,
     RotateCcw,
     AlertTriangle,
+    Merge,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import Link from "next/link";
@@ -54,6 +56,8 @@ interface Paiement {
     date_paiement: string | null;
     transactions: Transaction[];
     id_facture?: string | null;
+    /** Superviseur aussi prestataire : cette prestation peut rejoindre son paiement de supervision */
+    regroupable?: boolean;
     facture?: {
         id_facture: string;
         numero_facture: string;
@@ -142,15 +146,8 @@ export default function PaiementTable() {
         let annule = false;
         (async () => {
             try {
-                const toutes: CampagneOption[] = [];
-                for (let p = 1, totalPages = 1; p <= totalPages; p++) {
-                    const r = await apiClient(`/api/campagnes?limit=200&page=${p}`);
-                    if (!r.ok) break;
-                    const d = await r.json();
-                    toutes.push(...((d?.campagnes || []) as CampagneOption[]));
-                    totalPages = d?.pagination?.totalPages ?? 1;
-                }
-                if (!annule) setCampagnes(toutes);
+                const toutes = await chargerToutesLesPages<CampagneOption>(apiClient, "/api/campagnes", "campagnes");
+                if (!annule && toutes) setCampagnes(toutes);
             } catch {
                 /* filtre indisponible : la liste des paiements reste utilisable */
             } finally {
@@ -344,6 +341,35 @@ export default function PaiementTable() {
             toast.error(message);
         } finally {
             setDeletingId(null);
+        }
+    };
+
+    const [regroupantId, setRegroupantId] = useState<string | null>(null);
+
+    const handleRegrouper = async (paiement: Paiement) => {
+        const { prestataire, campagne } = paiement.affectation;
+        if (!(await confirmer({
+            titre: "Regrouper avec la supervision",
+            message: [
+                `${prestataire.nom} ${prestataire.prenom} — ${campagne.nom_campagne}`,
+                "Sa prestation (moins ses pénalités) sera ajoutée à son paiement de supervision, et cette ligne disparaîtra d'ici. Il se paiera en une seule fois dans l'onglet Superviseurs.",
+            ].join("\n"),
+            libelleConfirmer: "Regrouper",
+            libelleAnnuler: "Retour",
+        }))) return;
+        try {
+            setRegroupantId(paiement.id_paiement);
+            const res = await apiClient(`/api/paiements/detail/${paiement.id_paiement}/regrouper`, { method: "POST" });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(body?.error || "Erreur lors du regroupement");
+            toast.success(`Regroupé : ${Number(body.montant_total).toLocaleString("fr-FR")} F à payer dans l'onglet Superviseurs`);
+            // La ligne supprimée ne doit pas rester sélectionnée pour une facture
+            setSelection((avant) => { const suite = new Map(avant); suite.delete(paiement.id_paiement); return suite; });
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Erreur lors du regroupement");
+        } finally {
+            setRegroupantId(null);
+            await fetchPaiements();
         }
     };
 
@@ -715,6 +741,18 @@ export default function PaiementTable() {
                                                     {peutVerser && reste > 0 && paiement.statut !== "ANNULE" && !lotOuvert && !tentativeEnAttente && (
                                                         <button title="Ajouter un paiement" aria-label="Ajouter un paiement" onClick={() => handleOpenTransaction(paiement.id_paiement)} className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition">
                                                             <DollarSign className="w-4 h-4" />
+                                                        </button>
+                                                    )}
+
+                                                    {peutVerser && paiement.regroupable && (
+                                                        <button
+                                                            title="Regrouper avec la supervision"
+                                                            aria-label="Regrouper avec la supervision"
+                                                            onClick={() => handleRegrouper(paiement)}
+                                                            disabled={regroupantId !== null}
+                                                            className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/40 transition disabled:opacity-50"
+                                                        >
+                                                            <Merge className="w-4 h-4" />
                                                         </button>
                                                     )}
 

@@ -46,7 +46,8 @@ export async function GET(request: NextRequest) {
             }
           }
         },
-        orderBy: { created_at: 'desc' },
+        // Identifiant en second critère : ordre stable d'une page à l'autre
+        orderBy: [{ created_at: 'desc' }, { id_lieu: 'desc' }],
         skip,
         take: limit
       })

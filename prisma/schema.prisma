@@ -20,6 +20,9 @@ model User {
   is_active                   Boolean                @default(true)
   // Compte utilisé par un agent IA : le serveur lui applique des restrictions en plus de son rôle
   est_agent_ia                Boolean                @default(false)
+  // Tarif journalier propre à un superviseur (FCFA). Vide : on applique le tarif journalier
+  // superviseur du service de la campagne. 0 est permis (superviseur non payé à la journée).
+  tarif_journalier            Float?
   created_at                  DateTime               @default(now())
   updated_at                  DateTime               @updatedAt
   appels                      Appel[]
@@ -36,6 +39,8 @@ model User {
   photos_capturees_traitees   PhotoCapturee[]        @relation("CaptureTraiteur")
   rapports_journaliers        rapports_journaliers[]
   paiements_superviseur       PaiementSuperviseur[]  @relation("UserPaiementsSuperviseur")
+  // Fiche prestataire de la même personne (chef d'équipe : supervise et participe)
+  fiche_prestataire           Prestataire?
   role_id                     String?
   role                        Role?                  @relation(fields: [role_id], references: [id_role])
   refreshTokens               RefreshToken[]
@@ -202,6 +207,10 @@ model Prestataire {
   // Valeurs des champs personnalisés du service (champs_prestataire), keyed par `cle`. Même principe que
   // rapports_journaliers.donnees.
   donnees         Json?
+  // Compte superviseur de la même personne (chef d'équipe). Sert à ne payer qu'une fois quelqu'un qui
+  // supervise une campagne sans véhicule et y participe aussi. Vide : prestataire ordinaire.
+  id_utilisateur  String?               @unique
+  utilisateur     User?                 @relation(fields: [id_utilisateur], references: [id_user], onDelete: SetNull)
   appels          Appel[]
   incidents       Incident[]
   dommages        MaterielsCase[]
@@ -224,6 +233,7 @@ model PrestatairePhoto {
   created_at     DateTime    @default(now())
   prestataire    Prestataire @relation(fields: [id_prestataire], references: [id_prestataire], onDelete: Cascade)
 
+  @@index([id_prestataire])
   @@map("prestataire_photos")
 }
 
@@ -238,6 +248,7 @@ model PrestataireFichier {
   created_at     DateTime    @default(now())
   prestataire    Prestataire @relation(fields: [id_prestataire], references: [id_prestataire], onDelete: Cascade)
 
+  @@index([id_prestataire])
   @@map("prestataire_fichiers")
 }
 
@@ -294,6 +305,11 @@ model Campagne {
   @@index([status])
   @@index([date_fin])
   @@index([status, date_fin])
+  @@index([id_client])
+  @@index([id_service])
+  @@index([id_superviseur])
+  @@index([id_campagne_parent])
+  @@index([id_proforma])
   @@map("campagnes")
 }
 
@@ -413,6 +429,7 @@ model PaiementPrestataire {
   @@index([id_campagne, id_prestataire])
   @@index([statut])
   @@index([id_facture])
+  @@index([id_prestataire])
   @@map("paiements_prestataire")
 }
 
@@ -535,6 +552,10 @@ model PaiementSuperviseur {
   tarif_journalier        Float          @default(0)
   nb_jours                Int            @default(0)
   montant_total           Float          @default(0)
+  // Superviseur qui participe aussi à la campagne : sa prestation est payée avec sa supervision.
+  // montant_total = nb_jours × tarif_journalier + (montant_prestation − sanction_montant)
+  montant_prestation      Float          @default(0)
+  sanction_montant        Float          @default(0)
   date_debut              DateTime
   date_fin                DateTime
   statut                  StatutPaiement @default(EN_ATTENTE)
@@ -581,6 +602,8 @@ model MaterielsCase {
   prestataire         Prestataire?       @relation(fields: [id_prestataire], references: [id_prestataire])
   materiel_service     materiels_service? @relation(fields: [id_materiel_service], references: [id_materiel_service])
 
+  @@index([id_campagne, id_prestataire])
+  @@index([id_prestataire])
   @@map("materiels_case")
 }
 
@@ -615,6 +638,7 @@ model FichierCampagne {
   date_creation    DateTime    @default(now())
   campagne         Campagne    @relation(fields: [id_campagne], references: [id_campagne])
 
+  @@index([id_campagne])
   @@map("fichiers_campagne")
 }
 
@@ -658,6 +682,7 @@ model Incident {
   prestataire      Prestataire     @relation(fields: [id_prestataire], references: [id_prestataire], onDelete: Cascade)
   type_incident    TypeIncident    @relation(fields: [id_type_incident], references: [id_type_incident])
 
+  @@index([id_prestataire])
   @@map("incidents")
 }
 
@@ -668,6 +693,7 @@ model IncidentPhoto {
   created_at  DateTime @default(now())
   incident    Incident @relation(fields: [id_incident], references: [id_incident], onDelete: Cascade)
 
+  @@index([id_incident])
   @@map("incident_photos")
 }
 
@@ -723,6 +749,8 @@ model Appel {
   prestataire    Prestataire    @relation(fields: [id_prestataire], references: [id_prestataire], onDelete: Cascade)
   utilisateur    User?          @relation(fields: [id_utilisateur], references: [id_user], onDelete: SetNull)
 
+  @@index([id_prestataire])
+  @@index([date_appel])
   @@map("appels")
 }
 
@@ -1224,6 +1252,7 @@ enum NotificationType {
   ASSIGNMENT_2DAYS_BEFORE
   CAMPAGNE_A_PLANIFIER
   CAMPAGNE_PROFORMA_MODIFIEE
+  CAMPAGNE_TERMINEE
 }
 
 enum TypePaiement {

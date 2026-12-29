@@ -70,12 +70,12 @@ test.describe("Contrôle d'accès — API sans token", () => {
     expect([400, 401, 403], `statut reçu ${res.status()} : le serveur a relayé une URL interne`).toContain(res.status());
   });
 
-  test("GET /api/image-proxy relaie toujours les images Cloudinary (PDF)", async ({ request }) => {
-    // Image publique de démo Cloudinary : nécessite un accès Internet.
+  test("GET /api/image-proxy ne relaie pas les images d'un autre compte Cloudinary", async ({ request }) => {
+    // Compte de démo public de Cloudinary : ce n'est pas celui de l'app (CLOUDINARY_CLOUD_NAME), la
+    // route ne doit pas servir de relais gratuit. Les images de l'app restent relayées (PDF).
     const cible = encodeURIComponent("https://res.cloudinary.com/demo/image/upload/sample.jpg");
     const res = await request.get(`/api/image-proxy?url=${cible}`);
-    expect(res.status()).toBe(200);
-    expect(res.headers()["content-type"]).toMatch(/^image\//);
+    expect(res.status()).toBe(400);
   });
 });
 

@@ -15,6 +15,8 @@ interface Props {
     nb_jours_prevus?: number;
     tarif_journalier: number;
     montant_total: number;
+    montant_prestation?: number;
+    sanction_montant?: number;
     type?: "JOURNALIER" | "TIERS";
     description?: string | null;
     superviseur: { nom: string; prenom: string };
@@ -131,6 +133,12 @@ export default function PayerSuperviseurModal({ paiement, onClose, onSuccess }: 
                 libelle="Jours acquis"
                 valeur={`${paiement.nb_jours} × ${formatMoney(paiement.tarif_journalier)}`}
               />
+            )}
+            {(paiement.montant_prestation ?? 0) > 0 && (
+              <Resume libelle="Prestation" valeur={`+ ${formatMoney(paiement.montant_prestation ?? 0)}`} />
+            )}
+            {(paiement.sanction_montant ?? 0) > 0 && (
+              <Resume libelle="Pénalités matériel" valeur={`− ${formatMoney(paiement.sanction_montant ?? 0)}`} />
             )}
             <Resume libelle="Montant" valeur={<strong className="text-[#d61353]">{formatMoney(paiement.montant_total)}</strong>} />
             {paiement.type !== "TIERS" && (paiement.nb_jours_prevus ?? paiement.nb_jours) > paiement.nb_jours && (

@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { reconcilierApresLien } from "@/lib/business/cumulRoles";
 import { requirePermission, requireRoles } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { prestataireUpdateSchema, validateData, versDateExpiration, type FichierPrestataireInput } from "@/lib/validation/prestataireSchemas";
 import { validateDonnees } from "@/lib/validation/champsDynamiquesSchemas";
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
+import { verifierLienSuperviseur } from "@/lib/business/lienSuperviseur";
 import { Prisma, TypePanneau } from "@prisma/client";
 import { conditionPrestataireActif, enrichirStatutActivite } from "@/lib/business/statutActivite";
 import { preparerServicesPrestataire, verifierAffectationsCouvertes, filtrerDonnees, champsOrigine, regrouperDonnees, repartirDonnees } from "@/lib/business/servicesPrestataire";
@@ -30,6 +32,8 @@ interface PrestataireUpdateInput {
   // PAIEMENT MOMO
   numero_momo?: string | null;
   nom_compte_momo?: string | null;
+  // Compte superviseur de la même personne (null ou vide = retirer le lien)
+  id_utilisateur?: string | null;
   // Champs personnalisés du service (champs_prestataire) — voir PUT.
   donnees?: Record<string, unknown> | null;
   services_secondaires?: string[];
@@ -73,6 +77,7 @@ export async function GET(
         score: true,
         numero_momo: true,
         nom_compte_momo: true,
+        utilisateur: { select: { id_user: true, nom: true, prenom: true } },
         donnees: true,
         created_at: true,
         updated_at: true,
@@ -195,6 +200,12 @@ export async function PUT(
       throw new AppError("Vous n'avez pas le droit de modifier le compte MoMo d'un prestataire", 403);
     }
 
+    // Lien vers le compte superviseur : contrôlé seulement s'il change (un superviseur désactivé depuis
+    // ne doit pas bloquer la modification de la fiche).
+    const nouveauLien = data.id_utilisateur === undefined ? undefined : data.id_utilisateur || null;
+    const lienModifie = nouveauLien !== undefined && nouveauLien !== existingPrestataire.id_utilisateur;
+    if (lienModifie && nouveauLien) await verifierLienSuperviseur(prisma, nouveauLien, prestataireId);
+
     // Service principal cible (celui envoyé s'il change, sinon celui en place) et services secondaires
     // cibles (liste envoyée = remplacement complet, sinon ceux en place). Si le nouveau principal était
     // un service secondaire, il quitte la liste des secondaires.
@@ -284,6 +295,9 @@ export async function PUT(
         // CHAMPS PAIEMENT MOMO
         ...(data.numero_momo !== undefined && { numero_momo: data.numero_momo || null }),
         ...(data.nom_compte_momo !== undefined && { nom_compte_momo: data.nom_compte_momo || null }),
+        ...(lienModifie && {
+          utilisateur: nouveauLien ? { connect: { id_user: nouveauLien } } : { disconnect: true }
+        }),
         // Champs personnalisés du service (toujours réécrit : gère aussi bien la fusion partielle
         // que la réinitialisation au changement de service)
         donnees: repartirDonnees(champs, donneesBase, donneesValidation.data, Object.keys(donneesSaisies)) as Prisma.InputJsonValue,
@@ -343,6 +357,7 @@ export async function PUT(
         score: true,
         numero_momo: true,
         nom_compte_momo: true,
+        utilisateur: { select: { id_user: true, nom: true, prenom: true } },
         donnees: true,
         created_at: true,
         updated_at: true,
@@ -359,8 +374,26 @@ export async function PUT(
       }
     });
 
+    // Le lien décide de ce qui est payé à cette personne : paiements des campagnes non terminées mis en
+    // accord, et trace gardée de chaque changement
+    let avertissements: string[] = [];
+    if (lienModifie) {
+      avertissements = await reconcilierApresLien(prisma, prestataireId, existingPrestataire.id_utilisateur);
+      await prisma.auditLog
+        .create({
+          data: {
+            user_id: authCheck.user!.id_user,
+            action: "PRESTATAIRE_LIEN_SUPERVISEUR",
+            ressource: `prestataire:${prestataireId}`,
+            details: { ancien: existingPrestataire.id_utilisateur, nouveau: nouveauLien },
+          },
+        })
+        .catch((e: unknown) => console.error("[PRESTATAIRE] Échec de l'audit du lien superviseur", e));
+    }
+
     return NextResponse.json({
       message: "Prestataire modifié avec succès",
+      ...(avertissements.length > 0 && { avertissements: [...new Set(avertissements)] }),
       prestataire: updatedPrestataire
     });
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { reconcilierSansBloquer } from "@/lib/business/cumulRoles";
 import { requireCampagneEcriture, requireCampagneLecture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { couvreService } from "@/lib/business/servicesPrestataire";
@@ -272,6 +273,9 @@ export async function POST(
 
             return { created, warnings };
         });
+
+        // Un superviseur de cette campagne qui y participe aussi n'a qu'un seul paiement
+        warnings.push(...(await reconcilierSansBloquer(prisma, campagneId)));
 
         return NextResponse.json({
             message: `${created.count} prestataire(s) affecté(s) avec succès`,

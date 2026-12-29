@@ -25,8 +25,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
 
   // En-têtes de sécurité sur toutes les réponses. Pas de Permissions-Policy : la caméra sert aux
-  // photos terrain et une politique trop stricte la bloquerait. CSP à ajouter d'abord en
-  // Content-Security-Policy-Report-Only pour repérer ce qu'elle casserait.
+  // photos terrain et une politique trop stricte la bloquerait. CSP en observation seulement (voir
+  // plus bas, Content-Security-Policy-Report-Only).
   async headers() {
     const securite = [
       // Anti-clickjacking : seule l'app elle-même peut s'afficher dans une iframe.
@@ -38,6 +38,31 @@ const nextConfig: NextConfig = {
       // Ignoré par les navigateurs tant que le site n'est pas servi en HTTPS.
       securite.push({ key: "Strict-Transport-Security", value: "max-age=31536000" });
     }
+
+    // CSP en mode OBSERVATION (Report-Only) : rien n'est bloqué, le navigateur signale seulement dans
+    // sa console (« [Report Only] Refused to… ») ce qu'une vraie CSP bloquerait. Après quelques jours
+    // sans signalement en usage réel, renommer l'en-tête en Content-Security-Policy pour l'appliquer.
+    // Liste établie le 2026-12-28 d'après le code : images Cloudinary / Vercel Blob, vidéos envoyées et
+    // lues directement sur Cloudflare R2 (URL présignées), PDF Cloudinary dans une iframe
+    // (documentation), aperçus et téléchargements en blob:, Swagger UI (unpkg) pour /api/docs/ui.
+    // L'en-tête est fixé au build : pas d'hôte lu dans une variable d'environnement d'exécution.
+    // 'unsafe-inline' : scripts de démarrage de Next.js (passer à des nonces pour s'en passer).
+    const csp = [
+      "default-src 'self'",
+      `script-src 'self' 'unsafe-inline' https://unpkg.com${process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'"}`,
+      "style-src 'self' 'unsafe-inline' https://unpkg.com",
+      "img-src 'self' data: blob: https://res.cloudinary.com https://*.public.blob.vercel-storage.com",
+      "font-src 'self' data:",
+      "connect-src 'self' https://*.r2.cloudflarestorage.com https://res.cloudinary.com",
+      "media-src 'self' blob: https://*.r2.cloudflarestorage.com https://res.cloudinary.com",
+      "frame-src 'self' blob: https://res.cloudinary.com",
+      "worker-src 'self' blob:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'self'",
+    ].join("; ");
+    securite.push({ key: "Content-Security-Policy-Report-Only", value: csp });
     return [{ source: "/:path*", headers: securite }];
   },
   images: {

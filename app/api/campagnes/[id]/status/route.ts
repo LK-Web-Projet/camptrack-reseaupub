@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { reconcilierSansBloquer } from "@/lib/business/cumulRoles";
 import { requireCampagneEcriture } from "@/lib/middleware/authMiddleware";
 import { ROLES } from "@/lib/permissions";
 import { campagneStatusSchema, validateData } from "@/lib/validation/campagneSchemas";
@@ -7,6 +8,7 @@ import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import { libererPrestataires } from "@/lib/business/uninstallation";
 import { recalculerPaiementsSuperviseur, actualiserCumulSuperviseur } from "@/lib/business/paiementSuperviseur";
 import { appliquerAnnulationCampagne } from "@/lib/business/annulationCampagne";
+import { notifierCampagnesTerminees } from "@/lib/business/notificationFinCampagne";
 
 // PUT /api/campagnes/[id]/status - Changer le statut d'une campagne
 export async function PUT(
@@ -89,6 +91,7 @@ export async function PUT(
       });
       updatedCampagne = txResult.campagne;
       prestatairesLiberes = txResult.count;
+      await notifierCampagnesTerminees([campagneId]);
     } else if (status === 'ANNULEE') {
       // Annulation : garde-fous + confirmation, puis affectations/paiements/prestataires et statut
       // dans la même transaction (lib/business/annulationCampagne.ts)
@@ -129,6 +132,8 @@ export async function PUT(
     if (status === 'ANNULEE') {
       await recalculerPaiementsSuperviseur(prisma, campagneId);
       await actualiserCumulSuperviseur(prisma, { idCampagne: campagneId });
+    } else {
+      await reconcilierSansBloquer(prisma, campagneId);
     }
 
     return NextResponse.json({

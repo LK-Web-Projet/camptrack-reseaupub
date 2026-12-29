@@ -7,7 +7,7 @@ import { UserType } from "@prisma/client";
 import { ROLES } from "@/lib/permissions";
 import { getProforma } from "@/lib/integrations/proformaClient";
 import { genererNumeroMere, creerAvecNumeroUnique } from "@/lib/business/numeroCampagne";
-import { genererPaiementSuperviseurCampagne, actualiserCumulSuperviseur } from "@/lib/business/paiementSuperviseur";
+import { genererPaiementSuperviseurCampagne, actualiserCumulSuperviseur, tarifJournalierEffectif } from "@/lib/business/paiementSuperviseur";
 import { filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes";
 import { statutSelonDates } from "@/lib/business/statutCampagne";
 import { cleCoherente } from "@/lib/business/propositionsProforma";
@@ -119,7 +119,8 @@ export async function GET(request: NextRequest) {
             }
           }
         },
-        orderBy: { date_debut: 'desc' },
+        // Identifiant en second critère : ordre stable d'une page à l'autre
+        orderBy: [{ date_debut: 'desc' }, { id_campagne: 'desc' }],
         skip,
         take: limit
       })
@@ -308,17 +309,18 @@ export async function POST(request: NextRequest) {
     // Générer le paiement superviseur initial si un superviseur a été assigné
     if (id_superviseur) {
       try {
-        const serviceForTarif = await prisma.service.findUnique({
-          where: { id_service },
-          select: { tarif_journalier_superviseur: true },
-        });
+        const [serviceForTarif, superviseurForTarif] = await Promise.all([
+          prisma.service.findUnique({ where: { id_service }, select: { tarif_journalier_superviseur: true } }),
+          prisma.user.findUnique({ where: { id_user: id_superviseur }, select: { tarif_journalier: true } }),
+        ]);
         await genererPaiementSuperviseurCampagne(
           prisma,
           campagne.id_campagne,
           id_superviseur,
           new Date(date_debut),
           new Date(date_fin),
-          serviceForTarif?.tarif_journalier_superviseur ?? 0
+          // Tarif personnel du superviseur s'il en a un, sinon celui du service
+          tarifJournalierEffectif(superviseurForTarif?.tarif_journalier, serviceForTarif?.tarif_journalier_superviseur)
         );
         // Montant au niveau des jours acquis (la période prévue reste sur le paiement)
         await actualiserCumulSuperviseur(prisma, { idCampagne: campagne.id_campagne });

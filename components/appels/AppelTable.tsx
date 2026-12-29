@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, Pencil, Trash2, Phone, Search, PhoneIncoming, PhoneOutgoing, Eye } from "lucide-react";
 import Link from "next/link";
 import AddAppelModal from "@/components/appels/AddAppelModal";
@@ -9,7 +9,7 @@ import DeleteAppelModal from "@/components/appels/DeleteAppelModal";
 import { toast } from "react-toastify";
 import { useAuth } from "@/app/context/AuthContext";
 import { Paginate } from "@/components/Paginate";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Input } from "@/components/ui/input";
 
 export type Appel = {
@@ -47,12 +47,18 @@ const ITEMS_PER_PAGE = 10;
 export default function AppelTable() {
     const [appels, setAppels] = useState<Appel[]>([]);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState("");
+    const [recherche, setRecherche] = useState("");
+    const [total, setTotal] = useState(0);
+    const [totalPages, setTotalPages] = useState(1);
     const { apiClient } = useAuth();
 
+    const router = useRouter();
+    const pathname = usePathname();
     const searchParam = useSearchParams();
-    const page = parseInt(searchParam?.get("page") || "1");
+    const page = Math.max(1, parseInt(searchParam?.get("page") || "1") || 1);
+    // Une réponse arrivée après une demande plus récente est ignorée
+    const demande = useRef(0);
 
     const [isAddOpen, setIsAddOpen] = useState(false);
     const [isEditOpen, setIsEditOpen] = useState(false);
@@ -60,55 +66,47 @@ export default function AppelTable() {
     const [appelToEdit, setAppelToEdit] = useState<Appel | null>(null);
     const [appelToDelete, setAppelToDelete] = useState<Appel | null>(null);
 
-    const fetchAppels = async () => {
+    // Recherche faite par le serveur, sur tous les appels, 400 ms après la dernière frappe
+    useEffect(() => {
+        if (searchQuery === recherche) return;
+        const minuterie = setTimeout(() => {
+            setRecherche(searchQuery);
+            if (page !== 1) router.replace(`${pathname}?page=1`);
+        }, 400);
+        return () => clearTimeout(minuterie);
+    }, [searchQuery, recherche, page, pathname, router]);
+
+    const fetchAppels = useCallback(async () => {
+        const numero = ++demande.current;
         setLoading(true);
         try {
-            const res = await apiClient("/api/appels");
+            const params = new URLSearchParams({ page: String(page), limit: String(ITEMS_PER_PAGE), search: recherche });
+            const res = await apiClient(`/api/appels?${params}`);
             if (!res.ok) throw new Error("Erreur lors du chargement des appels");
             const data = await res.json();
-            setAppels(Array.isArray(data) ? data : []);
+            if (numero !== demande.current) return;
+            const pages = Math.max(1, data.pagination.totalPages);
+            setAppels(data.appels);
+            setTotal(data.pagination.total);
+            setTotalPages(pages);
+            // Dernier appel de la dernière page supprimé : revenir à la page qui existe
+            if (page > pages) router.replace(`${pathname}?page=${pages}`);
         } catch {
-            setError("Impossible de charger les appels");
+            if (numero !== demande.current) return;
             toast.error("Impossible de charger les appels");
         } finally {
-            setLoading(false);
+            if (numero === demande.current) setLoading(false);
         }
-    };
+    }, [apiClient, page, recherche, pathname, router]);
 
-    useEffect(() => {
-        fetchAppels();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-
-    const filteredAppels = appels.filter((a) => {
-        const search = searchQuery.toLowerCase();
-        const nomPrestataire = `${a.prestataire?.nom || ""} ${a.prestataire?.prenom || ""}`.toLowerCase();
-        const nomUtilisateur = `${a.utilisateur?.nom || ""} ${a.utilisateur?.prenom || ""}`.toLowerCase();
-        return (
-            nomPrestataire.includes(search) ||
-            nomUtilisateur.includes(search) ||
-            (a.motif || "").toLowerCase().includes(search) ||
-            (a.commentaire || "").toLowerCase().includes(search)
-        );
-    });
-
-    const totalPages = Math.max(1, Math.ceil(filteredAppels.length / ITEMS_PER_PAGE));
-    const paginatedAppels = filteredAppels.slice((page - 1) * ITEMS_PER_PAGE, page * ITEMS_PER_PAGE);
-
-    const handleAddAppel = (newAppel: Appel) => {
-        setAppels((prev) => [newAppel, ...prev]);
-    };
-
-    const handleEditAppel = (updated: Appel) => {
-        setAppels((prev) => prev.map((a) => (a.id_appel === updated.id_appel ? updated : a)));
-    };
+    useEffect(() => { fetchAppels(); }, [fetchAppels]);
 
     const handleDeleteAppel = async () => {
         if (!appelToDelete) return;
         try {
             const res = await apiClient(`/api/appels/${appelToDelete.id_appel}`, { method: "DELETE" });
             if (!res.ok) throw new Error("Erreur lors de la suppression");
-            setAppels((prev) => prev.filter((a) => a.id_appel !== appelToDelete.id_appel));
+            fetchAppels();
             toast.success("Appel supprimé avec succès");
         } catch {
             toast.error("Erreur lors de la suppression de l'appel");
@@ -129,7 +127,7 @@ export default function AppelTable() {
                     </div>
                     <div>
                         <h1 className="text-lg font-bold text-gray-900 dark:text-white">Appels</h1>
-                        <p className="text-xs text-gray-400 dark:text-gray-500">{filteredAppels.length} résultat{filteredAppels.length > 1 ? "s" : ""}</p>
+                        <p className="text-xs text-gray-400 dark:text-gray-500">{total} résultat{total > 1 ? "s" : ""}</p>
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -152,7 +150,7 @@ export default function AppelTable() {
                         <div className="w-8 h-8 border-4 border-[#d61353]/20 border-t-[#d61353] rounded-full animate-spin" />
                         <p className="text-sm text-gray-400">Chargement des appels...</p>
                     </div>
-                ) : filteredAppels.length === 0 ? (
+                ) : appels.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 gap-3">
                         <div className="w-14 h-14 rounded-2xl bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
                             <Phone className="w-7 h-7 text-gray-300 dark:text-gray-500" />
@@ -170,7 +168,7 @@ export default function AppelTable() {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
-                                {paginatedAppels.map((a) => (
+                                {appels.map((a) => (
                                     <tr key={a.id_appel} className="hover:bg-gray-50/70 dark:hover:bg-gray-700/20 transition-colors">
                                         <td data-titre className="px-4 py-3.5">
                                             <div className="flex items-center gap-2.5">
@@ -234,8 +232,8 @@ export default function AppelTable() {
                 )}
             </div>
 
-            <AddAppelModal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} onAddAppel={(appel) => { handleAddAppel(appel); setIsAddOpen(false); }} />
-            {appelToEdit && <EditAppelModal isOpen={isEditOpen} onClose={() => { setIsEditOpen(false); setAppelToEdit(null); }} appel={appelToEdit} onEditAppel={(updated) => { handleEditAppel(updated); setIsEditOpen(false); setAppelToEdit(null); }} />}
+            <AddAppelModal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} onAddAppel={() => { fetchAppels(); setIsAddOpen(false); }} />
+            {appelToEdit && <EditAppelModal isOpen={isEditOpen} onClose={() => { setIsEditOpen(false); setAppelToEdit(null); }} appel={appelToEdit} onEditAppel={() => { fetchAppels(); setIsEditOpen(false); setAppelToEdit(null); }} />}
             <DeleteAppelModal isOpen={isDeleteOpen} onClose={() => { setIsDeleteOpen(false); setAppelToDelete(null); }} onConfirm={handleDeleteAppel} />
         </div>
     );
