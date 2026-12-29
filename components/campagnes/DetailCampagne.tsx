@@ -47,7 +47,7 @@ interface Affectation {
   prestataire: { id_prestataire: string; id_utilisateur?: string | null; nom?: string; prenom?: string; contact?: string; service?: { nom?: string } | null; };
   paiement?: Array<{ id_paiement?: string; paiement_base?: number; sanction_montant?: number; paiement_final?: number; date_paiement?: string | null; statut_paiement?: boolean; type?: string; transactions?: Array<{ montant: number; date_transaction?: string; created_at?: string }>; }> | null;
   /** Superviseur qui participe aussi : prestation payée avec sa supervision */
-  prestation_groupee?: { montant_prestation: number; sanction_montant: number; statut: string } | null;
+  prestation_groupee?: { supervision: number; montant_prestation: number; sanction_montant: number; total: number; paye: number; date_paiement: string | null } | null;
   date_creation?: string;
   date_fin?: string;
   status?: string;
@@ -114,6 +114,22 @@ const FILE_TYPE_LABELS: Record<string, string> = {
 };
 const fileTypeLabel = (f: Fichier) =>
   f.type_fichier === "AUTRE" && f.type_autre ? f.type_autre : FILE_TYPE_LABELS[f.type_fichier ?? ""] ?? f.type_fichier;
+
+/** Montants d'une ligne : paiement prestataire, ou paiement unique d'un superviseur qui participe aussi. */
+function montantsAffectation(a: Affectation) {
+  const g = a.prestation_groupee;
+  if (g) {
+    return { hasPaiement: true, paiementBase: g.supervision + g.montant_prestation, penalite: g.sanction_montant, paiementFinal: g.total, totalPaye: g.paye };
+  }
+  const p = a.paiement?.[0];
+  return {
+    hasPaiement: !!p,
+    paiementBase: p?.paiement_base ?? 0,
+    penalite: p?.sanction_montant ?? 0,
+    paiementFinal: p?.paiement_final ?? 0,
+    totalPaye: p?.transactions?.reduce((s, t) => s + t.montant, 0) ?? 0,
+  };
+}
 
 const fmt = (n: number) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: "XOF", minimumFractionDigits: 0 }).format(n);
 
@@ -853,10 +869,7 @@ export default function DetailCampagne({ id }: { id: string }) {
             {(() => {
               const totals = filteredAssignments.reduce((acc, a) => {
                 if (!a) return acc;
-                const paiementFinal = a.paiement?.[0]?.paiement_final ?? 0;
-                const penalite = a.paiement?.[0]?.sanction_montant ?? 0;
-                const totalPaye = a.paiement?.[0]?.transactions?.reduce((s: number, t: any) => s + t.montant, 0) ?? 0;
-                const hasPaiement = (a.paiement?.length ?? 0) > 0;
+                const { paiementFinal, penalite, totalPaye, hasPaiement } = montantsAffectation(a);
                 
                 if (hasPaiement) {
                   acc.totalAPayer += paiementFinal;
@@ -907,18 +920,19 @@ export default function DetailCampagne({ id }: { id: string }) {
               <tbody className="divide-y divide-gray-50 dark:divide-gray-700/50">
                 {filteredAssignments.map((a, idx) => {
                   if (!a) return null;
-                  const paiementFinal = a.paiement?.[0]?.paiement_final ?? 0;
-                  const paiementBase = a.paiement?.[0]?.paiement_base ?? 0;
-                  const penalite = a.paiement?.[0]?.sanction_montant ?? 0;
-                  const totalPaye = a.paiement?.[0]?.transactions?.reduce((s, t) => s + t.montant, 0) ?? 0;
+                  const { paiementFinal, paiementBase, penalite, totalPaye, hasPaiement } = montantsAffectation(a);
                   const reste = Math.max(0, paiementFinal - totalPaye);
-                  const hasPaiement = (a.paiement?.length ?? 0) > 0;
+                  const detailGroupe = a.prestation_groupee && (
+                    <span className="block text-xs font-normal text-gray-500 dark:text-gray-400">
+                      Supervision {fmt(a.prestation_groupee.supervision)}<br />+ Prestation {fmt(a.prestation_groupee.montant_prestation)}
+                    </span>
+                  );
                   // Paiement créé par la vérification matérielle (le paiement de désinstallation ne compte pas)
                   const hasPaiementVerification = !!a.prestation_groupee || (a.paiement ?? []).some((p) => p.type === "INSTALLATION" || p.type === "RENOUVELLEMENT");
 
                   // Déterminer la date de paiement pour l'affectation : privilégier date_paiement sinon dernière transaction
-                  let paiementDate: string | null = null;
-                  if (hasPaiement) {
+                  let paiementDate: string | null = a.prestation_groupee?.date_paiement ?? null;
+                  if (hasPaiement && !a.prestation_groupee) {
                     // Chercher un paiement avec date_paiement
                     const pWithDate = a.paiement?.find(p => p.date_paiement && p.date_paiement !== null);
                     if (pWithDate) {
@@ -958,7 +972,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                             )}
                             {a.prestation_groupee && (
                               <span
-                                title={`Prestation ${fmt(a.prestation_groupee.montant_prestation)}, pénalités ${fmt(a.prestation_groupee.sanction_montant)}`}
+                                title="Un seul paiement, à régler dans Paiements, onglet Superviseurs"
                                 className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 mt-0.5"
                               >
                                 Prestation payée avec la supervision
@@ -1058,7 +1072,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                         ) : <span className="text-xs text-gray-300">—</span>}
                       </td>
                       {/* Colonnes de paiement : ordinateur seulement ; sur téléphone, regroupées dans « Paiement » ci-dessous */}
-                      <td data-label="À payer" data-masque-mobile className="px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-100 whitespace-nowrap">{hasPaiement ? fmt(paiementBase) : "—"}</td>
+                      <td data-label="À payer" data-masque-mobile className="px-4 py-3 text-sm font-semibold text-gray-800 dark:text-gray-100 whitespace-nowrap">{hasPaiement ? fmt(paiementBase) : "—"}{detailGroupe}</td>
                       <td data-label="Pénalité" data-masque-mobile className="px-4 py-3 text-sm text-red-500 whitespace-nowrap">{hasPaiement ? `-${fmt(penalite)}` : "—"}</td>
                       <td data-label="Payé" data-masque-mobile className="px-4 py-3 text-sm font-medium text-blue-600 dark:text-blue-400 whitespace-nowrap">{hasPaiement ? fmt(totalPaye) : "—"}</td>
                       <td data-label="Date paiement" data-masque-mobile className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">{paiementDate ? new Date(paiementDate).toLocaleDateString("fr-FR") : "—"}</td>
@@ -1085,7 +1099,7 @@ export default function DetailCampagne({ id }: { id: string }) {
                             )}
                           </summary>
                           <dl className="pb-2 space-y-1.5 text-sm">
-                            <div className="flex justify-between gap-3"><dt className="text-gray-500 dark:text-gray-400">À payer</dt><dd className="font-semibold text-gray-800 dark:text-gray-100">{hasPaiement ? fmt(paiementBase) : "—"}</dd></div>
+                            <div className="flex justify-between gap-3"><dt className="text-gray-500 dark:text-gray-400">À payer</dt><dd className="font-semibold text-right text-gray-800 dark:text-gray-100">{hasPaiement ? fmt(paiementBase) : "—"}{detailGroupe}</dd></div>
                             <div className="flex justify-between gap-3"><dt className="text-gray-500 dark:text-gray-400">Pénalité</dt><dd className="text-red-500">{hasPaiement ? `-${fmt(penalite)}` : "—"}</dd></div>
                             <div className="flex justify-between gap-3"><dt className="text-gray-500 dark:text-gray-400">Payé</dt><dd className="font-medium text-blue-600 dark:text-blue-400">{hasPaiement ? fmt(totalPaye) : "—"}</dd></div>
                             <div className="flex justify-between gap-3"><dt className="text-gray-500 dark:text-gray-400">Date paiement</dt><dd className="text-gray-500 dark:text-gray-400">{paiementDate ? new Date(paiementDate).toLocaleDateString("fr-FR") : "—"}</dd></div>

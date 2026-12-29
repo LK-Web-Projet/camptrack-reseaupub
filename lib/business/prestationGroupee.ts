@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from "@prisma/client";
+import type { PaiementSuperviseur, Prisma, PrismaClient } from "@prisma/client";
 import { montantSuperviseur } from "@/lib/business/paiementSuperviseur";
 
 /**
@@ -86,4 +86,29 @@ export async function ecrirePrestationGroupee(db: Db, p: PaiementPorteur, presta
     },
   });
   return count > 0;
+}
+
+type PaiementAffiche = Pick<
+  PaiementSuperviseur,
+  "nb_jours" | "tarif_journalier" | "montant_prestation" | "sanction_montant" | "montant_total" | "date_paiement"
+> & { statut: string };
+
+/**
+ * Paiement unique d'un superviseur qui participe, pour la page de la campagne : tous ses paiements à la
+ * journée (payé en cours de campagne, les jours suivants sont sur un second). Null sans prestation groupée.
+ */
+export function resumerPaiementGroupe(paiements: PaiementAffiche[]) {
+  const actifs = paiements.filter((p) => p.statut !== "ANNULE");
+  if (!actifs.some((p) => p.montant_prestation > 0)) return null;
+  const somme = (liste: PaiementAffiche[], valeur: (p: PaiementAffiche) => number) => liste.reduce((s, p) => s + valeur(p), 0);
+  const payes = actifs.filter((p) => p.statut === "PAYE");
+  const dates = payes.flatMap((p) => p.date_paiement ?? []).sort((a, b) => a.getTime() - b.getTime());
+  return {
+    supervision: somme(actifs, (p) => p.nb_jours * p.tarif_journalier),
+    montant_prestation: somme(actifs, (p) => p.montant_prestation),
+    sanction_montant: somme(actifs, (p) => p.sanction_montant),
+    total: somme(actifs, (p) => p.montant_total),
+    paye: somme(payes, (p) => p.montant_total),
+    date_paiement: dates.at(-1) ?? null,
+  };
 }

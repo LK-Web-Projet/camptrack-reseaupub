@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { reconcilierSansBloquer } from "@/lib/business/cumulRoles";
+import { resumerPaiementGroupe } from "@/lib/business/prestationGroupee";
 import { getUserPermissionContext } from "@/lib/rbac/service";
 import { changerSuperviseurCampagne } from "@/lib/business/changementSuperviseur";
 import { recalculerPaiementsSuperviseur, actualiserCumulSuperviseur } from "@/lib/business/paiementSuperviseur";
@@ -221,16 +222,25 @@ export async function GET(
     const syncedById = new Map(syncedEquipements.map((eq) => [eq.id_equipement, eq]));
     // Superviseurs qui participent aussi : leur prestation est dans leur paiement de supervision
     const idsRelies = campagne.affectations.flatMap((a) => a.prestataire.id_utilisateur ?? []);
-    const groupees = idsRelies.length > 0
+    // Jours terminés à jour, comme dans l'onglet Superviseurs ; un échec n'empêche pas d'ouvrir la campagne
+    if (idsRelies.length > 0) {
+      await actualiserCumulSuperviseur(prisma, { idCampagne: campagne.id_campagne }).catch((e: unknown) =>
+        console.error("[CAMPAGNE] Échec de la mise à jour des jours de supervision", e)
+      );
+    }
+    const supervisions = idsRelies.length > 0
       ? await prisma.paiementSuperviseur.findMany({
-          where: { id_campagne: campagne.id_campagne, id_superviseur: { in: idsRelies }, montant_prestation: { gt: 0 }, statut: { not: "ANNULE" } },
-          select: { id_superviseur: true, montant_prestation: true, sanction_montant: true, statut: true },
+          where: { id_campagne: campagne.id_campagne, id_superviseur: { in: idsRelies }, type: "JOURNALIER", statut: { not: "ANNULE" } },
+          select: {
+            id_superviseur: true, nb_jours: true, tarif_journalier: true, montant_prestation: true, sanction_montant: true,
+            montant_total: true, statut: true, date_paiement: true,
+          },
         })
       : [];
 
     const affectations = campagne.affectations.map((a) => ({
       ...a,
-      prestation_groupee: groupees.find((g) => g.id_superviseur === a.prestataire.id_utilisateur) ?? null,
+      prestation_groupee: resumerPaiementGroupe(supervisions.filter((s) => s.id_superviseur === a.prestataire.id_utilisateur)),
       equipements: a.equipements.map((eq) => syncedById.get(eq.id_equipement) ?? eq),
     }));
 

@@ -3105,7 +3105,7 @@ const openApi = {
       get: {
         tags: ["Campagnes"],
         summary: "Récupérer une campagne spécifique",
-        description: "Obtenir tous les détails d'une campagne incluant client, lieu, service, prestataires affectés, fichiers et statistiques. Chaque affectation porte `prestation_groupee` (montant_prestation, sanction_montant, statut) quand la prestation est payée avec la supervision, sinon null.",
+        description: "Obtenir tous les détails d'une campagne incluant client, lieu, service, prestataires affectés, fichiers et statistiques. Chaque affectation porte `prestation_groupee` (paiement unique : supervision, montant_prestation, sanction_montant, total, paye, date_paiement) quand la prestation est payée avec la supervision, sinon null.",
         security: [{ bearerAuth: [] }],
         parameters: [
           {

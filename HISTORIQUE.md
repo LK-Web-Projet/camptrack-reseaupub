@@ -42,8 +42,12 @@ jour même : choisir un seul des deux montants).
 sur les campagnes terminées, que rien ne regroupe automatiquement. Visible seulement si les deux paiements sont en
 attente et libres. Droit `paiements.ecriture`, gardé dans l'audit.
 
-**Limites :** campagnes déjà terminées regroupées seulement avec ce bouton ; dans la page
-d'une campagne, une prestation groupée n'est pas comptée dans les totaux des prestataires.
+**Détail de la campagne (2026-12-29) :** après la vérification du matériel, la ligne de cette personne restait à
+« — ». Elle affiche maintenant son paiement unique (supervision + prestation, pénalités, payé, date, reste), aussi
+sur téléphone et dans les totaux (`resumerPaiementGroupe`). Payé en cours de campagne : les jours suivants
+apparaissent dans le reste. Bouton « Désassigner » masqué, comme pour les autres.
+
+**Limites :** campagnes déjà terminées regroupées seulement avec ce bouton.
 
 ## 2026-12-28 — Création d'un prestataire : erreur P2028 avec une base lente
 
