@@ -8,6 +8,7 @@ import {
   retirerSuperviseur,
   tarifJournalierEffectif,
 } from "@/lib/business/paiementSuperviseur";
+import { reconcilierSansBloquer } from "@/lib/business/cumulRoles";
 
 /**
  * Change le superviseur d'une campagne (ou le retire avec `null`) en tenant le paiement superviseur à
@@ -70,4 +71,6 @@ export async function changerSuperviseurCampagne(idCampagne: string, nouvelId: s
 
   // Après les paiements : un refus (ex. campagne terminée déjà payée) laisse la campagne inchangée
   await prisma.campagne.update({ where: { id_campagne: idCampagne }, data: { id_superviseur: nouvelId } });
+  // Ancien ou nouveau superviseur aussi prestataire : sa prestation est payée avec ses jours de supervision
+  await reconcilierSansBloquer(prisma, idCampagne, { inclureTerminees: true });
 }

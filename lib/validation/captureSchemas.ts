@@ -4,6 +4,8 @@ import { ACTIONS_TRAITEMENT, MAX_PHOTOS_PAR_TRAITEMENT } from "@/lib/business/ca
 
 /** Champs texte d'un envoi de l'écran Capture (la photo elle-même arrive à part, champ `file`). */
 export const captureCreateSchema = Joi.object({
+  // Identifiant donné à la photo par le téléphone : reconnaît une photo déjà reçue (réponse perdue)
+  id_envoi: Joi.string().pattern(/^[A-Za-z0-9-]{12,64}$/).optional(),
   id_campagne: Joi.string().trim().required().messages({ "any.required": "La campagne est requise" }),
   type: Joi.string()
     .valid(...CODES_TYPE_CAPTURE)

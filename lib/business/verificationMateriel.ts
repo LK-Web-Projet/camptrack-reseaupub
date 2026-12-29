@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/utils/errorHandler";
+import { ecrirePrestationGroupee, trouverPrestationGroupee } from "@/lib/business/prestationGroupee";
 
 /**
  * Vérification matérielle (MaterielsCase) ↔ paiement du prestataire.
@@ -87,6 +88,7 @@ export async function trouverPaiementVerification(db: Db, id_campagne: string, i
   return {
     id_paiement: p.id_paiement,
     paiement_base: p.paiement_base,
+    statut: p.statut,
     verrou: raisonPaiementVerrouille({
       statut: p.statut,
       statut_paiement: p.statut_paiement,
@@ -104,9 +106,8 @@ export async function trouverPaiementVerification(db: Db, id_campagne: string, i
  */
 export async function exigerPaiementModifiable(db: Db, id_campagne: string, id_prestataire: string, action: string) {
   const paiement = await trouverPaiementVerification(db, id_campagne, id_prestataire);
-  if (paiement?.verrou) {
-    throw new AppError(`Impossible de ${action} : ${paiement.verrou}.`, 409);
-  }
+  const verrou = paiement ? paiement.verrou : (await trouverPrestationGroupee(db, id_campagne, id_prestataire)).verrou;
+  if (verrou) throw new AppError(`Impossible de ${action} : ${verrou}.`, 409);
   return paiement;
 }
 
@@ -114,6 +115,8 @@ export async function exigerPaiementModifiable(db: Db, id_campagne: string, id_p
  * Recalcule (ou crée) le paiement d'installation / renouvellement d'après les vérifications restantes.
  * - Paiement existant : sanction + paiement_final mis à jour (paiement_base conservé).
  * - Aucun paiement : créé si `creation` est fourni (base de ConfigurationPaiement).
+ * - Superviseur qui participe à sa campagne : la prestation s'ajoute à son paiement de supervision, sans
+ *   paiement séparé (voir prestationGroupee).
  * - `supprimerSiVide` : s'il ne reste plus aucune vérification, le paiement (non engagé) est supprimé
  *   — il avait été créé par la vérification, et sa présence masque le bouton « Vérification matériel ».
  * Le verrou doit avoir été contrôlé avant (exigerPaiementModifiable).
@@ -143,6 +146,17 @@ export async function synchroniserPaiementVerification(
       data: { sanction_montant: sanction, paiement_final: calculerPaiementFinal(paiement.paiement_base, sanction) },
     });
     return "recalcule";
+  }
+
+  const { incluse, porteur } = await trouverPrestationGroupee(db, id_campagne, id_prestataire);
+  if (incluse) {
+    const vide =
+      !!options.supprimerSiVide && (await db.materielsCase.count({ where: { id_campagne, id_prestataire } })) === 0;
+    await ecrirePrestationGroupee(db, incluse, vide ? 0 : incluse.montant_prestation, vide ? 0 : sanction);
+    return vide ? "supprime" : "recalcule";
+  }
+  if (options.creation && porteur && (await ecrirePrestationGroupee(db, porteur, options.creation.paiement_base, sanction))) {
+    return "cree";
   }
 
   if (options.creation) {

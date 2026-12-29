@@ -1,5 +1,6 @@
 "use client"
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages"
 import { useState, useEffect, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -67,8 +68,8 @@ export default function DetailDysfonctionnement({ id }: { id: string }) {
     fetchDetail()
     const fetchServices = async () => {
       try {
-        const res = await apiClient("/api/services?page=1&limit=100")
-        if (res.ok) { const j = await res.json(); setServices(j.services || []) }
+        const tous = await chargerToutesLesPages<any>(apiClient, "/api/services", "services")
+        if (tous) setServices(tous)
       } catch { /* ignore */ }
     }
     fetchServices()

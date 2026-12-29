@@ -1,5 +1,6 @@
 "use client"
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages"
 import { useState, useEffect } from "react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
@@ -66,14 +67,12 @@ export default function PhotoTerrainForm({ onSuccess }: { onSuccess?: () => void
 
   // ─── Chargement données ───────────────────────────────────────────────────
   useEffect(() => {
-    apiClient("/api/campagnes?limit=200")
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.campagnes) setCampagnes(d.campagnes.filter((c: Campagne) => !c.id_campagne_parent)) })
+    chargerToutesLesPages<any>(apiClient, "/api/campagnes", "campagnes")
+      .then(toutes => { if (toutes) setCampagnes(toutes.filter((c: Campagne) => !c.id_campagne_parent)) })
       .catch(() => {})
 
-    apiClient("/api/lieux?limit=500")
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.lieux) setLieux(d.lieux) })
+    chargerToutesLesPages<any>(apiClient, "/api/lieux", "lieux")
+      .then(tous => { if (tous) setLieux(tous) })
       .catch(() => {})
   }, [apiClient])
 

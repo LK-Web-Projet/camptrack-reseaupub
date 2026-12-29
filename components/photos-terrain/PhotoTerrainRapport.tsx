@@ -1,5 +1,6 @@
 "use client"
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages"
 import { useState, useEffect } from "react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
@@ -34,8 +35,8 @@ export default function PhotoTerrainRapport() {
   const [filterCampagne, setFilterCampagne] = useState("")
 
   useEffect(() => {
-    apiClient("/api/campagnes?limit=200").then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.campagnes) setCampagnes(d.campagnes.filter((c: Campagne) => !c.id_campagne_parent)) }).catch(() => {})
+    chargerToutesLesPages<any>(apiClient, "/api/campagnes", "campagnes")
+      .then(toutes => { if (toutes) setCampagnes(toutes.filter((c: Campagne) => !c.id_campagne_parent)) }).catch(() => {})
   }, [apiClient])
 
   async function genererRapport() {

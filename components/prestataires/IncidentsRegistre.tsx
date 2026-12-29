@@ -1,8 +1,11 @@
 "use client"
 
-import { useState, useEffect, useCallback, useMemo } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import Link from "next/link"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { toast } from "react-toastify"
 import { useAuth } from "@/app/context/AuthContext"
+import { Paginate } from "@/components/Paginate"
 import { AlertTriangle, Search, User, Calendar, Camera, Eye, X, Plus } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -26,30 +29,50 @@ export default function IncidentsRegistre() {
   const [incidents, setIncidents] = useState<Incident[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState("")
+  const [recherche, setRecherche] = useState("")
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(1)
+  const router = useRouter()
+  const pathname = usePathname()
+  const page = Math.max(1, parseInt(useSearchParams()?.get("page") || "1") || 1)
+  // Une réponse arrivée après une demande plus récente est ignorée
+  const demande = useRef(0)
   const [detail, setDetail] = useState<Incident | null>(null)
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
   const [showAddModal, setShowAddModal] = useState(false)
 
+  // Recherche faite par le serveur, sur tous les incidents, 400 ms après la dernière frappe
+  useEffect(() => {
+    if (search === recherche) return
+    const minuterie = setTimeout(() => {
+      setRecherche(search)
+      if (page !== 1) router.replace(`${pathname}?page=1`)
+    }, 400)
+    return () => clearTimeout(minuterie)
+  }, [search, recherche, page, pathname, router])
+
   const fetchIncidents = useCallback(async () => {
+    const numero = ++demande.current
     setLoading(true)
     try {
-      const res = await apiClient("/api/incidents")
-      if (res.ok) setIncidents(await res.json())
+      const params = new URLSearchParams({ page: String(page), limit: "20", search: recherche })
+      const res = await apiClient(`/api/incidents?${params}`)
+      if (!res.ok) throw new Error()
+      const data = await res.json()
+      if (numero !== demande.current) return
+      const pages = Math.max(1, data.pagination.totalPages)
+      setIncidents(data.incidents)
+      setTotal(data.pagination.total)
+      setTotalPages(pages)
+      if (page > pages) router.replace(`${pathname}?page=${pages}`)
+    } catch {
+      if (numero === demande.current) toast.error("Impossible de charger les incidents")
     } finally {
-      setLoading(false)
+      if (numero === demande.current) setLoading(false)
     }
-  }, [apiClient])
+  }, [apiClient, page, recherche, pathname, router])
 
   useEffect(() => { fetchIncidents() }, [fetchIncidents])
-
-  const filtres = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    if (!q) return incidents
-    return incidents.filter((inc) =>
-      `${inc.prestataire.prenom} ${inc.prestataire.nom}`.toLowerCase().includes(q) ||
-      inc.type_incident.nom.toLowerCase().includes(q)
-    )
-  }, [incidents, search])
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6">
@@ -63,7 +86,7 @@ export default function IncidentsRegistre() {
           <div>
             <h1 className="text-lg font-bold text-gray-900 dark:text-white">Incidents déclarés</h1>
             <p className="text-xs text-gray-400 dark:text-gray-500">
-              {filtres.length} incident{filtres.length > 1 ? "s" : ""} {search && `(sur ${incidents.length})`}
+              {total} incident{total > 1 ? "s" : ""}
             </p>
           </div>
         </div>
@@ -92,16 +115,16 @@ export default function IncidentsRegistre() {
         <div className="flex justify-center py-16">
           <div className="w-7 h-7 border-4 border-amber-500/20 border-t-amber-500 rounded-full animate-spin" />
         </div>
-      ) : filtres.length === 0 ? (
+      ) : incidents.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 gap-2 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700">
           <AlertTriangle className="w-10 h-10 text-gray-200 dark:text-gray-600" />
           <p className="text-sm text-gray-400">
-            {search ? "Aucun incident ne correspond à cette recherche" : "Aucun incident déclaré pour le moment"}
+            {recherche ? "Aucun incident ne correspond à cette recherche" : "Aucun incident déclaré pour le moment"}
           </p>
         </div>
       ) : (
         <div className="space-y-3">
-          {filtres.map((inc) => (
+          {incidents.map((inc) => (
             <div key={inc.id_incident} className="bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4 flex items-start justify-between gap-4 flex-wrap">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap mb-1.5">
@@ -134,6 +157,7 @@ export default function IncidentsRegistre() {
               </button>
             </div>
           ))}
+          {totalPages > 1 && <Paginate pages={totalPages} currentPage={page} />}
         </div>
       )}
 

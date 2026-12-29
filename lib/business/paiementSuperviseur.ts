@@ -72,6 +72,17 @@ export function tarifJournalierEffectif(
   return tarifService ?? 0;
 }
 
+/**
+ * Total d'un paiement à la journée : jours × tarif, plus la prestation du superviseur qui participe aussi
+ * à la campagne (moins ses pénalités de matériel, jamais sous 0). Voir prestationGroupee.
+ */
+export function montantSuperviseur(
+  p: Pick<PaiementSuperviseur, 'nb_jours' | 'tarif_journalier'> & Partial<Pick<PaiementSuperviseur, 'montant_prestation' | 'sanction_montant'>>
+): number {
+  const prestation = Math.max(0, (p.montant_prestation ?? 0) - (p.sanction_montant ?? 0));
+  return Math.round((p.nb_jours * p.tarif_journalier + prestation) * 100) / 100;
+}
+
 const ajouterNote = (description: string | null, note: string) => (description ? `${description} — ${note}` : note);
 
 /** Note posée sur un paiement déjà réglé qui couvre plus de jours que ce qui a été fait. */
@@ -165,7 +176,7 @@ async function arreterPaiement(
     data: {
       date_fin: dateDuJour(dernierJour),
       nb_jours: nbJours,
-      montant_total: paiement.tarif_journalier * nbJours,
+      montant_total: montantSuperviseur({ ...paiement, nb_jours: nbJours }),
       description: `${motif} : payé jusqu'au ${fmt(dernierJour)}`,
     },
   });
@@ -367,7 +378,7 @@ export async function recalculerPaiementsSuperviseur(prisma: PrismaClient, idCam
         date_debut: dateDuJour(voulueDebut),
         date_fin: dateDuJour(voulueFin),
         nb_jours: nbJours,
-        montant_total: p.tarif_journalier * nbJours,
+        montant_total: montantSuperviseur({ ...p, nb_jours: nbJours }),
       },
     });
   }
@@ -375,7 +386,7 @@ export async function recalculerPaiementsSuperviseur(prisma: PrismaClient, idCam
 
 /**
  * Applique le tarif journalier actuel d'un service à ses paiements superviseur EN_ATTENTE :
- * tarif_journalier = tarif, montant_total = tarif × nb_jours (le nombre de jours ne change pas).
+ * tarif_journalier = tarif, montant_total recalculé (le nombre de jours et la prestation ne changent pas).
  * Cas d'usage : paiements générés quand le service n'avait pas encore de tarif (0 F), ou tarif revu.
  *
  * Jamais touchés : PAYE / PARTIEL (argent versé), ANNULE, et les paiements rattachés à une facture
@@ -394,7 +405,7 @@ export async function appliquerTarifAuxPaiementsEnAttente(
       superviseur: { tarif_journalier: null },
       ...JOURNALIER,
     },
-    select: { id_paiement_superviseur: true, nb_jours: true, tarif_journalier: true, montant_total: true, id_facture: true },
+    select: { id_paiement_superviseur: true, nb_jours: true, tarif_journalier: true, montant_total: true, montant_prestation: true, sanction_montant: true, id_facture: true },
   });
   return reporterTarif(db, enAttente.map((p) => ({ ...p, tarif })));
 }
@@ -412,7 +423,7 @@ export async function appliquerTarifUtilisateurAuxPaiementsEnAttente(
   const enAttente = await db.paiementSuperviseur.findMany({
     where: { statut: StatutPaiement.EN_ATTENTE, id_superviseur: idSuperviseur, ...JOURNALIER },
     select: {
-      id_paiement_superviseur: true, nb_jours: true, tarif_journalier: true, montant_total: true, id_facture: true,
+      id_paiement_superviseur: true, nb_jours: true, tarif_journalier: true, montant_total: true, montant_prestation: true, sanction_montant: true, id_facture: true,
       campagne: { select: { service: { select: { tarif_journalier_superviseur: true } } } },
     },
   });
@@ -425,11 +436,12 @@ export async function appliquerTarifUtilisateurAuxPaiementsEnAttente(
   );
 }
 
-/** Met chaque paiement à son tarif cible : tarif_journalier = tarif, montant_total = tarif × nb_jours. */
+/** Met chaque paiement à son tarif cible et recalcule son total (jours × tarif + prestation éventuelle). */
 async function reporterTarif(
   db: Pick<PrismaClient, 'paiementSuperviseur'> | Prisma.TransactionClient,
   enAttente: Array<{
     id_paiement_superviseur: string; nb_jours: number; tarif_journalier: number; montant_total: number;
+    montant_prestation?: number; sanction_montant?: number;
     id_facture: string | null; tarif: number;
   }>
 ): Promise<{ mis_a_jour: number; factures_ignores: number }> {
@@ -437,7 +449,7 @@ async function reporterTarif(
   let factures_ignores = 0;
   for (const p of enAttente) {
     const tarif = p.tarif;
-    const montant = tarif * p.nb_jours;
+    const montant = montantSuperviseur({ ...p, tarif_journalier: tarif });
     if (p.tarif_journalier === tarif && p.montant_total === montant) continue;
     if (p.id_facture) {
       factures_ignores++;
@@ -503,14 +515,14 @@ export async function actualiserCumulSuperviseur(
     },
     select: {
       id_paiement_superviseur: true, date_debut: true, date_fin: true, tarif_journalier: true,
-      nb_jours: true, montant_total: true, campagne: { select: { date_fin: true } },
+      nb_jours: true, montant_total: true, montant_prestation: true, sanction_montant: true, campagne: { select: { date_fin: true } },
     },
   });
 
   let modifies = 0;
   for (const p of paiements) {
     const nb = joursAcquis(p, p.campagne.date_fin, maintenant);
-    const montant = Math.round(nb * p.tarif_journalier * 100) / 100;
+    const montant = montantSuperviseur({ ...p, nb_jours: nb });
     if (nb === p.nb_jours && montant === p.montant_total) continue;
     // Conditionnel : un paiement réglé entre-temps n'est pas réécrit
     const { count } = await prisma.paiementSuperviseur.updateMany({
@@ -567,7 +579,7 @@ export async function chargerEtCalculerJoursAPayer(
       400
     );
   }
-  const montant = Math.round(nb * p.tarif_journalier * 100) / 100;
+  const montant = montantSuperviseur({ ...p, nb_jours: nb });
   if (montant <= 0) throw new AppError('Montant nul : rien à payer pour ce paiement', 400);
 
   return { paiement: p, jours: { jFinPrevue, jFinAcquis, nb, montant } };
@@ -624,7 +636,25 @@ export async function commiterPaiementSuperviseur(
         },
       });
     }
-    const paye = await tx.paiementSuperviseur.findUniqueOrThrow({ where: { id_paiement_superviseur: paiement.id_paiement_superviseur } });
+    let paye = await tx.paiementSuperviseur.findUniqueOrThrow({ where: { id_paiement_superviseur: paiement.id_paiement_superviseur } });
+    // Prestation ajoutée pendant le règlement : elle n'est pas dans le montant versé, elle passe sur la suite
+    if ((paye.montant_prestation ?? 0) > 0 && !paiement.montant_prestation) {
+      const { montant_prestation, sanction_montant } = paye;
+      paye = await tx.paiementSuperviseur.update({
+        where: { id_paiement_superviseur: paye.id_paiement_superviseur },
+        data: {
+          montant_prestation: 0,
+          sanction_montant: 0,
+          ...(suite ? {} : { description: ajouterNote(paye.description, `Prestation non comprise dans ce règlement, à payer à part : ${(montant_prestation - sanction_montant).toLocaleString('fr-FR')} F`) }),
+        },
+      });
+      if (suite) {
+        suite = await tx.paiementSuperviseur.update({
+          where: { id_paiement_superviseur: suite.id_paiement_superviseur },
+          data: { montant_prestation, sanction_montant, montant_total: montantSuperviseur({ ...suite, montant_prestation, sanction_montant }) },
+        });
+      }
+    }
     return { paye, suite };
   });
 }

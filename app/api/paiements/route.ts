@@ -12,6 +12,8 @@ import {
 import { handleApiError, AppError } from "@/lib/utils/errorHandler";
 import type { Prisma } from "@prisma/client";
 import { conditionsRecherchePaiement } from "@/lib/business/paiementRecherche";
+import { idsRegroupables } from "@/lib/business/cumulRoles";
+import { trouverPrestationGroupee } from "@/lib/business/prestationGroupee";
 import { TYPES_PAIEMENT_VERIFICATION, calculerPaiementFinal, totalPenalites } from "@/lib/business/verificationMateriel";
 
 // GET /api/paiements - Lister tous les paiements avec filtres
@@ -183,8 +185,11 @@ export async function GET(request: NextRequest) {
     const totalPaye = aggregateTransactions._sum.montant ?? 0;
     const totalReste = Math.max(0, totalAPayer - totalPaye);
 
+    // Superviseurs aussi prestataires dont la prestation peut encore rejoindre leur paiement de supervision
+    const regroupables = await idsRegroupables(prisma, paiements);
+
     return NextResponse.json({
-      paiements,
+      paiements: paiements.map((p) => ({ ...p, regroupable: regroupables.has(p.id_paiement) })),
       pagination: {
         page,
         limit,
@@ -239,6 +244,13 @@ export async function POST(request: NextRequest) {
     // 2. Installation, désinstallation et renouvellement : un seul par affectation (le type AUTRE
     // « tiers » est répétable). L'écran le filtre déjà ; on le garantit ici aussi.
     if (typePaiement !== "AUTRE") {
+      if ((TYPES_PAIEMENT_VERIFICATION as readonly string[]).includes(typePaiement)) {
+        const { incluse, porteur } = await trouverPrestationGroupee(prisma, id_campagne, id_prestataire);
+        if (incluse) throw new AppError("La prestation de cette personne est déjà dans son paiement de supervision", 409);
+        if (porteur) {
+          throw new AppError("Cette personne supervise aussi la campagne : sa prestation s'ajoute à son paiement de supervision quand son matériel est vérifié", 409);
+        }
+      }
       const existant = await prisma.paiementPrestataire.findFirst({
         where: { id_campagne, id_prestataire, type: typePaiement },
         select: { id_paiement: true },

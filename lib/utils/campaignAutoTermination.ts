@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { libererPrestataires } from '@/lib/business/uninstallation';
+import { notifierCampagnesTerminees } from '@/lib/business/notificationFinCampagne';
 
 /**
  * Interface pour le résultat de l'auto-clôture des campagnes
@@ -53,11 +54,16 @@ export async function autoTerminateCampaigns(
 
         // Transaction atomique : clôture + libération des prestataires
         let totalProvidersReleased = 0;
+        // Campagnes réellement passées en TERMINEE par cette exécution : si une autre exécution (minuterie,
+        // navigateur) vient de les clôturer, elles n'y sont pas et ne sont pas notifiées deux fois.
+        let idsClotures: string[] = [];
         await prisma.$transaction(async (tx: any) => {
-            await tx.campagne.updateMany({
-                where: { id_campagne: { in: expiredCampaignIds } },
-                data: { status: 'TERMINEE' }
+            const cloturees = await tx.campagne.updateManyAndReturn({
+                where: { id_campagne: { in: expiredCampaignIds }, status: { notIn: ['TERMINEE', 'ANNULEE'] } },
+                data: { status: 'TERMINEE' },
+                select: { id_campagne: true }
             });
+            idsClotures = cloturees.map((c: { id_campagne: string }) => c.id_campagne);
 
             // Marquer toutes les affectations actives/inactives comme INACTIF
             await tx.prestataireCampagne.updateMany({
@@ -83,6 +89,8 @@ export async function autoTerminateCampaigns(
                 totalProvidersReleased = result.count;
             }
         });
+
+        await notifierCampagnesTerminees(idsClotures);
 
         console.log(`[AUTO-TERMINATION] ${expiredCampaignIds.length} campagne(s) clôturée(s), ${totalProvidersReleased} prestataire(s) libéré(s)`);
 

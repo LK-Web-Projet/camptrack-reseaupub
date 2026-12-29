@@ -1,5 +1,6 @@
 "use client";
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages";
 import { useEffect, useState } from "react";
 import { useFormik } from "formik";
 import * as Yup from "yup";
@@ -41,10 +42,9 @@ export default function AddConfigurationPaiement({ isOpen, onClose, onSaved }: A
     const fetchServices = async () => {
       setLoadingServices(true);
       try {
-        const res = await apiClient("/api/services?limit=200");
-        if (!res.ok) throw new Error("Erreur de chargement des services");
-        const data = await res.json();
-        setServices(data.services || []);
+        const tous = await chargerToutesLesPages<any>(apiClient, "/api/services", "services");
+        if (!tous) throw new Error("Erreur de chargement des services");
+        setServices(tous);
       } catch {
         toast.error("Impossible de charger les services");
       } finally {

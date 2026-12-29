@@ -1,5 +1,6 @@
 "use client"
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages"
 import { useEffect, useState } from "react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
@@ -47,9 +48,8 @@ export default function UploadVideoModal({ isOpen, onClose, onUploaded }: Props)
 
   useEffect(() => {
     let annule = false
-    apiClient("/api/lieux?limit=500")
-      .then((r) => r.json())
-      .then((d) => { if (!annule) setTousLesLieux(d.lieux || []) })
+    chargerToutesLesPages<any>(apiClient, "/api/lieux", "lieux")
+      .then((tous) => { if (!annule && tous) setTousLesLieux(tous) })
       .catch(() => {})
     return () => { annule = true }
   }, [apiClient])

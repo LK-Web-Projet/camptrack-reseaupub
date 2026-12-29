@@ -129,6 +129,18 @@ export async function POST(
       if (!nom_fichier || !lien_canva_drive || !type_fichier) {
         throw new AppError("Nom, lien et type de fichier sont requis", 400);
       }
+      // Lien affiché tel quel dans la fiche campagne : seulement une vraie adresse web (Canva, Drive…),
+      // jamais javascript:, data: ou un texte quelconque.
+      let lienValide = false;
+      try {
+        lienValide = new URL(String(lien_canva_drive).trim()).protocol === "https:";
+      } catch {
+        lienValide = false;
+      }
+      if (!lienValide) {
+        throw new AppError("Le lien doit être une adresse web commençant par https://", 400);
+      }
+      lien_canva_drive = String(lien_canva_drive).trim();
     }
 
     // Vérifier que le type de fichier est valide

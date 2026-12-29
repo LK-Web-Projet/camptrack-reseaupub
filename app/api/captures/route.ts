@@ -43,12 +43,25 @@ export async function POST(request: NextRequest) {
     }
 
     const champs: Record<string, unknown> = {};
-    for (const cle of ["id_campagne", "type", "id_prestataire", "date_prise", "latitude", "longitude", "precision_gps", "commentaire"]) {
+    for (const cle of ["id_envoi", "id_campagne", "type", "id_prestataire", "date_prise", "latitude", "longitude", "precision_gps", "commentaire"]) {
       const valeur = formData.get(cle);
       if (typeof valeur === "string") champs[cle] = valeur;
     }
     const { error, value } = captureCreateSchema.validate(champs, { abortEarly: false });
     if (error) throw new AppError(error.details.map((d) => d.message).join(", "), 400);
+
+    // Photo déjà reçue, dont la réponse s'est perdue (réseau coupé) : on la confirme sans la recréer.
+    if (value.id_envoi) {
+      const recue = await prisma.photoCapturee.findUnique({
+        where: { id_capture: value.id_envoi },
+        select: { id_auteur: true, id_capture: true, url: true, type: true, statut: true, date_prise: true, created_at: true },
+      });
+      if (recue) {
+        const { id_auteur, ...capture } = recue;
+        if (id_auteur !== authCheck.user.id_user) throw new AppError("Identifiant de photo déjà utilisé", 403);
+        return NextResponse.json({ message: "Photo déjà reçue", capture });
+      }
+    }
 
     // Superviseur : seulement la campagne qu'il supervise actuellement
     const refus = await refusEcritureCampagne(authCheck.user, value.id_campagne);
@@ -93,6 +106,7 @@ export async function POST(request: NextRequest) {
     const latitude = nombreOuNull(value.latitude);
     const longitude = nombreOuNull(value.longitude);
     const donnees: Prisma.PhotoCaptureeUncheckedCreateInput = {
+      ...(value.id_envoi ? { id_capture: value.id_envoi } : {}),
       id_campagne: value.id_campagne,
       id_auteur: authCheck.user.id_user,
       type: value.type as TypeCapture,

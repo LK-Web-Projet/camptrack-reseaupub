@@ -8,9 +8,16 @@ const MAX_IMAGE_SIZE = 15 * 1024 * 1024
 // Seuls les hébergeurs d'images de l'app sont relayés (mêmes hôtes que images.remotePatterns
 // dans next.config.ts). Sans cette liste, la route était un proxy ouvert (SSRF) : n'importe qui
 // pouvait faire lire au serveur une URL interne (réseau Docker du VPS, services locaux...).
+// Cloudinary : seulement le compte de l'app (res.cloudinary.com/<compte>/...). Sans cette restriction,
+// la route (sans authentification) relayait les images de n'importe quel compte Cloudinary.
+// Variable absente : on accepte tout Cloudinary, comme avant, pour ne pas casser les PDF.
 function isHoteAutorise(url: URL): boolean {
   if (url.protocol !== 'https:') return false
-  return url.hostname === 'res.cloudinary.com' || url.hostname.endsWith('.public.blob.vercel-storage.com')
+  if (url.hostname === 'res.cloudinary.com') {
+    const compte = process.env.CLOUDINARY_CLOUD_NAME
+    return !compte || url.pathname.startsWith(`/${compte}/`)
+  }
+  return url.hostname.endsWith('.public.blob.vercel-storage.com')
 }
 
 /**

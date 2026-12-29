@@ -1,5 +1,6 @@
 "use client"
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages"
 import { useEffect, useMemo, useState } from "react"
 import { CalendarPlus, X } from "lucide-react"
 import { toast } from "react-toastify"
@@ -66,8 +67,8 @@ export default function PlanifierCampagneModal({
     setIdGestionnaire(AUCUN)
     ;(async () => {
       try {
-        const [lR, gR] = await Promise.all([apiClient("/api/lieux?limit=500"), apiClient("/api/campagnes/gestionnaires")])
-        if (lR.ok) setLieux((await lR.json()).lieux || [])
+        const [lR, gR] = await Promise.all([chargerToutesLesPages<any>(apiClient, "/api/lieux", "lieux"), apiClient("/api/campagnes/gestionnaires")])
+        if (lR) setLieux(lR)
         if (gR.ok) setGestionnaires((await gR.json()).gestionnaires || [])
       } catch {
         toast.error("Erreur lors du chargement des lieux et gestionnaires.")

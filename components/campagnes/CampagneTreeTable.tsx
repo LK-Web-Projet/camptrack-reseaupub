@@ -1,5 +1,6 @@
 "use client"
 
+import { chargerToutesLesPages } from "@/lib/utils/toutesLesPages";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { formaterDateHeureBenin } from "@/lib/utils/dateHeureBenin";
 import { ChevronDown, ChevronRight, ChevronLeft, Eye, Pencil, Trash2, Plus, Megaphone, Search, Clock, LayoutGrid, FileText } from "lucide-react";
@@ -120,10 +121,8 @@ export default function CampagneTreeTable() {
   useEffect(() => {
     (async () => {
       try {
-        const res = await apiClient(`/api/clients?limit=500`);
-        if (!res.ok) return;
-        const body = await res.json();
-        setClients(body.clients || []);
+        const tous = await chargerToutesLesPages<any>(apiClient, "/api/clients", "clients");
+        if (tous) setClients(tous);
       } catch (e) {
         console.error('failed loading clients', e);
       }
@@ -134,10 +133,9 @@ export default function CampagneTreeTable() {
   useEffect(() => {
     (async () => {
       try {
-        const res = await apiClient(`/api/services?limit=100`);
-        if (!res.ok) return;
-        const body = await res.json();
-        const sorted = [...(body.services || [])].sort(
+        const tous = await chargerToutesLesPages<any>(apiClient, "/api/services", "services");
+        if (!tous) return;
+        const sorted = [...tous].sort(
           (a, b) => (b._count?.campagnes || 0) - (a._count?.campagnes || 0)
         );
         setServices(sorted);

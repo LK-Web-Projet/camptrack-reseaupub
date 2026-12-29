@@ -40,3 +40,36 @@ describe("date de fin = début de l'affectation + durée de la campagne", () => 
     expect(jours(clic, fin)).toBe(5);
   });
 });
+
+describe("durée de la campagne comptée en jours du Bénin (indépendant du fuseau du serveur)", () => {
+  const jours = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime()) / 86_400_000);
+  const depart = new Date("2026-12-01T09:00:00+01:00");
+
+  it("campagne à l'heure près sur une même journée → 1 jour", () => {
+    const fin = new Date(computeAssignmentEndDate("2026-11-24T08:00:00+01:00", "2026-11-24T17:00:00+01:00", depart)!);
+    expect(jours(depart, fin)).toBe(1);
+  });
+
+  it("fin pile à minuit (heure du Bénin) → le jour qui commence ne compte pas", () => {
+    // 24/11 08:00 → 01/12 00:00 : du 24 au 30/11 = 7 jours
+    const fin = new Date(computeAssignmentEndDate("2026-11-24T08:00:00+01:00", "2026-12-01T00:00:00+01:00", depart)!);
+    expect(jours(depart, fin)).toBe(7);
+  });
+
+  it("fin à 00:30 (heure du Bénin, 23:30 UTC la veille) → ce jour compte", () => {
+    // 24/11 08:00 → 01/12 00:30 : du 24/11 au 01/12 = 8 jours (en UTC on n'en comptait que 7)
+    const fin = new Date(computeAssignmentEndDate("2026-11-24T08:00:00+01:00", "2026-12-01T00:30:00+01:00", depart)!);
+    expect(jours(depart, fin)).toBe(8);
+  });
+
+  it("début à 00:30 (heure du Bénin, 23:30 UTC la veille) → compte à partir de ce jour", () => {
+    // 24/11 00:30 → 26/11 17:00 : 3 jours (en UTC, le début tombait le 23/11 : 4 jours)
+    const fin = new Date(computeAssignmentEndDate("2026-11-24T00:30:00+01:00", "2026-11-26T17:00:00+01:00", depart)!);
+    expect(jours(depart, fin)).toBe(3);
+  });
+
+  it("fin avant le début → date de fin de la campagne, comme avant", () => {
+    expect(computeAssignmentEndDate("2026-11-26T08:00:00+01:00", "2026-11-24T08:00:00+01:00", depart))
+      .toBe(new Date("2026-11-24T08:00:00+01:00").toISOString());
+  });
+});

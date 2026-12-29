@@ -6,6 +6,7 @@ import * as Yup from "yup"
 import { X, Pencil } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
+import PrestataireLieField, { type PrestataireLie } from "@/components/user/PrestataireLieField"
 
 interface User {
   id_user: string
@@ -18,6 +19,7 @@ interface User {
   created_at: string
   est_agent_ia?: boolean
   tarif_journalier?: number | null
+  fiche_prestataire?: PrestataireLie | null
 }
 
 interface EditUserModalProps {
@@ -55,6 +57,9 @@ const tarifSaisi = (v: string | number | null | undefined) => {
 export default function EditUserModal({ isOpen, onClose, onUpdateUser, user }: EditUserModalProps) {
   const { apiClient } = useAuth()
   const [availableRoles, setAvailableRoles] = useState<{ id_role?: string; code: string; nom: string; profil?: string }[]>(DEFAULT_ROLE_OPTIONS)
+
+  const [prestataireLie, setPrestataireLie] = useState<PrestataireLie | null>(null)
+  useEffect(() => { setPrestataireLie(user?.fiche_prestataire ?? null) }, [user, isOpen])
 
   useEffect(() => {
     if (!isOpen) return;
@@ -96,6 +101,10 @@ export default function EditUserModal({ isOpen, onClose, onUpdateUser, user }: E
           role_id: selectedRole?.id_role,
           // Seulement pour un superviseur ; vide = tarif du service
           tarif_journalier: estRoleSuperviseur(selectedRole) ? tarifSaisi(values.tarif_journalier) : null,
+          // Envoyé seulement s'il change
+          ...((prestataireLie?.id_prestataire ?? null) !== (user.fiche_prestataire?.id_prestataire ?? null) && {
+            id_prestataire: prestataireLie?.id_prestataire ?? null,
+          }),
         };
 
         const res = await apiClient(`/api/users/${user.id_user}`, {
@@ -110,6 +119,7 @@ export default function EditUserModal({ isOpen, onClose, onUpdateUser, user }: E
         const updated = await res.json()
         onUpdateUser(updated.user || updated)
         toast.success("Utilisateur modifié avec succès")
+        for (const avertissement of (updated.avertissements ?? []) as string[]) toast.warning(avertissement, { autoClose: 10000 })
         // Tarif journalier changé : paiements en attente recalculés (les facturés sont laissés de côté)
         const ps = updated.paiementsSuperviseur
         if (ps && (ps.mis_a_jour > 0 || ps.factures_ignores > 0)) {
@@ -190,6 +200,10 @@ export default function EditUserModal({ isOpen, onClose, onUpdateUser, user }: E
                 <p className="text-xs text-gray-400 mt-1">Laisser vide pour appliquer le tarif journalier superviseur du service de chaque campagne. Un changement s&apos;applique aussi à ses paiements en attente.</p>
                 {formik.touched.tarif_journalier && formik.errors.tarif_journalier && <p className="text-red-500 text-xs mt-1">{formik.errors.tarif_journalier}</p>}
               </div>
+            )}
+
+            {estRoleSuperviseur(availableRoles.find((r) => r.code === formik.values.type_user)) && (
+              <PrestataireLieField value={prestataireLie} onChange={setPrestataireLie} inputCls={inputCls} labelCls={labelCls} />
             )}
 
             <label className="flex items-start gap-3 p-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-900/10 cursor-pointer">

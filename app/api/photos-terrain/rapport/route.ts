@@ -4,30 +4,11 @@ import { requireRoles } from '@/lib/middleware/authMiddleware'
 import { handleApiError } from '@/lib/utils/errorHandler'
 import { ROLES } from '@/lib/permissions'
 import { photoTerrainRapportSchema } from '@/lib/validation/photoTerrainSchemas'
-import { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, addMonths, addDays, subDays, differenceInCalendarMonths } from 'date-fns'
 import { estRestreintASesCampagnes, filtreCampagnesVisibles } from "@/lib/rbac/perimetreCampagnes"
+// Périodes (jour, semaine, mois, durée) à l'heure du Bénin, indépendantes du fuseau du serveur
+import { versJour, ajouterJours, periode, getDateRange } from '@/lib/utils/periodesBenin'
 
 export const dynamic = 'force-dynamic'
-
-// Fenêtre "mensuelle" alignée sur le jour de départ de `anchor` (ex. la date de début d'une
-// campagne démarrée le 24 juillet -> périodes 24/07→24/08, 24/08→24/09, ...) plutôt que sur le
-// mois calendaire, pour que le rapport suive le rythme réel de la campagne et non le calendrier.
-function getAnchoredMonthRange(dateRef: Date, anchor: Date) {
-  const diff = differenceInCalendarMonths(dateRef, anchor)
-  let debut = addMonths(anchor, diff)
-  if (debut > dateRef) debut = addMonths(anchor, diff - 1)
-  const finExclusive = addMonths(debut, 1)
-  return { debut: startOfDay(debut), fin: endOfDay(subDays(finExclusive, 1)) }
-}
-
-function getDateRange(type: string, dateRef: Date, anchor?: Date) {
-  switch (type) {
-    case 'journalier':   return { debut: startOfDay(dateRef),   fin: endOfDay(dateRef) }
-    case 'hebdomadaire': return { debut: startOfWeek(dateRef, { weekStartsOn: 1 }), fin: endOfWeek(dateRef, { weekStartsOn: 1 }) }
-    case 'mensuel':      return anchor ? getAnchoredMonthRange(dateRef, anchor) : { debut: startOfMonth(dateRef), fin: endOfMonth(dateRef) }
-    default:             return { debut: startOfDay(dateRef),   fin: endOfDay(dateRef) }
-  }
-}
 
 export async function GET(req: Request) {
   try {
@@ -76,16 +57,16 @@ export async function GET(req: Request) {
       debut = campagne!.date_debut
       fin = campagne!.date_fin
     } else if (type === 'personnalise') {
-      debut = startOfDay(new Date(date_debut))
-      fin = endOfDay(new Date(date_fin))
+      ;({ debut, fin } = periode(versJour(date_debut), versJour(date_fin)))
       if (fin < debut) return NextResponse.json({ message: 'La date de fin doit être postérieure à la date de début' }, { status: 400 })
     } else if (type === 'duree') {
-      debut = startOfDay(new Date(date_debut))
-      fin = endOfDay(subDays(addDays(debut, duree_jours), 1))
+      // N jours à partir du jour de début inclus
+      const premier = versJour(date_debut)
+      ;({ debut, fin } = periode(premier, ajouterJours(premier, duree_jours - 1)))
     } else {
       // journalier / hebdomadaire / mensuel : si une campagne est sélectionnée, sa date de
       // début sert d'ancre pour aligner le "mois" (voir getAnchoredMonthRange).
-      ;({ debut, fin } = getDateRange(type, new Date(date_reference), campagne?.date_debut))
+      ;({ debut, fin } = getDateRange(type, date_reference, campagne?.date_debut))
     }
 
     const where: Record<string, unknown> = type === 'campagne' ? {} : { date_prise: { gte: debut, lte: fin } }

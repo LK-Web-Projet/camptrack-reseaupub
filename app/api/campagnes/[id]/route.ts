@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { reconcilierSansBloquer } from "@/lib/business/cumulRoles";
+import { resumerPaiementGroupe } from "@/lib/business/prestationGroupee";
 import { getUserPermissionContext } from "@/lib/rbac/service";
 import { changerSuperviseurCampagne } from "@/lib/business/changementSuperviseur";
 import { recalculerPaiementsSuperviseur, actualiserCumulSuperviseur } from "@/lib/business/paiementSuperviseur";
@@ -11,6 +13,7 @@ import { getProforma } from "@/lib/integrations/proformaClient";
 import { genererNumeroRenouvellement } from "@/lib/business/numeroCampagne";
 import { syncEquitrackEquipementStatus } from "@/lib/business/equitrackSync";
 import { appliquerAnnulationCampagne } from "@/lib/business/annulationCampagne";
+import { notifierCampagnesTerminees } from "@/lib/business/notificationFinCampagne";
 
 // GET /api/campagnes/[id] - Récupérer une campagne spécifique
 export async function GET(
@@ -105,6 +108,7 @@ export async function GET(
             prestataire: {
               select: {
                 id_prestataire: true,
+                id_utilisateur: true,
                 nom: true,
                 prenom: true,
                 contact: true,
@@ -216,8 +220,27 @@ export async function GET(
       ? await syncEquitrackEquipementStatus(allEquipements)
       : allEquipements;
     const syncedById = new Map(syncedEquipements.map((eq) => [eq.id_equipement, eq]));
+    // Superviseurs qui participent aussi : leur prestation est dans leur paiement de supervision
+    const idsRelies = campagne.affectations.flatMap((a) => a.prestataire.id_utilisateur ?? []);
+    // Jours terminés à jour, comme dans l'onglet Superviseurs ; un échec n'empêche pas d'ouvrir la campagne
+    if (idsRelies.length > 0) {
+      await actualiserCumulSuperviseur(prisma, { idCampagne: campagne.id_campagne }).catch((e: unknown) =>
+        console.error("[CAMPAGNE] Échec de la mise à jour des jours de supervision", e)
+      );
+    }
+    const supervisions = idsRelies.length > 0
+      ? await prisma.paiementSuperviseur.findMany({
+          where: { id_campagne: campagne.id_campagne, id_superviseur: { in: idsRelies }, type: "JOURNALIER", statut: { not: "ANNULE" } },
+          select: {
+            id_superviseur: true, nb_jours: true, tarif_journalier: true, montant_prestation: true, sanction_montant: true,
+            montant_total: true, statut: true, date_paiement: true,
+          },
+        })
+      : [];
+
     const affectations = campagne.affectations.map((a) => ({
       ...a,
+      prestation_groupee: resumerPaiementGroupe(supervisions.filter((s) => s.id_superviseur === a.prestataire.id_utilisateur)),
       equipements: a.equipements.map((eq) => syncedById.get(eq.id_equipement) ?? eq),
     }));
 
@@ -412,6 +435,11 @@ export async function PUT(
       }
     });
 
+    // Clôture depuis « Modifier » : même notification que la clôture automatique et PUT /status
+    if (donnees.status === "TERMINEE" && existingCampagne.status !== "TERMINEE") {
+      await notifierCampagnesTerminees([campagneId]);
+    }
+
     // Dates changées ou campagne annulée : les paiements superviseur suivent (période, montants,
     // annulation). Un autre changement de statut (ex. → TERMINEE) ne recalcule rien, comme
     // PATCH /status : sinon une ancienne campagne enregistrée à 00:00 perdrait un jour en attente sans
@@ -425,6 +453,8 @@ export async function PUT(
       // Montant au niveau des jours acquis (la période prévue reste sur le paiement)
       await actualiserCumulSuperviseur(prisma, { idCampagne: campagneId });
     }
+    // Service changé : la prestation d'un superviseur qui participe est regroupée ou séparée
+    await reconcilierSansBloquer(prisma, campagneId);
 
     return NextResponse.json({
       message: "Campagne modifiée avec succès",
@@ -443,7 +473,9 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const authCheck = await requireCampagneLecture(request, id, ROLES.campagnes.suppression);
+    // Écriture (et non lecture) : un superviseur restreint ne supprime que les campagnes qu'il
+    // supervise actuellement, pas celles qu'il a supervisées par le passé.
+    const authCheck = await requireCampagneEcriture(request, id, ROLES.campagnes.suppression);
     if (!authCheck.ok) return authCheck.response;
 
     const campagneId = id;
@@ -474,6 +506,55 @@ export async function DELETE(
     if (relatedData && (relatedData._count.affectations > 0 || relatedData._count.fichiers > 0 || relatedData._count.rapports_journaliers > 0)) {
       throw new AppError(
         "Impossible de supprimer cette campagne car elle a des prestataires affectés, des fichiers ou des rapports journaliers associés",
+        400
+      );
+    }
+
+    // Paiements superviseur : supprimés en cascade avec la campagne (schema.prisma). On refuse s'il
+    // y en a un déjà réglé (même en partie), enregistré dans la caisse Proforma ou rattaché à une
+    // facture : sa trace disparaîtrait de CampTrack alors que l'argent est sorti. Un paiement encore
+    // en attente et jamais réglé (créé automatiquement avec la campagne) part avec elle.
+    const paiementsSuperviseurRegles = await prisma.paiementSuperviseur.count({
+      where: {
+        id_campagne: campagneId,
+        OR: [
+          { statut: { in: ["PAYE", "PARTIEL"] } },
+          { cash_journal_entry_id: { not: null } },
+          { id_facture: { not: null } },
+        ],
+      },
+    });
+    if (paiementsSuperviseurRegles > 0) {
+      throw new AppError(
+        "Impossible de supprimer cette campagne car un paiement superviseur a déjà été réglé ou facturé. Annulez la campagne à la place.",
+        400
+      );
+    }
+
+    // Liens sans suppression en cascade : la base refuserait la suppression (erreur 500 « Erreur
+    // interne »). On donne la raison exacte à la place.
+    const liens = await prisma.campagne.findUnique({
+      where: { id_campagne: campagneId },
+      select: {
+        _count: {
+          select: {
+            renouvellements: true,
+            photos_terrain: true,
+            dommages: true,
+            lots_paiement: true,
+          },
+        },
+      },
+    });
+    const motifsBlocage = [
+      liens && liens._count.renouvellements > 0 && "des renouvellements",
+      liens && liens._count.photos_terrain > 0 && "des photos terrain",
+      liens && liens._count.dommages > 0 && "des constats de matériel",
+      liens && liens._count.lots_paiement > 0 && "des paiements groupés",
+    ].filter(Boolean);
+    if (motifsBlocage.length > 0) {
+      throw new AppError(
+        `Impossible de supprimer cette campagne car elle a ${motifsBlocage.join(", ")} associés`,
         400
       );
     }

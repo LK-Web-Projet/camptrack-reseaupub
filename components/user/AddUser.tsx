@@ -6,6 +6,7 @@ import * as Yup from "yup"
 import { X, UserPlus, Eye, EyeOff } from "lucide-react"
 import { useAuth } from "@/app/context/AuthContext"
 import { toast } from "react-toastify"
+import PrestataireLieField, { type PrestataireLie } from "@/components/user/PrestataireLieField"
 
 interface AddUserModalProps {
   isOpen: boolean; onClose: () => void; onAddUser: (user: any) => void
@@ -44,6 +45,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
   const { apiClient } = useAuth()
   const [availableRoles, setAvailableRoles] = useState<{ id_role?: string; code: string; nom: string; profil?: string }[]>(DEFAULT_ROLE_OPTIONS)
   const [showPwd, setShowPwd] = useState(false)
+  const [prestataireLie, setPrestataireLie] = useState<PrestataireLie | null>(null)
 
   useEffect(() => {
     if (!isOpen) return;
@@ -76,6 +78,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
           role_id: selectedRole?.id_role,
           // Seulement pour un superviseur ; vide = tarif du service
           tarif_journalier: estRoleSuperviseur(selectedRole) ? tarifSaisi(values.tarif_journalier) : null,
+          id_prestataire: estRoleSuperviseur(selectedRole) ? prestataireLie?.id_prestataire ?? null : null,
         };
 
         const res = await apiClient("/api/users", {
@@ -93,7 +96,7 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
   })
 
   // Le mot de passe repart masqué à chaque ouverture (la fenêtre reste montée une fois fermée).
-  const fermer = () => { setShowPwd(false); onClose() }
+  const fermer = () => { setShowPwd(false); setPrestataireLie(null); onClose() }
 
   if (!isOpen) return null
 
@@ -171,6 +174,10 @@ export default function AddUserModal({ isOpen, onClose, onAddUser }: AddUserModa
                 <p className="text-xs text-gray-400 mt-1">Laisser vide pour appliquer le tarif journalier superviseur du service de chaque campagne.</p>
                 {formik.touched.tarif_journalier && formik.errors.tarif_journalier && <p className="text-red-500 text-xs mt-1">{formik.errors.tarif_journalier}</p>}
               </div>
+            )}
+
+            {estRoleSuperviseur(availableRoles.find((r) => r.code === formik.values.type_user)) && (
+              <PrestataireLieField value={prestataireLie} onChange={setPrestataireLie} inputCls={inputCls} labelCls={labelCls} />
             )}
 
             <label className="flex items-start gap-3 p-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-900/10 cursor-pointer">
