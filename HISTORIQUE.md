@@ -5,6 +5,98 @@ leur résolution. Classé du plus récent au plus ancien. Chaque entrée doit ga
 pas seulement du quoi (le code/git donne déjà le quoi).
 
 ---
+## 2026-12-30 — File d'attente hors ligne, et premier écran branché : les appels
+
+**Pourquoi :** sans réseau, une saisie échouait et il fallait tout retaper. Cette file est la base commune des
+prochaines saisies hors ligne (rapport journalier, incidents, dysfonctionnements).
+
+- `lib/business/fileAttente.ts` : saisie gardée sur l'appareil (IndexedDB) si le serveur est injoignable ou trop lent
+  (15 s), puis envoyée dans l'ordre. Une saisie refusée est conservée avec le motif du refus.
+- `components/common/SynchroFile.tsx` : envoi au retour du réseau, puis toutes les 30 s, sur n'importe quel écran.
+- Bandeau : nombre de saisies en attente ou refusées ; le bouton « Saisies » permet de réessayer ou de supprimer.
+- Pas de doublon : l'identifiant créé sur l'appareil (`id_envoi`) devient `id_appel`. `POST /api/appels` confirme un
+  appel déjà reçu au lieu de le recréer. Aucune migration.
+- Une saisie n'est envoyée que par le compte qui l'a faite, vérifié avec `/api/auth/me` avant chaque envoi.
+- Nouvel appel : la liste des prestataires (nom et prénom) est gardée pour pouvoir choisir sans réseau.
+
+**Pour brancher un autre écran :** ajouter sa route à `ROUTES_DIFFERABLES`, faire reconnaître `id_envoi` par la route,
+puis appeler `envoyerOuGarder`. Jamais pour les paiements, lots, affectations, désinstallations, annulations et rôles.
+
+**Limites :** l'application doit être ouverte pour que les saisies partent. Le formulaire d'appel doit avoir été ouvert
+une fois avec du réseau. Modifier ou supprimer un appel demande toujours le réseau.
+
+## 2026-12-30 — Bandeau « Hors ligne » et photos en attente
+
+**Pourquoi :** l'application s'ouvre maintenant sans réseau, mais rien ne disait que les listes pouvaient être
+incomplètes, ni que des photos attendaient encore leur envoi.
+
+- `components/common/BandeauHorsLigne.tsx`, en haut de chaque écran : « Hors ligne » (pas de réseau) ou « Serveur
+  injoignable » (réseau présent, dernier appel sans réponse).
+- Nombre de photos de Capture gardées sur l'appareil, affiché aussi avec du réseau : elles ne partent que si l'écran
+  Capture est ouvert, d'où le lien « Envoyer ».
+
+**Limite :** les vérifications du matériel à terminer ne sont pas comptées, elles ne partent jamais seules.
+
+## 2026-12-30 — Ouvrir l'application sans connexion (service worker)
+
+**Pourquoi :** sans réseau, l'application ne s'ouvrait pas du tout. Les photos gardées par Capture ne servaient que si
+l'écran était déjà ouvert. Première étape du mode hors ligne.
+
+- `public/sw.js` : garde les écrans visités, l'accueil et leur code. Rien de `/api` n'y passe (ni données, ni envois).
+  Une page jamais ouverte affiche `public/hors-ligne.html`. Réseau trop lent (4 s) ou serveur en panne : page gardée.
+- `components/providers/ServiceWorker.tsx` : l'installe, en production seulement (en dev, il est retiré).
+- `lib/auth/profilHorsLigne.ts` : dernier profil confirmé par le serveur, valable 7 jours comme la session. Il ouvre
+  les écrans, pas les données : le serveur contrôle toujours chaque appel.
+- Déconnexion faite sans réseau : mémorisée, puis envoyée au serveur avant toute réouverture de session.
+
+**Limites :** il faut avoir ouvert l'application une fois avec du réseau après la mise à jour. Les fiches (campagne,
+prestataire…) ne s'ouvrent pas hors ligne, et les listes restent vides, sauf dans Capture.
+
+**Pour le désactiver :** remplacer `public/sw.js` par un script qui appelle `self.registration.unregister()`. Supprimer
+le fichier ne suffit pas.
+
+## 2026-12-30 — Connexion et session pendant une coupure de réseau
+
+**Pourquoi :** une coupure pendant le renouvellement de session (toutes les 15 min) déconnectait l'utilisateur, et la
+page de connexion sans réseau affichait « Email ou mot de passe incorrect ».
+
+- `AuthContext.tsx` : seul un refus du serveur (400, 401, 403) ferme la session. Coupure ou panne : l'action échoue
+  avec un message, l'utilisateur reste connecté et garde ses droits.
+- `ProtectedRoute.tsx` : page rechargée alors que le serveur est injoignable, écran « Connexion impossible » avec
+  « Réessayer » et nouvel essai toutes les 5 s, au lieu d'un renvoi à la connexion.
+- Connexion : « Pas de connexion internet » ou « Le serveur ne répond pas ».
+
+**Limite :** si la coupure tombe pile entre le renouvellement et sa réponse et dure plus de 30 s, le serveur croit à
+un vol de jeton et ferme la session (protection de `/api/auth/refresh`, non modifiée).
+
+## 2026-12-30 — EquiTrack : délai maximum sur les appels
+
+**Pourquoi :** sans délai, un EquiTrack qui ne répond pas bloquait l'ouverture des campagnes ayant du matériel en prêt.
+
+- Statut d'un prêt : 5 s, puis la campagne s'ouvre avec le dernier statut connu.
+- Liste des équipements et création d'un prêt : 15 s, puis un message. Pour la création, il demande de vérifier dans
+  EquiTrack avant de réessayer : le prêt a pu y être enregistré sans que la réponse arrive.
+
+**Limite :** tant qu'EquiTrack est en panne, chaque ouverture d'une campagne concernée attend ces 5 s.
+
+## 2026-12-30 — Pages détail allégées : PDF, Excel et ZIP chargés au clic
+
+**Pourquoi :** ouvrir une campagne, un prestataire ou un service téléchargeait environ 5 Mo de JavaScript, surtout
+les images de couverture des PDF, même sans rien exporter. Très lent sur un téléphone.
+
+| Page (compressé) | Avant | Après |
+|---|---|---|
+| Détail campagne | 5 262 Ko | 228 Ko |
+| Détail prestataire | 5 048 Ko | 144 Ko |
+| Détail service | 4 542 Ko | 117 Ko |
+| Liste des campagnes | 643 Ko | 167 Ko |
+
+- Boutons d'export : le code PDF, Excel ou ZIP est chargé au clic. Le contenu des fichiers ne change pas.
+- `lib/service-cover.ts` : couverture par défaut affichée à l'écran depuis `public/images/covers/`, réduite par Next.js.
+  `pdf-service-map.ts` est réservé aux PDF : l'importer dans un écran ramènerait les 4 Mo.
+
+**Limite :** le premier export d'une visite attend le chargement de ce code, et demande du réseau.
+
 ## 2026-12-29 — Capture : retirer une photo terrain ratée avant « Terminer »
 
 **Pourquoi :** une photo floue partait au bureau avec la série, qui devait la retirer à la main.

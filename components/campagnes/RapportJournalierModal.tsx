@@ -6,8 +6,6 @@ import { X, Calendar, FileText, Download, Loader2, Layers, AlertTriangle } from 
 import { useAuth } from "@/app/context/AuthContext";
 import { jourBenin } from "@/lib/utils/dateHeureBenin";
 import { toast } from "react-toastify";
-import { pdf } from "@react-pdf/renderer";
-import RapportJournalierCampagnesPDF from "@/components/reports/RapportJournalierCampagnesPDF";
 import type { RapportJournalierData, StatutDecompte } from "@/app/api/rapports/journalier-campagnes/route";
 import { montantEnLettres } from "@/lib/utils/montantEnLettres";
 
@@ -96,6 +94,11 @@ export default function RapportJournalierModal({
     if (!previewData) return;
     setIsDownloading(true);
     try {
+      // Chargé au clic : inutile tant qu'on ne télécharge pas
+      const [{ pdf }, { default: RapportJournalierCampagnesPDF }] = await Promise.all([
+        import("@react-pdf/renderer"),
+        import("@/components/reports/RapportJournalierCampagnesPDF"),
+      ]);
       const blob = await pdf(
         <RapportJournalierCampagnesPDF data={previewData} responsable={responsable} />
       ).toBlob();

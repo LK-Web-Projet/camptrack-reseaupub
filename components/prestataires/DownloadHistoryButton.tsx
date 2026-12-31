@@ -1,10 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { pdf } from "@react-pdf/renderer";
 import { FileDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import ProviderHistoryReport from "@/components/prestataires/ProviderHistoryReport";
 import ReportCustomizationModal, { type ReportCustomization } from "@/components/reports/ReportCustomizationModal";
 import { prechargerImagesPrestataireHistorique } from "@/lib/pdf-image-loader";
 import { toast } from "react-toastify";
@@ -47,7 +45,12 @@ export default function DownloadHistoryButton({
       // 2. Convertir toutes les images distantes en Base64 via le proxy pour éviter CORS / images vides
       const prestataireAvecImages = await prechargerImagesPrestataireHistorique(prestataire);
 
-      // 3. Générer le PDF en mémoire (Blob) côté client avec React-PDF
+      // 3. Générer le PDF en mémoire (Blob) côté client avec React-PDF.
+      // Chargé ici et non en tête de fichier : plusieurs Mo, inutiles tant qu'on ne télécharge pas
+      const [{ pdf }, { default: ProviderHistoryReport }] = await Promise.all([
+        import("@react-pdf/renderer"),
+        import("@/components/prestataires/ProviderHistoryReport"),
+      ]);
       const blob = await pdf(
         <ProviderHistoryReport
           data={prestataireAvecImages}

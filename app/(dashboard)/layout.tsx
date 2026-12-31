@@ -3,7 +3,9 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 import { useState } from "react";
 import { AppSidebar } from "@/components/app-sidebar";
 import DashboardHeader from "@/components/ui/DashboardHeader";
+import BandeauHorsLigne from "@/components/common/BandeauHorsLigne";
 import BarreNavigationMobile from "@/components/common/BarreNavigationMobile";
+import SynchroFile from "@/components/common/SynchroFile";
 import { SidebarProvider } from "@/components/ui/sidebar";
 
 import { useAutoRelease } from "@/hooks/useAutoRelease";
@@ -27,6 +29,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <div className="flex-1 min-w-0 flex flex-col w-full">
             <div className="w-full">
               <DashboardHeader onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)} />
+              <BandeauHorsLigne />
+              <SynchroFile />
             </div>
 
             <main className="flex-1 w-full min-w-0 overflow-y-auto bg-transparent">

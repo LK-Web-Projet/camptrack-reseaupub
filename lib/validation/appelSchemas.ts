@@ -1,6 +1,10 @@
 import Joi from 'joi'
 
 export const appelCreateSchema = Joi.object({
+    // Identifiant créé sur l'appareil : un appel renvoyé après une coupure n'est pas créé deux fois
+    id_envoi: Joi.string().pattern(/^[A-Za-z0-9-]{12,64}$/).optional().messages({
+        'string.pattern.base': 'Identifiant d\'envoi invalide',
+    }),
     id_prestataire: Joi.string().required().messages({
         'any.required': 'Le prestataire est requis',
         'string.empty': 'Le prestataire est requis',

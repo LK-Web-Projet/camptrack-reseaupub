@@ -50,10 +50,18 @@ export function operation<T>(
   });
 }
 
+/** Émis sur `window` quand une photo est gardée ou envoyée : le bandeau « Hors ligne » les compte. */
+export const EVENEMENT_ENVOIS = "camptrack:envois";
+
+function signaler() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENEMENT_ENVOIS));
+}
+
 /** @returns false si le téléphone refuse (navigation privée, mémoire pleine) : l'envoi continue sans filet. */
 export async function garderEnvoi(envoi: EnvoiGarde): Promise<boolean> {
   try {
     await operation("readwrite", (t) => t.put(envoi));
+    signaler();
     return true;
   } catch {
     return false;
@@ -63,6 +71,7 @@ export async function garderEnvoi(envoi: EnvoiGarde): Promise<boolean> {
 export async function oublierEnvoi(id: string): Promise<void> {
   try {
     await operation("readwrite", (t) => t.delete(id));
+    signaler();
   } catch {
     // Au pire la photo est renvoyée : le serveur reconnaît son identifiant
   }

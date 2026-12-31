@@ -15,6 +15,21 @@ function baseUrl() {
   return url.replace(/\/+$/, ""); // tolère une URL de prod copiée avec un "/" final
 }
 
+// Statut d'un prêt : lu à chaque ouverture d'une campagne, qui ne doit pas attendre un EquiTrack en panne.
+const DELAI_STATUT_MS = 5_000;
+// Actions demandées par l'utilisateur : on laisse plus de temps à un EquiTrack lent.
+const DELAI_ACTION_MS = 15_000;
+
+/** Traduit le dépassement du délai (réponse ou lecture de son contenu) en message affichable. */
+async function siDelaiDepasse<T>(message: string, action: () => Promise<T>): Promise<T> {
+  try {
+    return await action();
+  } catch (e) {
+    if ((e as { name?: string } | null)?.name === "TimeoutError") throw new AppError(message, 504);
+    throw e;
+  }
+}
+
 export interface EquitrackEquipment {
   id: string;
   category_id: string;
@@ -29,15 +44,18 @@ export interface EquitrackEquipment {
 }
 
 export async function listAvailableEquipment(serviceId: string): Promise<EquitrackEquipment[]> {
-  const res = await fetch(`${baseUrl()}/api/integration/equipment?service_id=${encodeURIComponent(serviceId)}&status=available`, {
-    headers: baseHeaders(),
-    cache: "no-store",
+  return siDelaiDepasse("EquiTrack met trop de temps à répondre. Réessayez dans quelques instants.", async () => {
+    const res = await fetch(`${baseUrl()}/api/integration/equipment?service_id=${encodeURIComponent(serviceId)}&status=available`, {
+      headers: baseHeaders(),
+      cache: "no-store",
+      signal: AbortSignal.timeout(DELAI_ACTION_MS),
+    });
+    if (!res.ok) {
+      throw new AppError("Impossible de récupérer les équipements EquiTrack (app indisponible ou clé invalide)", 502);
+    }
+    const body = await res.json();
+    return body.data ?? [];
   });
-  if (!res.ok) {
-    throw new AppError("Impossible de récupérer les équipements EquiTrack (app indisponible ou clé invalide)", 502);
-  }
-  const body = await res.json();
-  return body.data ?? [];
 }
 
 export interface CreateEquitrackLoanPayload {
@@ -66,23 +84,29 @@ export interface EquitrackLoan {
 }
 
 export async function createEquitrackLoan(payload: CreateEquitrackLoanPayload): Promise<EquitrackLoan> {
-  const res = await fetch(`${baseUrl()}/api/integration/loans`, {
-    method: "POST",
-    headers: baseHeaders(),
-    cache: "no-store",
-    body: JSON.stringify(payload),
+  // Délai dépassé ne veut pas dire refusé : EquiTrack a pu enregistrer le prêt sans que la réponse arrive
+  const message =
+    "EquiTrack n'a pas répondu à temps. Le prêt a peut-être été enregistré : vérifiez dans EquiTrack avant de réessayer.";
+  return siDelaiDepasse(message, async () => {
+    const res = await fetch(`${baseUrl()}/api/integration/loans`, {
+      method: "POST",
+      headers: baseHeaders(),
+      cache: "no-store",
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(DELAI_ACTION_MS),
+    });
+    if (res.status === 400 || res.status === 404 || res.status === 409) {
+      // Message explicite renvoyé par EquiTrack (ex: équipement restreint à un autre service,
+      // équipement indisponible) — on le propage tel quel plutôt qu'un message générique.
+      const data = await res.json().catch(() => ({}) as { error?: string });
+      throw new AppError(data.error || "Attribution refusée par EquiTrack", res.status);
+    }
+    if (!res.ok) {
+      throw new AppError("Impossible d'attribuer l'équipement (EquiTrack indisponible ou clé invalide)", 502);
+    }
+    const body = await res.json();
+    return body.data;
   });
-  if (res.status === 400 || res.status === 404 || res.status === 409) {
-    // Message explicite renvoyé par EquiTrack (ex: équipement restreint à un autre service,
-    // équipement indisponible) — on le propage tel quel plutôt qu'un message générique.
-    const data = await res.json().catch(() => ({}) as { error?: string });
-    throw new AppError(data.error || "Attribution refusée par EquiTrack", res.status);
-  }
-  if (!res.ok) {
-    throw new AppError("Impossible d'attribuer l'équipement (EquiTrack indisponible ou clé invalide)", 502);
-  }
-  const body = await res.json();
-  return body.data;
 }
 
 // Le retour du matériel est désormais géré exclusivement côté EquiTrack (checklist d'inspection
@@ -92,6 +116,8 @@ export async function getEquitrackLoanStatus(loanId: string): Promise<EquitrackL
   const res = await fetch(`${baseUrl()}/api/integration/loans/${loanId}`, {
     headers: baseHeaders(),
     cache: "no-store",
+    // Dépassement : syncEquitrackEquipementStatus garde le dernier statut connu
+    signal: AbortSignal.timeout(DELAI_STATUT_MS),
   });
   if (res.status === 404) return null;
   if (!res.ok) {

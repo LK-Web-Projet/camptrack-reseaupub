@@ -4,7 +4,39 @@ import { ReactNode, useEffect } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { useRouter, usePathname } from "next/navigation";
 import { toast } from "react-toastify";
+import { WifiOff } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { permissionsPourPage } from "@/lib/rbac/pagePermissions";
+
+const DELAI_NOUVEL_ESSAI_MS = 5000;
+
+/** Session impossible à vérifier à l'ouverture : on attend le réseau au lieu de renvoyer à la connexion. */
+function ConnexionPerdue() {
+  const { checkSession } = useAuth();
+
+  useEffect(() => {
+    const essayer = () => void checkSession().catch(() => {});
+    const minuterie = setInterval(essayer, DELAI_NOUVEL_ESSAI_MS);
+    window.addEventListener("online", essayer);
+    return () => {
+      clearInterval(minuterie);
+      window.removeEventListener("online", essayer);
+    };
+  }, [checkSession]);
+
+  return (
+    <div role="status" className="min-h-dvh flex flex-col items-center justify-center gap-3 p-6 text-center">
+      <WifiOff className="w-10 h-10 text-gray-400" />
+      <h1 className="text-lg font-bold text-gray-900 dark:text-white">Connexion impossible</h1>
+      <p className="text-sm text-gray-500 dark:text-gray-400 max-w-sm">
+        CampTrack n&apos;arrive pas à joindre le serveur. Vérifiez votre réseau : la page s&apos;ouvrira dès son retour.
+      </p>
+      <Button onClick={() => void checkSession().catch(() => {})} className="h-11 bg-[#d61353] hover:bg-[#b01044] text-white">
+        Réessayer
+      </Button>
+    </div>
+  );
+}
 
 interface ProtectedRouteProps {
   children: ReactNode;
@@ -19,7 +51,7 @@ export default function ProtectedRoute({
   permission,
   permissions,
 }: ProtectedRouteProps) {
-  const { user, isLoading, hasPermission, isAdmin } = useAuth();
+  const { user, isLoading, hasPermission, isAdmin, serveurInjoignable } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -34,6 +66,7 @@ export default function ProtectedRoute({
     if (isLoading || isAucunAccesPage) return;
 
     if (!user) {
+      if (serveurInjoignable) return; // on ne sait pas encore s'il est connecté
       toast.info("Veuillez vous connecter avant d'accéder à cette page.");
       const timeout = setTimeout(() => {
         router.replace("/");
@@ -76,14 +109,14 @@ export default function ProtectedRoute({
         return () => clearTimeout(timeout);
       }
     }
-  }, [isLoading, user, router, allowedRoles, permission, permissionsRequises, hasPermission, isAdmin, isAucunAccesPage]);
+  }, [isLoading, user, serveurInjoignable, router,allowedRoles, permission, permissionsRequises, hasPermission, isAdmin, isAucunAccesPage]);
 
   if (isLoading) {
     return null;
   }
 
   if (!user && !isAucunAccesPage) {
-    return null;
+    return serveurInjoignable ? <ConnexionPerdue /> : null;
   }
 
   if (isAucunAccesPage) {

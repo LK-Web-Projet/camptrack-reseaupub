@@ -19,16 +19,22 @@ export default function DashboardError({
     console.error("Erreur d'affichage :", error);
   }, [error]);
 
+  // Écran jamais ouvert avec du réseau : son code n'est pas sur l'appareil
+  const horsLigne = typeof navigator !== "undefined" && navigator.onLine === false;
+
   return (
     <div role="alert" className="flex min-h-[60vh] items-center justify-center p-6">
       <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 text-center shadow-sm dark:border-gray-700 dark:bg-gray-800">
         <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-50 dark:bg-red-900/20">
           <AlertTriangle className="h-6 w-6 text-red-500" aria-hidden="true" />
         </div>
-        <h1 className="text-lg font-bold text-gray-900 dark:text-white">Cette page a rencontré un problème</h1>
+        <h1 className="text-lg font-bold text-gray-900 dark:text-white">
+          {horsLigne ? "Page non disponible hors ligne" : "Cette page a rencontré un problème"}
+        </h1>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-          Vos données ne sont pas perdues. Réessayez ; si le problème continue, signalez-le en
-          indiquant la page et l&apos;heure.
+          {horsLigne
+            ? "Vous n'avez pas de connexion. Les écrans déjà ouverts sur cet appareil restent accessibles."
+            : "Vos données ne sont pas perdues. Réessayez ; si le problème continue, signalez-le en indiquant la page et l'heure."}
         </p>
         {error.digest && (
           <p className="mt-3 font-mono text-xs text-gray-400">Référence : {error.digest}</p>

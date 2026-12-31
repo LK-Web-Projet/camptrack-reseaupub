@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#d61353" />
+    <title>Hors ligne | CampTrack</title>
+    <style>
+      body { margin: 0; font-family: system-ui, sans-serif; background: #f9fafb; color: #111827; }
+      main { min-height: 100vh; min-height: 100dvh; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+      img { width: 72px; height: 72px; border-radius: 16px; }
+      h1 { font-size: 20px; margin: 20px 0 8px; }
+      p { font-size: 15px; line-height: 1.5; color: #4b5563; max-width: 340px; margin: 0 0 24px; }
+      .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+      .bouton { min-height: 44px; box-sizing: border-box; padding: 11px 20px; border-radius: 8px; border: 1px solid #d61353; background: #d61353; color: #fff; font: 600 15px system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+      .secondaire { background: transparent; color: #d61353; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #111827; color: #f9fafb; }
+        p { color: #9ca3af; }
+        .secondaire { color: #f9fafb; border-color: #4b5563; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" alt="" />
+      <h1>Page non disponible hors ligne</h1>
+      <p>Vous n'avez pas de connexion. Les écrans déjà ouverts sur cet appareil restent accessibles.</p>
+      <div class="actions">
+        <button class="bouton" type="button" onclick="location.reload()">Réessayer</button>
+        <a class="bouton secondaire" href="/dashboard">Accueil</a>
+      </div>
+    </main>
+    <script>addEventListener("online", () => location.reload());</script>
+  </body>
+</html>

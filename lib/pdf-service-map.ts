@@ -1,6 +1,6 @@
 /**
  * Mapping service → image de couverture PDF + labels d'affichage.
- * Utilisé par CampaignReport et PhotoTerrainRapportPDF.
+ * Réservé aux composants PDF : embarque les images (plusieurs Mo). À l'écran, utiliser service-cover.ts.
  */
 import {
     IMG_COVER_TRICYCLE,
@@ -12,32 +12,7 @@ import {
     IMG_COVER_VELOS_PUBLICITAIRES,
     IMG_COVER_VTC,
 } from "./pdf-assets";
-
-type ServiceKey =
-    | "tricycle"
-    | "affichage-indoor"
-    | "sac-holographique"
-    | "moving-board"
-    | "distribution-flyers"
-    | "mini-bus"
-    | "velos-publicitaires"
-    | "vtc"
-    | "hotesses"
-    | "default";
-
-function detectServiceKey(serviceNom: string): ServiceKey {
-    const n = (serviceNom ?? "").toLowerCase();
-    if (n.includes("tricycle"))                       return "tricycle";
-    if (n.includes("indoor"))                         return "affichage-indoor";
-    if (n.includes("holographique") || n.includes("sac")) return "sac-holographique";
-    if (n.includes("moving") || n.includes("board"))  return "moving-board";
-    if (n.includes("flyer"))                          return "distribution-flyers";
-    if (n.includes("mini bus") || n.includes("minibus") || n.includes("mini-bus")) return "mini-bus";
-    if (n.includes("velo") || n.includes("vélo"))     return "velos-publicitaires";
-    if (n.includes("vtc"))                            return "vtc";
-    if (n.includes("hotesse") || n.includes("hôtesse")) return "hotesses";
-    return "default";
-}
+import { detectServiceKey, type ServiceKey } from "./service-cover";
 
 const COVER_IMAGES: Record<ServiceKey, string> = {
     "tricycle":             IMG_COVER_TRICYCLE,

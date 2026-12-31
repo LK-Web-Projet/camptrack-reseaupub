@@ -14,6 +14,7 @@ import {
   RefusListe,
 } from "@/lib/business/listesCapture"
 import { formaterDateHeureBenin } from "@/lib/utils/dateHeureBenin"
+import { idLocal } from "@/lib/utils/idLocal"
 import { compresserPhotos, compressImage, COMPRESSION_PHOTO } from "@/components/shared/PhotoZone"
 import {
   fenetreCapture,
@@ -132,12 +133,6 @@ const STATUTS: Record<string, { libelle: string; classe: string }> = {
 
 const LABEL_CLASS = "block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2"
 const CARTE_CLASS = "bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm p-4"
-
-function idLocal(): string {
-  return typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-}
 
 function lireMemoire(cle: string): string | null {
   try {

@@ -12,7 +12,7 @@ import type { ServiceChampPrestataire } from "@/components/services/ServiceChamp
 import MaterielsServiceManager from "@/components/services/MaterielsServiceManager";
 import type { MaterielService } from "@/components/services/MaterielServiceFormModal";
 import CoverImageManager from "@/components/common/CoverImageManager";
-import { getServiceCoverImage } from "@/lib/pdf-service-map";
+import { urlCouvertureService } from "@/lib/service-cover";
 
 type ModeRapportService = "INSTALLATION_SIMPLE" | "DEPLOIEMENT_JOURNALIER" | "VISITE_PONCTUELLE";
 
@@ -297,7 +297,7 @@ Les paiements déjà payés, annulés ou rattachés à une facture ne changent p
         title="Image de couverture par défaut du service"
         description="Cette image sera utilisée en page de garde pour les rapports de campagne liés à ce service lorsqu'aucune image de couverture spécifique à la campagne n'est téléversée."
         currentCoverUrl={service.image_couverture}
-        fallbackCoverUrl={getServiceCoverImage(service.nom)}
+        fallbackCoverUrl={urlCouvertureService(service.nom)}
         fallbackBadgeText="Image par défaut système"
         uploadEndpoint={`/api/services/${id}/cover`}
         deleteEndpoint={`/api/services/${id}/cover`}

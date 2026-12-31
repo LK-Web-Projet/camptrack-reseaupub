@@ -69,6 +69,20 @@ export async function GET(req: Request) {
     }
 }
 
+const INCLURE_NOMS = {
+    prestataire: { select: { id_prestataire: true, nom: true, prenom: true } },
+    utilisateur: { select: { id_user: true, nom: true, prenom: true, type_user: true } },
+} satisfies Prisma.AppelInclude;
+
+async function appelDejaRecu(idEnvoi: string, idAuteur: string): Promise<NextResponse | null> {
+    const appel = await prisma.appel.findUnique({ where: { id_appel: idEnvoi }, include: INCLURE_NOMS });
+    if (!appel) return null;
+    if (appel.id_utilisateur !== idAuteur) {
+        return NextResponse.json({ message: "Identifiant d'appel déjà utilisé" }, { status: 403 });
+    }
+    return NextResponse.json(appel);
+}
+
 // POST /api/appels — Créer un nouvel appel
 export async function POST(req: Request) {
     try {
@@ -84,8 +98,9 @@ export async function POST(req: Request) {
             return NextResponse.json({ message: validation.error }, { status: 400 });
         }
 
-        const { id_prestataire, date_appel, direction, motif, duree_minutes, commentaire } =
+        const { id_envoi, id_prestataire, date_appel, direction, motif, duree_minutes, commentaire } =
             validation.data as {
+                id_envoi?: string;
                 id_prestataire: string;
                 date_appel: string;
                 direction: 'ENTRANT' | 'SORTANT';
@@ -93,6 +108,10 @@ export async function POST(req: Request) {
                 duree_minutes?: number | null;
                 commentaire?: string | null;
             };
+
+        // Appel déjà reçu, dont la réponse s'est perdue (réseau coupé) : le confirmer sans le recréer
+        const dejaRecu = id_envoi ? await appelDejaRecu(id_envoi, authResult.user.id_user) : null;
+        if (dejaRecu) return dejaRecu;
 
         // Vérifier que le prestataire existe
         const prestataire = await prisma.prestataire.findUnique({
@@ -104,6 +123,7 @@ export async function POST(req: Request) {
 
         const newAppel = await prisma.appel.create({
             data: {
+                ...(id_envoi ? { id_appel: id_envoi } : {}),
                 id_prestataire,
                 id_utilisateur: authResult.user.id_user,
                 date_appel: new Date(date_appel),
@@ -112,24 +132,16 @@ export async function POST(req: Request) {
                 duree_minutes: duree_minutes ?? null,
                 commentaire: commentaire ?? null,
             },
-            include: {
-                prestataire: {
-                    select: {
-                        id_prestataire: true,
-                        nom: true,
-                        prenom: true,
-                    },
-                },
-                utilisateur: {
-                    select: {
-                        id_user: true,
-                        nom: true,
-                        prenom: true,
-                        type_user: true,
-                    },
-                },
-            },
+            include: INCLURE_NOMS,
+        }).catch((erreur) => {
+            // Même appel reçu deux fois en même temps : l'autre requête vient de le créer
+            if (id_envoi && erreur?.code === 'P2002') return null;
+            throw erreur;
         });
+        if (!newAppel) {
+            const recu = await appelDejaRecu(id_envoi!, authResult.user.id_user);
+            return recu ?? NextResponse.json({ message: 'Réessayez dans un instant' }, { status: 503 });
+        }
 
         return NextResponse.json(newAppel, { status: 201 });
     } catch (error) {

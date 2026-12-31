@@ -2,10 +2,8 @@
 
 import { useState } from "react";
 import { toast } from "react-toastify";
-import { pdf } from "@react-pdf/renderer";
 import { FileDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import CampaignReport from "@/components/reports/CampaignReport";
 import type { ReportData } from "@/components/reports/CampaignReport";
 import type { FicheSuiviData } from "@/components/reports/FicheSuiviTerrain";
 import type { FicheSaisie } from "@/lib/fiche-suivi";
@@ -140,7 +138,12 @@ export default function DownloadReportButton({
                 };
             }
 
-            // 4. Générer le PDF côté client avec React-PDF, avec les personnalisations choisies
+            // 4. Générer le PDF côté client avec React-PDF, avec les personnalisations choisies.
+            // Chargé ici et non en tête de fichier : plusieurs Mo, inutiles tant qu'on ne télécharge pas
+            const [{ pdf }, { default: CampaignReport }] = await Promise.all([
+                import("@react-pdf/renderer"),
+                import("@/components/reports/CampaignReport"),
+            ]);
             const blob = await pdf(
                 <CampaignReport
                     data={reportDataAvecImages}

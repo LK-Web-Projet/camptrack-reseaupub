@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ThemeProvider } from "./context/ThemeContext";
 import { AuthProvider } from "./context/AuthContext";
 import ToastProvider from "@/components/providers/ToastProvider";
+import ServiceWorker from "@/components/providers/ServiceWorker";
 import { ConfirmProvider } from "@/components/providers/ConfirmProvider";
 import { GlobalLinkLoader } from "@/components/ui/GlobalLinkLoader";
 import type { Metadata, Viewport } from "next";
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <AuthProvider>
             <ConfirmProvider>
             <ToastProvider />
+            <ServiceWorker />
             <Suspense fallback={null}>
               <GlobalLinkLoader />
             </Suspense>

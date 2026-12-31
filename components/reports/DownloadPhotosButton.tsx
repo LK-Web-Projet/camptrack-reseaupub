@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DownloadCloud, Loader2 } from "lucide-react";
 import { toast } from "react-toastify";
-import JSZip from "jszip";
 import { saveAs } from "file-saver";
 
 interface DownloadPhotosButtonProps {
@@ -40,6 +39,8 @@ export default function DownloadPhotosButton({
 
         try {
             setIsDownloading(true);
+            // Chargé au clic : inutile tant qu'on ne télécharge pas
+            const { default: JSZip } = await import("jszip");
             const zip = new JSZip();
 
             // Créer un dossier pour la campagne

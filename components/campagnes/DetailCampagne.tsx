@@ -37,7 +37,7 @@ import EditCampagneModal from "@/components/campagnes/EditCampagne";
 import AlerteSansProforma from "@/components/campagnes/AlerteSansProforma";
 import BadgesADefinir from "@/components/campagnes/BadgesADefinir";
 import { libelleDuree, LIEU_A_DEFINIR_ID } from "@/lib/business/campagnesProformaRegles";
-import { getServiceCoverImage } from "@/lib/pdf-service-map";
+import { urlCouvertureService } from "@/lib/service-cover";
 
 interface Client { id_client?: string; nom?: string; prenom?: string; entreprise?: string | null; contact?: string | null; mail?: string | null; }
 interface Lieu { id_lieu?: string; nom?: string; ville?: string; }
@@ -656,7 +656,7 @@ export default function DetailCampagne({ id }: { id: string }) {
         title="Image de couverture du rapport"
         description="Cette image sera utilisée en page de garde pour l'ensemble des rapports générés pour cette campagne (PDF, exports). Si aucune image n'est téléversée, l'image du service ou l'image par défaut est utilisée."
         currentCoverUrl={campagne.image_couverture}
-        fallbackCoverUrl={campagne.service?.image_couverture || getServiceCoverImage(campagne.service?.nom)}
+        fallbackCoverUrl={campagne.service?.image_couverture || urlCouvertureService(campagne.service?.nom)}
         fallbackBadgeText={campagne.service?.image_couverture ? "Héritée du service" : "Image par défaut système"}
         uploadEndpoint={`/api/campagnes/${id}/cover`}
         deleteEndpoint={`/api/campagnes/${id}/cover`}

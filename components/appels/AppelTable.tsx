@@ -11,6 +11,7 @@ import { useAuth } from "@/app/context/AuthContext";
 import { Paginate } from "@/components/Paginate";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Input } from "@/components/ui/input";
+import { EVENEMENT_FILE_ENVOYEE } from "@/lib/business/fileAttente";
 
 export type Appel = {
     id_appel: string;
@@ -99,7 +100,12 @@ export default function AppelTable() {
         }
     }, [apiClient, page, recherche, pathname, router]);
 
-    useEffect(() => { fetchAppels(); }, [fetchAppels]);
+    useEffect(() => {
+        fetchAppels();
+        // Appels faits hors ligne et qui viennent d'être envoyés
+        window.addEventListener(EVENEMENT_FILE_ENVOYEE, fetchAppels);
+        return () => window.removeEventListener(EVENEMENT_FILE_ENVOYEE, fetchAppels);
+    }, [fetchAppels]);
 
     const handleDeleteAppel = async () => {
         if (!appelToDelete) return;

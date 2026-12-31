@@ -9,6 +9,8 @@ import { toast } from "react-toastify";
 import { Button } from "@/components/ui/button";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import type { Appel } from "@/components/appels/AppelTable";
+import { envoyerOuGarder } from "@/lib/business/fileAttente";
+import { chargerListe } from "@/lib/business/listesCapture";
 
 type Prestataire = { id_prestataire: string; nom: string; prenom: string };
 
@@ -21,16 +23,25 @@ interface AddAppelModalProps {
 const fieldClass = "w-full px-3 py-2.5 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#d61353]/30 focus:border-[#d61353] transition";
 
 export default function AddAppelModal({ isOpen, onClose, onAddAppel }: AddAppelModalProps) {
-    const { apiClient } = useAuth();
+    const { user, apiClient } = useAuth();
+    const idUtilisateur = user?.id_user;
     const [prestataires, setPrestataires] = useState<Prestataire[]>([]);
 
+    // Dernière liste gardée sur l'appareil : on peut encore choisir un prestataire sans réseau
     useEffect(() => {
-        if (!isOpen) return;
-        apiClient("/api/prestataires")
-            .then((r) => r.json())
-            .then((data) => setPrestataires(Array.isArray(data) ? data : data?.prestataires || []))
+        if (!isOpen || !idUtilisateur) return;
+        chargerListe<Prestataire>(
+            idUtilisateur,
+            "appels.prestataires",
+            () => apiClient("/api/prestataires"),
+            // Seulement ce que le choix affiche : le reste n'a pas à rester sur l'appareil
+            (d) => ((Array.isArray(d) ? d : d?.prestataires) as Prestataire[] | undefined)?.map(
+                ({ id_prestataire, nom, prenom }) => ({ id_prestataire, nom, prenom })
+            )
+        )
+            .then(({ valeurs }) => setPrestataires(valeurs))
             .catch(() => toast.error("Impossible de charger les prestataires"));
-    }, [isOpen, apiClient]);
+    }, [isOpen, apiClient, idUtilisateur]);
 
     const formik = useFormik({
         initialValues: {
@@ -57,11 +68,20 @@ export default function AddAppelModal({ isOpen, onClose, onAddAppel }: AddAppelM
                     duree_minutes: values.duree_minutes ? Number(values.duree_minutes) : null,
                     commentaire: values.commentaire || null,
                 };
-                const res = await apiClient("/api/appels", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(payload),
+                const choisi = prestataires.find((p) => p.id_prestataire === values.id_prestataire);
+                const res = await envoyerOuGarder(apiClient, {
+                    idUtilisateur: idUtilisateur ?? "",
+                    type: "appel",
+                    libelle: `Appel ${values.direction === "ENTRANT" ? "de" : "à"} ${choisi ? `${choisi.nom} ${choisi.prenom}` : "un prestataire"}`,
+                    detail: [values.motif, values.commentaire].filter(Boolean).join("\n"),
+                    corps: payload,
                 });
+                if (!res) {
+                    toast.info("Pas de connexion : l'appel est gardé sur cet appareil et partira au retour du réseau");
+                    resetForm();
+                    onClose();
+                    return;
+                }
                 if (!res.ok) {
                     const errData = await res.json().catch(() => ({}));
                     throw new Error(errData.message || "Erreur lors de l'ajout");

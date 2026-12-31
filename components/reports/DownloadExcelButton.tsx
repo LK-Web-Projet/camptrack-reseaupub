@@ -1,7 +1,6 @@
 ﻿"use client";
 
 import { useState } from "react";
-import * as XLSX from "xlsx";
 import { FileSpreadsheet, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "react-toastify";
@@ -47,6 +46,9 @@ export default function DownloadExcelButton({
 
     setIsGenerating(true);
     try {
+      // Chargé au clic : inutile tant qu'on n'exporte pas
+      const XLSX = await import("xlsx");
+
       // 1. Préparation des données pour Excel
       const titleRow = [`Liste des prestataires assignés à la campagne ${campagneNom}`];
       const headers = [
